@@ -171,6 +171,8 @@ Plan: [docs/plan/personal-gateway-spec.md](../plan/personal-gateway-spec.md). Ho
 
 10 of 10, three runs in a row, PHP 8.4 on this PC. Found by the tests, fixed: after deleting an account the device ids were still in the rate table.
 
+First deploy to the owner's host (21 Nov 2026, evening): the upload by FTP over TLS works (9 files; the FTP host name had to be the hosting company's own, the one its certificate names); the host runs Apache with PHP 8.3, rewriting works, sodium and PDO are there; `config.php`, `cron.php`, `app/` and `.htaccess` are not readable from outside (403 / 404). **The gateway does not work there yet**: it cannot reach its database (driver error 2002: no database server at the address in the settings; the owner has to put the database host from his hosting panel into `gateway/config.local.php`). So MariaDB is still unverified.
+
 Not verified, or not built:
 - **MariaDB.** There is no MariaDB or MySQL program on this PC; the tests use SQLite. The SQL avoids everything the three differ in, and the tables use a binary collation so that ids and nonces compare exactly, but **nothing has run on MariaDB yet**. The first run on the host is the first real one.
 - **The host.** PHP version, sodium, `.htaccess` (needs Apache with mod_rewrite, or LiteSpeed), cron, FTP over TLS: unknown until the subdomain exists. The deploy script has never uploaded anything: its listing and its refusal without settings were run, the upload and the outside check were not.

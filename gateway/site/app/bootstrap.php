@@ -357,7 +357,15 @@ function gw_serve(string $configPath): void
         if (!function_exists('sodium_crypto_sign_verify_detached') || !extension_loaded('pdo')) throw new GwError(503, 'not_configured', 'The gateway is not set up.');
         $config = gw_config($configPath);
         $req = gw_request();
-        $db = new GwDb($config);
+        try {
+            $db = new GwDb($config);
+        } catch (PDOException $e) {
+            // the driver's number (1045 wrong login, 1044 no right to the database, 2002 no server there) helps the
+            // person setting the gateway up and tells nobody else anything they could use
+            error_log('appbuilder-gateway: database: ' . $e->getMessage());
+            $n = is_array($e->errorInfo ?? null) && isset($e->errorInfo[1]) ? (int) $e->errorInfo[1] : (int) $e->getCode();
+            throw new GwError(503, 'database_unavailable', 'The gateway cannot reach its database (' . $n . ').');
+        }
         // an address that keeps sending requests which are refused before a device is known is slowed down
         if ($req['path'] !== '/v1/health' && gw_over_limit($db, 'a:' . $req['address'], (int) $config['rate_address'], $now, false)) {
             throw new GwError(429, 'rate_limited', 'Too many requests. Try again in a minute.');
