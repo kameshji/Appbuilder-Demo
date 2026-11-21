@@ -261,6 +261,12 @@ export function allowedBeforeActivation(method: string, segments: readonly strin
   return key === 'GET /personal' || key === 'POST /personal/activate' || key === 'POST /personal/check'
 }
 
+const consentListeners = new WeakMap<object, ((feature: CloudFeature, granted: boolean) => void | Promise<void>)[]>()
+/** called after consent for a cloud feature was given or withdrawn (cloud/index.ts: withdrawal deletes what the cloud holds) */
+export function onCloudConsent(services: object, fn: (feature: CloudFeature, granted: boolean) => void | Promise<void>): void {
+  consentListeners.set(services, [...(consentListeners.get(services) ?? []), fn])
+}
+
 /** the router's check (every route): Personal and not activated -> the error to answer with, else null */
 export function personalLocked(services: object, method: string, segments: readonly string[]): HttpError | null {
   if (!running.has(services)) return null
@@ -424,6 +430,7 @@ export function personalRoutes(router: Router, services: CoreServices): void {
     writeConsent(r.workspaceDir, consent)
     r.consent = readConsent(r.workspaceDir)
     await audit(services, ctx.user!.user.id, 'personal.cloud_consent', { feature, granted: b.granted, version: CONSENT_VERSION })
+    for (const fn of consentListeners.get(services) ?? []) await Promise.resolve().then(() => fn(feature, b.granted as boolean)).catch((e) => log('warn', `cloud consent: ${e instanceof Error ? e.message : String(e)}`))
     return view(true)
   }, { auth: 'admin', noEnvironment: true })
 

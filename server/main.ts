@@ -25,6 +25,7 @@ import { serveStatic } from './core/static.ts'
 import { personalMode } from './core/personal/mode.ts'
 import { phoneAccess } from './core/devices/index.ts'
 import { createPhoneListener } from './core/devices/listener.ts'
+import { startCloudSync } from './core/cloud/index.ts'
 import { log } from './core/util.ts'
 import { startFileLogging } from './core/diagnostics/logger.ts'
 import { loadConfig } from './core/config.ts'
@@ -192,6 +193,8 @@ function listening(): void {
     log('info', `Appbuilder is listening on ${hosting.socket}${hosting.publicUrl ? ` (public address ${hosting.publicUrl})` : ''}`)
   } else log('info', `Appbuilder is running at http://${host === '127.0.0.1' ? 'localhost' : host}:${port}/${hosting.publicUrl ? ` (public address ${hosting.publicUrl})` : ''}`)
   log('info', `Workspace folder: ${workspaceDir}`)
+  // Appbuilder Personal, cloud sync: entries a phone sent through the cloud are applied through this server's own API
+  if (!hosting.socket) startCloudSync(app.services, { localOrigin: `http://127.0.0.1:${port}` })
   const st = app.services.state
   log('info', app.services.ready()
     ? `Database: ${st.location}`

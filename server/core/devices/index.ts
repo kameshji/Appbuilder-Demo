@@ -92,13 +92,16 @@ interface State {
   pending: Map<string, Pending>
   listener: ListenerControl | null
   seen: Map<string, number>
+  /** sessions the computer itself opened to apply what a phone sent through the cloud (cloud/index.ts): hash -> device id */
+  internal: Map<string, string>
+  removed: ((d: Device) => void | Promise<void>)[]
 }
 const states = new WeakMap<object, State>()
 function stateOf(services: CoreServices): State {
   let s = states.get(services)
   if (!s) {
     const dir = services.config.workspaceDir
-    s = { file: readDevicesFile(dir), dir, code: null, pending: new Map(), listener: null, seen: new Map() }
+    s = { file: readDevicesFile(dir), dir, code: null, pending: new Map(), listener: null, seen: new Map(), internal: new Map(), removed: [] }
     states.set(services, s)
   }
   return s
@@ -141,8 +144,13 @@ export function withDevices<A extends [Ctx, ...unknown[]]>(services: CoreService
     const hash = requestSession(a[0].req)?.idHash
     if (!hash) return u
     const s = stateOf(services)
-    const d = s.file.devices.find((x) => x.sessionHash && x.sessionHash === hash)
-    if (!d) return u
+    const viaCloud = s.internal.get(hash)
+    const d = s.file.devices.find((x) => (x.sessionHash && x.sessionHash === hash) || (viaCloud !== undefined && x.id === viaCloud))
+    if (!d) {
+      // a session opened for a phone that has been removed since is nobody's session
+      if (viaCloud !== undefined) return null
+      return u
+    }
     const now = Date.now()
     if (now - (s.seen.get(d.id) ?? 0) > 60_000) {
       s.seen.set(d.id, now)
@@ -152,6 +160,27 @@ export function withDevices<A extends [Ctx, ...unknown[]]>(services: CoreService
     return phoneLimits(u, d.id)
   }
 }
+/** the paired phones (cloud/index.ts: whose mail may be applied, and as whom) */
+export const pairedDevices = (services: CoreServices): readonly Pick<Device, 'id' | 'name' | 'userId'>[] => stateOf(services).file.devices.map((d) => ({ id: d.id, name: d.name, userId: d.userId }))
+/**
+ * A session the computer itself opens for one paired phone, to apply what that phone sent through the cloud by the
+ * same routes and with the same limits as the phone at home (cloud/index.ts). The caller made the session row; here
+ * it only becomes a phone's session. false: no such phone.
+ */
+export function openInternalDeviceSession(services: CoreServices, deviceId: string, sessionHash: string): boolean {
+  const s = stateOf(services)
+  if (!s.file.devices.some((d) => d.id === deviceId)) return false
+  s.internal.set(sessionHash, deviceId)
+  return true
+}
+export function closeInternalDeviceSession(services: CoreServices, sessionHash: string): void {
+  stateOf(services).internal.delete(sessionHash)
+}
+/** called after a phone was removed on the computer (the cloud forgets it too) */
+export function onDeviceRemoved(services: CoreServices, fn: (d: Device) => void | Promise<void>): void {
+  stateOf(services).removed.push(fn)
+}
+
 /** is this the session of a paired phone? (the phone door's realtime socket: listener.ts) */
 export const isDeviceSession = (services: CoreServices, sessionHash: string): boolean => !!sessionHash && stateOf(services).file.devices.some((d) => d.sessionHash === sessionHash)
 
@@ -355,6 +384,8 @@ export function deviceRoutes(router: Router, services: CoreServices): void {
     await endSession(d)
     s.file.devices = s.file.devices.filter((x) => x !== d)
     save(s)
+    for (const [hash, id] of s.internal) if (id === d.id) s.internal.delete(hash)
+    for (const fn of s.removed) await Promise.resolve().then(() => fn(d)).catch(() => {})
     // what the phone kept for offline use (entries that wait, rows, drafts) was sealed with a key of the person's
     // current epoch: a new epoch means no key the server gives out again opens it. This also empties the offline
     // stores of the person's other devices; they fill again at their next use.

@@ -18,6 +18,8 @@ const PASS = 'test-passphrase-only'
 export interface PersonalHarness {
   h: KernelHarness
   licenceId: string
+  /** the licence service's public key (PEM): what a cloud gateway of the test must trust */
+  licencePublicKey: string
   /** a licence service command, e.g. cli('plan', 'set', licenceId, 'personal-hero') */
   cli(...argv: string[]): Promise<string>
   /** asks the licence service now (after a plan change) */
@@ -25,7 +27,7 @@ export interface PersonalHarness {
   close(): Promise<void>
 }
 
-export async function startPersonalHarness(suite: string, edition: Edition): Promise<PersonalHarness> {
+export async function startPersonalHarness(suite: string, edition: Edition, extraEnv: NodeJS.ProcessEnv = {}): Promise<PersonalHarness> {
   const svcDbName = testDatabaseName(`${suite}svc`)
   await createDatabase(svcDbName)
   const c = pgServer!
@@ -42,12 +44,12 @@ export async function startPersonalHarness(suite: string, edition: Edition): Pro
   const licenceId = /licence id (lic_[a-z0-9]+)/.exec(await cli('org', 'create', '--name', 'Test person', '--kind', 'lifetime', '--full', '1', '--operator', '0', '--plan', `personal-${edition}`))![1]!
   const key = /^(abl_\S+)$/m.exec(await cli('key', 'issue', licenceId))![1]!
   const server: http.Server = await listen(createHandler({ db: svcDb, key: loadSigningKey(k.privatePem, PASS) }), { host: '127.0.0.1', port: 0 })
-  const env: NodeJS.ProcessEnv = { APPBUILDER_PRODUCT: 'personal', APPBUILDER_LICENCE_URL: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, APPBUILDER_LICENCE_PUBLIC_KEY: k.publicPem }
+  const env: NodeJS.ProcessEnv = { APPBUILDER_PRODUCT: 'personal', APPBUILDER_LICENCE_URL: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, APPBUILDER_LICENCE_PUBLIC_KEY: k.publicPem, ...extraEnv }
   const h = await startHarness(suite, { env })
   const a = await h.admin.post('/personal/activate', { licenceId, installKey: key })
   if (a.status !== 200) throw new Error(`activation failed: ${a.status} ${JSON.stringify(a.data)}`)
   return {
-    h, licenceId, cli,
+    h, licenceId, licencePublicKey: k.publicPem, cli,
     async check() { await licenceFor(h.app.services)!.check() },
     async close() {
       await new Promise<void>((r) => { server.close(() => r()); server.closeAllConnections() })

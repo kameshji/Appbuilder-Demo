@@ -147,6 +147,40 @@ Not verified, or not built:
 - macOS and Linux: not run. The packaging script is Windows only.
 - The licence key list of the build is empty in the repository; the packaged-copy check writes the test key into the copy it tests.
 
+## Cloud sync on the computer (the product's side of the gateway)
+
+Plan sections 4 and 5. Built on 21 Nov 2026. `server/core/cloud/index.ts`.
+
+### What is built
+
+- **The computer registers itself** the first time cloud sync is used: it makes a device key (the private half sealed in `<workspace>/cloud-sync.json`), asks the licence service for an answer whose nonce names that key (`LicenceClient.answerFor`), and hands both to the gateway. When the gateway wants a newer answer, the computer gets one and tries once more.
+- **A paired phone is enrolled at home**: `POST /personal/cloud/sync/phone` with the phone's own public key, only from a paired phone's session. The computer adds the phone at the gateway and answers with the gateway's address, both device ids and a **sync key made for that phone**. The key is kept sealed on the computer and never goes to the gateway. A phone that enrols again starts anew.
+- **Collecting mail**: on a timer (every 20 seconds, started by `server/main.ts`) and on `POST /personal/cloud/sync/collect`. Without an enrolled phone the gateway is not asked at all.
+- **Applying an entry**: an entry is `{ key, op: create | update, table, rowId, environmentId, body }`; nothing else in it is used (no path, no method). The computer applies it **through its own API with a session that is that phone's** (a 5-minute session opened for the run and closed after it; `devices/index.ts` treats it as the phone): the same routes, limits, exactly-once key and conflict rules as when the phone is at home.
+- **The outcome goes back as mail**: the route's status and answer (the row; or the error with the row as it is now for a conflict). An entry that cannot be read gets an outcome too.
+- **Exactly once**: per phone the highest applied number and the outcomes not yet delivered are written to the file before anything is confirmed to the gateway. Applied twice (a stop in between, the phone sending again under a new number, or the phone sending the same entry at home) is harmless: the data routes answer a known key with their first answer.
+- **Removal and withdrawal**: removing a phone on the computer removes it at the gateway (remembered and repeated if the gateway cannot be reached). Withdrawing consent for cloud sync deletes the account at the gateway and what the computer kept for it.
+- `GET /personal/cloud/sync`: registered or not, the enrolled phones, the last collection and its error.
+- Everything is behind the cloud gate (edition, consent, an https address); the address is still read only by `cloudEndpoint()`.
+
+### Tests
+
+`server/core/cloud/cloud-sync.integration.test.ts` (9 tests): a real Personal install (PostgreSQL, the real licence service) against the real PHP gateway (SQLite), the phone played by the test with the client and sealing a phone app will use. Before consent nothing reaches the gateway; enrolment (only a paired phone, only with a key; no key readable in the computer's file or at the gateway); an entry arrives exactly once also when sent again under a new number and when sent at home as well; merge of other columns and a conflict that comes back with the row; unknown table, missing required value and an unreadable entry are answered and do not stop the rest; an outage loses nothing; a removed phone is out of the cloud and its mail is not applied; withdrawing consent empties the gateway and the computer's file; the session opened for the phone is closed.
+
+### Results (21 Nov 2026)
+
+9 of 9 on this PC.
+
+Not verified, or not built:
+- **No phone app can do this yet.** The phone in the test is the test. The Android app has no channel to hand entries to the cloud, no key for the gateway and no "to the cloud" in its outbox (plan part G3). Until then nothing of this is usable by a person.
+- **Nothing on the page shows it**: no Cloud page, no consent text for cloud sync beyond the existing switch, no "collect now" button.
+- **The build has no cloud address**: `APPBUILDER_CLOUD_URL` is not set in any packaged build, so in a real install the gate answers "the cloud endpoint is not set up". Not run against `https://cloud.pothipath.com` from a real install (the host's settings also hold no real licence key yet).
+- Updates from the computer to the phone (rows the phone keeps; plan part G4), photos and files, deletes: not built.
+- The case "the gateway wants a newer licence answer" (after 7 days) is written but was not exercised by a test.
+- A stop of the computer between applying an entry and writing its file was reasoned about, not tested by killing the process.
+- The timer was not exercised by a test (tests ask for a collection directly); two collections at once are serialised in code, not tested.
+- A conflict that comes back to the phone needs the phone's outbox to understand an outcome from the cloud: that is G3.
+
 ## Cloud gateway, part G2: the mailbox (PHP) and the computer's client
 
 Plan section 5. Built on 21 Nov 2026.

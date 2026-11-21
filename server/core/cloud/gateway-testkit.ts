@@ -41,7 +41,7 @@ const freePort = (): Promise<number> => new Promise((resolve, reject) => {
 })
 
 /** settings: PHP array entries such as `'max_phones' => 2` that replace the defaults */
-export async function startTestGateway(settings: string[] = []): Promise<TestGateway> {
+export async function startTestGateway(settings: string[] = [], o: { licencePublicKey?: string } = {}): Promise<TestGateway> {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ab-gateway-'))
   const audience = 'https://gateway.test'
   const { privateKey, publicKey } = generateKeyPairSync('ed25519')
@@ -51,7 +51,7 @@ export async function startTestGateway(settings: string[] = []): Promise<TestGat
     const file = path.join(dir, name)
     const entries = [
       `'audience' => '${audience}'`, `'db_dsn' => 'sqlite:${databaseFile.replace(/\\/g, '/')}'`, `'db_user' => null`, `'db_password' => null`,
-      `'licence_public_keys' => [${JSON.stringify(publicKey.export({ type: 'spki', format: 'pem' }))}]`,
+      `'licence_public_keys' => [${JSON.stringify(o.licencePublicKey ?? publicKey.export({ type: 'spki', format: 'pem' }))}]`,
       `'plans' => ['personal-hero' => ['cloudFlows' => 8], 'personal-superhero' => ['cloudFlows' => 40]]`, `'rate_device' => 100000`, `'rate_address' => 100000`,
       ...extra,
     ]

@@ -343,6 +343,12 @@ export interface LicenceClient {
   /** the stored state (seats.ts reads overSince; tests) */
   stored(): StoredLicence | null
   update(fn: (s: StoredLicence) => void): Promise<void>
+  /**
+   * One check with a nonce the caller chose, returned as the service signed it. The stored state is not touched.
+   * Appbuilder Personal's cloud gateway accepts an answer only when its nonce names the device that hands it in
+   * (cloud/gateway-sign.ts bindingNonce). Throws when the service cannot be reached or the answer is not valid.
+   */
+  answerFor(nonce: string): Promise<{ answer: SignedAnswer; payload: LicencePayload }>
 }
 
 export function createLicenceClient(d: LicenceClientDeps): LicenceClient {
@@ -460,6 +466,21 @@ export function createLicenceClient(d: LicenceClientDeps): LicenceClient {
   }
 
   const client: LicenceClient = {
+    async answerFor(nonce) {
+      const s = await ensure()
+      if (!d.config.configured) throw new Error('No licence is set up.')
+      let seats: SeatCounts
+      try {
+        seats = await d.seats()
+      } catch {
+        seats = { full: 0, operator: 0, external: 0 }
+      }
+      const req: CheckRequest = { v: 1, licenceId: d.config.licenceId!, installId: s.installId, version: d.version, nonce, seats }
+      const raw = await transport(d.config.url!, req, d.config.key!)
+      const r = acceptAnswer(raw, req, d.keys)
+      if (!r.ok) throw new Error(r.error)
+      return { answer: raw as SignedAnswer, payload: r.payload }
+    },
     async start() {
       stopped = false
       await serial(() => apply(clock()))
