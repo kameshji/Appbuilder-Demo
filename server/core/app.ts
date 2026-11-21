@@ -50,6 +50,7 @@ import { personalLicenceEnv, personalRoutes, startPersonal } from './personal/ed
 import { whiteboardRoutes } from './whiteboards/index.ts'
 import { clipboardRoutes } from './clipboard/index.ts'
 import { assistantRoutes } from './assistant/index.ts'
+import { deviceRoutes, withDevices } from './devices/index.ts'
 
 export interface AppServer {
   services: CoreServices
@@ -89,7 +90,8 @@ export async function createApp(opts: CreateAppOptions = {}): Promise<AppServer>
     log('warn', `listening on ${config.host}: other computers can reach the sign-in page. There is no TLS; see docs/admin/hardening-checklist.md.`)
   }
   // H-H: seat passes (an Operator pass is no maker: licence/seats.ts)
-  router.setSessionResolver(withPasses(services, sessionResolver(services)))
+  // a paired phone's session is limited first (Appbuilder Personal, devices/index.ts); the pass wrapper keeps that
+  router.setSessionResolver(withPasses(services, withDevices(services, sessionResolver(services))))
   // realtime hub and notifications (package H): the hub pushes notifications; hidden presence follows the settings
   const notifications = createNotificationService({ services })
   services.notifications = notifications
@@ -167,6 +169,8 @@ export async function createApp(opts: CreateAppOptions = {}): Promise<AppServer>
   clipboardRoutes(router, services)
   // Appbuilder Personal P6: the assistant (404 outside Personal)
   assistantRoutes(router, services)
+  // Appbuilder Personal P7: paired phones (404 outside Personal)
+  deviceRoutes(router, services)
   if (opts.boot !== false) {
     await services.boot()
     if (services.ready()) {

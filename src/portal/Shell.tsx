@@ -63,7 +63,7 @@ function activeNav(route: PortalRoute): string {
   if (route.page === 'printtemplate') return 'printtemplates'
   if (route.page === 'soon') return `soon-${route.id}`
   // built-in User mode pages light up their menu entry (#u-approvals -> Approvals); app tabs keep "My apps"
-  if (route.page === 'u') return 'id' in route ? ({ approvals: 'approvals', tasks: 'tasks', mentions: 'mentions', reports: 'myreports', dashboards: 'dashboards', notes: 'notes', accounts: 'accounts', whiteboards: 'whiteboards', clipboard: 'clipboard', browser: 'browser', assistant: 'assistant' } as Record<string, string>)[route.id] ?? 'u' : 'u'
+  if (route.page === 'u') return 'id' in route ? ({ approvals: 'approvals', tasks: 'tasks', mentions: 'mentions', reports: 'myreports', dashboards: 'dashboards', notes: 'notes', accounts: 'accounts', whiteboards: 'whiteboards', clipboard: 'clipboard', browser: 'browser', assistant: 'assistant', phonesync: 'phonesync' } as Record<string, string>)[route.id] ?? 'u' : 'u'
   if (route.page === 'admin') return 'admin'
   return route.page
 }
@@ -129,9 +129,11 @@ function ModuleNav({ mode, active, caps }: { mode: ShellMode; active: string; ca
 
 /** Appbuilder Personal: one list for one person (personal/nav.ts) instead of the Dev mode and User mode menus */
 function PersonalNav({ edition, active }: { edition: Edition; active: string }) {
+  // a paired phone lists what it can use; the server refuses the rest
+  const device = usePlatform((s) => s.session?.device === true)
   return (
     <>
-      {personalNav(edition).map((g, i) => (
+      {personalNav(edition, device).map((g, i) => (
         <div key={g.key} className="flex flex-col gap-0.5" data-testid={`personal-nav-${g.key}`}>
           <div className={cn('mb-0.5 px-2.5 text-[10.5px] font-semibold uppercase tracking-wider text-muted-foreground/80', i > 0 && 'mt-3')}>{g.label}</div>
           {g.items.map((n) => (

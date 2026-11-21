@@ -16,7 +16,8 @@
  *   POST   /api/v1/assistant/chats/:id/decision   { callId, decision: 'approve' | 'reject' }
  *   GET    /api/v1/assistant/audit?limit=         every model call and tool call, newest first
  *
- * Personal only: outside Personal every route answers 404.
+ * Changing the settings, the skills and the index is done on the computer (pass: 'full'): a paired phone chats, approves
+ * and reads, it does not configure. Personal only: outside Personal every route answers 404.
  */
 import { HttpError } from '../contracts.ts'
 import type { Ctx, Router, SqlDb } from '../contracts.ts'
@@ -174,7 +175,7 @@ export function assistantRoutes(router: Router, services: CoreServices): void {
     await d.exec(`INSERT INTO ${S()} (id, data) VALUES ('settings', $1) ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data, modified_on = now()`, [JSON.stringify(next)])
     knowledge.forget()
     return overview(d)
-  }, { auth: 'user' })
+  }, { auth: 'user', pass: 'full' })
 
   router.add('POST', '/assistant/models', async () => {
     const d = db()
@@ -186,20 +187,20 @@ export function assistantRoutes(router: Router, services: CoreServices): void {
     } catch (e) {
       return { ok: false, problem: e instanceof Error ? e.message : 'The provider cannot be reached.', models: [] }
     }
-  }, { auth: 'user' })
+  }, { auth: 'user', pass: 'full' })
 
-  router.add('POST', '/assistant/skills', async (ctx) => createSkill(db(), services.uid('skill'), body(ctx), TOOL_NAMES), { auth: 'user' })
-  router.add('PUT', '/assistant/skills/:id', async (ctx) => updateSkill(db(), ctx.params.id, body(ctx), TOOL_NAMES), { auth: 'user' })
+  router.add('POST', '/assistant/skills', async (ctx) => createSkill(db(), services.uid('skill'), body(ctx), TOOL_NAMES), { auth: 'user', pass: 'full' })
+  router.add('PUT', '/assistant/skills/:id', async (ctx) => updateSkill(db(), ctx.params.id, body(ctx), TOOL_NAMES), { auth: 'user', pass: 'full' })
   router.add('DELETE', '/assistant/skills/:id', async (ctx) => {
     await deleteSkill(db(), ctx.params.id)
     return { ok: true }
-  }, { auth: 'user' })
+  }, { auth: 'user', pass: 'full' })
 
   router.add('POST', '/assistant/knowledge/rebuild', async (ctx) => {
     const d = db()
     const { settings, raw } = await settingsOf(d)
     return knowledge.refresh(d, ctx.user!, settings, providerOf(settings, raw), { embedMax: 2000 })
-  }, { auth: 'user' })
+  }, { auth: 'user', pass: 'full' })
 
   router.add('POST', '/assistant/knowledge/search', async (ctx) => {
     const d = db()

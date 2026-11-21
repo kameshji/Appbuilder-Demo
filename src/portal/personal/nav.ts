@@ -58,15 +58,19 @@ const GROUPS: PersonalNavGroup[] = [
   },
   {
     key: 'device', label: 'This device', items: [
-      soon('phonesync', Smartphone),
+      { key: 'phonesync', label: 'Phone', icon: Smartphone, route: { page: 'u', id: 'phonesync' }, active: 'phonesync' },
       soon('cloud', Cloud, ['hero', 'superhero']),
       { key: 'backups', label: 'Backups', icon: Archive, route: { page: 'admin', id: 'backups' }, active: 'admin' },
     ],
   },
 ]
 
-/** the navigation of an edition: Free lists no cloud entry */
-export function personalNav(edition: Edition): PersonalNavGroup[] {
+/** what a paired phone lists: the things it can use (the server refuses the rest whatever is listed; devices/index.ts) */
+export const PHONE_NAV = ['home', 'tasks', 'notes', 'clipboard', 'assistant'] as const
+
+/** the navigation of an edition: Free lists no cloud entry. device: the session of a paired phone (use only) */
+export function personalNav(edition: Edition, device = false): PersonalNavGroup[] {
+  if (device) return GROUPS.filter((g) => g.key === 'work').map((g) => ({ ...g, items: g.items.filter((i) => (PHONE_NAV as readonly string[]).includes(i.key)) }))
   return GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => !i.editions || i.editions.includes(edition)) }))
 }
 

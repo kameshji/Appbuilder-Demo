@@ -22,6 +22,9 @@ import http from 'node:http'
 import net from 'node:net'
 import { createApp } from './core/app.ts'
 import { serveStatic } from './core/static.ts'
+import { personalMode } from './core/personal/mode.ts'
+import { phoneAccess } from './core/devices/index.ts'
+import { createPhoneListener } from './core/devices/listener.ts'
 import { log } from './core/util.ts'
 import { startFileLogging } from './core/diagnostics/logger.ts'
 import { loadConfig } from './core/config.ts'
@@ -148,6 +151,28 @@ const server = http.createServer((req, res) => {
   )
 })
 server.requestTimeout = 10 * 60 * 1000
+
+// Appbuilder Personal: the second door for paired phones (HTTPS on the home network, devices/listener.ts). It runs only
+// while phone access is switched on; switching it on and off on the Phone page starts and stops it.
+const phoneListener = personalMode(process.env)
+  ? createPhoneListener(app.services, (req, res) => {
+      app.handle(req, res).then(
+        (handled) => {
+          if (!handled) serveStatic(distDir, req, res)
+        },
+        () => {
+          if (!res.headersSent) res.writeHead(500)
+          res.end()
+        },
+      )
+    }, process.env, (req, socket, head) => app.handleUpgrade(req, socket, head))
+  : null
+if (phoneListener && phoneAccess(app.services).on) {
+  phoneListener.start().then(
+    () => log('info', `Phone access is on: paired phones reach this computer at ${phoneListener.info()?.url}`),
+    (e) => log('warn', `Phone access is on, but its listener did not start: ${e instanceof Error ? e.message : String(e)}`),
+  )
+}
 // the realtime endpoint /api/v1/live (WebSocket); every other upgrade is refused
 server.on('upgrade', (req, socket, head) => {
   // H-A: the session cookie arrives as __Host-ab_session behind a locked https public URL (hosting/cookies.ts)
@@ -194,6 +219,7 @@ async function shutdown(signal: string) {
   log('info', `${signal}: shutting down`)
   server.close()
   server.closeIdleConnections()
+  void phoneListener?.stop()
   const force = setTimeout(() => {
     log('warn', `shutdown took longer than ${hosting.shutdownMs} ms: exiting`)
     process.exit(0)

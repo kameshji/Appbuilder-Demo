@@ -548,6 +548,8 @@ export interface UserContext {
   user: UserDef
   /** H-H: the person's seat pass (licence/seats.ts withPasses); absent for service accounts and API keys of them */
   pass?: 'full' | 'operator' | 'external'
+  /** Appbuilder Personal: this is the session of a paired phone (devices/index.ts): it uses the workspace, it never builds */
+  device?: string
   roles: RoleDef[]
   privileges: EffectivePrivileges
   /**

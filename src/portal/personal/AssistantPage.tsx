@@ -14,6 +14,7 @@ import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
+import { usePlatform } from '@/platform'
 import { idCall } from '../identityApi'
 import { Empty, Segmented, downloadText, errMsg, useToast } from '../kit'
 
@@ -103,6 +104,8 @@ const Row = ({ label, hint, children }: { label: string; hint?: string; children
 
 export function AssistantPage() {
   const { toast } = useToast()
+  // a paired phone chats and approves; skills, tools, the index and the model are set on the computer
+  const device = usePlatform((s) => s.session?.device === true)
   const [tab, setTab] = useState<Tab>('chat')
   const [ov, setOv] = useState<Overview | null>(null)
   const [error, setError] = useState('')
@@ -135,11 +138,11 @@ export function AssistantPage() {
             <span data-testid="assistant-usage">{usageText(ov.today)}</span>.
           </p>
         </div>
-        <Segmented<Tab> label="Part of the assistant" value={tab} onChange={setTab} options={[{ value: 'chat', label: 'Chat' }, { value: 'skills', label: 'Skills' }, { value: 'tools', label: 'Tools' }, { value: 'knowledge', label: 'Knowledge' }, { value: 'settings', label: 'Model and limits' }, { value: 'activity', label: 'Activity' }]} />
+        {!device && <Segmented<Tab> label="Part of the assistant" value={tab} onChange={setTab} options={[{ value: 'chat', label: 'Chat' }, { value: 'skills', label: 'Skills' }, { value: 'tools', label: 'Tools' }, { value: 'knowledge', label: 'Knowledge' }, { value: 'settings', label: 'Model and limits' }, { value: 'activity', label: 'Activity' }]} />}
       </div>
       {!ready && tab === 'chat' && (
         <p className="mb-4 rounded-md border border-border bg-muted px-3 py-2 text-sm" data-testid="assistant-setup-hint">
-          No model is set yet. <button type="button" className="font-medium underline" onClick={() => setTab('settings')}>Choose a model</button> first: one that runs on this device with Ollama, or your own key for an OpenAI-compatible service.
+          {device ? 'No model is set yet. Choose one on the computer: Assistant, then "Model and limits".' : <>No model is set yet. <button type="button" className="font-medium underline" onClick={() => setTab('settings')}>Choose a model</button> first: one that runs on this device with Ollama, or your own key for an OpenAI-compatible service.</>}
         </p>
       )}
       {tab === 'chat' && <ChatTab ov={ov} onUsed={refresh} />}

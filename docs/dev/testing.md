@@ -423,6 +423,8 @@ EXIT_DB_PORT=5435 PUPPETEER_CORE=<folder of puppeteer-core> node scripts/exit-ch
 
 It runs its own licence service, creates and drops the databases `appbuilder_exit_personal` and `appbuilder_exit_personal_lic`, keeps its user-data folder and screenshots under `.sandbox/personal-p1`, and never opens the system browser (links for it are only recorded). Details and results: [personal.md](personal.md).
 
+Phones (package P7, first part): the integration test opens the phone door on 127.0.0.1 and talks to it with a client that accepts only the door's certificate; `node scripts/exit-check/personal-p7.mjs` starts a second, headless browser (Chrome or Edge, `CHROME_PATH`) at phone size that accepts only that certificate's key. Nothing listens on the network of the computer that runs the tests.
+
 The assistant (package P6): `server/core/assistant/run.test.ts` runs the loop against a scripted model; the integration test and `node scripts/exit-check/personal-p6.mjs` start a small scripted model server on 127.0.0.1 that speaks the OpenAI-compatible API. No test uses a real model, a real key or Ollama.
 
 The in-app browser (package P5): `node scripts/exit-check/personal-p5.mjs` serves its own small web site on 127.0.0.1 for the tabs and loads nothing from the internet; it closes and starts the shell once.

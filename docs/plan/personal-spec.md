@@ -1,7 +1,7 @@
 # Appbuilder Personal: specification
 
-Status: written 21 Nov 2026 on branch `claude/personal-edition-1f0fd5`; sections 3 and 14 rewritten the same day for the owner's decisions on licences. Packages P1 to P6 are built (sections 15 to 20). Everything else is planned.
-Every "default chosen, owner may change" is repeated in section 14 and in `docs/decisions.md` (D68 to D84).
+Status: written 21 Nov 2026 on branch `claude/personal-edition-1f0fd5`; sections 3 and 14 rewritten the same day for the owner's decisions on licences. Packages P1 to P6 and the first part of P7 are built (sections 15 to 21). Everything else is planned.
+Every "default chosen, owner may change" is repeated in section 14 and in `docs/decisions.md` (D68 to D85).
 
 ## 1. Goal and non-goals
 
@@ -240,7 +240,7 @@ Every turn and every tool call: time, model, provider, tokens, cost, tool, argum
 
 - **A wrapper app, Android first: Capacitor (MIT). Default chosen, owner may change (O13).** The app ships the existing phone client inside the package, so it runs in a secure context without a server (service worker, camera, encrypted offline store all work), starts cold offline, and talks to the PC over the pinned local connection or to the cloud endpoint.
 - What it does: forms for the tables marked for the phone, tasks, notes, clipboard send and receive, camera and QR capture (existing), a sync screen (last sync, pending items, conflicts).
-- What it does not do: build apps, run automations, run the agent (the PC does; the phone can send the agent a message when connected).
+- What it does not do: build. **The owner's rule (21 Nov 2026): the phone is for use only.** A person runs the apps they made and uses tasks, notes, the clipboard and the assistant there; no Studio, no data model, no changes to automations, no settings. The assistant is used from the phone (it runs on the computer). The server enforces this for a phone's session (section 21, D85).
 - This changes one suite rule for Personal only: "no cold-start offline on phones" (D32) does not apply to the wrapper app, because the data key is held in the phone's keystore instead of being fetched from the server each session. Needs a security review.
 - Needs the owner: a Google Play developer account, real devices for testing. Nothing here has run on a real phone.
 
@@ -368,3 +368,11 @@ The owner asked on 21 Nov 2026 for the assistant to have skills, tools and retri
 Exit checks 1 to 5 pass against a scripted model. Check 6 (Ollama on the device with the network off) was NOT run: no real model answered anything in any test, and no real key was used (21 Nov 2026, Windows 11, Electron 45.4.1). Results and what was not verified: [docs/dev/personal.md](../dev/personal.md).
 
 Built: `server/core/assistant/` (settings, model client, run loop, tools, skills, knowledge index, routes, five tables), `src/portal/personal/AssistantPage.tsx`, `scripts/exit-check/personal-p6.mjs`. Not built from section 7: streaming, stopping a run, automations, reading a browser tab, web search (section 9), a tool that deletes.
+
+## 21. Package P7, first part (P7a): what was built and how it was checked
+
+Built: pairing a phone with a code and a confirmation on the computer, the phone door (a second HTTPS listener for paired phones only, with a certificate made on the computer), and the owner's rule that a phone uses the workspace and never builds, enforced on the server for the phone's session. A phone lists Home, Tasks, Notes, Clipboard and Assistant.
+
+Exit check 1 passes with a typed code. Checks 3 and 4 (offline entry, sync, conflict rules) are NOT BUILT. Check 2 passes only for a test client: the phone app that must pin the certificate does not exist. Check 6 (a real phone) was NOT RUN. The "phone" in every test is a desktop browser at phone size on the same computer and the phone door listened on 127.0.0.1 only (21 Nov 2026, Windows 11, Electron 45.4.1). Results and what was not verified: [docs/dev/personal.md](../dev/personal.md).
+
+Still to build for P7: the phone app (Capacitor, Android) with the certificate pinned and the token in the keystore; offline use and sync with the conflict rules of section 5; the first run on a real phone and a real home network.

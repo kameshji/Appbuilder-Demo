@@ -1,0 +1,141 @@
+/**
+ * Phone (Appbuilder Personal P7; #u-phonesync), on the computer: switch phone access on, pair a phone with a code,
+ * confirm it, and remove phones. The computer decides everything (server/core/devices): a paired phone uses the
+ * workspace and never builds. Nothing here goes to the internet: phones reach this computer on the home network.
+ */
+import { useCallback, useEffect, useState } from 'react'
+import { Smartphone, Trash2 } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Switch } from '@/components/ui/switch'
+import { idCall } from '../identityApi'
+import { ConfirmDialog, Empty, errMsg, useToast } from '../kit'
+
+interface DeviceInfo { id: string; name: string; createdOn: string; lastSeenOn: string | null }
+interface DevicesView { phoneAccess: boolean; listening: { url: string; fingerprint: string } | null; devices: DeviceInfo[]; pending: { id: string; name: string }[]; codeValidUntil: string | null; limit: number }
+interface Pairing { code: string; validUntil: string; url: string; fingerprint: string; qrSvg: string }
+
+/** "1234 5678" */
+export const codeText = (code: string): string => `${code.slice(0, 4)} ${code.slice(4)}`
+/** the fingerprint in groups, so two people can compare it by eye: "ab12 cd34 ..." (the first 16 characters) */
+export const fingerprintText = (fp: string): string => (fp.slice(0, 16).match(/.{1,4}/g) ?? []).join(' ')
+/** the server's QR code (SVG text) as the address of a picture */
+export const qrImage = (svg: string): string => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
+/** seconds a code is still valid, never below 0 */
+export const secondsLeft = (validUntil: string, now = Date.now()): number => Math.max(0, Math.ceil((new Date(validUntil).getTime() - now) / 1000))
+
+export function PhonePage() {
+  const { toast } = useToast()
+  const [view, setView] = useState<DevicesView | null>(null)
+  const [error, setError] = useState('')
+  const [pairing, setPairing] = useState<Pairing | null>(null)
+  const [left, setLeft] = useState(0)
+  const [removing, setRemoving] = useState<DeviceInfo | null>(null)
+  const load = useCallback(() => idCall<DevicesView>('GET', '/devices').then((v) => { setView(v); setError('') }, (e) => setError(errMsg(e))), [])
+  useEffect(() => { void load() }, [load])
+  // while phone access is on: look again every two seconds (a code is used, a phone waits, a phone collected its token)
+  const watching = !!view?.phoneAccess
+  useEffect(() => {
+    if (!watching) return
+    const t = window.setInterval(() => { void load(); if (pairing) setLeft(secondsLeft(pairing.validUntil)) }, 2000)
+    return () => window.clearInterval(t)
+  }, [watching, pairing, load])
+  // the code is used (a phone sent it) or over: stop showing it
+  useEffect(() => { if (pairing && view && (!view.codeValidUntil || left <= 0)) setPairing(null) }, [pairing, view, left])
+
+  const act = async (fn: () => Promise<DevicesView>, done?: string) => {
+    try {
+      setView(await fn())
+      if (done) toast(done)
+    } catch (e) {
+      toast(errMsg(e), 'error')
+      void load()
+    }
+  }
+  const addPhone = async () => {
+    try {
+      const p = await idCall<Pairing>('POST', '/devices/pairing', {})
+      // the list is read again BEFORE the code is shown: the card goes away when the list says the code is used or over,
+      // and a list read before the code was made would say that at once
+      setView(await idCall<DevicesView>('GET', '/devices'))
+      setLeft(secondsLeft(p.validUntil))
+      setPairing(p)
+    } catch (e) {
+      toast(errMsg(e), 'error')
+    }
+  }
+
+  if (error && !view) return <Empty icon={Smartphone} title="Phone" description={error} />
+  if (!view) return <p className="text-sm text-muted-foreground">Loading...</p>
+
+  return (
+    <div data-testid="phone-page">
+      <div className="mb-4">
+        <h1 className="text-xl font-semibold tracking-tight">Phone</h1>
+        <p className="text-sm text-muted-foreground">Use your apps, tasks, notes, clipboard and assistant from your phone while it is on the same network as this computer. A phone uses the workspace; building and settings stay here. The phone app for Android is not released yet.</p>
+      </div>
+
+      <section className="mb-6 rounded-xl border border-border bg-card p-4" data-testid="phone-access">
+        <label className="flex items-center gap-3 text-sm">
+          <span className="min-w-0 flex-1"><span className="block font-medium">Let paired phones connect</span><span className="block text-xs text-muted-foreground">Opens a second, encrypted door of this computer on your home network. Only phones you paired get in. Your computer's firewall may ask once.</span></span>
+          <Switch checked={view.phoneAccess} onCheckedChange={(on) => { setPairing(null); void act(() => idCall<DevicesView>('PUT', '/devices/access', { on })) }} aria-label="Let paired phones connect" data-testid="phone-access-switch" />
+        </label>
+        {view.phoneAccess && (
+          <p className="mt-3 text-xs text-muted-foreground" data-testid="phone-listening">
+            {view.listening ? <>Phones reach this computer at <span className="font-mono text-foreground">{view.listening.url}</span>. Certificate: <span className="font-mono text-foreground">{fingerprintText(view.listening.fingerprint)}</span> ...</> : 'The door could not be opened: this computer has no address on a home network.'}
+          </p>
+        )}
+      </section>
+
+      {view.phoneAccess && (
+        <section className="mb-6 rounded-xl border border-border bg-card p-4" data-testid="phone-pairing">
+          <div className="flex items-center gap-3">
+            <span className="min-w-0 flex-1 text-sm"><span className="block font-medium">Add a phone</span><span className="block text-xs text-muted-foreground">Shows a code for two minutes. It works once.</span></span>
+            <Button size="sm" onClick={() => void addPhone()} disabled={view.devices.length >= view.limit} data-testid="phone-add">{pairing ? 'New code' : 'Add a phone'}</Button>
+          </div>
+          {pairing && (
+            <div className="mt-4 flex flex-wrap items-center gap-5" data-testid="phone-code-card">
+              {/* shown as a picture, never put into the page as markup: a picture cannot run anything */}
+              <img src={qrImage(pairing.qrSvg)} alt="Pairing code for the phone app" className="size-40 rounded-lg border border-border bg-white p-2" data-testid="phone-qr" />
+              <div>
+                <p className="text-xs text-muted-foreground">Type this on the phone (or scan the code with the phone app):</p>
+                <p className="my-1 font-mono text-3xl font-semibold tracking-widest" data-testid="phone-code">{codeText(pairing.code)}</p>
+                <p className="text-xs text-muted-foreground">Valid for {left} more second{left === 1 ? '' : 's'}.</p>
+              </div>
+            </div>
+          )}
+          {view.pending.map((p) => (
+            <div key={p.id} className="mt-4 flex flex-wrap items-center gap-3 rounded-lg border border-primary/40 bg-primary/5 p-3" data-testid="phone-pending">
+              <span className="min-w-0 flex-1 text-sm">A phone called <span className="font-medium">{p.name}</span> wants to connect. Confirm only if this is your phone and you typed the code yourself.</span>
+              <Button size="sm" onClick={() => void act(() => idCall<DevicesView>('POST', `/devices/pending/${encodeURIComponent(p.id)}`, { confirm: true }), `${p.name} is paired.`)} data-testid="phone-confirm">Confirm</Button>
+              <Button size="sm" variant="outline" onClick={() => void act(() => idCall<DevicesView>('POST', `/devices/pending/${encodeURIComponent(p.id)}`, { confirm: false }))} data-testid="phone-refuse">Refuse</Button>
+            </div>
+          ))}
+        </section>
+      )}
+
+      <section data-testid="phone-devices">
+        <h2 className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Paired phones ({view.devices.length} of {view.limit})</h2>
+        {view.devices.length === 0 ? <p className="text-sm text-muted-foreground">No phone is paired.</p> : (
+          <ul className="divide-y divide-border rounded-xl border border-border bg-card">
+            {view.devices.map((d) => (
+              <li key={d.id} className="flex items-center gap-3 px-4 py-2.5 text-sm" data-testid="phone-device">
+                <Smartphone className="size-4 text-muted-foreground" />
+                <span className="min-w-0 flex-1"><span className="block font-medium">{d.name}</span><span className="block text-xs text-muted-foreground">Paired {new Date(d.createdOn).toLocaleDateString()}{d.lastSeenOn ? `, last used ${new Date(d.lastSeenOn).toLocaleString()}` : ', not used yet'}</span></span>
+                <Button variant="ghost" size="icon-sm" aria-label={`Remove ${d.name}`} title="Remove" onClick={() => setRemoving(d)} data-testid="phone-remove"><Trash2 /></Button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+      <ConfirmDialog
+        open={!!removing}
+        onOpenChange={(o) => { if (!o) setRemoving(null) }}
+        title={`Remove "${removing?.name ?? ''}"?`}
+        description="The phone is signed out at once and cannot connect any more. To use it again it must be paired again."
+        confirmLabel="Remove"
+        destructive
+        onConfirm={() => { const d = removing; setRemoving(null); if (d) void act(() => idCall<DevicesView>('DELETE', `/devices/${encodeURIComponent(d.id)}`), `${d.name} was removed.`) }}
+      />
+    </div>
+  )
+}

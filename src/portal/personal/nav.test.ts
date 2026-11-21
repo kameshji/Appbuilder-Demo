@@ -7,6 +7,8 @@ import { PERSONAL_HIDDEN, personalNav } from './nav'
 import { atLimit, boardAddress, countText } from './WhiteboardsPage'
 import { areaRect, tabLabel } from './BrowserPage'
 import { argLines, toolOutcome, usageText } from './AssistantPage'
+import { codeText, fingerprintText, qrImage, secondsLeft } from './PhonePage'
+import { codeDigits, readStoredDevice } from './PhoneConnect'
 import { broughtItems, canCopy, clipCountText, clipDataAddress, sizeText } from './ClipboardPage'
 
 const keys = (e: 'free' | 'hero' | 'superhero') => personalNav(e).flatMap((g) => g.items.map((i) => i.key))
@@ -58,6 +60,32 @@ describe('Appbuilder Personal navigation', () => {
     // so is the Clipboard (P4)
     expect(moduleByKey('clipboard')).toMatchObject({ status: 'live', route: { page: 'u', id: 'clipboard' } })
     expect(personalNav('free').flatMap((g) => g.items).find((i) => i.key === 'clipboard')).toMatchObject({ route: { page: 'u', id: 'clipboard' }, active: 'clipboard' })
+  })
+  it('a paired phone (P7) lists what it can use and nothing that builds; the Phone page and the connect screen', () => {
+    for (const e of ['free', 'hero', 'superhero'] as const) {
+      const phone = personalNav(e, true)
+      expect(phone.map((g) => g.key)).toEqual(['work'])
+      expect(phone[0]!.items.map((i) => i.key)).toEqual(['home', 'tasks', 'notes', 'clipboard', 'assistant'])
+      expect(phone[0]!.items.some((i) => i.soon)).toBe(false)
+    }
+    // nothing of the Build group, no whiteboards, no browser, no phone management, no cloud, no backups
+    const all = personalNav('superhero').flatMap((g) => g.items.map((i) => i.key))
+    const phoneKeys = personalNav('superhero', true).flatMap((g) => g.items.map((i) => i.key))
+    for (const k of ['apps', 'tables', 'datamodel', 'flows', 'dashboards', 'printtemplates', 'templates', 'phonesync', 'backups', 'cloud', 'browser', 'whiteboards']) {
+      expect(all, k).toContain(k)
+      expect(phoneKeys, k).not.toContain(k)
+    }
+    expect(moduleByKey('phonesync')).toMatchObject({ status: 'live', label: 'Phone', route: { page: 'u', id: 'phonesync' } })
+    expect(codeText('12345678')).toBe('1234 5678')
+    expect(qrImage('<svg xmlns="http://www.w3.org/2000/svg"><rect/></svg>')).toBe('data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%3E%3Crect%2F%3E%3C%2Fsvg%3E')
+    expect(fingerprintText('ab12cd34ef56ab78' + 'f'.repeat(48))).toBe('ab12 cd34 ef56 ab78')
+    expect(secondsLeft('2026-11-21T10:02:00.000Z', Date.parse('2026-11-21T10:00:30.400Z'))).toBe(90)
+    expect(secondsLeft('2026-11-21T10:02:00.000Z', Date.parse('2026-11-21T10:05:00.000Z'))).toBe(0)
+    expect(codeDigits(' 1234 5678 ')).toBe('12345678')
+    expect(codeDigits('1234-5678')).toBe('12345678')
+    for (const v of ['', '1234567', '123456789', 'abcdefgh']) expect(codeDigits(v), v).toBe('')
+    expect(readStoredDevice(JSON.stringify({ deviceId: 'dev_1', token: 'abd_x', name: 'P' }))).toEqual({ deviceId: 'dev_1', token: 'abd_x', name: 'P' })
+    for (const v of [null, '', 'not json', '{}', JSON.stringify({ deviceId: 'x', token: 'abd_x' }), JSON.stringify({ deviceId: 'dev_1', token: 'other' }), '[]', 'null']) expect(readStoredDevice(v), String(v)).toBeNull()
   })
   it('the Assistant page (P6): live; today\'s usage; a tool call as lines a person can check before approving; what happened to it', () => {
     expect(moduleByKey('assistant')).toMatchObject({ status: 'live', route: { page: 'u', id: 'assistant' } })

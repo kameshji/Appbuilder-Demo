@@ -437,6 +437,8 @@ export interface Session {
   expiresOn: string
   /** server mode: the environment this session's privileges belong to */
   environmentId?: string
+  /** Appbuilder Personal: the session of a paired phone (use only: no building, no settings) */
+  device?: boolean
 }
 export type DataOp = 'create' | 'read' | 'update' | 'delete'
 
@@ -532,7 +534,7 @@ export interface WorkspaceState {
   /** null when signed out (server mode). Demo mode: always the run-as user. */
   session: Session | null
   /** Appbuilder Personal only (from GET /status): the one-person shell and its edition; absent in the suite */
-  product?: { kind: 'personal'; edition: 'free' | 'hero' | 'superhero'; activated: boolean }
+  product?: { kind: 'personal'; edition: 'free' | 'hero' | 'superhero'; activated: boolean; phoneDoor?: boolean }
   storage: { kind: StorageAdapter['kind'] | 'postgres'; location: string }
   apps: AppMeta[]
   tables: TableDef[]

@@ -18,6 +18,7 @@ import { NewPasswordFields, PasswordInput, passwordsValid } from './PasswordFiel
 import { useTheme } from './theme'
 import { setMinPassword } from './security'
 import { ActivationScreen } from './personal/ActivationScreen'
+import { PhoneConnect } from './personal/PhoneConnect'
 import { CodeInput, RecoveryCodes, TotpEnrolment } from './Identity'
 import {
   acceptInvitation, checkInvitation, checkResetToken, confirmEmail, forgotPassword, identityInfo, linkFromHash, resetPassword, sendSignInCode,
@@ -615,7 +616,8 @@ export function AuthGate({ children }: { children: ReactNode }) {
     if (setup.incompatible) return <ToastProvider><DatabaseProblem incompatible /></ToastProvider>
     if (setup.needsDatabase || setup.needsAdmin) return <ToastProvider><SetupWizard /></ToastProvider>
     if (setup.unavailable && !session) return <ToastProvider><DatabaseProblem incompatible={false} /></ToastProvider>
-    if (!session) return <ToastProvider><LoginScreen /></ToastProvider>
+    // Appbuilder Personal, opened through the phone door: a phone pairs, it has no password sign-in
+    if (!session) return <ToastProvider>{product?.kind === 'personal' && product.phoneDoor ? <PhoneConnect /> : <LoginScreen />}</ToastProvider>
     if (session.user.mustChangePassword) return <ToastProvider><ForcedPasswordChange /></ToastProvider>
     if (session.user.mfaEnrolmentRequired) return <ToastProvider><ForcedEnrolment /></ToastProvider>
     // Appbuilder Personal, not activated: nothing but the activation screen (the server refuses everything else)

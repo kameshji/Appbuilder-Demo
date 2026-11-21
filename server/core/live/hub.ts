@@ -37,6 +37,7 @@ import type { ChatPushMessage } from '../../../src/platform/chat-protocol.ts'
 import { chatTopic, chatTypingTopic, parseChatTopic } from '../../../src/platform/chat-protocol.ts'
 import { SESSION_COOKIE } from '../../../src/platform/http.ts'
 import { cookieValue, originProblem } from '../router.ts'
+import { isPhoneRequest, phoneHosts } from '../devices/index.ts'
 import type { CoreServices } from '../services.ts'
 import { hashToken, toUserDef, userContextFor } from '../auth.ts'
 import { allColumns } from '../data.ts'
@@ -897,7 +898,8 @@ export function createLiveHub(services: CoreServices, opts: LiveHubOptions = {})
       if (closing) return reject(socket, 503, 'The server is stopping.')
       if (String(req.headers.upgrade ?? '').toLowerCase() !== 'websocket') return reject(socket, 400, 'Expected a WebSocket upgrade.')
       // same Host/Origin rules as HTTP, plus: the Origin header is required (the CSRF-equivalent check, see above)
-      const problem = originProblem(req, opts.allowAnyHost, allowedHosts)
+      // Appbuilder Personal: through the phone door the request carries that door's address (devices/listener.ts lets only a paired phone's session get here)
+      const problem = isPhoneRequest(req) ? originProblem(req, false, phoneHosts(services)) : originProblem(req, opts.allowAnyHost, allowedHosts)
       if (problem) return reject(socket, 403, problem)
       if (req.headers.origin === undefined) return reject(socket, 403, 'Cross-origin requests are not allowed.')
       if (!services.ready()) return reject(socket, 503, 'The database is not configured yet.')

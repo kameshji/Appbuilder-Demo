@@ -263,11 +263,11 @@ export const MODULES: readonly ModuleEntry[] = [
     ],
   },
   {
-    key: 'phonesync', label: 'Phone and sync', icon: Smartphone, modes: ['user'], status: 'soon', phase: 'personal', product: 'personal',
-    tagline: 'Log data on your phone and sync it with this computer.',
+    key: 'phonesync', label: 'Phone', icon: Smartphone, modes: ['user'], status: 'live', route: { page: 'u', id: 'phonesync' }, phase: 'personal', product: 'personal',
+    tagline: 'Use your apps, tasks, clipboard and assistant from your phone.',
     details: [
-      'Pair a phone with a code on the screen; sync over the same Wi-Fi or a cable, with nothing sent to the cloud.',
-      'Entries made away from the computer are kept on the phone and sent when it is back.',
+      'Pair a phone with a code on the screen and confirm it here; it connects over your home network, with nothing sent to the cloud.',
+      'A phone uses the workspace. Building apps, automations and settings stay on the computer.',
     ],
   },
   {

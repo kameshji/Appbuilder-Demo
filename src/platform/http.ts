@@ -114,6 +114,8 @@ export interface StatusResponse {
   edition?: 'free' | 'hero' | 'superhero'
   /** false: nothing but activation works (the portal shows the activation screen) */
   activated?: boolean
+  /** Appbuilder Personal: this page was opened through the computer's phone door (pairing instead of a sign-in) */
+  phoneDoor?: boolean
   /** admins only: default store description for the UI, e.g. "PostgreSQL 16.4 at 127.0.0.1:5432/appbuilder" */
   storage?: { kind: 'postgres'; location: string } | null
   /** admins only */

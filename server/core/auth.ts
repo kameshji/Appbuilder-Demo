@@ -3,6 +3,7 @@
  *   GET  /status            POST /setup/database      POST /setup/admin
  *   POST /auth/login        POST /auth/logout         GET  /auth/session      POST /auth/password
  */
+import { isPhoneRequest } from './devices/index.ts'
 import { createHash, randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { HttpError } from './contracts.ts'
@@ -426,6 +427,8 @@ export function authRoutes(router: ApiRouter, services: CoreServices): void {
       out.product = 'personal'
       out.edition = personal.edition
       out.activated = personal.activated
+      // opened through the phone door: the client shows the pairing screen instead of the sign-in (devices/index.ts)
+      if (isPhoneRequest(ctx.req)) out.phoneDoor = true
     }
     // details (host, port, database name, server version, error text naming them) for administrators only
     if (ctx.user?.privileges.isAdmin && !ctx.user.user.mustChangePassword) {

@@ -1,6 +1,6 @@
 # Appbuilder Personal in the code
 
-Plan and decisions: [personal-spec.md](../plan/personal-spec.md), decisions D68 to D84. This page describes what is built (packages P1 to P6) and how it was checked. Everything else in the specification is not built.
+Plan and decisions: [personal-spec.md](../plan/personal-spec.md), decisions D68 to D85. This page describes what is built (packages P1 to P6 and the first part of P7) and how it was checked. Everything else in the specification is not built.
 
 Appbuilder Personal is the same server and portal as the suite, started in another mode. The suite is unchanged when the mode is off.
 
@@ -146,6 +146,51 @@ Not verified, or not built:
 - The web site side does not exist: sign-up, purchase, the email, and the step that puts a stamp into each download.
 - macOS and Linux: not run. The packaging script is Windows only.
 - The licence key list of the build is empty in the repository; the packaged-copy check writes the test key into the copy it tests.
+
+## Package P7a: a paired phone that uses the workspace and never builds
+
+The owner's rule (21 Nov 2026): on the phone a person runs the apps they made and uses tasks, the clipboard, the assistant and the like; no development work there (no Studio, no changes to automations). This part of package P7 builds that rule, pairing, and the phone door. **It does not build the phone app, offline use or sync** (see the end).
+
+### What it is
+
+- **Pairing** (`server/core/devices/index.ts`): the person switches phone access on and asks for a code on the computer (8 digits, 2 minutes, usable once, 5 wrong tries end it). The phone sends the code and its name; the computer shows the name and the person confirms or refuses there; the phone then collects a device token, once. With the token the phone opens a session whenever it needs one. At most 5 phones. Removing a phone ends its session and its token at once. Kept in `<workspace>/devices.json`: names and hashes of tokens, never a token, a code or a key.
+- **A phone uses, it never builds.** A phone's session is the person's own with two limits set on the server (`phoneLimits`, `deviceRefusal`): the suite's Operator pass (no maker route, no design route, nothing flagged `pass: 'full'`) and no administrator route. The limit belongs to the session, not to the door it came through. Reading the design of an app stays allowed, because running an app needs it. The assistant on a phone chats, approves and reads; its settings, skills and index are changed on the computer.
+- **The phone door** (`server/core/devices/listener.ts`): a second listener of the server, HTTPS, on the computer's address on the home network, running only while phone access is on. Through it only paired phones get in (`phoneGate`): a route that needs a sign-in needs a phone's session there (the computer's own session is refused), the password sign-in, the setup and activation do not exist there, and the realtime socket is given to a paired phone's session only. A request there must carry that door's address in its Host header.
+- **The certificate** (`cert.ts`): made on the computer (ECDSA P-256, self-signed, 10 years; the DER is written by this file because Node cannot make certificates). Its key is stored sealed in the workspace. A phone is meant to accept exactly this certificate by its fingerprint, which the pairing code carries (pinning), so nothing depends on a certificate authority.
+- **Pages**: on the computer `src/portal/personal/PhonePage.tsx` (`#u-phonesync`: the switch, the address and certificate, the code with a QR code, confirm, the list, remove). On the phone `PhoneConnect.tsx` (shown instead of the sign-in when the page came through the phone door: code and name, wait for the computer, then in) and the usage-only menu (`personalNav(edition, true)`: Home, Tasks, Notes, Clipboard, Assistant).
+
+### Tests and checks (P7a)
+
+| What | Where |
+|---|---|
+| The certificate (parsed by Node, a real TLS connection), the devices file, the two rules of the router, the address on the home network | `server/core/devices/devices.integration.test.ts` (unit part) |
+| A real install with the phone door on 127.0.0.1 and a client that pins the fingerprint: off by default, the door, pairing (wrong, used, expired code; confirm; refuse; the token once), a phone's session, **every route of the server that builds or administers asked as a phone (all refused)**, replace and remove, five phones, switching off | the same file, with `APPBUILDER_TEST_DB` |
+| The phone's menu, the Phone page and connect screen texts | `src/portal/personal/nav.test.ts` |
+| The computer (real Electron) and a second browser at phone size | `scripts/exit-check/personal-p7.mjs` |
+
+### Package P7 exit checks: results (21 Nov 2026, Windows 11, Electron 45.4.1)
+
+| # | Check (spec section 13) | Result | How |
+|---|---|---|---|
+| 1 | Pair with a code; a wrong or expired one is refused | pass | run: integration test (wrong, used, expired, five wrong tries); `personal-p7.mjs` H2, H3 with the code typed. Scanning the QR code was NOT run (no phone app, no camera) |
+| 2 | The phone refuses a PC with another certificate | **partly** | run: the test's own client refuses another fingerprint, and the check's browser was started to accept only this certificate's key. The phone app that must do this does not exist |
+| 3 | Offline entry on the phone, then sync: rows appear once | **not built** | no offline use and no sync in this part |
+| 4 | Each conflict rule has a test | **not built** | no sync |
+| 5 | Removing a device makes its stored data undecryptable | **not built for data** | run: removing a phone ends its session and token at once (integration test, H7). Nothing is stored on the phone yet except the token, which the phone forgets when it is refused |
+| 6 | Real-device run | **NOT RUN** | no phone, no phone app |
+
+The owner's rule, run: a phone is refused on every one of the server's building and administering routes (each asked, more than 100); on the phone-size browser the menu lists only Home, Tasks, Notes, Clipboard and Assistant; a table, an app, an automation, the assistant's settings and phone management asked from the phone are refused, and the person at the computer still does all of it (H4). Using, run (H5, H6): a clip kept on the phone is on the computer, Tasks and Notes open, the sample app runs with its data, live updates work, the assistant asks on the phone and the approved task is there.
+
+Not verified, or not built:
+- **There is no phone app.** The "phone" in every test is a desktop browser at phone size on the same computer. A real phone's browser would show a certificate warning for this door (a browser cannot pin a certificate), so a real phone needs the wrapper app of section 12 (Capacitor, Android), which is not built. Until it exists this package cannot be used from a real phone in a way I would recommend.
+- **The home network was never used.** In every test the phone door listens on 127.0.0.1. Listening on the computer's real address, the Windows firewall question, Wi-Fi isolation in routers, and a changing address (DHCP) were not tried. When the address changes, paired phones need the new address; nothing tells them (no discovery).
+- **Offline use and sync are not built**: no entries without the computer, no conflict rules, nothing kept on the phone. The phone works only while it reaches the computer.
+- The device token is kept in the browser's storage on the phone. In the app it belongs in the phone's keystore. Not built.
+- The pages are the portal's pages at phone width. The sample app is a desktop-size app shown scaled down; nothing was changed for small screens in this package. Touch gestures were not exercised (clicks were sent by script).
+- A phone's session ends after the suite's idle time and is opened again with the token without asking; a time limit for a pairing itself is not built (a phone stays paired until removed).
+- Cable (USB) access: not built. iPhone: not planned.
+- Whiteboards and other pages are reachable on a phone by address although they are not in its menu; the server allows drawing there (it is use, not building). Not tried on a small screen.
+- Security review: this opens a listener on the home network. It was built to let only paired phones in and was tested for that on one computer; it has had no outside review, and none of it is a claim of compliance with anything.
 
 ## Package P6: the assistant (tools, skills, knowledge)
 

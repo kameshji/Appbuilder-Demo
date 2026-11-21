@@ -22,6 +22,7 @@ import { readOnlyGateFor } from './hosting/read-only.ts'
 import { cloudRouteRefusal, personalFor, personalLocked } from './personal/edition.ts'
 import { hostingRoutes } from './hosting/routes.ts'
 import { passRefusal } from './licence/seats.ts'
+import { deviceRefusal, isPhoneRequest, phoneGate, phoneHosts } from './devices/index.ts'
 
 /** default JSON body limit; a route's maxBodyMB overrides it (JSON and raw bodies alike) */
 export const JSON_LIMIT_BYTES = 2 * 1024 * 1024
@@ -433,7 +434,8 @@ export function createRouter(services: Services, opts: RouterOptions = {}): ApiR
       lingerClose(req, res)
     }
     try {
-      const problem = originProblem(req, opts.allowAnyHost, allowedHosts)
+      // Appbuilder Personal: a request through the phone listener carries that listener's address, and no other
+      const problem = isPhoneRequest(req) ? originProblem(req, false, phoneHosts(services)) : originProblem(req, opts.allowAnyHost, allowedHosts)
       if (problem) throw new HttpError(403, 'denied', problem)
       const method = (req.method ?? 'GET').toUpperCase()
       // API keys (package I): a request with Authorization: Bearer carries no cookie authority, so no CSRF header is needed
@@ -509,6 +511,9 @@ export function createRouter(services: Services, opts: RouterOptions = {}): ApiR
         const user = await resolveSession(ctx, { allowNoEnvironment: route.opts.noEnvironment })
         if (!user) throw new HttpError(401, 'unauthenticated', 'Please sign in.')
         ctx.environmentId = user.environmentId
+        // Appbuilder Personal: a paired phone uses the workspace; it never builds or administers (devices/index.ts)
+        const deviceDenied = deviceRefusal(route.opts, method, user)
+        if (deviceDenied) throw deviceDenied
         if (route.opts.auth === 'maker' && !user.privileges.isMaker) throw new HttpError(403, 'denied', 'Only makers can do this.')
         if (user.user.mustChangePassword && !route.opts.allowPendingPasswordChange) {
           throw new HttpError(403, 'password_change_required', 'You must change your password before you can continue.')
@@ -535,6 +540,10 @@ export function createRouter(services: Services, opts: RouterOptions = {}): ApiR
         }
         if (ctx.user) ctx.environmentId = ctx.user.environmentId
       }
+
+      // Appbuilder Personal: through the phone listener only paired phones get in (and the few pairing routes)
+      const gated = phoneGate(req, routeKey, route.opts, ctx.user)
+      if (gated) throw gated
 
       // body (limit: the route's maxBodyMB, else 2 MB for JSON / 25 MB for raw)
       const routeLimit = route.opts.maxBodyMB !== undefined ? route.opts.maxBodyMB * 1024 * 1024 : route.opts.raw ? DEFAULT_RAW_MB * 1024 * 1024 : JSON_LIMIT_BYTES
