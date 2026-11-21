@@ -18,7 +18,7 @@ import fs from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { SqlDb } from '../core/contracts.ts'
 import {
-  GRACE_MS, INSTALL_KEY_RE, parseCheckRequest, signAnswer,
+  graceFor, INSTALL_KEY_RE, parseCheckRequest, signAnswer,
   type CheckRequest, type LicencePayload, type LicenceStatus, type SigningKey,
 } from '../core/licence/answer.ts'
 import { getOrg, hashKey, tables, type OrgRow } from './store.ts'
@@ -69,7 +69,7 @@ function payload(req: CheckRequest, now: number, org: OrgRow | null, d: Pick<Lic
     paidUntil: org?.kind === 'subscription' ? (org.paidUntil?.toISOString() ?? null) : null,
     maintenanceUntil: org?.kind === 'lifetime' ? (org.maintenanceUntil?.toISOString() ?? null) : null,
     noticeDays: org ? (org.state === 'active' ? org.noticeDays : org.stateNoticeDays) : 0,
-    readOnlyFrom: d.readOnlyFrom, message: d.message, issuedAt: t, validUntil: new Date(now + GRACE_MS).toISOString(), serverTime: t, nonce: req.nonce,
+    readOnlyFrom: d.readOnlyFrom, message: d.message, issuedAt: t, validUntil: new Date(now + graceFor(org?.plan)).toISOString(), serverTime: t, nonce: req.nonce,
   }
 }
 

@@ -686,7 +686,8 @@ export function createRemotePlatform(options: RemotePlatformOptions = {}): Platf
     try {
       ws = await call<WorkspaceResponse>('GET', '/workspace')
     } catch (e) {
-      if (e instanceof PlatformError && (e.code === 'password_change_required' || e.code === 'mfa_enrolment_required')) {
+      // (Appbuilder Personal, not activated: signed in, but nothing loads until activation; the portal shows that screen)
+      if (e instanceof PlatformError && (e.code === 'password_change_required' || e.code === 'mfa_enrolment_required' || e.code === 'activation_required')) {
         applyPendingSession(await call<Session>('GET', '/auth/session'))
         return
       }
@@ -724,7 +725,7 @@ export function createRemotePlatform(options: RemotePlatformOptions = {}): Platf
     if (st.setup?.codeIn) setup.codeIn = st.setup.codeIn
     if (st.setup?.platform) setup.platform = st.setup.platform
     // storage details come only to administrators (and with the workspace); keep what we have otherwise
-    const product: WorkspaceState['product'] = st.product === 'personal' ? { kind: 'personal', edition: st.edition === 'superhero' ? 'superhero' : 'hero' } : undefined
+    const product: WorkspaceState['product'] = st.product === 'personal' ? { kind: 'personal', edition: st.edition === 'superhero' || st.edition === 'hero' ? st.edition : 'free', activated: st.activated === true } : undefined
     setState({ setup, product, ...(st.storage ? { storage: st.storage } : {}) })
     return st
   }

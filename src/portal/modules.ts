@@ -280,10 +280,10 @@ export const MODULES: readonly ModuleEntry[] = [
   },
   {
     key: 'cloud', label: 'Cloud', icon: Cloud, modes: ['user'], status: 'soon', phase: 'personal', product: 'personal',
-    tagline: 'Cloud flows, cloud sync and cloud backup (Super Hero edition).',
+    tagline: 'Cloud flows, cloud sync and cloud backup (Hero and Super Hero editions).',
     details: [
       'Each one stays off until you allow it, and says what it stores before you do.',
-      'The Hero edition has no cloud features: everything stays on this device.',
+      'Your tables and files stay on this device; only what you allow is stored in the cloud. The Free edition has no cloud features.',
     ],
   },
 ]

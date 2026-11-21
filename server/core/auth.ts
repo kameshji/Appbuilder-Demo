@@ -419,11 +419,13 @@ export function authRoutes(router: ApiRouter, services: CoreServices): void {
       ok: reachable && !needsAdmin && !incompatible,
       session: ctx.user ? ctx.user.session() : null,
     }
-    // Appbuilder Personal: the portal shows the one-person shell (the edition is no secret: it decides nothing here)
+    // Appbuilder Personal: the portal shows the one-person shell, or the activation screen (neither is a secret, and
+    // neither decides anything here: the router does)
     const personal = personalFor(services)
     if (personal.personal) {
       out.product = 'personal'
       out.edition = personal.edition
+      out.activated = personal.activated
     }
     // details (host, port, database name, server version, error text naming them) for administrators only
     if (ctx.user?.privileges.isAdmin && !ctx.user.user.mustChangePassword) {

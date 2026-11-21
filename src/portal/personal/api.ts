@@ -1,31 +1,55 @@
 /**
- * Server calls of Appbuilder Personal (server/core/personal/edition.ts): the edition, the licence file and consent for
- * cloud storage. The server decides; these only ask.
+ * Server calls of Appbuilder Personal (server/core/personal/edition.ts): activation, the edition and what it allows,
+ * consent for cloud storage. The server decides; these only ask.
  */
 import { idCall } from '../identityApi'
 import type { Edition } from './nav'
 
 export type CloudFeature = 'flows' | 'sync' | 'backup'
 export interface ConsentRecord { at: string; userId: string; version: number }
+export interface Entitlements {
+  tables: number | null
+  flows: number | null
+  whiteboards: number | null
+  cloud: boolean
+  cloudFlows: number
+  marketplaceDiscountPercent: number
+  previewRank: 1 | 2 | 3
+}
 export interface PersonalView {
   personal: boolean
+  activated: boolean
   edition: Edition
   editionLabel: string
-  activated: boolean
+  entitlements: Entitlements
+  updatesUntil: string | null
+  updatesForLife: boolean
   problem: string | null
-  marketplaceDiscountPercent: number
   cloud: { feature: CloudFeature; label: string; available: boolean; consent: ConsentRecord | null }[]
-  licenceId?: string
-  deviceId?: string | null
+  licenceId?: string | null
+  validUntil?: string | null
+  lastCheck?: { at: string; ok: boolean; error: string | null } | null
+  readOnly?: boolean
 }
 
 export const fetchPersonal = () => idCall<PersonalView>('GET', '/personal')
+export const activate = (licenceId: string, installKey: string) => idCall<PersonalView>('POST', '/personal/activate', { licenceId, installKey })
 export const setCloudConsent = (feature: CloudFeature, granted: boolean) => idCall<PersonalView>('PUT', '/personal/cloud-consent', { feature, granted })
-export const installLicenceFile = (file: unknown) => idCall<PersonalView>('POST', '/personal/licence', file)
+/** asks the licence service now (the same check that runs by itself); an upgrade bought a minute ago shows after it */
+export const checkLicenceNow = () => idCall<unknown>('POST', '/install/licence/check', {})
 
 /** what each cloud feature stores, shown before consent (final wording: to be reviewed by a lawyer) */
 export const CLOUD_STORES: Record<CloudFeature, string> = {
   flows: 'Stores the automations you choose to run in the cloud, and the data they act on, on our cloud service, so they can run while this computer is off.',
   sync: 'Stores an encrypted copy of the tables you choose on our cloud service, so your devices can sync when they are not on the same network.',
   backup: 'Stores encrypted backups of this workspace on our cloud service.',
+}
+
+/** "5 tables", "No limit" */
+export const limitText = (n: number | null, what: string): string => (n === null ? 'No limit' : `${n} ${what}`)
+/** the line about updates of an edition */
+export function updatesText(v: Pick<PersonalView, 'edition' | 'updatesUntil' | 'updatesForLife'>): string {
+  if (v.updatesForLife) return 'Updates for life.'
+  if (v.edition === 'hero') return v.updatesUntil ? `Updates until ${v.updatesUntil.slice(0, 10)}.` : 'Updates for 2 years from purchase.'
+  return 'Updates after the Hero and Super Hero editions have them.'
 }

@@ -54,12 +54,14 @@ export interface FlowsDeps {
   /** P2-B print templates (the step document.generate) */
   print?(): import('../print/service.ts').PrintService | undefined
   log(level: 'info' | 'warn' | 'error', msg: string): void
+  /** Appbuilder Personal: how many flows the licence allows (null or absent: no limit) */
+  flowLimit?(): number | null
 }
 
 export type Flows = ReturnType<typeof createFlows>
 
 export function createFlows(deps: FlowsDeps) {
-  const store = createFlowStore({ db: deps.db, meta: deps.meta })
+  const store = createFlowStore({ db: deps.db, meta: deps.meta, limit: deps.flowLimit })
   let approvals: ApprovalsService | null = null
   const engine = createFlowEngine({
     db: deps.db, meta: deps.meta, data: deps.data, forUser: deps.forUser, jobs: deps.kernel.jobs, store,

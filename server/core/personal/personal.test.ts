@@ -1,111 +1,106 @@
 /**
- * Appbuilder Personal, unit level (no database): the licence file, the device id, consent storage and the cloud gate.
+ * Appbuilder Personal, unit level (no database): plans and editions, what each edition allows, the activation lock's
+ * allow-list, the cloud gate, consent storage, the creation limit on tables, the weekly validity of a Personal answer.
  *   npx vitest run server/core/personal
  */
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
-import { generateLicenceKey, loadSigningKey, signAnswer, trustedLicenceKey, type LicencePayload } from '../licence/answer.ts'
-import { deviceId, deviceIdFrom, machineId } from './device.ts'
-import { CLOUD_FEATURES, CONSENT_VERSION, PERSONAL_FILE_NAME, cloudRefusal, personalMode, personalView, readConsent, type PersonalState } from './edition.ts'
-import { DEVICE_ID_RE, PERSONAL_PRODUCT, signPersonalLicence, verifyPersonalLicence, type PersonalLicence } from './licence-file.ts'
+import type { MetaStore } from '../contracts.ts'
+import type { TableDef } from '../../../src/platform/contracts.ts'
+import { GRACE_MS, PERSONAL_GRACE_MS, graceFor, isPersonalPlan } from '../licence/answer.ts'
+import { withTableLimit } from '../limits.ts'
+import { SYSTEM_TABLES } from '../../../src/platform/system-tables.ts'
+import {
+  CLOUD_FEATURES, CONSENT_VERSION, EDITIONS, ENTITLEMENTS, PERSONAL_FILE_NAME, allowedBeforeActivation, cloudRefusal, editionOfPlan, personalLocked, personalMode, personalView,
+  planOfEdition, readConsent, type PersonalState,
+} from './edition.ts'
 
-const PASS = 'test-passphrase-only'
-const k = generateLicenceKey(PASS)
-const signing = loadSigningKey(k.privatePem, PASS)
-const trusted = [trustedLicenceKey(k.publicPem)]
-const DEV = deviceIdFrom('machine-a')
-const lic = (o: Partial<PersonalLicence> = {}): PersonalLicence => ({
-  v: 1, product: PERSONAL_PRODUCT, edition: 'superhero', licenceId: 'lic_abcdef012345', deviceId: DEV, issuedAt: '2026-11-21T00:00:00.000Z', marketplaceDiscountPercent: 10, ...o,
-})
-
-describe('device id', () => {
-  it('is a stable hash of the machine identifier, never the identifier itself', () => {
-    expect(deviceIdFrom('ABC-123')).toMatch(DEVICE_ID_RE)
-    expect(deviceIdFrom('ABC-123')).toBe(deviceIdFrom(' abc-123 '))
-    expect(deviceIdFrom('ABC-123')).not.toBe(deviceIdFrom('ABC-124'))
-    expect(deviceIdFrom('ABC-123')).not.toContain('abc-123')
+describe('plans, editions and what each allows', () => {
+  it('the licence plan names the edition; anything else is not a Personal licence', () => {
+    expect(editionOfPlan('personal-free')).toBe('free')
+    expect(editionOfPlan('personal-hero')).toBe('hero')
+    expect(editionOfPlan('personal-superhero')).toBe('superhero')
+    for (const p of ['standard', 'hero', 'personal-', 'personal-ultra', 'Personal-Hero', '', null, undefined]) expect(editionOfPlan(p), String(p)).toBeNull()
+    for (const e of EDITIONS) expect(editionOfPlan(planOfEdition(e))).toBe(e)
   })
-  it('this computer: an id of the right shape, the same on every call (null only when the system gives no identifier)', () => {
-    const id = deviceId()
-    if (machineId() === null) expect(id).toBeNull()
-    else expect(id).toMatch(DEVICE_ID_RE)
-    expect(deviceId()).toBe(id)
-    // Windows always has a MachineGuid: a null here would leave every Windows install unable to activate
-    if (process.platform === 'win32') expect(id).not.toBeNull()
-  })
-})
-
-describe('licence file', () => {
-  it('verifies a file signed by a trusted key for this device', () => {
-    const r = verifyPersonalLicence(signPersonalLicence(lic(), signing), trusted, DEV)
-    expect(r).toMatchObject({ ok: true, licence: { edition: 'superhero', marketplaceDiscountPercent: 10, licenceId: 'lic_abcdef012345' } })
-    // through a JSON round trip, as stored on disk
-    const stored = JSON.parse(JSON.stringify(signPersonalLicence(lic({ edition: 'hero', marketplaceDiscountPercent: 0 }), signing)))
-    expect(verifyPersonalLicence(stored, trusted, DEV)).toMatchObject({ ok: true, licence: { edition: 'hero' } })
-  })
-  it('refuses another device, an untrusted key, a changed payload and a changed signature', () => {
-    const f = signPersonalLicence(lic(), signing)
-    expect(verifyPersonalLicence(f, trusted, deviceIdFrom('machine-b'))).toEqual({ ok: false, problem: 'other-device' })
-    const other = generateLicenceKey(PASS)
-    expect(verifyPersonalLicence(f, [trustedLicenceKey(other.publicPem)], DEV)).toEqual({ ok: false, problem: 'untrusted-key' })
-    expect(verifyPersonalLicence(f, [], DEV)).toEqual({ ok: false, problem: 'untrusted-key' })
-    // Hero file edited to say Super Hero
-    const hero = signPersonalLicence(lic({ edition: 'hero' }), signing)
-    const forged = { ...hero, payload: Buffer.from(JSON.stringify(lic({ edition: 'superhero' }))).toString('base64') }
-    expect(verifyPersonalLicence(forged, trusted, DEV)).toEqual({ ok: false, problem: 'bad-signature' })
-    expect(verifyPersonalLicence({ ...f, signature: Buffer.alloc(64).toString('base64') }, trusted, DEV)).toEqual({ ok: false, problem: 'bad-signature' })
-    // signed by the attacker's own key but naming the trusted key id
-    const theirs = signPersonalLicence(lic(), loadSigningKey(other.privatePem, PASS))
-    expect(verifyPersonalLicence({ ...theirs, keyId: f.keyId }, trusted, DEV)).toEqual({ ok: false, problem: 'bad-signature' })
-  })
-  it('refuses a suite licence answer signed by the same key, and payloads of the wrong shape', () => {
-    const suite: LicencePayload = {
-      v: 1, licenceId: 'lic_abcdef012345', installId: 'ins_0123456789ab', status: 'active', plan: 'superhero', kind: 'lifetime', seats: { full: 1, operator: 0, external: 0 },
-      paidUntil: null, maintenanceUntil: null, noticeDays: 0, readOnlyFrom: null, message: '', issuedAt: '2026-11-21T00:00:00.000Z', validUntil: '2026-11-24T00:00:00.000Z', serverTime: '2026-11-21T00:00:00.000Z', nonce: 'aaaaaaaaaaaaaaaaaaaa',
+  it('Free: limits and no cloud; Hero and Super Hero: no limits, cloud, and they differ only in cloud flows, discount and preview order', () => {
+    expect(ENTITLEMENTS.free).toMatchObject({ cloud: false, cloudFlows: 0, marketplaceDiscountPercent: 0, previewRank: 3 })
+    for (const k of ['tables', 'flows', 'whiteboards'] as const) {
+      expect(ENTITLEMENTS.free[k], k).toBeGreaterThan(0)
+      expect(ENTITLEMENTS.hero[k], k).toBeNull()
+      expect(ENTITLEMENTS.superhero[k], k).toBeNull()
     }
-    expect(verifyPersonalLicence(signAnswer(suite, signing), trusted, DEV)).toEqual({ ok: false, problem: 'other-product' })
-    const bad = (o: Record<string, unknown>) => verifyPersonalLicence(signPersonalLicence({ ...lic(), ...o } as unknown as PersonalLicence, signing), trusted, DEV)
-    expect(bad({ product: 'appbuilder' })).toEqual({ ok: false, problem: 'other-product' })
-    for (const o of [{ v: 2 }, { edition: 'ultra' }, { licenceId: 'x' }, { deviceId: 'dev_short' }, { issuedAt: 'never' }, { marketplaceDiscountPercent: 101 }, { marketplaceDiscountPercent: -1 }, { marketplaceDiscountPercent: 9.5 }, { marketplaceDiscountPercent: '10' }]) {
-      expect(bad(o), JSON.stringify(o)).toEqual({ ok: false, problem: 'bad-payload' })
-    }
-    for (const f of [null, 'text', 42, [], {}, { alg: 'ed25519' }, { alg: 'rsa', keyId: 'a', payload: 'b', signature: 'c' }, { alg: 'ed25519', keyId: trusted[0]!.id, payload: 'x'.repeat(20_000), signature: 'c' }]) {
-      expect(verifyPersonalLicence(f, trusted, DEV).ok, JSON.stringify(f)?.slice(0, 40)).toBe(false)
-    }
+    expect(ENTITLEMENTS.hero).toMatchObject({ cloud: true, marketplaceDiscountPercent: 0, previewRank: 2 })
+    expect(ENTITLEMENTS.superhero).toMatchObject({ cloud: true, marketplaceDiscountPercent: 10, previewRank: 1 })
+    expect(ENTITLEMENTS.hero.cloudFlows).toBeGreaterThan(0)
+    expect(ENTITLEMENTS.superhero.cloudFlows).toBeGreaterThan(ENTITLEMENTS.hero.cloudFlows)
   })
-})
-
-describe('the cloud gate', () => {
-  const state = (o: Partial<PersonalState>): PersonalState => ({ personal: true, edition: 'hero', activated: false, licence: null, problem: null, deviceId: DEV, consent: { flows: null, sync: null, backup: null }, ...o })
-  const given = { at: '2026-11-21T00:00:00.000Z', userId: 'u1', version: CONSENT_VERSION }
-
-  it('outside Personal: not found; Hero: edition_required whatever the consent file says; Super Hero: per feature, only with consent', () => {
-    for (const f of CLOUD_FEATURES) {
-      expect(cloudRefusal(state({ personal: false }), f)).toMatchObject({ status: 404, code: 'not-found' })
-      expect(cloudRefusal(state({}), f)).toMatchObject({ status: 403, code: 'edition_required' })
-      // consent left over from a Super Hero licence does not open anything in Hero
-      expect(cloudRefusal(state({ consent: { flows: given, sync: given, backup: given } }), f)).toMatchObject({ status: 403, code: 'edition_required' })
-      expect(cloudRefusal(state({ edition: 'superhero' }), f)).toMatchObject({ status: 403, code: 'cloud_consent_required' })
-    }
-    const s = state({ edition: 'superhero', consent: { flows: null, sync: given, backup: null } })
-    expect(cloudRefusal(s, 'sync')).toBeNull()
-    expect(cloudRefusal(s, 'flows')).toMatchObject({ code: 'cloud_consent_required' })
-    expect(cloudRefusal(s, 'backup')).toMatchObject({ code: 'cloud_consent_required' })
-  })
-  it('the view marks cloud features available only in Super Hero and shows the device id to administrators only', () => {
-    expect(personalView(state({}), true).cloud.map((c) => c.available)).toEqual([false, false, false])
-    expect(personalView(state({ edition: 'superhero' }), true).cloud.map((c) => c.available)).toEqual([true, true, true])
-    expect(personalView(state({}), true).deviceId).toBe(DEV)
-    expect(personalView(state({}), false)).not.toHaveProperty('deviceId')
-    expect(personalView(state({ personal: false }), true)).not.toHaveProperty('deviceId')
+  it('a Personal licence answer is valid for a week, a suite answer for 72 hours', () => {
+    expect(PERSONAL_GRACE_MS).toBe(7 * 24 * 3600_000)
+    for (const e of EDITIONS) expect(graceFor(planOfEdition(e))).toBe(PERSONAL_GRACE_MS)
+    for (const p of ['standard', null, undefined, '']) expect(graceFor(p), String(p)).toBe(GRACE_MS)
+    expect(isPersonalPlan('personal-hero')).toBe(true)
+    expect(isPersonalPlan('standard')).toBe(false)
   })
   it('personalMode reads APPBUILDER_PRODUCT', () => {
     expect(personalMode({ APPBUILDER_PRODUCT: 'personal' })).toBe(true)
     expect(personalMode({ APPBUILDER_PRODUCT: ' Personal ' })).toBe(true)
     expect(personalMode({ APPBUILDER_PRODUCT: 'suite' })).toBe(false)
     expect(personalMode({})).toBe(false)
+  })
+})
+
+describe('before activation', () => {
+  it('only status, setup, signing in and activation work', () => {
+    const ok: [string, string][] = [['GET', 'status'], ['POST', 'setup/admin'], ['POST', 'setup/database'], ['POST', 'auth/login'], ['GET', 'auth/session'], ['POST', 'auth/logout'], ['GET', 'personal'], ['POST', 'personal/activate']]
+    for (const [m, p] of ok) expect(allowedBeforeActivation(m, p.split('/')), `${m} ${p}`).toBe(true)
+    const no: [string, string][] = [
+      ['GET', 'workspace'], ['GET', 'tables'], ['POST', 'query'], ['GET', 'data/x/rows'], ['PUT', 'personal/cloud-consent'], ['GET', 'personal/cloud/sync/status'], ['POST', 'personal'],
+      ['GET', 'personal/activate'], ['POST', 'backups'], ['GET', 'install/licence'], ['POST', 'admin/export-data/ticket'], ['POST', 'dashboards/kiosk/query'], ['GET', 'statusx'], ['GET', ''],
+    ]
+    for (const [m, p] of no) expect(allowedBeforeActivation(m, p.split('/').filter(Boolean)), `${m} ${p}`).toBe(false)
+  })
+  it('the suite is never locked', () => {
+    expect(personalLocked({}, 'GET', ['workspace'])).toBeNull()
+  })
+})
+
+describe('the cloud gate', () => {
+  const state = (o: Partial<PersonalState>): PersonalState => {
+    const edition = o.edition ?? 'free'
+    return { personal: true, activated: true, edition, entitlements: ENTITLEMENTS[edition], licenceId: 'lic_abcdef012345', updatesUntil: null, updatesForLife: false, problem: null, consent: { flows: null, sync: null, backup: null }, ...o }
+  }
+  const given = { at: '2026-11-21T00:00:00.000Z', userId: 'u1', version: CONSENT_VERSION }
+  const all = { flows: given, sync: given, backup: given }
+
+  it('outside Personal: not found; not activated: activation_required; Free: edition_required whatever the consent file says', () => {
+    for (const f of CLOUD_FEATURES) {
+      expect(cloudRefusal(state({ personal: false }), f)).toMatchObject({ status: 404, code: 'not-found' })
+      expect(cloudRefusal(state({ activated: false, edition: 'hero', consent: all }), f)).toMatchObject({ status: 403, code: 'activation_required' })
+      expect(cloudRefusal(state({}), f)).toMatchObject({ status: 403, code: 'edition_required' })
+      // consent left over from a paid licence opens nothing in Free
+      expect(cloudRefusal(state({ consent: all }), f)).toMatchObject({ status: 403, code: 'edition_required' })
+    }
+  })
+  it('Hero and Super Hero: per feature, only with consent', () => {
+    for (const edition of ['hero', 'superhero'] as const) {
+      for (const f of CLOUD_FEATURES) expect(cloudRefusal(state({ edition }), f), `${edition} ${f}`).toMatchObject({ status: 403, code: 'cloud_consent_required' })
+      const s = state({ edition, consent: { flows: null, sync: given, backup: null } })
+      expect(cloudRefusal(s, 'sync')).toBeNull()
+      expect(cloudRefusal(s, 'flows')).toMatchObject({ code: 'cloud_consent_required' })
+      expect(cloudRefusal(s, 'backup')).toMatchObject({ code: 'cloud_consent_required' })
+    }
+  })
+  it('the view: cloud available only when activated on a paid edition; licence details for administrators only', () => {
+    expect(personalView(state({}), true).cloud.map((c) => c.available)).toEqual([false, false, false])
+    expect(personalView(state({ edition: 'hero' }), true).cloud.map((c) => c.available)).toEqual([true, true, true])
+    expect(personalView(state({ edition: 'superhero', activated: false }), true).cloud.map((c) => c.available)).toEqual([false, false, false])
+    expect(personalView(state({}), true).licenceId).toBe('lic_abcdef012345')
+    expect(personalView(state({}), false)).not.toHaveProperty('licenceId')
+    expect(personalView(state({ personal: false }), true)).not.toHaveProperty('licenceId')
+    expect(personalView(state({ edition: 'superhero' }), false)).toMatchObject({ editionLabel: 'Super Hero', entitlements: { marketplaceDiscountPercent: 10 } })
   })
 })
 
@@ -124,6 +119,42 @@ describe('consent storage', () => {
   it('consent for an older consent text does not count', () => {
     write({ consent: { flows: { at: '2026-11-21T00:00:00.000Z', userId: 'u1', version: CONSENT_VERSION - 1 }, sync: { at: '2026-11-21T00:00:00.000Z', userId: 'u1', version: CONSENT_VERSION } } })
     expect(readConsent(dir)).toEqual({ flows: null, sync: { at: '2026-11-21T00:00:00.000Z', userId: 'u1', version: CONSENT_VERSION }, backup: null })
+  })
+})
+
+describe('the limit on tables', () => {
+  const sys = SYSTEM_TABLES[0]!.id
+  function fake(limit: () => number | null) {
+    const rows: TableDef[] = []
+    const meta = { tables: { list: async () => rows.slice(), upsert: async (t: TableDef) => { const i = rows.findIndex((x) => x.id === t.id); if (i >= 0) rows[i] = t; else rows.push(t) } } } as unknown as MetaStore
+    return { meta: withTableLimit(meta, limit), rows }
+  }
+  const t = (id: string) => ({ id, name: id }) as TableDef
+
+  it('refuses a new table beyond the limit; existing tables can still change; system tables never count', async () => {
+    const { meta, rows } = fake(() => 2)
+    await meta.tables.upsert(t(sys))
+    await meta.tables.upsert(t('t1'))
+    await meta.tables.upsert(t('t2'))
+    await expect(meta.tables.upsert(t('t3'))).rejects.toMatchObject({ status: 403, code: 'limit_reached', message: expect.stringMatching(/allows 2 tables/) })
+    await meta.tables.upsert({ ...t('t1'), name: 'renamed' } as TableDef)
+    // the core data model can always be installed or repaired
+    await meta.tables.upsert(t(SYSTEM_TABLES[1]!.id))
+    expect(rows.map((r) => r.id)).toEqual([sys, 't1', 't2', SYSTEM_TABLES[1]!.id])
+    expect(rows[1]!.name).toBe('renamed')
+  })
+  it('no limit: nothing is counted or refused; the limit is read at each call (an upgrade applies at once)', async () => {
+    let max: number | null = 1
+    const { meta, rows } = fake(() => max)
+    await meta.tables.upsert(t('t1'))
+    await expect(meta.tables.upsert(t('t2'))).rejects.toMatchObject({ code: 'limit_reached' })
+    max = null
+    for (const id of ['t2', 't3', 't4']) await meta.tables.upsert(t(id))
+    expect(rows.length).toBe(4)
+    // back on Free with more tables than the limit: nothing is taken away, nothing new is added
+    max = 1
+    await meta.tables.upsert({ ...t('t4'), name: 'still editable' } as TableDef)
+    await expect(meta.tables.upsert(t('t5'))).rejects.toMatchObject({ code: 'limit_reached' })
   })
 })
 

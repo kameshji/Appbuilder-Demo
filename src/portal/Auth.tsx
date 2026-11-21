@@ -17,6 +17,7 @@ import { Field, ToastProvider, errMsg, useToast } from './kit'
 import { NewPasswordFields, PasswordInput, passwordsValid } from './PasswordFields'
 import { useTheme } from './theme'
 import { setMinPassword } from './security'
+import { ActivationScreen } from './personal/ActivationScreen'
 import { CodeInput, RecoveryCodes, TotpEnrolment } from './Identity'
 import {
   acceptInvitation, checkInvitation, checkResetToken, confirmEmail, forgotPassword, identityInfo, linkFromHash, resetPassword, sendSignInCode,
@@ -574,6 +575,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
   const mode = usePlatform((s) => s.mode)
   const setup = usePlatform((s) => s.setup)
   const session = usePlatform((s) => s.session)
+  const product = usePlatform((s) => s.product)
   // a link from an email (reset, invitation, email confirmation) is handled before anything else
   const [link, setLink] = useState(() => (mode === 'server' ? linkFromHash() : null))
   // also when the link is opened in a tab that already shows Appbuilder (only the hash changes)
@@ -597,6 +599,8 @@ export function AuthGate({ children }: { children: ReactNode }) {
     if (!session) return <ToastProvider><LoginScreen /></ToastProvider>
     if (session.user.mustChangePassword) return <ToastProvider><ForcedPasswordChange /></ToastProvider>
     if (session.user.mfaEnrolmentRequired) return <ToastProvider><ForcedEnrolment /></ToastProvider>
+    // Appbuilder Personal, not activated: nothing but the activation screen (the server refuses everything else)
+    if (product?.kind === 'personal' && !product.activated) return <ToastProvider><ActivationScreen /></ToastProvider>
   }
   return <>{children}</>
 }

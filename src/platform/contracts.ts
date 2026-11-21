@@ -532,7 +532,7 @@ export interface WorkspaceState {
   /** null when signed out (server mode). Demo mode: always the run-as user. */
   session: Session | null
   /** Appbuilder Personal only (from GET /status): the one-person shell and its edition; absent in the suite */
-  product?: { kind: 'personal'; edition: 'hero' | 'superhero' }
+  product?: { kind: 'personal'; edition: 'free' | 'hero' | 'superhero'; activated: boolean }
   storage: { kind: StorageAdapter['kind'] | 'postgres'; location: string }
   apps: AppMeta[]
   tables: TableDef[]
@@ -578,6 +578,8 @@ export class PlatformError extends Error {
     | ReadOnlyErrorCode
     /** Appbuilder Personal: a cloud feature refused (403: the Hero edition; no consent yet) or not set up in this build (503) */
     | 'edition_required' | 'cloud_consent_required' | 'cloud_not_configured'
+    /** Appbuilder Personal: 403 not activated yet; 403 the licence's limit on tables or flows is reached */
+    | 'activation_required' | 'limit_reached'
   /** the server's request id of the failed call (X-Request-Id): shown as "Reference: ..." so support can find it in the log */
   requestId?: string
   constructor(code: PlatformError['code'], message: string) {

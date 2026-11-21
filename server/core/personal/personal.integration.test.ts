@@ -1,33 +1,38 @@
 /**
- * Appbuilder Personal in a real install, against the sandbox PostgreSQL (docs/plan/personal-spec.md, package P1,
- * exit checks 3 to 5):
+ * Appbuilder Personal in a real install, against the sandbox PostgreSQL, with the real licence service in process (its
+ * own database) and an injected install clock (docs/plan/personal-spec.md, package P1):
  *   APPBUILDER_TEST_DB=postgres://... npx vitest run server/core/personal
- * The suite is unchanged without APPBUILDER_PRODUCT; in Personal the edition is Hero until a licence file verifies;
- * every cloud route is refused on the server in Hero, and in Super Hero until consent is given for that feature.
+ * The suite is unchanged without APPBUILDER_PRODUCT. In Personal: nothing works until activated; a licence that is not
+ * a Personal licence does not activate; Free has limits and no cloud; Hero and Super Hero have cloud features, each
+ * only after consent; an upgrade at the licence service applies at the next check; a week without the licence service
+ * makes the install read-only (reading goes on) until it answers again.
  */
 import fs from 'node:fs'
 import path from 'node:path'
+import type { AddressInfo } from 'node:net'
+import type http from 'node:http'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { PG_URL, SKIP_PG } from '../testdb.ts'
+import { PG_URL, SKIP_PG, createDatabase, dropDatabase, pgServer, testDatabaseName } from '../testdb.ts'
 import { Client, startHarness, type KernelHarness } from '../kernel-testkit.ts'
 import { setQuiet } from '../util.ts'
-import { generateLicenceKey, loadSigningKey } from '../licence/answer.ts'
-import { deviceIdFrom } from './device.ts'
-import { CLOUD_FEATURES, LICENCE_FILE_NAME, PERSONAL_FILE_NAME, cloudEndpoint, personalFor, startPersonal } from './edition.ts'
-import { PERSONAL_PRODUCT, signPersonalLicence, type PersonalLicence } from './licence-file.ts'
+import { LICENCE_READ_ONLY_CODE, readOnlyGateFor } from '../hosting/read-only.ts'
+import { PERSONAL_GRACE_MS, generateLicenceKey, loadSigningKey } from '../licence/answer.ts'
+import { licenceFor, startLicence } from '../licence/index.ts'
+import { runLicenceCli } from '../../licence-service/cli.ts'
+import { createHandler, listen } from '../../licence-service/service.ts'
+import { openDb } from '../../licence-service/store.ts'
+import type { PgDb } from '../../connectors/postgres/db.ts'
+import { isSystemTableId } from '../../../src/platform/system-tables.ts'
+import { ACTIVATION_FILE_NAME, CLOUD_FEATURES, ENTITLEMENTS, PERSONAL_FILE_NAME, allowedBeforeActivation, cloudEndpoint, personalFor, personalLicenceEnv, startPersonal } from './edition.ts'
 
 setQuiet(true)
 if (!PG_URL) process.stderr.write(`[server/core/personal integration] ${SKIP_PG}\n`)
 
 const PASS = 'test-passphrase-only'
-const k = generateLicenceKey(PASS)
-const signing = loadSigningKey(k.privatePem, PASS)
-const DEV = deviceIdFrom('test-machine')
-const lic = (o: Partial<PersonalLicence> = {}): PersonalLicence => ({
-  v: 1, product: PERSONAL_PRODUCT, edition: 'superhero', licenceId: 'lic_abcdef012345', deviceId: DEV, issuedAt: '2026-11-21T00:00:00.000Z', marketplaceDiscountPercent: 10, ...o,
-})
+const DAY = 24 * 3600_000
 const CLOUD_PATHS = CLOUD_FEATURES.map((f) => `/personal/cloud/${f}/status`)
 const code = (r: { data: { error?: { code?: string } } }) => r.data?.error?.code
+const FLOW = (name: string) => ({ name, settings: { concurrency: 'parallel', timeoutMinutes: 60, retentionDays: 30, onError: 'fail' }, trigger: { type: 'manual', inputs: [], from: 'any' }, steps: [{ id: 'a', name: 'A', kind: 'compose', value: '1' }] })
 
 describe.skipIf(!PG_URL)('the suite (no APPBUILDER_PRODUCT) is unchanged', () => {
   let h: KernelHarness
@@ -36,10 +41,10 @@ describe.skipIf(!PG_URL)('the suite (no APPBUILDER_PRODUCT) is unchanged', () =>
   }, 60_000)
   afterAll(async () => { await h?.close() }, 60_000)
 
-  it('status names no product; cloud routes and the Personal write routes do not exist', async () => {
+  it('status names no product; nothing is locked; cloud routes and the Personal write routes do not exist; no limits', async () => {
     const st = await h.admin.get('/status')
-    expect(st.data).not.toHaveProperty('product')
-    expect(st.data).not.toHaveProperty('edition')
+    for (const k of ['product', 'edition', 'activated']) expect(st.data, k).not.toHaveProperty(k)
+    expect((await h.admin.get('/workspace')).status).toBe(200)
     expect((await h.admin.get('/personal')).data).toMatchObject({ personal: false, activated: false })
     for (const p of CLOUD_PATHS) {
       const r = await h.admin.get(p)
@@ -47,107 +52,200 @@ describe.skipIf(!PG_URL)('the suite (no APPBUILDER_PRODUCT) is unchanged', () =>
       // also for somebody who is not signed in: the route does not exist here
       expect((await new Client(h.base).get(p)).status, p).toBe(404)
     }
-    expect((await h.admin.post('/personal/licence', signPersonalLicence(lic(), signing))).status).toBe(404)
+    expect((await h.admin.post('/personal/activate', { licenceId: 'lic_abcdef012345', installKey: 'abl_' + 'a'.repeat(43) })).status).toBe(404)
     expect((await h.admin.req('PUT', '/personal/cloud-consent', { feature: 'sync', granted: true })).status).toBe(404)
-    expect(fs.existsSync(path.join(h.tmp, LICENCE_FILE_NAME))).toBe(false)
+    expect(fs.existsSync(path.join(h.tmp, ACTIVATION_FILE_NAME))).toBe(false)
     expect(() => cloudEndpoint(h.app.services, 'sync')).toThrow(/Unknown API route/)
+    // more tables than the Free edition allows
+    for (let i = 0; i <= ENTITLEMENTS.free.tables!; i++) expect((await h.admin.post('/tables', { displayName: `S ${i}`, name: `SuiteT${i}`, columns: [{ displayName: 'Title', type: 'text' }] })).status, String(i)).toBe(200)
   })
 })
 
-describe.skipIf(!PG_URL)('Appbuilder Personal: edition and the cloud gate (PostgreSQL)', () => {
+describe.skipIf(!PG_URL)('Appbuilder Personal: activation, editions, limits, the cloud gate, the weekly check (PostgreSQL)', () => {
   let h: KernelHarness
-  const env: NodeJS.ProcessEnv = { APPBUILDER_PRODUCT: 'personal', APPBUILDER_LICENCE_PUBLIC_KEY: k.publicPem }
+  let svcDbName = ''
+  let svcEnv: NodeJS.ProcessEnv = {}
+  let svcDb: PgDb
+  let server: http.Server | null = null
+  let port = 0
+  let env: NodeJS.ProcessEnv = {}
+  let now = Date.now()
+  const clock = () => now
+  const k = generateLicenceKey(PASS)
+  const lic: Record<'free' | 'hero' | 'superhero' | 'suite', { id: string; key: string }> = { free: { id: '', key: '' }, hero: { id: '', key: '' }, superhero: { id: '', key: '' }, suite: { id: '', key: '' } }
+  const out: string[] = []
+  const cli = async (...argv: string[]) => {
+    out.length = 0
+    const c = await runLicenceCli(argv, svcEnv, { out: (s) => { out.push(s) }, err: (s) => { out.push(s) } })
+    expect(c, out.join('\n')).toBe(0)
+    return out.join('\n')
+  }
+  const startService = async () => {
+    server = await listen(createHandler({ db: svcDb, key: loadSigningKey(k.privatePem, PASS) }), { host: '127.0.0.1', port })
+    port = (server.address() as AddressInfo).port
+  }
+  const stopService = async () => {
+    const s = server
+    server = null
+    await new Promise<void>((r) => {
+      if (!s) return r()
+      s.close(() => r())
+      s.closeAllConnections()
+    })
+  }
   const cloud = async (c: Client = h.admin) => Promise.all(CLOUD_PATHS.map(async (p) => { const r = await c.get(p); return r.status === 200 ? 200 : `${r.status} ${code(r)}` }))
-  const edition = async () => (await h.admin.get('/personal')).data
+  const personal = async () => (await h.admin.get('/personal')).data
+  const activate = (x: { id: string; key: string }) => h.admin.post('/personal/activate', { licenceId: x.id, installKey: x.key })
+  const table = (i: number | string) => h.admin.post('/tables', { displayName: `P ${i}`, name: `PersT${i}`, columns: [{ displayName: 'Title', type: 'text' }] })
+  /** the server as it starts: Personal with the test clock, the licence client with what activation stored */
+  const restart = () => {
+    startPersonal(h.app.services, { env, licence: { clock } })
+    return startLicence(h.app.services, { env: personalLicenceEnv(h.app.services, env), clock })
+  }
 
   beforeAll(async () => {
+    svcDbName = testDatabaseName('perssvc')
+    await createDatabase(svcDbName)
+    const c = pgServer!
+    svcEnv = { APPBUILDER_LICENCE_DB_URL: `postgres://${encodeURIComponent(c.user)}:${encodeURIComponent(c.password)}@${c.host}:${c.port}/${svcDbName}` }
+    await cli('migrate')
+    svcDb = openDb(svcEnv)
+    const org = async (name: string, ...more: string[]) => {
+      const id = /licence id (lic_[a-z0-9]+)/.exec(await cli('org', 'create', '--name', name, '--kind', 'lifetime', '--full', '1', '--operator', '0', ...more))![1]!
+      return { id, key: /^(abl_\S+)$/m.exec(await cli('key', 'issue', id))![1]! }
+    }
+    lic.free = await org('Free person', '--plan', 'personal-free')
+    lic.hero = await org('Hero person', '--plan', 'personal-hero', '--maintenance-until', '2028-11-21')
+    lic.superhero = await org('Super person', '--plan', 'personal-superhero')
+    lic.suite = await org('Some company', '--plan', 'standard')
+    await startService()
+    env = { APPBUILDER_PRODUCT: 'personal', APPBUILDER_LICENCE_URL: `http://127.0.0.1:${port}`, APPBUILDER_LICENCE_PUBLIC_KEY: k.publicPem }
     h = await startHarness('pers1', { env })
-    // the harness started with this computer's device id: the tests use a fixed one
-    startPersonal(h.app.services, { env, deviceId: DEV })
-  }, 60_000)
-  afterAll(async () => { await h?.close() }, 60_000)
+    restart()
+  }, 120_000)
+
+  afterAll(async () => {
+    await stopService()
+    await svcDb?.close()
+    await h?.close()
+    if (svcDbName) await dropDatabase(svcDbName)
+  }, 120_000)
 
   it('every route under /personal/cloud/ is behind the gate (route option cloud)', () => {
     const cloudRoutes = h.app.router.routes().filter((r) => r.pattern.startsWith('/personal/cloud/'))
     expect(cloudRoutes.length).toBeGreaterThanOrEqual(CLOUD_FEATURES.length)
     expect(cloudRoutes.filter((r) => !r.opts.cloud).map((r) => r.key), 'cloud routes without the gate').toEqual([])
-    // and the gate is used nowhere else by accident
     expect(h.app.router.routes().filter((r) => r.opts.cloud && !r.pattern.startsWith('/personal/cloud/')).map((r) => r.key)).toEqual([])
   })
 
-  it('not activated: Hero; status says so before sign-in; every cloud route is refused with edition_required', async () => {
+  it('not activated: nobody gets in. EVERY route but setup, sign-in and activation answers activation_required', async () => {
     const st = await new Client(h.base).get('/status')
-    expect(st.data).toMatchObject({ product: 'personal', edition: 'hero' })
-    expect(await edition()).toMatchObject({ personal: true, edition: 'hero', editionLabel: 'Hero', activated: false, problem: null, marketplaceDiscountPercent: 0, deviceId: DEV })
-    expect((await edition()).cloud.map((c: { available: boolean }) => c.available)).toEqual([false, false, false])
-    expect(await cloud()).toEqual(['403 edition_required', '403 edition_required', '403 edition_required'])
-    // not signed in: asked to sign in, nothing about the edition
-    expect(await cloud(new Client(h.base))).toEqual(['401 unauthenticated', '401 unauthenticated', '401 unauthenticated'])
-    for (const f of CLOUD_FEATURES) expect(() => cloudEndpoint(h.app.services, f)).toThrow(/Super Hero edition/)
+    expect(st.data).toMatchObject({ product: 'personal', edition: 'free', activated: false })
+    expect(await personal()).toMatchObject({ personal: true, activated: false, problem: null })
+    const anon = new Client(h.base)
+    const wrong: string[] = []
+    let refused = 0
+    for (const r of h.app.router.routes()) {
+      const segments = r.pattern.split('/').filter(Boolean)
+      if (allowedBeforeActivation(r.method, segments)) continue
+      const p = '/' + segments.map((s) => (s.startsWith(':') ? 'x' : s)).join('/')
+      // signed in as the administrator, and not signed in at all: refused before the session is even looked at
+      for (const c of [h.admin, anon]) {
+        const res = await c.req(r.method, p, r.method === 'GET' ? undefined : {})
+        if (res.status !== 403 || code(res) !== 'activation_required') wrong.push(`${r.key}: ${res.status} ${code(res) ?? ''}`)
+      }
+      refused++
+    }
+    expect(wrong).toEqual([])
+    expect(refused).toBeGreaterThan(300)
+    // what stays: the session (signed in, but nothing to load)
+    expect((await h.admin.get('/auth/session')).status).toBe(200)
+    expect(() => cloudEndpoint(h.app.services, 'sync')).toThrow(/not activated/)
+  }, 120_000)
+
+  it('activation is refused for wrong input, an unknown key and a licence that is not a Personal licence; nothing is stored', async () => {
+    const bad = async (body: unknown, msg: RegExp) => {
+      const r = await h.admin.post('/personal/activate', body)
+      expect([r.status, code(r)], JSON.stringify(body)).toEqual([400, 'invalid'])
+      expect(r.data.error.message).toMatch(msg)
+    }
+    await bad({}, /not a licence id/)
+    await bad({ licenceId: 'nope', installKey: lic.free.key }, /not a licence id/)
+    await bad({ licenceId: lic.free.id, installKey: 'secret' }, /not an install key/)
+    await bad({ licenceId: lic.free.id, installKey: 'abl_' + 'x'.repeat(43) }, /could not be verified/)
+    // the hero licence's key with the free licence's id
+    await bad({ licenceId: lic.free.id, installKey: lic.hero.key }, /could not be verified/)
+    await bad({ licenceId: lic.suite.id, installKey: lic.suite.key }, /not an Appbuilder Personal licence/)
+    expect(fs.existsSync(path.join(h.tmp, ACTIVATION_FILE_NAME))).toBe(false)
+    expect(await personal()).toMatchObject({ activated: false })
+    expect((await h.admin.get('/workspace')).status).toBe(403)
+    // somebody who is not signed in cannot activate
+    expect((await new Client(h.base).post('/personal/activate', { licenceId: lic.free.id, installKey: lic.free.key })).status).toBe(401)
+    expect((await h.q<{ n: number }>(`SELECT count(*)::int AS n FROM ab.audit WHERE action = 'personal.activation_failed'`))[0]!.n).toBe(3)
   })
 
-  it('Hero cannot consent to a cloud feature (server side), and can always withdraw', async () => {
-    const r = await h.admin.req('PUT', '/personal/cloud-consent', { feature: 'backup', granted: true })
-    expect([r.status, code(r)]).toEqual([403, 'edition_required'])
+  it('Free: activated, the product opens; the install key is stored sealed; no cloud; limits on tables and flows', async () => {
+    const a = await activate(lic.free)
+    expect(a.status, JSON.stringify(a.data)).toBe(200)
+    expect(a.data).toMatchObject({ activated: true, edition: 'free', editionLabel: 'Free', licenceId: lic.free.id, entitlements: ENTITLEMENTS.free, updatesForLife: false, readOnly: false })
+    expect((await new Client(h.base).get('/status')).data).toMatchObject({ product: 'personal', edition: 'free', activated: true })
+    expect((await h.admin.get('/workspace')).status).toBe(200)
+    const stored = fs.readFileSync(path.join(h.tmp, ACTIVATION_FILE_NAME), 'utf8')
+    expect(stored).toContain(lic.free.id)
+    expect(stored).not.toContain(lic.free.key)
+
+    expect(await cloud()).toEqual(['403 edition_required', '403 edition_required', '403 edition_required'])
+    const c = await h.admin.req('PUT', '/personal/cloud-consent', { feature: 'backup', granted: true })
+    expect([c.status, code(c)]).toEqual([403, 'edition_required'])
     expect(fs.existsSync(path.join(h.tmp, PERSONAL_FILE_NAME))).toBe(false)
     expect((await h.admin.req('PUT', '/personal/cloud-consent', { feature: 'backup', granted: false })).status).toBe(200)
     expect((await h.admin.req('PUT', '/personal/cloud-consent', { feature: 'everything', granted: true })).status).toBe(400)
-    expect((await h.admin.req('PUT', '/personal/cloud-consent', { feature: 'backup', granted: 'yes' })).status).toBe(400)
-    // a consent file written by hand opens nothing in Hero
+    // a consent file written by hand opens nothing in Free
     fs.writeFileSync(path.join(h.tmp, PERSONAL_FILE_NAME), JSON.stringify({ v: 1, consent: Object.fromEntries(CLOUD_FEATURES.map((f) => [f, { at: new Date().toISOString(), userId: 'x', version: 1 }])) }))
-    startPersonal(h.app.services, { env, deviceId: DEV })
+    await restart().check()
     expect(await cloud()).toEqual(['403 edition_required', '403 edition_required', '403 edition_required'])
     fs.rmSync(path.join(h.tmp, PERSONAL_FILE_NAME))
-    startPersonal(h.app.services, { env, deviceId: DEV })
-  })
+    await restart().check()
 
-  it('a licence file that does not verify is refused and changes nothing', async () => {
-    const other = generateLicenceKey(PASS)
-    const good = signPersonalLicence(lic(), signing)
-    const cases: [string, unknown, RegExp][] = [
-      ['another device', signPersonalLicence(lic({ deviceId: deviceIdFrom('another-machine') }), signing), /another device/],
-      ['an untrusted key', signPersonalLicence(lic(), loadSigningKey(other.privatePem, PASS)), /does not trust/],
-      ['a changed payload', { ...signPersonalLicence(lic({ edition: 'hero' }), signing), payload: good.payload }, /changed after it was signed/],
-      ['another product', signPersonalLicence({ ...lic(), product: 'appbuilder' } as unknown as PersonalLicence, signing), /another product/],
-      ['not a licence file', { hello: 'world' }, /not an Appbuilder Personal licence file/],
-    ]
-    for (const [name, body, msg] of cases) {
-      const r = await h.admin.post('/personal/licence', body)
-      expect([r.status, code(r)], name).toEqual([400, 'invalid'])
-      expect(r.data.error.message, name).toMatch(msg)
+    // tables: up to the limit, then refused; an existing table can still change; deleting one makes room
+    // (first-run setup seeds sample tables: they count, and can be deleted like any other)
+    const max = ENTITLEMENTS.free.tables!
+    const have = ((await h.admin.get('/workspace')).data.tables as { id: string }[]).filter((t) => !isSystemTableId(t.id)).length
+    expect(have).toBeLessThan(max - 1)
+    const ids: string[] = []
+    for (let i = have; i < max; i++) {
+      const t = await table(i)
+      expect(t.status, `${i}: ${JSON.stringify(t.data)}`).toBe(200)
+      ids.push(t.data.id)
     }
-    expect(fs.existsSync(path.join(h.tmp, LICENCE_FILE_NAME))).toBe(false)
-    expect(await edition()).toMatchObject({ edition: 'hero', activated: false })
-    expect(await cloud()).toEqual(['403 edition_required', '403 edition_required', '403 edition_required'])
-  })
+    const over = await table('over')
+    expect([over.status, code(over)]).toEqual([403, 'limit_reached'])
+    expect(over.data.error.message).toMatch(new RegExp(`allows ${max} tables`))
+    expect((await h.admin.patch(`/tables/${ids[0]}`, { displayName: 'Renamed' })).status).toBe(200)
+    expect((await h.admin.post(`/tables/${ids[0]}/columns`, { displayName: 'Note', type: 'text' })).status).toBe(200)
+    expect((await h.admin.post(`/data/${ids[0]}/rows`, { values: { Title: 'rows are not limited' } })).status).toBe(200)
+    expect((await h.admin.del(`/tables/${ids[1]}`)).status).toBe(200)
+    expect((await table('again')).status).toBe(200)
+    expect((await table('over2')).status).toBe(403)
 
-  it('a file placed in the workspace by hand is checked the same way at start', async () => {
-    const file = path.join(h.tmp, LICENCE_FILE_NAME)
-    fs.writeFileSync(file, JSON.stringify(signPersonalLicence(lic({ deviceId: deviceIdFrom('another-machine') }), signing)))
-    expect(startPersonal(h.app.services, { env, deviceId: DEV })).toMatchObject({ edition: 'hero', activated: false, problem: expect.stringMatching(/another device/) })
-    fs.writeFileSync(file, '{broken')
-    expect(startPersonal(h.app.services, { env, deviceId: DEV })).toMatchObject({ edition: 'hero', activated: false, problem: expect.stringMatching(/not an Appbuilder Personal licence file/) })
-    // a computer without a machine identifier never verifies a file
-    fs.writeFileSync(file, JSON.stringify(signPersonalLicence(lic(), signing)))
-    expect(startPersonal(h.app.services, { env, deviceId: null })).toMatchObject({ edition: 'hero', activated: false })
-    // no trusted key in the build (the repository's key list is empty): nothing verifies
-    expect(startPersonal(h.app.services, { env: { APPBUILDER_PRODUCT: 'personal' }, deviceId: DEV })).toMatchObject({ edition: 'hero', activated: false, problem: expect.stringMatching(/does not trust/) })
-    fs.rmSync(file)
-    expect(startPersonal(h.app.services, { env, deviceId: DEV })).toMatchObject({ edition: 'hero', activated: false, problem: null })
-  })
+    // flows
+    const fmax = ENTITLEMENTS.free.flows!
+    const fhave = (await h.q<{ n: number }>(`SELECT count(*)::int AS n FROM env_default.ab_flows`))[0]!.n
+    for (let i = fhave; i < fmax; i++) {
+      const f = await h.admin.post('/flows', FLOW(`Flow ${i}`))
+      expect(f.status, `${i}: ${JSON.stringify(f.data)}`).toBe(200)
+    }
+    const fover = await h.admin.post('/flows', FLOW('One too many'))
+    expect([fover.status, code(fover)]).toEqual([403, 'limit_reached'])
+    expect((await h.q<{ n: number }>(`SELECT count(*)::int AS n FROM env_default.ab_flows`))[0]!.n).toBe(fmax)
+  }, 120_000)
 
-  it('an activated Hero licence is still Hero: no cloud', async () => {
-    const r = await h.admin.post('/personal/licence', signPersonalLicence(lic({ edition: 'hero', marketplaceDiscountPercent: 0 }), signing))
-    expect(r.status).toBe(200)
-    expect(r.data).toMatchObject({ edition: 'hero', activated: true, licenceId: 'lic_abcdef012345', marketplaceDiscountPercent: 0 })
-    expect(await cloud()).toEqual(['403 edition_required', '403 edition_required', '403 edition_required'])
-    expect((await h.admin.req('PUT', '/personal/cloud-consent', { feature: 'sync', granted: true })).status).toBe(403)
-  })
-
-  it('Super Hero: each cloud feature is refused until consent for that feature, works with it, stops when withdrawn', async () => {
-    const r = await h.admin.post('/personal/licence', signPersonalLicence(lic(), signing))
-    expect(r.data).toMatchObject({ edition: 'superhero', editionLabel: 'Super Hero', activated: true, marketplaceDiscountPercent: 10 })
-    expect((await new Client(h.base).get('/status')).data).toMatchObject({ product: 'personal', edition: 'superhero' })
+  it('an upgrade to Hero at the licence service applies at the next check: no limits, cloud features each after consent, 2 years of updates', async () => {
+    await cli('plan', 'set', lic.free.id, 'personal-hero')
+    expect((await h.admin.post('/install/licence/check')).status).toBe(200)
+    expect(await personal()).toMatchObject({ activated: true, edition: 'hero', editionLabel: 'Hero', entitlements: ENTITLEMENTS.hero })
+    expect((await table('hero')).status).toBe(200)
+    expect((await h.admin.post('/flows', FLOW('Hero flow'))).status).toBe(200)
     expect(await cloud()).toEqual(['403 cloud_consent_required', '403 cloud_consent_required', '403 cloud_consent_required'])
     expect(() => cloudEndpoint(h.app.services, 'sync')).toThrow(/until you allow it/)
 
@@ -159,33 +257,99 @@ describe.skipIf(!PG_URL)('Appbuilder Personal: edition and the cloud gate (Postg
     expect((await h.admin.get('/personal/cloud/sync/status')).data).toEqual({ feature: 'sync', label: 'Cloud sync', endpointConfigured: false })
     // no endpoint in this build: the one way out says so rather than inventing an address
     expect(() => cloudEndpoint(h.app.services, 'sync')).toThrow(/not set up/)
-    const audit = await h.q<{ action: string; details: unknown }>(`SELECT action, details FROM ab.audit WHERE action LIKE 'personal.%' ORDER BY id`)
-    expect(audit.map((a) => a.action)).toEqual(['personal.cloud_consent', 'personal.licence_installed', 'personal.licence_installed', 'personal.cloud_consent'])
+    await h.admin.req('PUT', '/personal/cloud-consent', { feature: 'flows', granted: true })
+    expect((await h.admin.get('/personal/cloud/flows/status')).data).toMatchObject({ cloudFlows: ENTITLEMENTS.hero.cloudFlows })
 
-    // the consent and the licence survive a restart (both are files in the workspace)
-    expect(startPersonal(h.app.services, { env, deviceId: DEV })).toMatchObject({ edition: 'superhero', activated: true })
-    expect(await cloud()).toEqual(['403 cloud_consent_required', 200, '403 cloud_consent_required'])
-    // the same workspace folder on another computer: Hero, nothing cloud, although the consent file is there
-    expect(startPersonal(h.app.services, { env, deviceId: deviceIdFrom('copied-to') })).toMatchObject({ edition: 'hero', activated: false, problem: expect.stringMatching(/another device/) })
+    // back to Free at the service (a refund, say): the limits return, nothing is deleted, cloud closes although consent is stored
+    await cli('plan', 'set', lic.free.id, 'personal-free')
+    await h.admin.post('/install/licence/check')
+    expect(await personal()).toMatchObject({ edition: 'free' })
     expect(await cloud()).toEqual(['403 edition_required', '403 edition_required', '403 edition_required'])
-    startPersonal(h.app.services, { env, deviceId: DEV })
+    expect((await table('back')).status).toBe(403)
+    expect((await h.admin.get('/workspace')).data.tables.length).toBeGreaterThan(ENTITLEMENTS.free.tables!)
+  }, 60_000)
 
-    expect((await h.admin.req('PUT', '/personal/cloud-consent', { feature: 'sync', granted: false })).status).toBe(200)
-    expect(await cloud()).toEqual(['403 cloud_consent_required', '403 cloud_consent_required', '403 cloud_consent_required'])
-  })
+  it('activating another licence: Hero with its update date, then Super Hero with updates for life, the discount and more cloud flows', async () => {
+    const a = await activate(lic.hero)
+    expect(a.status, JSON.stringify(a.data)).toBe(200)
+    expect(a.data).toMatchObject({ edition: 'hero', licenceId: lic.hero.id, updatesForLife: false, entitlements: { marketplaceDiscountPercent: 0, previewRank: 2 } })
+    expect(a.data.updatesUntil).toMatch(/^2028-11-21/)
+    // consent given earlier is still on this device
+    expect(await cloud()).toEqual([200, 200, '403 cloud_consent_required'])
+
+    // a failed attempt with another licence leaves the one in use in place
+    const bad = await activate(lic.suite)
+    expect(bad.status).toBe(400)
+    await licenceFor(h.app.services)!.check()
+    expect(await personal()).toMatchObject({ activated: true, edition: 'hero', licenceId: lic.hero.id })
+
+    const s = await activate(lic.superhero)
+    expect(s.data).toMatchObject({ edition: 'superhero', editionLabel: 'Super Hero', licenceId: lic.superhero.id, updatesForLife: true, updatesUntil: null, entitlements: { marketplaceDiscountPercent: 10, previewRank: 1 } })
+    expect((await h.admin.get('/personal/cloud/flows/status')).data).toMatchObject({ cloudFlows: ENTITLEMENTS.superhero.cloudFlows })
+    expect((await new Client(h.base).get('/status')).data).toMatchObject({ edition: 'superhero', activated: true })
+    const audit = await h.q<{ details: { edition: string } }>(`SELECT details FROM ab.audit WHERE action = 'personal.activated' ORDER BY id`)
+    expect(audit.map((x) => x.details.edition)).toEqual(['free', 'hero', 'superhero'])
+  }, 60_000)
 
   it('the cloud endpoint address: https only, only through cloudEndpoint, only with edition and consent', async () => {
-    await h.admin.req('PUT', '/personal/cloud-consent', { feature: 'backup', granted: true })
-    const withUrl = (url: string) => startPersonal(h.app.services, { env: { ...env, APPBUILDER_CLOUD_URL: url }, deviceId: DEV })
-    withUrl('https://cloud.example.test/')
-    expect(cloudEndpoint(h.app.services, 'backup')).toBe('https://cloud.example.test')
-    expect((await h.admin.get('/personal/cloud/backup/status')).data).toMatchObject({ endpointConfigured: true })
-    expect(() => cloudEndpoint(h.app.services, 'sync')).toThrow(/until you allow it/)
-    for (const bad of ['http://cloud.example.test', 'ftp://x', 'not a url']) {
-      withUrl(bad)
-      expect(() => cloudEndpoint(h.app.services, 'backup'), bad).toThrow(/not set up/)
+    const withUrl = async (url: string) => {
+      env = { ...env, APPBUILDER_CLOUD_URL: url }
+      await restart().check()
     }
-    startPersonal(h.app.services, { env, deviceId: DEV })
-    expect(personalFor(h.app.services).consent.backup).not.toBeNull()
-  })
+    await withUrl('https://cloud.example.test/')
+    expect(cloudEndpoint(h.app.services, 'sync')).toBe('https://cloud.example.test')
+    expect((await h.admin.get('/personal/cloud/sync/status')).data).toMatchObject({ endpointConfigured: true })
+    expect(() => cloudEndpoint(h.app.services, 'backup')).toThrow(/until you allow it/)
+    for (const bad of ['http://cloud.example.test', 'ftp://x', 'not a url']) {
+      await withUrl(bad)
+      expect(() => cloudEndpoint(h.app.services, 'sync'), bad).toThrow(/not set up/)
+    }
+    delete env.APPBUILDER_CLOUD_URL
+    await restart().check()
+    // the restart read the activation from the workspace: still Super Hero, still the consents
+    expect(personalFor(h.app.services)).toMatchObject({ activated: true, edition: 'superhero', consent: { sync: expect.anything(), flows: expect.anything(), backup: null } })
+  }, 60_000)
+
+  it('the weekly check: 6 days without the licence service still works; past 7 days read-only (reading and sign-in go on, not locked out); the service back, writable at once', async () => {
+    const write = () => h.admin.post('/flows', FLOW(`W ${now}`))
+    const client = licenceFor(h.app.services)!
+    await client.check()
+    const last = Date.parse(client.view().licence!.receivedAt)
+    expect(Date.parse(client.view().licence!.validUntil) - last).toBe(PERSONAL_GRACE_MS)
+    await stopService()
+
+    now = last + 6 * DAY
+    let v = await client.check()
+    expect(v.mode).toBe('warning')
+    expect(v.readOnlyAt).toBe(new Date(last + PERSONAL_GRACE_MS).toISOString())
+    expect((await write()).status).toBe(200)
+
+    now = last + PERSONAL_GRACE_MS + 60_000
+    await client.tick()
+    readOnlyGateFor(h.app.services).invalidate()
+    const w = await write()
+    expect([w.status, code(w)]).toEqual([503, LICENCE_READ_ONLY_CODE])
+    // still activated: the person's data stays readable and exportable
+    const p = await personal()
+    expect(p).toMatchObject({ activated: true, edition: 'superhero', readOnly: true })
+    expect(p.problem).toMatch(/could not be verified/)
+    expect((await h.admin.get('/workspace')).status).toBe(200)
+    expect((await h.admin.post('/query', {})).status).not.toBe(503)
+    expect((await h.admin.post('/admin/export-data/ticket', {})).status).toBe(200)
+    const again = new Client(h.base)
+    expect((await again.get('/status')).data).toMatchObject({ activated: true })
+
+    // a restart while offline and lapsed: the same state, from what is stored
+    await restart().tick()
+    readOnlyGateFor(h.app.services).invalidate()
+    expect(personalFor(h.app.services)).toMatchObject({ activated: true, edition: 'superhero' })
+    expect((await write()).status).toBe(503)
+
+    await startService()
+    v = await licenceFor(h.app.services)!.check()
+    expect(v.mode).toBe('ok')
+    readOnlyGateFor(h.app.services).invalidate()
+    expect((await write()).status).toBe(200)
+    expect(await personal()).toMatchObject({ readOnly: false, problem: null })
+  }, 60_000)
 })

@@ -1,13 +1,14 @@
 /**
- * Settings > Edition (Appbuilder Personal only): the edition, activation, and consent for each cloud feature. The
- * switches only ask the server; Hero is refused there (403 edition_required), not just disabled here.
+ * Settings > Edition (Appbuilder Personal only): the edition and what it allows, the licence check, and consent for
+ * each cloud feature. The switches only ask the server; the Free edition is refused there (403 edition_required), not
+ * just disabled here.
  */
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { errMsg, useToast } from '../kit'
 import { useCaps } from '../security'
-import { CLOUD_STORES, fetchPersonal, installLicenceFile, setCloudConsent, type CloudFeature, type PersonalView } from './api'
+import { CLOUD_STORES, checkLicenceNow, fetchPersonal, limitText, setCloudConsent, updatesText, type CloudFeature, type PersonalView } from './api'
 
 function Card({ title, children, testId }: { title: string; children: ReactNode; testId?: string }) {
   return (
@@ -18,13 +19,19 @@ function Card({ title, children, testId }: { title: string; children: ReactNode;
   )
 }
 
+const Line = ({ label, value, testId }: { label: string; value: ReactNode; testId?: string }) => (
+  <div className="flex items-center gap-6 px-4 py-2.5 text-sm" data-testid={testId}>
+    <span className="min-w-0 flex-1 text-muted-foreground">{label}</span>
+    <span className="shrink-0 font-medium">{value}</span>
+  </div>
+)
+
 export function EditionSection() {
   const { toast } = useToast()
   const caps = useCaps()
   const [view, setView] = useState<PersonalView | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const fileInput = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     fetchPersonal().then(setView, (e) => setError(errMsg(e)))
@@ -40,58 +47,54 @@ export function EditionSection() {
       setBusy(false)
     }
   }
-  const upload = async (f: File | undefined) => {
-    if (!f) return
+  const check = async () => {
     setBusy(true)
     try {
-      let parsed: unknown
-      try {
-        parsed = JSON.parse(await f.text())
-      } catch {
-        throw new Error('That file is not an Appbuilder Personal licence file.')
-      }
       const before = view?.edition
-      const v = await installLicenceFile(parsed)
+      await checkLicenceNow()
+      const v = await fetchPersonal()
       setView(v)
-      toast('Licence file installed.', 'success')
-      // the shell's edition badge and navigation come from the server's status: load the page again when it changed
+      toast(v.lastCheck && !v.lastCheck.ok ? `The licence could not be checked: ${v.lastCheck.error ?? 'no answer'}` : 'The licence was checked.', v.lastCheck && !v.lastCheck.ok ? 'error' : 'success')
+      // the shell's edition and navigation come from the server's status: load the page again when the edition changed
       if (v.edition !== before) window.location.reload()
     } catch (e) {
       toast(errMsg(e), 'error')
     } finally {
       setBusy(false)
-      if (fileInput.current) fileInput.current.value = ''
     }
   }
 
   if (error) return <p className="text-sm text-destructive" data-testid="edition-error">{error}</p>
   if (!view) return <p className="text-sm text-muted-foreground">Loading...</p>
-  const hero = view.edition === 'hero'
+  const e = view.entitlements
 
   return (
     <div data-testid="edition-section" data-edition={view.edition}>
       <Card title="Edition" testId="edition-card">
         <div className="px-4 py-3.5">
-          <div className="text-sm font-medium" data-testid="edition-name">{view.editionLabel}{view.activated ? '' : ' (not activated)'}</div>
+          <div className="text-sm font-medium" data-testid="edition-name">{view.editionLabel}</div>
           <div className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
-            {hero
-              ? 'Everything is stored on this device. Sync is local only (same Wi-Fi or cable). There are no cloud features in this edition.'
-              : 'Everything is stored on this device. Cloud flows, cloud sync and cloud backup are available, each only after you allow it below.'}
+            Your tables, files, automations and their processing stay on this device. Only the licence is checked online, at least once a week. {updatesText(view)}
           </div>
           {view.problem && <div className="mt-2 text-xs text-destructive" data-testid="edition-problem">{view.problem}</div>}
-          {view.marketplaceDiscountPercent > 0 && <div className="mt-2 text-xs text-muted-foreground" data-testid="edition-discount">Templates marketplace discount: {view.marketplaceDiscountPercent}%</div>}
         </div>
+        <Line label="Tables" value={limitText(e.tables, 'tables')} testId="edition-tables" />
+        <Line label="Automations" value={limitText(e.flows, 'automations')} testId="edition-flows" />
+        <Line label="Whiteboards" value={limitText(e.whiteboards, 'whiteboards')} testId="edition-whiteboards" />
+        <Line label="Automations that can run in the cloud" value={e.cloud ? String(e.cloudFlows) : 'None'} testId="edition-cloudflows" />
+        <Line label="Templates marketplace" value={e.marketplaceDiscountPercent > 0 ? `Open, ${e.marketplaceDiscountPercent}% off every asset` : 'Open'} testId="edition-marketplace" />
+        <Line label="Preview features" value={e.previewRank === 1 ? 'First' : e.previewRank === 2 ? 'After Super Hero' : 'After Hero and Super Hero'} testId="edition-preview" />
         {caps.isAdmin && (
           <div className="flex items-center gap-6 px-4 py-3.5">
             <div className="min-w-0 flex-1">
-              <div className="text-sm font-medium">Licence file</div>
-              <div className="mt-0.5 break-all text-xs leading-relaxed text-muted-foreground">
-                {view.licenceId ? `Licence ${view.licenceId}. ` : 'No licence file is installed. '}
-                A licence file is issued for one device. This device: <span data-testid="edition-device">{view.deviceId ?? 'no machine identifier'}</span>
+              <div className="text-sm font-medium">Licence</div>
+              <div className="mt-0.5 break-all text-xs leading-relaxed text-muted-foreground" data-testid="edition-licence">
+                {view.licenceId ?? 'No licence'}
+                {view.validUntil && <> . Checked online; the next check is needed before {new Date(view.validUntil).toLocaleString()}.</>}
+                {view.readOnly && <> Changes are paused until the licence is checked again.</>}
               </div>
             </div>
-            <input ref={fileInput} type="file" accept="application/json,.json" className="hidden" data-testid="edition-file" onChange={(e) => void upload(e.target.files?.[0])} />
-            <Button variant="outline" size="sm" disabled={busy} onClick={() => fileInput.current?.click()} data-testid="edition-install">Install a licence file</Button>
+            <Button variant="outline" size="sm" disabled={busy} onClick={() => void check()} data-testid="edition-check">Check now</Button>
           </div>
         )}
       </Card>
@@ -101,7 +104,7 @@ export function EditionSection() {
             <div className="min-w-0 flex-1">
               <div className="text-sm font-medium">{c.label}</div>
               <div className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
-                {c.available ? CLOUD_STORES[c.feature] : 'Not part of the Hero edition.'}
+                {c.available ? CLOUD_STORES[c.feature] : 'Part of the Hero and Super Hero editions.'}
                 {c.consent && <span data-testid={`cloud-${c.feature}-since`}> Allowed on {new Date(c.consent.at).toLocaleDateString()}.</span>}
               </div>
             </div>

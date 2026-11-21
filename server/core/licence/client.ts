@@ -28,7 +28,7 @@
  */
 import fs from 'node:fs'
 import {
-  CLOCK_TOLERANCE_MS, GRACE_MS, INSTALL_ID_RE, INSTALL_KEY_RE, LICENCE_ID_RE, newInstallId, newNonce, shortId, verifyAnswer,
+  CLOCK_TOLERANCE_MS, GRACE_MS, graceFor, INSTALL_ID_RE, INSTALL_KEY_RE, LICENCE_ID_RE, newInstallId, newNonce, shortId, verifyAnswer,
   type CheckRequest, type LicencePayload, type PassKind, type SeatCounts, type SignedAnswer, type TrustedLicenceKey,
 } from './answer.ts'
 import { errText, log } from '../util.ts'
@@ -202,7 +202,7 @@ export function validLast(s: StoredLicence, keys: readonly TrustedLicenceKey[], 
   const r = verifyAnswer(s.last.answer, keys)
   if (!r.ok || r.payload.installId !== s.installId || (licenceId && r.payload.licenceId !== licenceId) || r.payload.status === 'refused') return null
   const server = Date.parse(r.payload.serverTime)
-  const span = Math.min(GRACE_MS, Date.parse(r.payload.validUntil) - server)
+  const span = Math.min(graceFor(r.payload.plan), Date.parse(r.payload.validUntil) - server)
   const toLocal = (iso: string) => s.last!.receivedAt + (Date.parse(iso) - server)
   return { p: r.payload, validUntilLocal: s.last.receivedAt + Math.max(0, span), toLocal }
 }
@@ -282,7 +282,7 @@ export function acceptAnswer(raw: unknown, req: CheckRequest, keys: readonly Tru
   if (p.licenceId !== req.licenceId) return { ok: false, error: 'the answer is for another licence' }
   if (p.installId !== req.installId) return { ok: false, error: 'the answer is for another install' }
   const issued = Date.parse(p.issuedAt), until = Date.parse(p.validUntil), server = Date.parse(p.serverTime)
-  if (Math.abs(server - issued) > 60_000 || until <= issued || until - issued > GRACE_MS + 60_000) return { ok: false, error: 'the answer\'s times are not consistent' }
+  if (Math.abs(server - issued) > 60_000 || until <= issued || until - issued > graceFor(p.plan) + 60_000) return { ok: false, error: 'the answer\'s times are not consistent' }
   if (p.status === 'refused') return { ok: false, refused: true, error: p.message || 'the licence service refused this install key (unknown, revoked or of another licence)' }
   return { ok: true, payload: p }
 }

@@ -1,7 +1,7 @@
 # Appbuilder Personal: specification
 
-Status: written 21 Nov 2026 on branch `claude/personal-edition-1f0fd5`. Package P1 is built (section 15). Everything else is planned.
-Every "default chosen, owner may change" is repeated in section 14 and in `docs/decisions.md` (D68 to D75).
+Status: written 21 Nov 2026 on branch `claude/personal-edition-1f0fd5`; sections 3 and 14 rewritten the same day for the owner's decisions on licences. Package P1 is built (section 15). Everything else is planned.
+Every "default chosen, owner may change" is repeated in section 14 and in `docs/decisions.md` (D68 to D78).
 
 ## 1. Goal and non-goals
 
@@ -9,7 +9,7 @@ Every "default chosen, owner may change" is repeated in section 14 and in `docs/
 
 **Non-goals.**
 - No teams, seats, roles to administer, chat between people, approvals or organisation model in the Personal user interface (the code stays; the navigation does not show it).
-- No hosted service in Hero. No cloud storage of user data without consent in Super Hero.
+- The user's data and its processing never leave the device in the Free edition. In Hero and Super Hero nothing is stored in the cloud without consent for that feature. (The licence check, updates and the marketplace use the internet in every edition.)
 - No automation of third-party social accounts: the product shows the official web clients, it does not read, post or scrape in them.
 - No payment processing until the owner picks a provider. No billing for "our inference with prepaid credits" (interface only).
 - No macOS or Linux build in the first release (Windows first). No iOS build in the first release.
@@ -20,7 +20,7 @@ Every "default chosen, owner may change" is repeated in section 14 and in `docs/
 | # | Feature | Built on | Package |
 |---|---|---|---|
 | 1 | Desktop shell: starts the server on the device, shows the portal | `server/main.ts`, Electron | P1 (built) |
-| 2 | Personal mode: one-person navigation, edition (Hero / Super Hero) | portal shell, licence keys | P1 (built) |
+| 2 | Personal mode: one-person navigation, activation, editions (Free / Hero / Super Hero), Free limits | portal shell, the licence client | P1 (built) |
 | 3 | Bundled database, first run without a console, installer | PostgreSQL binaries | P2 |
 | 4 | Whiteboard | Excalidraw (MIT), attachments | P3 |
 | 5 | Universal clipboard (text and files; history; send to phone) | attachments, notes | P4 |
@@ -28,64 +28,83 @@ Every "default chosen, owner may change" is repeated in section 14 and in `docs/
 | 7 | Agent (chat that does work) | flows, tasks, notes, tables, own tool loop | P6 |
 | 8 | Local sync and the phone build | offline PWA, idempotent writes, pairing | P7 |
 | 9 | Templates marketplace (browse, buy, install) | templates catalogue (P2-D) | P8 |
-| 10 | Cloud features (Super Hero): cloud flows, cloud sync, cloud backup | backup, flows, the cloud gate of P1 | P9 |
+| 10 | Cloud features (Hero and Super Hero): cloud flows, cloud sync, cloud backup through the PHP gateway | backup, flows, the cloud gate of P1 | P9 |
 
 Already in the product and kept as they are: tables, app builder, forms, dashboards, printing, flows ("Automations" in Personal), tasks with reminders, notes, solution templates, Accounts.
 
-## 3. Licences: Hero and Super Hero
+## 3. Licences: Free, Hero and Super Hero
+
+Owner decisions of 21 Nov 2026 (later the same day; they supersede the first version of this section and D69, D70):
+
+- **"Offline" means where data and processing live, not whether the internet is needed.** Tables, files, automations and their processing stay on the device. The licence is verified by our service, and the install must reach it **at least once a week**. Updates and the marketplace need the internet too.
+- **Not activated: the product does not let the user in.**
+- **Three licences: Free, Hero, Super Hero.** Hero and Super Hero are each a **one-time price**.
+- **Cloud features (through our PHP gateway) are for Hero and Super Hero.** Free has none.
+- **Free is limited:** a cap on tables, flows and whiteboards; the marketplace stays open.
+- **Hero and Super Hero differ only in:** how much cloud they get (for example the number of cloud flows), an extra 10% off every marketplace asset for Super Hero, and updates (Super Hero for life, Hero for 2 years).
+- **Preview features** reach Super Hero first, then Hero, then Free.
+- The agent is bring-your-own-key or Ollama in every edition.
+- The device database is PostgreSQL 16; it can be changed by a later update.
 
 ### 3.1 Matrix
 
-| Capability | Hero | Super Hero |
-|---|---|---|
-| Everything in section 2 rows 1 to 8 | yes | yes |
-| Works with no internet | yes, after activation (3.3) | yes; cloud features wait until online |
-| Data stored on the device | yes | yes |
-| Local sync (same Wi-Fi or cable) | yes | yes |
-| Agent with local Ollama or the user's own key | yes | yes |
-| Templates marketplace: browse, buy, install | yes | yes, with a permanent 10% discount |
-| Cloud endpoint: cloud flows | **no** | yes, after consent for cloud flows |
-| Cloud endpoint: cloud data sync | **no** | yes, after consent for cloud sync |
-| Cloud endpoint: cloud backup | **no** | yes, after consent for cloud backup |
-| "Our inference with prepaid credits" (planned) | to decide (section 14, O9) | planned |
+| | Free | Hero | Super Hero |
+|---|---|---|---|
+| Price | none | one-time | one-time |
+| Activation and a licence check at least once a week | yes | yes | yes |
+| Data and processing on the device | yes | yes | yes |
+| Tables | 5 * | no limit | no limit |
+| Flows (automations) | 3 * | no limit | no limit |
+| Whiteboards | 3 * | no limit | no limit |
+| Local sync (same Wi-Fi or cable) | yes | yes | yes |
+| Agent with Ollama or the user's own key | yes | yes | yes |
+| Templates marketplace | open | open | open, 10% off every asset |
+| Cloud flows, cloud sync, cloud backup (PHP gateway), each after consent | **no** | yes | yes |
+| Flows that can run in the cloud | 0 | 5 * | 25 * |
+| Updates | yes, see O-U * | 2 years from purchase | for life |
+| Preview features | last | second | first |
 
-### 3.2 What "no cloud capability" means in Hero, and how it is enforced
+\* Numbers and the Free update rule are defaults chosen here; the owner has not given them (open decisions O-L and O-U). They live in one table in the code (`ENTITLEMENTS` in `server/core/personal/edition.ts`).
 
-Definition used: **the product never sends the user's data to, or stores it on, a service that we run.** Three things are outside that definition and work in Hero: the one-time activation (3.3), the templates marketplace (catalogue and purchases; no user data beyond the licence id), and connections the user makes on purpose (web pages in the in-app browser, the user's own model key, an HTTP step in an automation, the user's own mail relay or database). Whether Hero should also block user-made outbound connections is open decision O3.
+### 3.2 Activation and the weekly check
 
-Enforcement, server side (built in P1, `server/core/personal/`):
-1. **One gate.** Every cloud route is registered with the route option `cloud: '<feature>'`. The router refuses it before the handler runs: outside Personal mode `404 not_found`; in Hero `403 edition_required`; in Super Hero without consent for that feature `403 cloud_consent_required`. A handler cannot forget the check because it is not in the handler.
-2. **One way out.** Code that talks to the cloud endpoint gets its address only from `cloudEndpoint(state, feature)`, which throws the same errors. Later packages must not read `APPBUILDER_CLOUD_URL` anywhere else; a test fails if the name appears outside `server/core/personal/`.
-3. **Fail closed.** No licence file, an unreadable one, a bad signature, another device, another product: the edition is Hero and nothing cloud works.
-4. **A test over the route table.** Every route under `/personal/cloud/` must carry the `cloud` option (P1 exit check 4).
-5. The portal hides cloud entries in Hero, but that is only presentation.
+Personal uses the suite's licence mechanism unchanged in kind (`server/core/licence/`, D61): the install sends its licence id, an install key and counts to the licence service; the service returns an answer signed with the licence key; the install keeps the last valid answer. Only the licence id, the install id, the version and seat counts travel. No user data.
 
-Not enforced, and not claimed: a user who edits the code on their own machine can remove the gate. The cloud endpoint must check the licence again on its side (P9); until then "Hero has no cloud" is true of the shipped build only.
+- **Plans.** The licence's plan names the edition: `personal-free`, `personal-hero`, `personal-superhero`. Hero's "updates until" date is the licence's `maintenanceUntil`; Super Hero has none (for life). One licence, one install: the service's existing duplicate detection applies.
+- **Weekly.** An answer for a Personal plan is valid for **7 days** (the suite's stays 72 hours). The install checks every 6 hours when it can.
+- **Not activated** (no licence entered, or never a valid answer for a Personal plan): the server refuses every route except first-run setup, sign-in and activation with `403 activation_required`, signed in or not. The portal shows only the activation screen, where the person enters the licence id and install key. They are kept (the key sealed with the workspace key) only after the service confirmed them.
+- **A week without the licence service** (default chosen, owner may change, O-W): the install becomes **read-only** through the existing gate: reading, sign-in and export go on, changes are refused until a check succeeds. The person is not locked out of their own data. The same happens when the licence is suspended or used on a second install.
+- **An upgrade or downgrade** is a change of plan at the licence service; the install shows it at its next check ("Check now" in Settings > Edition). Nothing is deleted on a downgrade; the Free limits only stop new tables and flows.
 
-### 3.3 Activation and running offline (open decision O1: conflict with the suite's rule)
+Built and tested in P1. Not built: buying a licence, the page where a person gets a licence id and key (a Free licence included), a public licence service address in the build (today `APPBUILDER_LICENCE_URL` must be set; the built-in key list is still empty), moving a licence to a new computer.
 
-The suite's rule (master plan section 12, D45, D61) is: the licence is always verified online, 3 days of grace, nothing starts cold offline. Hero is described as working offline. These cannot both hold for Personal.
+### 3.3 Limits of the Free edition
 
-**Default chosen, owner may change:** Personal does not use the periodic online check. It is activated **once online**; the licence service returns a **signed, device-bound licence file** (Ed25519, the licence key pair, verified offline with the public keys shipped in the build). After that the product runs offline indefinitely. Super Hero's cloud endpoint verifies the licence on every cloud call anyway, so a cancelled Super Hero loses cloud features at once and keeps Hero features.
+Enforced where things are stored, so every way of creating one is covered (Tables page, data model designer, templates, solution imports, auto apps): `server/core/limits.ts` for tables, `flows/store.ts` for flows. A new one beyond the limit is refused with `403 limit_reached`; existing ones can still be changed and deleted; rows are not limited. System tables of the core data model do not count. The sample tables seeded at first run count and can be deleted. Whiteboards get the same check when they exist (P3).
 
-Licence file (`<workspace>/personal-licence.json`; format in `server/core/personal/licence-file.ts`): `{ alg, keyId, payload, signature }`, payload `{ v: 1, product: 'appbuilder-personal', edition: 'hero' | 'superhero', licenceId, deviceId, issuedAt, marketplaceDiscountPercent }`.
+Known gaps: limits are per environment and the environment pages still open by address, so a Free user could create a second environment (close this in P2 by refusing more than one environment in Personal). Restoring a backup can bring back more tables than the limit; nothing is removed, new ones are refused.
 
-Device id: SHA-256 over a product prefix and the operating system's machine identifier (Windows `MachineGuid`, Linux `/etc/machine-id`, macOS `IOPlatformUUID`). It stops copying an activated folder to another PC; it does not stop a determined user and is not presented as protection against one.
+### 3.4 Cloud features: one gate on the server
 
-Built in P1: verification of the file, the device id, the edition state, installing a file through the API. **Not built:** the activation endpoint of the licence service, the activation screen, moving a licence to a new device, what an unactivated install may do (O2: default is Hero features with an "Not activated" notice, no time limit, until the owner decides on a trial).
+"Cloud" here means our service (the PHP gateway, section 6). Enforcement (built in P1, `server/core/personal/edition.ts`):
+1. **One gate.** Every cloud route is registered with the route option `cloud: '<feature>'`. The router refuses it before the handler: outside Personal `404`; not activated `403 activation_required`; Free `403 edition_required`; Hero or Super Hero without consent for that feature `403 cloud_consent_required`.
+2. **One way out.** Code that talks to the gateway gets its address only from `cloudEndpoint(services, feature)`, which applies the same rule. A test fails if `APPBUILDER_CLOUD_URL` is read anywhere else.
+3. **A test over the route table.** Every route under `/personal/cloud/` must carry the option.
+4. The portal hides cloud entries in Free, but that is only presentation.
 
-### 3.4 Consent for cloud storage (Super Hero)
+Not claimed: a user who edits the code on their own machine can remove the gate, the limits and the lock. The gateway must check the licence and the cloud flow count itself (P9).
 
-- Three separate consents: cloud flows, cloud sync, cloud backup. Each is off by default. Each is given on its own screen that states what is stored, where, for how long, and how to delete it (texts: lawyer).
-- Stored on the device in `<workspace>/personal.json` with the time, the user id and the version of the consent text, and written to the install audit log (`personal.cloud_consent`).
-- Withdrawing consent stops the feature at once on the device (the gate) and asks the cloud endpoint to delete what it holds (P9).
-- A new version of a consent text asks again; the old consent does not carry over.
+### 3.5 Consent for cloud storage (Hero and Super Hero)
 
-Built in P1: the store, the audit entry, the gate. Not built: the consent screens' final texts, deletion in the cloud.
+- Three separate consents: cloud flows, cloud sync, cloud backup. Each is off by default and given on its own switch, with a text that states what is stored (final texts: lawyer).
+- Stored on the device in `<workspace>/personal.json` with the time, the user and the version of the text, and written to the install audit log. A new version of a text asks again.
+- Withdrawing closes the gate at once on the device and asks the gateway to delete what it holds (P9).
 
-### 3.5 Marketplace discount
+### 3.6 Marketplace discount, updates, preview order
 
-The licence file carries `marketplaceDiscountPercent` (Hero 0, Super Hero 10). The device shows the discounted price; **the marketplace service computes the price from the licence it verifies itself**, never from what the device says (P8). In P1 the value is parsed, bounded to 0..100 and exposed in `GET /api/v1/personal`.
+- The discount (Super Hero 10%) is shown on the device from the edition; **the marketplace service computes the price from the licence it verifies itself**.
+- Updates: the updater (P2) offers a version only while the licence includes it (Hero: released before `maintenanceUntil`; Super Hero: always). After Hero's 2 years the installed version keeps working; whether security fixes still reach it is open (O-U).
+- Preview order: the edition carries a rank (1 Super Hero, 2 Hero, 3 Free). No preview mechanism exists yet.
 
 ## 4. Architecture
 
@@ -103,7 +122,7 @@ Electron main process (desktop/main.mjs)
 - **Verified by running (21 Nov 2026):** Electron 45.4.1 carries Node 24.22.3, which runs `server/main.ts` directly (type stripping), so no build step is needed for the server.
 - **Packaging (P2):** Electron Forge or electron-builder (both MIT; choose in P2), the release build of the server as plain files, an NSIS or MSIX installer, signed with the owner's code-signing certificate (needs the owner).
 
-### 4.1 Database: bundle PostgreSQL (recommended)
+### 4.1 Database: bundled PostgreSQL 16 (decided by the owner, 21 Nov 2026)
 
 | Option | For | Against |
 |---|---|---|
@@ -111,11 +130,11 @@ Electron main process (desktop/main.mjs)
 | PGlite (Postgres compiled to WebAssembly, Apache-2.0) | No extra process, small | One connection inside; the socket bridge multiplexes clients with known gaps; `COPY FROM STDIN` and several pools are how the product works today; slower; untested with our schema. Not verified by running here |
 | SQLite | Smallest | A rewrite of the kernel, the security engine and every query; out of the question for this product |
 
-**Recommendation: bundle PostgreSQL 16 binaries, managed by the shell.** Loopback only, random port, a generated password sealed with the workspace key, data in the user's profile folder, `pg_dump`-free backups through the existing backup module. PGlite is worth one spike later for the phone or a "portable" build, not for the first release. Default chosen, owner may change (O5).
+**Decided: PostgreSQL 16 binaries bundled and managed by the shell; the choice may change in a later update.** Loopback only, random port, a generated password sealed with the workspace key, data in the user's profile folder, `pg_dump`-free backups through the existing backup module. PGlite is worth one spike later for the phone or a "portable" build, not for the first release.
 
 Risks to test in P2: anti-virus locking the data folder, sleep and resume, a full disk, two Windows users on one PC, a path with spaces and non-ASCII characters, an unclean power-off (the development sandbox's cluster was found unrecoverable after an unclean stop on 21 Nov 2026, with `fsync` settings unknown: P2 must run with `fsync = on` and test power-off recovery).
 
-## 5. Local sync (Hero and Super Hero)
+## 5. Local sync (every edition)
 
 Local sync and cloud sync are **two features with separate switches, separate code paths and separate settings**. Local sync never touches the cloud endpoint.
 
@@ -127,9 +146,9 @@ Local sync and cloud sync are **two features with separate switches, separate co
 - **Conflict rules.** Per row, version based (the existing optimistic `version` column). A phone write made against an older version is not applied silently: if the changed columns do not overlap, both are kept (column merge); if they overlap, the PC's value stays and the phone's value is kept as a conflict copy the user resolves on either device. Deletes win over edits only after the user confirms. Attachments are immutable; a new upload is a new file. Clocks are never used to decide.
 - **The phone needs a secure context** for the service worker and camera. A page served from `http://192.168.x.x` is not one. This is why the phone build is a wrapper app (section 12), not a browser tab.
 
-## 6. Cloud sync, cloud flows, cloud backup (Super Hero)
+## 6. Cloud sync, cloud flows, cloud backup (Hero and Super Hero, through the PHP gateway)
 
-- One cloud endpoint, operated by us, verifies the licence on every call and stores per-licence data encrypted with a key derived on the device (the endpoint cannot read row contents; cloud flows are the exception, see below).
+- One cloud endpoint, operated by us: **the PHP gateway** (owner, 21 Nov 2026; this settles D12 for Personal). It verifies the licence on every call, enforces the edition's amounts (cloud flows: Hero 5, Super Hero 25 by default) and stores per-licence data encrypted with a key derived on the device (the gateway cannot read row contents; cloud flows are the exception, see below). PHP limits what a cloud flow can do in one request; long-running flows need a scheduler on the gateway's host (to design in P9).
 - **Cloud backup:** the existing backup archive, passphrase-encrypted on the device, uploaded; restore downloads and uses the existing restore.
 - **Cloud sync:** the same change feed as local sync, relayed through the endpoint between the user's own devices, end-to-end encrypted.
 - **Cloud flows:** flows that must run while the PC is off (schedules, webhooks). They need the data they act on in readable form at the endpoint; the consent screen must say so plainly. Scope for the first version: schedule and webhook triggers, HTTP and notify steps, writes queued for the device. Anything more is a later decision.
@@ -149,7 +168,7 @@ interface ChatProvider {
 
 - **Ollama** (local): `http://127.0.0.1:11434`, OpenAI-compatible `/v1/chat/completions`. Nothing leaves the device.
 - **Bring your own key:** any OpenAI-compatible endpoint (base URL, key, model). The key is sealed with the workspace secret key, never shown again, never logged, never sent anywhere but that base URL.
-- **Credits (planned):** the same interface against our endpoint; the provider also returns the remaining balance. Not built; no billing code.
+- **Credits:** not offered. The owner decided on 21 Nov 2026 that the agent is bring-your-own-key or Ollama. The interface leaves room for another provider later.
 - Our own thin tool-calling loop over that API. No LangChain, CrewAI or LiteLLM in the product. Default chosen, owner may change (O6).
 
 ### 7.2 Orchestrator rules
@@ -193,10 +212,10 @@ Every turn and every tool call: time, model, provider, tokens, cost, tool, argum
 | Option | Cost | Privacy | Notes |
 |---|---|---|---|
 | **In-app browser** (default) | none | the query goes to the search site the user chose | Loads a results page in a hidden tab of the "Browsing" profile and reads the text. Fragile (page layouts change, consent walls, rate limits) |
-| Hosted SearXNG | a small server | queries go to our server, then to the engines | SearXNG is AGPL-3.0 (verified from its repository). Running it unmodified as a separate service does not put AGPL on our product; modifying it means publishing the changes. It is a Python server application; **whether it can run on a Cloudflare Worker was not verified** (a search on 21 Nov 2026 found nothing either way): assume it needs an ordinary server or container. Hosting it is "a service we run", so it is not for Hero unless the owner decides search queries are not user data (O8) |
-| Paid search API | per query | queries go to the provider | Most reliable; the user's own key (works in Hero) or part of credits later |
+| Hosted SearXNG | a small server | queries go to our server, then to the engines | SearXNG is AGPL-3.0 (verified from its repository). Running it unmodified as a separate service does not put AGPL on our product; modifying it means publishing the changes. It is a Python server application; **whether it can run on a Cloudflare Worker was not verified** (a search on 21 Nov 2026 found nothing either way): assume it needs an ordinary server or container. Hosting it is a service we run and would sit behind the gateway for the paid editions (O8) |
+| Paid search API | per query | queries go to the provider | Most reliable; the user's own key, in every edition |
 
-**Recommendation:** ship the in-app browser provider and the "own key for a search API" provider. Add hosted SearXNG only with Super Hero or credits, after O8. Default chosen, owner may change.
+**Recommendation:** ship the in-app browser provider and the "own key for a search API" provider. A search service we host would go through the gateway for the paid editions only, after O8. Default chosen, owner may change.
 
 ## 10. Whiteboard and clipboard
 
@@ -208,8 +227,8 @@ Every turn and every tool call: time, model, provider, tokens, cost, tool, argum
 - Browse: an online catalogue (name, kind, screenshots, price, version, minimum platform version, signature). The built-in catalogue keeps working offline.
 - Buy: opens the checkout of the payment provider the owner picks; **payment itself is out of scope until then** (O12). A purchase is recorded against the licence id by the marketplace service.
 - Install: download the signed template, verify the signature and the hash manifest (existing D42 machinery), show the same plan screen, install. Purchased templates are listed and can be re-downloaded on the same licence.
-- Price shown: the service's answer for this licence (Super Hero 10% less, section 3.5).
-- The marketplace is the only online service Hero talks to after activation.
+- Price shown: the service's answer for this licence (Super Hero 10% less, section 3.6).
+- The marketplace is open in every edition, Free included.
 
 ## 12. Phone build
 
@@ -223,13 +242,15 @@ Every turn and every tool call: time, model, provider, tokens, cost, tool, argum
 
 Each package ends with: `npm run typecheck`, `npm run lint`, `npx vitest run` with the sandbox database, `npm run licences`, `npm run build` all passing, docs updated, and a list of anything not verified.
 
-**P1. Desktop shell, Personal mode, edition gate (built; results in section 15)**
-1. `npm run desktop` opens a window that shows the portal served by a server the shell started on a free loopback port; closing the window stops the server (no process left).
+**P1. Desktop shell, Personal mode, activation and editions (built; results in section 15)**
+1. `npm run desktop` opens a window that shows the portal served by a server the shell started on a free loopback port; closing the window stops the server (no process left); a killed shell leaves no server.
 2. A second start focuses the first window instead of starting a second server.
-3. With `APPBUILDER_PRODUCT=personal` the portal shows the one-person navigation and no mode switch, environment picker or chat; without it the suite is unchanged.
-4. Every route under `/personal/cloud/` carries the `cloud` option; in Hero each answers `403 edition_required`; in Super Hero without consent `403 cloud_consent_required`; with consent `200`; outside Personal mode `404`.
-5. A licence file with a bad signature, another device id, another product or an untrusted key leaves the edition at Hero.
-6. The portal window refuses to navigate to another origin and refuses new windows to another origin (the portal's own pop-outs stay allowed, with the same restrictions).
+3. Not activated: every route except setup, sign-in and activation answers `403 activation_required`; the portal shows only the activation screen; a licence that is not a Personal licence does not activate; a valid one opens the product.
+4. With `APPBUILDER_PRODUCT=personal` the portal shows the one-person navigation and no mode switch, environment picker or chat; without it the suite is unchanged.
+5. Free: a table or flow beyond the limit is refused by the server; cloud routes answer `403 edition_required`.
+6. Every route under `/personal/cloud/` carries the `cloud` option; in Hero and Super Hero each answers `403 cloud_consent_required` until consent for that feature, then `200`; outside Personal `404`. A change of plan at the licence service applies at the next check.
+7. The portal window refuses to navigate to another origin and refuses new windows to another origin (the portal's own pop-outs stay allowed, with the same restrictions).
+8. A week without the licence service: read-only (reading and export go on); writable again at the next successful check.
 
 **P2. Bundled database, first run, installer**
 1. On a clean Windows user profile the installer installs, the first start creates the database and the one user without a console or a setup code typed by hand, and the portal opens signed in.
@@ -237,9 +258,11 @@ Each package ends with: `npm run typecheck`, `npm run lint`, `npx vitest run` wi
 3. Power-off test (kill PostgreSQL mid-write, 20 times): the next start recovers every time.
 4. A second Windows user on the same PC gets their own data.
 5. Update from version N to N+1 keeps data; a failed update rolls back.
-6. Only one person can exist: creating a second sign-in is refused by the server.
+6. Only one person and one environment can exist: creating a second sign-in or a second environment is refused by the server.
+7. First run asks for the licence (activation) after creating the database and the one user; without the internet it says so and waits.
+8. The updater offers a version only while the licence includes it (Hero: 2 years; Super Hero: for life).
 
-**P3. Whiteboard.** 1. Draw, close, reopen: identical scene. 2. Two windows editing the same board: the second save is refused with the version conflict, nothing lost. 3. A 5 MB image embeds and survives backup and restore. 4. No network request leaves the device while drawing (checked in the browser's network log).
+**P3. Whiteboard.** 0. Free: a whiteboard beyond the limit is refused by the server. 1. Draw, close, reopen: identical scene. 2. Two windows editing the same board: the second save is refused with the version conflict, nothing lost. 3. A 5 MB image embeds and survives backup and restore. 4. No network request leaves the device while drawing (checked in the browser's network log).
 
 **P4. Clipboard.** 1. Copy text, an image and a file from another program; each appears after the capture action. 2. Limits hold (size, count, age). 3. A private clip is not returned by the agent's tool route. 4. Delete removes the attachment file.
 
@@ -251,36 +274,52 @@ Each package ends with: `npm run typecheck`, `npm run lint`, `npx vitest run` wi
 
 **P8. Marketplace.** 1. Catalogue browses offline (built-in) and online. 2. A tampered template is refused. 3. The price shown equals the service's price for both editions. 4. A purchased template installs through the plan screen.
 
-**P9. Cloud features.** 1. The endpoint refuses a Hero licence for every feature. 2. Nothing is uploaded before consent; withdrawing consent stops uploads and deletes cloud data. 3. Cloud backup restores on a second device. 4. Cloud sync between two devices with the endpoint unable to read the rows. 5. Outside security review done.
+**P9. Cloud features (PHP gateway).** 1. The gateway refuses a Free licence for every feature and enforces the cloud flow count of Hero and Super Hero. 2. Nothing is uploaded before consent; withdrawing consent stops uploads and deletes cloud data. 3. Cloud backup restores on a second device. 4. Cloud sync between two devices with the endpoint unable to read the rows. 5. Outside security review done.
 
-## 14. Open decisions for the owner
+## 14. Decisions
 
-| # | Question | Default chosen (owner may change) |
+### 14.1 Decided by the owner (21 Nov 2026)
+
+| Was | Decision |
+|---|---|
+| O1 licence rule | Verified online by our service, at least once a week. "Offline" means data and processing stay on the device |
+| O2 before activation | The product does not let the user in |
+| O3 / cloud | Cloud features through our PHP gateway for Hero and Super Hero; none in Free |
+| O5 database | PostgreSQL 16 on the device; may change in a later update |
+| O9 agent | Bring your own key or Ollama |
+| O17 price | One-time price for Hero and for Super Hero; Free costs nothing |
+| new | Free: limits on tables, flows and whiteboards; marketplace open |
+| new | Hero and Super Hero differ in cloud amounts, 10% marketplace discount (Super Hero), updates (life against 2 years) |
+| new | Preview features: Super Hero, then Hero, then Free |
+
+### 14.2 Still open, with the default chosen (owner may change)
+
+| # | Question | Default chosen |
 |---|---|---|
-| O1 | The suite verifies its licence online always; Hero must work offline. Which rule for Personal? | Activate once online, then a signed device-bound licence file, no periodic check (D69) |
-| O2 | What may an install do before activation? Is there a trial? | Hero features, "Not activated" notice, no time limit yet |
-| O3 | Does "no cloud" in Hero also block connections the user makes (own model key, HTTP step, mail relay)? | No: it covers services we run, not the user's own connections (D70) |
+| O-L | The numbers: Free limits (tables, flows, whiteboards) and cloud flows for Hero and Super Hero | 5 / 3 / 3; 5 and 25 |
+| O-W | After a week without a licence check: locked out, or read-only? | Read-only (reading and export go on), as in the suite |
+| O-U | Does Free get updates? Do security fixes reach a Hero install after its 2 years? | Free: yes, after the paid editions. Security fixes: yes, for everyone (recommended; an unpatched browser shell is a risk to the user) |
+| O-F | How does a person get a Free licence (sign-up with an email address, or a key handed out on the web site)? | Not decided; nothing built |
+| O-G | The cloud gateway is PHP (D12 was open). Does the licence service move to PHP too, or stay the Node service that exists? | Stays as built; the gateway is a separate service |
+| O-N | Number of installs per licence; moving a licence to a new computer | One install; the service's duplicate rule (7 days, then the older install is read-only) |
 | O4 | Desktop shell | Electron (D68) |
-| O5 | Database on the device | Bundled PostgreSQL 16 (D71) |
 | O6 | Agent framework | Own thin loop over an OpenAI-compatible API (D72) |
 | O7 | May the agent ever act in social tabs? | No, never (D72) |
-| O8 | Web search: is a search query "user data" for Hero? Host SearXNG? | In-app browser and own-key API only; no hosted search for Hero (D73) |
-| O9 | Are prepaid inference credits allowed in Hero (it is a service we run)? | Not decided; interface only |
-| O10 | Cloud endpoint: where hosted, data location, retention, price, who may access | Not decided; nothing built |
+| O8 | Web search: host SearXNG? | In-app browser and own-key search API; hosted search only through the gateway for paid editions (D73) |
+| O10 | The gateway: where hosted, data location, retention, who may access | Not decided; nothing built |
 | O11 | Clipboard: capture continuously in the background, or only on an action? | Only on an action or shortcut |
-| O12 | Payment provider for the marketplace and for licences | Not decided; out of scope |
+| O12 | Payment provider for licences and the marketplace | Not decided; out of scope |
 | O13 | Phone build | Capacitor wrapper, Android first (D74) |
-| O14 | Is Personal one person strictly (server refuses a second sign-in), or "one person plus guests"? | Strictly one (P2 exit check 6) |
-| O15 | Product name ("Appbuilder Personal", "Hero", "Super Hero" are working names; trademark check needed) | Working names |
+| O14 | Strictly one person (server refuses a second sign-in)? | Strictly one (P2 exit check 6) |
+| O15 | Product names ("Appbuilder Personal", "Hero", "Super Hero" are working names; trademark check needed) | Working names |
 | O16 | Windows first; macOS and Linux when? | Windows only for the first release |
-| O17 | Prices of Hero and Super Hero; lifetime or subscription | Not decided |
 
-Needs the owner besides decisions: a code-signing certificate for Windows, the licence signing key (the built-in key list is still empty, so today no licence file verifies outside tests), a Google Play account, real phones, a lawyer for the consent texts and the social-accounts notice, an outside security review before cloud features or the phone keystore design ship.
+Needs the owner besides decisions: a code-signing certificate for Windows, the licence signing key and a public address for the licence service (without them no install can be activated outside tests), a Google Play account, real phones, a lawyer for the consent texts and the social-accounts notice, an outside security review before cloud features or the phone keystore design ship.
 
 ## 15. Package P1: what was built and how it was checked
 
-All six exit checks pass (21 Nov 2026, Windows 11, Electron 45.4.1). The developer notes, the result of each check, and the list of what was not verified are in [docs/dev/personal.md](../dev/personal.md).
+All exit checks pass (21 Nov 2026, Windows 11, Electron 45.4.1 with Node 24.22.3), after the rework for the owner's decisions of the same day. The developer notes, the result of each check, and the list of what was not verified are in [docs/dev/personal.md](../dev/personal.md).
 
-Built: `server/core/personal/` (licence file, device id, edition, consent, the cloud gate and its routes), the `cloud` route option in the router, `product` and `edition` in `GET /status`, the one-person navigation and Settings > Edition in the portal, the Electron shell in `desktop/`, IPC shutdown in `server/main.ts`, `scripts/exit-check/personal-p1.mjs`.
+Built: `server/core/personal/edition.ts` (activation, the three editions and what each allows, the lock before activation, consent, the cloud gate and its routes), `server/core/limits.ts` (table and flow limits), a 7-day validity for Personal plans in the licence client and service, the `cloud` route option and the activation lock in the router, `product`, `edition` and `activated` in `GET /status`, the activation screen, the one-person navigation and Settings > Edition in the portal, the Electron shell in `desktop/`, IPC shutdown in `server/main.ts`, `scripts/exit-check/personal-p1.mjs`.
 
-Not built in P1, although a reader might expect it: activation (the licence service's endpoint and a screen), a trimmed Admin console (the "Backups" entry opens the suite's whole console), the strict one-person rule on the server (P2 exit check 6), any real cloud feature (only the gate and three status routes exist).
+Not built in P1, although a reader might expect it: getting or buying a licence, a licence service address in the build, the updater's check of the update entitlement, a trimmed Admin console (the "Backups" entry opens the suite's whole console), the strict one-person and one-environment rules on the server, any real cloud feature (only the gate and three status routes exist), the PHP gateway.

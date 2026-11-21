@@ -2,26 +2,28 @@ import { describe, expect, it } from 'vitest'
 import { parseRoute, routeToHash } from '@/router'
 import { MODULES, modeOfRoute, moduleByKey, modulesFor } from '../modules'
 import { settingsSections } from '../Settings'
+import { limitText, updatesText } from './api'
 import { PERSONAL_HIDDEN, personalNav } from './nav'
 
-const keys = (e: 'hero' | 'superhero') => personalNav(e).flatMap((g) => g.items.map((i) => i.key))
+const keys = (e: 'free' | 'hero' | 'superhero') => personalNav(e).flatMap((g) => g.items.map((i) => i.key))
 
 describe('Appbuilder Personal navigation', () => {
   it('is one list for one person: work, build, this device', () => {
-    expect(personalNav('hero').map((g) => g.key)).toEqual(['work', 'build', 'device'])
-    expect(keys('hero')).toEqual([
+    expect(personalNav('free').map((g) => g.key)).toEqual(['work', 'build', 'device'])
+    expect(keys('free')).toEqual([
       'home', 'tasks', 'notes', 'whiteboard', 'clipboard', 'browser', 'assistant', 'social',
       'apps', 'tables', 'datamodel', 'flows', 'dashboards', 'printtemplates', 'templates',
       'phonesync', 'backups',
     ])
   })
-  it('Hero lists no cloud entry; Super Hero does', () => {
-    expect(keys('hero')).not.toContain('cloud')
-    expect(keys('superhero')).toContain('cloud')
-    expect(keys('superhero').filter((k) => k !== 'cloud')).toEqual(keys('hero'))
+  it('Free lists no cloud entry; Hero and Super Hero do, and are otherwise the same list', () => {
+    expect(keys('free')).not.toContain('cloud')
+    expect(keys('hero')).toContain('cloud')
+    expect(keys('superhero')).toEqual(keys('hero'))
+    expect(keys('hero').filter((k) => k !== 'cloud')).toEqual(keys('free'))
   })
   it('lists nothing made for several people', () => {
-    for (const e of ['hero', 'superhero'] as const) for (const k of PERSONAL_HIDDEN) expect(keys(e), k).not.toContain(k)
+    for (const e of ['free', 'hero', 'superhero'] as const) for (const k of PERSONAL_HIDDEN) expect(keys(e), k).not.toContain(k)
   })
   it('every entry opens a real route, and planned ones a placeholder page that exists', () => {
     const all = personalNav('superhero').flatMap((g) => g.items)
@@ -55,5 +57,13 @@ describe('Appbuilder Personal navigation', () => {
     expect(settingsSections(admin, true)).toContain('edition')
     expect(settingsSections(admin, true)).not.toContain('chat')
     expect(settingsSections(admin, true).filter((s) => s !== 'edition')).toEqual(settingsSections(admin).filter((s) => s !== 'chat'))
+  })
+  it('what the Edition page says about limits and updates', () => {
+    expect(limitText(5, 'tables')).toBe('5 tables')
+    expect(limitText(null, 'tables')).toBe('No limit')
+    expect(updatesText({ edition: 'superhero', updatesUntil: null, updatesForLife: true })).toBe('Updates for life.')
+    expect(updatesText({ edition: 'hero', updatesUntil: '2028-11-21T00:00:00.000Z', updatesForLife: false })).toBe('Updates until 2028-11-21.')
+    expect(updatesText({ edition: 'hero', updatesUntil: null, updatesForLife: false })).toMatch(/2 years/)
+    expect(updatesText({ edition: 'free', updatesUntil: null, updatesForLife: false })).toMatch(/after the Hero and Super Hero/)
   })
 })

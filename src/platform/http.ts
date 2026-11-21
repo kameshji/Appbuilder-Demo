@@ -111,7 +111,9 @@ export interface StatusResponse {
   ok: boolean
   /** Appbuilder Personal only (absent in the suite): the product and its edition, so the portal shows the one-person shell */
   product?: 'personal'
-  edition?: 'hero' | 'superhero'
+  edition?: 'free' | 'hero' | 'superhero'
+  /** false: nothing but activation works (the portal shows the activation screen) */
+  activated?: boolean
   /** admins only: default store description for the UI, e.g. "PostgreSQL 16.4 at 127.0.0.1:5432/appbuilder" */
   storage?: { kind: 'postgres'; location: string } | null
   /** admins only */

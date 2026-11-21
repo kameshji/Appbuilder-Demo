@@ -421,7 +421,7 @@ npm run build
 EXIT_DB_PORT=5435 PUPPETEER_CORE=<folder of puppeteer-core> node scripts/exit-check/personal-p1.mjs
 ```
 
-It creates and drops the database `appbuilder_exit_personal`, keeps its user-data folder and screenshots under `.sandbox/personal-p1`, and never opens the system browser (links for it are only recorded). Details and results: [personal.md](personal.md).
+It runs its own licence service, creates and drops the databases `appbuilder_exit_personal` and `appbuilder_exit_personal_lic`, keeps its user-data folder and screenshots under `.sandbox/personal-p1`, and never opens the system browser (links for it are only recorded). Details and results: [personal.md](personal.md).
 
 ## Known gaps
 

@@ -27,12 +27,14 @@ Real-device phone test (`docs/dev/phone-test-script.md`); a Meta account; a mail
 
 ## Appbuilder Personal (branch `claude/personal-edition-1f0fd5` only, not on `main`)
 
-A second product from the same code: a one-person workspace on the user's own computer. Read `docs/plan/personal-spec.md` (features, Hero and Super Hero, architecture, packages P1 to P9 with exit checks, 17 open decisions for the owner), `docs/dev/personal.md` (what is built and how it was checked) and decisions D68 to D75.
+A second product from the same code: a one-person workspace on the user's own computer. Read `docs/plan/personal-spec.md` (features, the Free / Hero / Super Hero licences, architecture, packages P1 to P9 with exit checks, decisions in section 14), `docs/dev/personal.md` (what is built and how it was checked) and decisions D68 to D78.
 
-- Built and checked: package P1 (Electron shell that starts the server on the device, Personal mode with the one-person navigation, the edition from a signed device-bound licence file, cloud features refused on the server in Hero and until consent in Super Hero). Verify with the usual five commands plus `node scripts/exit-check/personal-p1.mjs` (real Electron; needs `npm run build`, `PUPPETEER_CORE` and a sandbox PostgreSQL in `EXIT_DB_PORT`).
-- Not built: everything from P2 on (bundled database, first run, installer, whiteboard, clipboard, in-app browser, agent, local sync and phone, marketplace, cloud). No cloud feature exists, only the gate. No activation service; the built-in licence key list is empty, so no licence file verifies outside tests.
-- Open with the owner first: O1 (Personal runs offline after one activation, against the suite's "always verified online" rule). The defaults chosen are in section 14 of the spec.
+- Owner's rules (21 Nov 2026): data and processing stay on the device; the licence is checked online at least once a week; not activated means nobody gets in; Free has limits and no cloud; Hero and Super Hero have cloud features through a PHP gateway and differ in cloud amounts, a 10% marketplace discount and updates (life against 2 years); one-time price; PostgreSQL 16 on the device; the agent is bring-your-own-key or Ollama.
+- Built and checked: package P1 (Electron shell that starts the server on the device, Personal mode with the one-person navigation, activation on the suite's licence client with a 7-day validity, the three editions, Free limits on tables and flows, cloud features refused on the server in Free and until consent in the paid editions). Verify with the usual five commands plus `node scripts/exit-check/personal-p1.mjs` (real Electron and its own licence service; needs `npm run build`, `PUPPETEER_CORE` and a sandbox PostgreSQL in `EXIT_DB_PORT`).
+- Not built: everything from P2 on (bundled database, first run, installer, updater, whiteboard, clipboard, in-app browser, agent, local sync and phone, marketplace, the PHP gateway and every cloud feature). No way to get or buy a licence; no licence service address or signing key in the build, so no install can be activated outside tests.
+- Open with the owner: section 14.2 of the spec (the numbers of the Free limits and cloud flows, what happens after a week without a check, updates for Free, how a Free licence is handed out).
 - The shared sandbox PostgreSQL in the main checkout (`.sandbox\pgdata`, port 5435) did not start on 21 Nov 2026 ("could not locate a valid checkpoint record" after an unclean stop). It was left untouched. This branch was tested on its own cluster inside the worktree (`.sandbox\pgdata`, port 5436, same role).
+- Run the full vitest suite from PowerShell, not Git Bash: one backup test calls `tar`, and Git Bash's `tar` cannot read a `C:\` path.
 
 ## Working rules that held up
 

@@ -845,13 +845,13 @@ table rebuilds its indexes (1,000,000 rows: 17 s); deleted rows take space until
 
 **Consequences.** About 100 MB per install and a Chromium to keep current. The suite's behaviour is unchanged when the mode is off (tests). Electron is a development dependency until packaging (P2); then its notices join the product's.
 
-## D69. Personal is activated once online and then runs offline on a signed, device-bound licence file (Personal P1, 21 Nov 2026)
+## D69. Personal is activated once online and then runs offline on a signed, device-bound licence file (Personal P1, 21 Nov 2026; SUPERSEDED by D76 the same day)
 
 **Decision.** This conflicts with the suite's rule (master plan 12, D45, D61: the licence is always verified online, 3 days of grace) and is raised with the owner as open decision O1. For Personal the default is: no periodic check; one online activation returns a licence file signed with the licence key pair and bound to the device id (a hash of the operating system's machine identifier); the install verifies it offline. No file, or one that does not verify, means the Hero edition. **Default chosen, owner may change.**
 
 **Consequences.** A licence cannot be withdrawn from an offline device; Super Hero's cloud endpoint must check the licence on every call. Device binding stops copying a folder, not a determined user. The activation endpoint and screen are not built; the built-in key list is empty, so no licence file verifies outside tests until the vendor makes the key.
 
-## D70. Hero has no cloud capability: one gate on the server, fail closed (Personal P1, 21 Nov 2026)
+## D70. Hero has no cloud capability: one gate on the server, fail closed (Personal P1, 21 Nov 2026; the editions SUPERSEDED by D77, the gate stays)
 
 **Decision.** "No cloud" means the product never sends the user's data to a service we run. Cloud routes carry the route option `cloud` and are refused by the router before the handler (404 outside Personal, 403 `edition_required` in Hero, 403 `cloud_consent_required` in Super Hero without consent for that feature). The cloud endpoint's address is read in one function. Connections the user makes on purpose (web pages, the user's own model key, an HTTP step, a mail relay) are not "cloud" in this sense. **Default chosen, owner may change (O3).**
 
@@ -884,3 +884,21 @@ table rebuilds its indexes (1,000,000 rows: 17 s); deleted rows take space until
 **Decision.** Cloud flows, cloud sync and cloud backup each need their own consent, off by default, recorded with time, user and the version of the consent text in `<workspace>/personal.json` and in the install audit log. Consent for an older text does not count. Withdrawing closes the gate at once. The 10% marketplace discount of Super Hero is carried in the licence file for display; the marketplace service computes the price itself.
 
 **Consequences.** The consent texts are placeholders until a lawyer writes them. Deleting what the cloud holds after withdrawal is part of the cloud package (P9), not built.
+
+## D76. Personal licences are verified online at least once a week; not activated means locked (owner, 21 Nov 2026; supersedes D69)
+
+**Decision.** The owner clarified that "offline" in Personal means the user's data and its processing stay on the device, not that the internet is never needed. The licence is verified by our service and the install must reach it at least once a week; updates and the marketplace need the internet as well. Without activation the product lets nobody in. Personal therefore uses the suite's licence client and service (D61) with an answer validity of 7 days for plans named `personal-*`, and the device-bound licence file of D69 was removed before it shipped. Before activation the router refuses every route except setup, sign-in and activation.
+
+**Consequences.** One licence mechanism for both products. A licence can be suspended or moved from the service. **Default chosen, owner may change:** after a week without a successful check the install becomes read-only (reading and export go on) through the existing gate, instead of locking the person out of their own data. No install can be activated outside tests until the licence signing key and a public service address exist.
+
+## D77. Three editions: Free with limits, Hero and Super Hero with cloud features; one-time price (owner, 21 Nov 2026; supersedes D70)
+
+**Decision.** Free: no cloud features, the marketplace open, limits on tables, flows and whiteboards. Hero and Super Hero: cloud features through our PHP gateway, each after consent (D75); they differ only in cloud amounts (cloud flows), 10% off every marketplace asset for Super Hero, and updates (Super Hero for life, Hero 2 years). Preview features reach Super Hero, then Hero, then Free. Hero and Super Hero are one-time purchases. The agent is bring-your-own-key or Ollama in every edition (prepaid inference credits are dropped). The limits are enforced where tables and flows are stored, so every way of creating one is covered; the cloud gate of D70 stays as built, with Free in the place Hero had.
+
+**Consequences.** **Defaults chosen, owner may change:** Free allows 5 tables, 3 flows and 3 whiteboards; Hero 5 and Super Hero 25 cloud flows; Free receives updates after the paid editions; security fixes reach every install. All numbers are one table (`ENTITLEMENTS`). The gateway and the marketplace must compute amounts and prices from the licence they verify themselves. A one-time price with cloud services that cost money every month is a business risk the owner should weigh.
+
+## D78. The device database is PostgreSQL 16; the cloud endpoint is a PHP gateway (owner, 21 Nov 2026; confirms D71, settles D12 for Personal)
+
+**Decision.** PostgreSQL 16 is bundled with the desktop product and may be replaced by a later update. Cloud flows, cloud sync and cloud backup are served by a PHP gateway that we run.
+
+**Consequences.** Nothing is built for either yet (packages P2 and P9). Whether the licence service also moves to PHP is open (O-G); it stays the Node service that exists. PHP's request model limits long-running cloud flows; the gateway needs a scheduler on its host.

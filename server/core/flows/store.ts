@@ -6,6 +6,7 @@
  */
 import type { MetaStore, SqlDb } from '../contracts.ts'
 import { HttpError } from '../contracts.ts'
+import { limitMessage } from '../limits.ts'
 import { currentEnvironment } from '../env-context.ts'
 import {
   DEFAULT_SETTINGS, type FlowConnectionRef, type FlowDef, type FlowDefinition, type FlowHealth, type FlowVersionInfo, type RunAs, type RunStatus,
@@ -56,7 +57,7 @@ export const docOf = (f: FlowDef): FlowDoc => ({
 
 export type FlowStore = ReturnType<typeof createFlowStore>
 
-export function createFlowStore(deps: { db(): SqlDb | null; meta(): MetaStore }) {
+export function createFlowStore(deps: { db(): SqlDb | null; meta(): MetaStore; limit?(): number | null }) {
   const db = (): SqlDb => {
     const d = deps.db()
     if (!d) throw new HttpError(503, 'unavailable', 'The database is not configured yet.')
@@ -106,6 +107,12 @@ export function createFlowStore(deps: { db(): SqlDb | null; meta(): MetaStore })
     const now = new Date()
     const { name, description, runAs, ...def } = f.doc
     const version = f.version ?? 1
+    // Appbuilder Personal: the licence's limit on flows (every way a flow is created ends here)
+    const max = deps.limit?.() ?? null
+    if (max !== null) {
+      const n = (await db().query<{ n: number }>(`SELECT count(*)::int AS n FROM ${T('ab_flows')}`))[0]?.n ?? 0
+      if (n >= max) throw new HttpError(403, 'limit_reached', limitMessage('flows', max))
+    }
     try {
       await db().exec(
         `INSERT INTO ${T('ab_flows')} (id, name, description, definition, enabled, version, owner_id, run_as, solution_id, created_by, created_on, modified_by, modified_on)

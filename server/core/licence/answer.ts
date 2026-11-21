@@ -23,6 +23,16 @@ export const ANSWER_VERSION = 1
 export const GRACE_MS = 72 * 3600_000
 /** a clock earlier than the latest time seen by more than this counts as expired until a fresh answer (spec 7) */
 export const CLOCK_TOLERANCE_MS = 5 * 60_000
+/**
+ * Appbuilder Personal (owner decision, 21 Nov 2026): a Personal install must reach the licence service at least once
+ * a week, so an answer for a Personal plan is valid for 7 days. Plans are named personal-free, personal-hero and
+ * personal-superhero (personal/edition.ts maps them to editions).
+ */
+export const PERSONAL_GRACE_MS = 7 * 24 * 3600_000
+export const PERSONAL_PLAN_PREFIX = 'personal-'
+export const isPersonalPlan = (plan: string | null | undefined): boolean => typeof plan === 'string' && plan.startsWith(PERSONAL_PLAN_PREFIX)
+/** how long an answer for this plan is valid after it was issued */
+export const graceFor = (plan: string | null | undefined): number => (isPersonalPlan(plan) ? PERSONAL_GRACE_MS : GRACE_MS)
 
 export type PassKind = 'full' | 'operator' | 'external'
 export const PASS_KINDS: readonly PassKind[] = ['full', 'operator', 'external']

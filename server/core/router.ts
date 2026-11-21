@@ -19,7 +19,7 @@ import { LIVE_CLIENT_HEADER } from '../../src/platform/live-protocol.ts'
 import { hostingFor } from './hosting/settings.ts'
 import { adaptCookiesOut } from './hosting/cookies.ts'
 import { readOnlyGateFor } from './hosting/read-only.ts'
-import { cloudRouteRefusal, personalFor } from './personal/edition.ts'
+import { cloudRouteRefusal, personalFor, personalLocked } from './personal/edition.ts'
 import { hostingRoutes } from './hosting/routes.ts'
 import { passRefusal } from './licence/seats.ts'
 
@@ -473,6 +473,9 @@ export function createRouter(services: Services, opts: RouterOptions = {}): ApiR
       }
       // H-C: THE read-only gate (hosting/read-only.ts): one place for every route, before the session and the body
       await readOnly.check(method, routeKey, res)
+      // Appbuilder Personal, not activated: nothing but setup, sign-in and activation (personal/edition.ts)
+      const locked = personalLocked(services, method, route.segments)
+      if (locked) throw locked
       // Appbuilder Personal: a cloud route does not exist outside Personal (the edition and consent come after the session)
       if (route.opts.cloud && !personalFor(services).personal) throw new HttpError(404, 'not-found', 'Unknown API route.')
       const requested = requestedEnvironment(req, url)

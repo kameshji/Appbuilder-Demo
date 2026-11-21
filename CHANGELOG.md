@@ -5,7 +5,8 @@ All notable changes to Appbuilder are recorded here. The format follows [Keep a 
 ## [Unreleased]
 
 ### Added
-- **Appbuilder Personal, package P1** (branch `claude/personal-edition-1f0fd5`; `docs/plan/personal-spec.md`, `docs/dev/personal.md`): a desktop shell (Electron) that starts the server on the device and shows the portal; a Personal mode (`APPBUILDER_PRODUCT=personal`) with a one-person navigation; the Hero and Super Hero editions from a signed, device-bound licence file; cloud features refused on the server in Hero and, in Super Hero, until consent is given per feature. No cloud feature exists yet: only the gate. Nothing is packaged or activated online. The suite is unchanged when the mode is off.
+- **Appbuilder Personal, package P1** (branch `claude/personal-edition-1f0fd5`; `docs/plan/personal-spec.md`, `docs/dev/personal.md`): a desktop shell (Electron) that starts the server on the device and shows the portal; a Personal mode (`APPBUILDER_PRODUCT=personal`) with a one-person navigation; activation with a licence checked online at least once a week (nobody gets in before activation; read-only after a week without a check); the Free, Hero and Super Hero editions from the licence's plan; limits on tables and flows in Free; cloud features refused on the server in Free and, in Hero and Super Hero, until consent is given per feature. No cloud feature, gateway, purchase or licence service address exists yet. Nothing is packaged. The suite is unchanged when the mode is off.
+- Licence answers for plans named `personal-*` are valid for 7 days (suite plans: 72 hours, as before).
 - `server/main.ts` shuts down on the IPC message `shutdown` and when its parent's IPC channel closes (only when started with an IPC channel).
 
 ## [0.9.0] - 2026-11-21

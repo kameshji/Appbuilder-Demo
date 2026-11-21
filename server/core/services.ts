@@ -12,6 +12,7 @@ import type {
 import { createPgDb, friendlyConnectionError, isPgError, withClient } from '../connectors/postgres/db.ts'
 import { flushAllFiles } from '../connectors/files/index.ts'
 import { createSecretBox, loadSecretKey } from './secrets.ts'
+import { withTableLimit, type CreationLimits } from './limits.ts'
 import { SCHEMA_VERSION, SchemaTooNewError, UnsuitableDatabaseError, createMetaStore } from './meta-store.ts'
 import { DEFAULT_ENVIRONMENT_ID, currentEnvironment, runInEnvironment } from './env-context.ts'
 import { orgContextFor } from '../../src/platform/orgsec.ts'
@@ -164,6 +165,8 @@ export type CoreServices = Services & {
   retrying(): Promise<void> | null
   close(): Promise<void>
   setupCode: SetupCode
+  /** Appbuilder Personal: the licence's limits on what can be created (limits.ts); the suite never sets it */
+  setCreationLimits(fn: () => CreationLimits | null): void
   /** the setup code is also written to a file (APPBUILDER_SETUP_CODE_FILE is set: installed as a service) */
   setupCodeInFile: boolean
   /** true once the first administrator exists (server.json setupComplete, or users in the database) */
@@ -276,9 +279,12 @@ export function createServices(config: ServerConfig, opts: { env?: NodeJS.Proces
   registerRecycleJobs(kernel, () => data.recycle)
   setNextNumberProvider((name) => collab.nextNumber(name))
   // flows (P1 package A): job types, the outbox consumer for table triggers, the wait sweeper
+  /** Appbuilder Personal: how many tables and flows the licence allows (null: no limit); set by personal/edition.ts */
+  let creationLimits: () => CreationLimits | null = () => null
   const flows = createFlows({
     db: () => state.db, meta: getMeta, data: () => data, forUser: (u) => security.forUser(u), kernel,
     notifications: () => services.notifications, actions: () => services.actions, print: () => services.print, log: (level, msg) => log(level, msg),
+    flowLimit: () => creationLimits()?.flows ?? null,
   })
 
   /** every environment's conn_default points at the system database (its tables live in that environment's schema) */
@@ -344,7 +350,7 @@ export function createServices(config: ServerConfig, opts: { env?: NodeJS.Proces
       await db.close().catch(() => {})
       throw new HttpError(422, 'invalid', friendlyConnectionError(e, settings, password))
     }
-    const meta = withTableCache(watchSessions(createMetaStore(db, secrets)), db)
+    const meta = withTableLimit(withTableCache(watchSessions(createMetaStore(db, secrets)), db), () => creationLimits()?.tables ?? null)
     const install = createInstallStore(db)
     let migration: MigrationSummary | undefined
     // a server upgrade: an install backup of the database as it is, before the first migration step (package J)
@@ -557,6 +563,9 @@ export function createServices(config: ServerConfig, opts: { env?: NodeJS.Proces
   }
 
   const services: CoreServices = {
+    setCreationLimits(fn) {
+      creationLimits = fn
+    },
     config,
     secrets,
     ready: () => state.meta !== null,

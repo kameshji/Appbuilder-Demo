@@ -12,8 +12,8 @@ import {
 import type { Route } from '@/router'
 import { moduleByKey } from '../modules'
 
-export type Edition = 'hero' | 'superhero'
-export const EDITION_LABEL: Record<Edition, string> = { hero: 'Hero', superhero: 'Super Hero' }
+export type Edition = 'free' | 'hero' | 'superhero'
+export const EDITION_LABEL: Record<Edition, string> = { free: 'Free', hero: 'Hero', superhero: 'Super Hero' }
 
 export interface PersonalNavItem {
   key: string
@@ -24,13 +24,13 @@ export interface PersonalNavItem {
   active: string
   /** a planned module (placeholder page) */
   soon?: boolean
-  /** only this edition lists it */
-  edition?: Edition
+  /** only these editions list it */
+  editions?: Edition[]
 }
 export interface PersonalNavGroup { key: string; label: string; items: PersonalNavItem[] }
 
-const soon = (key: string, icon: LucideIcon, edition?: Edition): PersonalNavItem => ({
-  key, label: moduleByKey(key)?.label ?? key, icon, route: { page: 'soon', id: key }, active: `soon-${key}`, soon: true, ...(edition ? { edition } : {}),
+const soon = (key: string, icon: LucideIcon, editions?: Edition[]): PersonalNavItem => ({
+  key, label: moduleByKey(key)?.label ?? key, icon, route: { page: 'soon', id: key }, active: `soon-${key}`, soon: true, ...(editions ? { editions } : {}),
 })
 
 const GROUPS: PersonalNavGroup[] = [
@@ -60,15 +60,15 @@ const GROUPS: PersonalNavGroup[] = [
   {
     key: 'device', label: 'This device', items: [
       soon('phonesync', Smartphone),
-      soon('cloud', Cloud, 'superhero'),
+      soon('cloud', Cloud, ['hero', 'superhero']),
       { key: 'backups', label: 'Backups', icon: Archive, route: { page: 'admin', id: 'backups' }, active: 'admin' },
     ],
   },
 ]
 
-/** the navigation of an edition: Hero lists no cloud entry */
+/** the navigation of an edition: Free lists no cloud entry */
 export function personalNav(edition: Edition): PersonalNavGroup[] {
-  return GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => !i.edition || i.edition === edition) }))
+  return GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => !i.editions || i.editions.includes(edition)) }))
 }
 
 /** entries of the suite that Appbuilder Personal does not list (they stay reachable by address; the server decides access) */

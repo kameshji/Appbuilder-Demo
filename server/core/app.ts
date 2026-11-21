@@ -46,7 +46,7 @@ import { ledgerRoutes } from './ledger/routes.ts'
 import { licenceRoutes, startLicence, stopLicence } from './licence/index.ts'
 import { withPasses } from './licence/seats.ts'
 import { closePrintPool } from './print/pool.ts'
-import { personalRoutes, startPersonal } from './personal/edition.ts'
+import { personalLicenceEnv, personalRoutes, startPersonal } from './personal/edition.ts'
 
 export interface AppServer {
   services: CoreServices
@@ -72,8 +72,6 @@ export interface CreateAppOptions {
   boot?: boolean
   /** default true: print the first-run setup code to the console (tests read services.setupCode.current()) */
   printSetupCode?: boolean
-  /** tests only: the device id an Appbuilder Personal licence file is checked against (default: this computer's) */
-  personalDeviceId?: string | null
   /** default true: start the job worker (jobs, schedules, outbox dispatch); tests may drive it with services.kernel.drain() */
   jobs?: boolean
 }
@@ -156,8 +154,9 @@ export async function createApp(opts: CreateAppOptions = {}): Promise<AppServer>
   ledgerRoutes(router, services)
   // H-G / H-H: the licence state, "check now" and seat passes (Admin console > Licences)
   licenceRoutes(router, services)
-  // Appbuilder Personal: the edition (Hero / Super Hero) and the gate for cloud features; in the suite it reads nothing
-  startPersonal(services, { env, deviceId: opts.personalDeviceId })
+  // Appbuilder Personal: activation, the edition (Free / Hero / Super Hero) and the gate for cloud features; in the
+  // suite nothing happens
+  startPersonal(services, { env })
   personalRoutes(router, services)
   if (opts.boot !== false) {
     await services.boot()
@@ -180,7 +179,8 @@ export async function createApp(opts: CreateAppOptions = {}): Promise<AppServer>
     if (!needsSetup && services.ready()) needsSetup = (await services.meta.users.count().catch(() => 1)) === 0
     if (needsSetup && !services.state.incompatible) services.setupCode.issue({ print: opts.printSetupCode !== false })
     // H-G: the licence client (nothing is sent without APPBUILDER_LICENCE_URL / _ID / _KEY)
-    startLicence(services, { env })
+    // Appbuilder Personal: with the licence id and install key entered at activation
+    startLicence(services, { env: personalLicenceEnv(services, env) })
   }
   if (opts.jobs !== false) services.kernel.start()
   return {
