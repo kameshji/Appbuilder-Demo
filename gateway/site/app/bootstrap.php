@@ -63,6 +63,10 @@ function gw_b64u_decode($text, int $maxLength = 4096): ?string
 function gw_config(string $path): array
 {
     if (!is_file($path)) throw new GwError(503, 'not_configured', 'The gateway is not set up.');
+    // the settings are read fresh on every request: a host's PHP cache may otherwise keep an old copy for a while
+    // after an upload, and a key that was taken out of the settings would still be trusted (seen on the host)
+    if (function_exists('opcache_invalidate')) @opcache_invalidate($path, true);
+    clearstatcache(true, $path);
     $c = require $path;
     if (!is_array($c) || !is_string($c['audience'] ?? null) || !is_string($c['db_dsn'] ?? null) || !is_array($c['licence_public_keys'] ?? null) || !is_array($c['plans'] ?? null)) {
         throw new GwError(503, 'not_configured', 'The gateway is not set up.');
@@ -120,6 +124,9 @@ function gw_cleanup(GwDb $db, int $now): array
         'nonces' => $db->run('DELETE FROM gw_nonces WHERE seen_at < ?', [$now - 3 * GW_TIME_WINDOW_MS])->rowCount(),
         'rate' => $db->run('DELETE FROM gw_rate WHERE window_start < ?', [intdiv($now, 60000) - 60])->rowCount(),
         'log' => $db->run('DELETE FROM gw_log WHERE at < ?', [$now - 30 * 86400000])->rowCount(),
+        // a licence whose last answer ran out 30 days ago is gone with its devices (plan, O-H5)
+        'devices' => $db->run('DELETE FROM gw_devices WHERE licence_id IN (SELECT licence_id FROM gw_licences WHERE valid_until < ?)', [$now - 30 * 86400000])->rowCount(),
+        'licences' => $db->run('DELETE FROM gw_licences WHERE valid_until < ?', [$now - 30 * 86400000])->rowCount(),
     ];
 }
 

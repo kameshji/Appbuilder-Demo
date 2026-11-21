@@ -82,15 +82,27 @@ async function upload() {
   const lint = await run('php', ['-l', localConfig])
   if (lint.code !== 0) fail('gateway/config.local.php is not valid PHP (php -l).')
   const all = [...list, { local: localConfig, remote: 'config.php' }]
-  const blocks = all.map((f) => [
-    `user = ${q(`${s.user}:${s.password}`)}`,
-    s.plainFtp === true ? '' : 'ssl-reqd',
-    'ftp-create-dirs', 'silent', 'show-error', 'fail',
-    `upload-file = ${q(f.local)}`,
-    `url = ${q(`ftp://${s.host}:${port}${enc(remoteDir)}/${enc(f.remote)}`)}`,
-  ].filter(Boolean).join('\n'))
+  // Each file goes up under a temporary name and is renamed when it is complete, so the host never serves half a
+  // file. The temporary name keeps the extension: a half-uploaded .php file is run by the host (and shows nothing),
+  // never shown as text.
+  const blocks = all.map((f) => {
+    const slash = f.remote.lastIndexOf('/')
+    const dir = slash < 0 ? '' : f.remote.slice(0, slash + 1)
+    const name = f.remote.slice(slash + 1)
+    const temp = 'tmp-upload-' + (name.startsWith('.') ? 'dot-' + name.slice(1) : name)
+    return [
+      `user = ${q(`${s.user}:${s.password}`)}`,
+      s.plainFtp === true ? '' : 'ssl-reqd',
+      'ftp-create-dirs', 'silent', 'show-error', 'fail', 'retry = 3', 'retry-delay = 4', 'connect-timeout = 30',
+      `upload-file = ${q(f.local)}`,
+      `url = ${q(`ftp://${s.host}:${port}${enc(remoteDir)}/${enc(dir)}${enc(temp)}`)}`,
+      `quote = ${q(`-RNFR ${temp}`)}`,
+      `quote = ${q(`-RNTO ${name}`)}`,
+    ].filter(Boolean).join('\n')
+  })
   if (s.plainFtp === true) console.log('WARNING: plain FTP ("plainFtp": true): the password travels readable over the network.')
-  const r = await run('curl', ['--config', '-'], blocks.join('\nnext\n') + '\n')
+  // --fail-early: stop at the first file that fails (without it curl reports only the last file's result)
+  const r = await run('curl', ['--fail-early', '--config', '-'], blocks.join('\nnext\n') + '\n')
   if (r.code !== 0) {
     // curl's messages name the host and the file, never the password; cut anyway in case a server echoes the login
     fail(`The upload failed (curl ${r.code}): ${r.err.split(s.password).join('***').trim().slice(0, 600)}`)

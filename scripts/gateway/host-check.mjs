@@ -1,0 +1,171 @@
+/**
+ * Appbuilder Personal cloud gateway: run signed requests against the gateway ON THE HOST (its real PHP and MariaDB).
+ *
+ *   node scripts/gateway/host-check.mjs
+ *
+ * The gateway accepts only licence answers signed by a key in its settings. For the time of this check a key made
+ * here is added to gateway/config.local.php and uploaded; its private half never leaves this process. Afterwards the
+ * key is taken out again, the settings are uploaded again, and the check proves that the key is no longer accepted.
+ * Everything the check registered is deleted through the gateway's own "delete the account" call.
+ *
+ * Reads the address from gateway/deploy.local.json; never prints a password.
+ */
+import { spawnSync } from 'node:child_process'
+import { generateKeyPairSync } from 'node:crypto'
+import fs from 'node:fs'
+import path from 'node:path'
+import { keyIdOf } from '../../server/core/update/release.ts'
+import { signAnswer } from '../../server/core/licence/answer.ts'
+import { bindingNonce, deviceIdOf, newDeviceKey, signRequest } from '../../server/core/cloud/gateway-sign.ts'
+
+const root = path.resolve(import.meta.dirname, '..', '..')
+const configFile = path.join(root, 'gateway', 'config.local.php')
+const AUD = JSON.parse(fs.readFileSync(path.join(root, 'gateway', 'deploy.local.json'), 'utf8')).url
+const MARK = '/*host-check-key*/'
+const results = []
+const record = (name, ok, detail) => { results.push({ name, ok }); console.log(`${ok ? 'PASS ' : 'FAIL '} ${name}  (${detail})`) }
+
+const { privateKey, publicKey } = generateKeyPairSync('ed25519')
+const licenceKey = { key: privateKey, keyId: keyIdOf(publicKey) }
+const pem = publicKey.export({ type: 'spki', format: 'pem' })
+
+function deploy() {
+  const r = spawnSync(process.execPath, [path.join(root, 'scripts', 'gateway', 'deploy.mjs')], { encoding: 'utf8' })
+  if (r.status !== 0) throw new Error(`deploy failed: ${(r.stdout + r.stderr).trim().split('\n').slice(-4).join(' | ')}`)
+}
+function withoutTestKey(text) {
+  let s = text
+  for (;;) {
+    const a = s.indexOf(MARK)
+    if (a < 0) return s
+    const b = s.indexOf(MARK, a + MARK.length)
+    if (b < 0) throw new Error('config.local.php has a half test-key mark; repair it by hand.')
+    s = s.slice(0, a) + s.slice(b + MARK.length)
+  }
+}
+function addTestKey() {
+  const s = withoutTestKey(fs.readFileSync(configFile, 'utf8'))
+  const re = /('licence_public_keys'\s*=>\s*\[)/
+  if (!re.test(s)) throw new Error("config.local.php: the 'licence_public_keys' => [ line was not found.")
+  fs.writeFileSync(configFile, s.replace(re, `$1${MARK}${JSON.stringify(pem)},${MARK}`))
+}
+function removeTestKey() {
+  fs.writeFileSync(configFile, withoutTestKey(fs.readFileSync(configFile, 'utf8')))
+}
+
+const RUN = Date.now().toString(36).padStart(8, '0').slice(-8)
+function answerFor(device, o = {}) {
+  const issued = Date.now() - (o.issuedAgoMs ?? 0)
+  return signAnswer({
+    v: 1, licenceId: o.licenceId, installId: o.installId, status: o.status ?? 'active', plan: o.plan === undefined ? 'personal-hero' : o.plan, kind: 'lifetime',
+    seats: { full: 1, operator: 0, external: 0 }, paidUntil: null, maintenanceUntil: null, noticeDays: 0, readOnlyFrom: null, message: '',
+    issuedAt: new Date(issued).toISOString(), validUntil: new Date(issued + 7 * 86400_000).toISOString(), serverTime: new Date(issued).toISOString(), nonce: bindingNonce(device.publicKey),
+  }, licenceKey)
+}
+async function send(device, method, uri, json, tweak = {}) {
+  const body = json === undefined ? '' : JSON.stringify(json)
+  const headers = device ? signRequest(device, { audience: tweak.audience ?? AUD, method, uri, body, nowMs: tweak.nowMs, nonce: tweak.nonce }) : {}
+  if (body) headers['Content-Type'] = 'application/json'
+  const res = await fetch(AUD + uri, { method, headers, body: body || undefined, signal: AbortSignal.timeout(30_000) })
+  const text = await res.text()
+  let data = null
+  try { data = JSON.parse(text) } catch { data = { raw: text.slice(0, 200) } }
+  return { status: res.status, data, code: `${res.status} ${data?.error?.code ?? 'ok'}`, headers: res.headers }
+}
+
+const registered = []
+let code = 0
+try {
+  addTestKey()
+  deploy()
+  const lic = { licenceId: `lic_hostcheck${RUN}`.slice(0, 36), installId: `ins_hostcheck${RUN}`.slice(0, 44) }
+  const pc = newDeviceKey()
+  const phone = newDeviceKey()
+
+  // the host's clock against this computer's (a request is accepted within 5 minutes)
+  const h = await send(null, 'GET', '/v1/health')
+  const skew = Math.round((Date.parse(h.data?.time) - Date.now()) / 1000)
+  record('the host answers and its clock is close to this computer\'s', h.status === 200 && Math.abs(skew) < 60, `health ${h.status}; clock difference ${skew} s; ${h.headers.get('x-powered-by') ?? 'PHP version not shown'}`)
+
+  const refusedFree = await send(pc, 'POST', '/v1/register', { answer: answerFor(pc, { ...lic, plan: 'personal-free' }), publicKey: pc.publicKey, name: 'Host check' })
+  const reg = await send(pc, 'POST', '/v1/register', { answer: answerFor(pc, { ...lic, issuedAgoMs: 60_000 }), publicKey: pc.publicKey, name: 'Host check äन\u{1F4BB}' })
+  if (reg.status === 200) registered.push(pc)
+  const acc = await send(pc, 'GET', '/v1/account')
+  record('a computer registers with a Hero licence (Free is refused); MariaDB keeps what was stored, a name with other alphabets included',
+    refusedFree.code === '403 edition_required' && reg.code === '200 ok' && reg.data.limits?.cloudFlows === 8 && acc.data?.device?.name === 'Host check äन\u{1F4BB}' && acc.data?.devices?.length === 1,
+    `Free: ${refusedFree.code}; register: ${reg.code}; account: ${acc.code}, name stored as sent: ${acc.data?.device?.name === 'Host check äन\u{1F4BB}'}`)
+
+  const fixed = { nowMs: Date.now(), nonce: 'AbCdEfGhIjKlMnOpQrStUv' }
+  const once = await send(pc, 'GET', '/v1/account', undefined, fixed)
+  const twice = await send(pc, 'GET', '/v1/account', undefined, fixed)
+  // MariaDB compares text without regard to case unless told otherwise: a nonce that differs only in case is another nonce
+  const otherCase = await send(pc, 'GET', '/v1/account', undefined, { nowMs: fixed.nowMs, nonce: 'abcdefghijklmnopqrstuv' })
+  const oldClock = await send(pc, 'GET', '/v1/account', undefined, { nowMs: Date.now() - 6 * 60_000 })
+  const otherGateway = await send(pc, 'GET', '/v1/account', undefined, { audience: 'https://another.example' })
+  const stranger = await send(newDeviceKey(), 'GET', '/v1/account')
+  record('a signed request counts once, in its time, for this gateway; nonces are compared exactly',
+    once.status === 200 && twice.code === '401 replayed' && otherCase.status === 200 && oldClock.code === '401 clock' && otherGateway.code === '401 bad_signature' && stranger.code === '401 bad_signature',
+    `first ${once.status}, again ${twice.code}, same letters in another case ${otherCase.status}, old clock ${oldClock.code}, another gateway ${otherGateway.code}, unknown device ${stranger.code}`)
+
+  const added = await send(pc, 'POST', '/v1/devices', { publicKey: phone.publicKey, name: 'Phone' })
+  const asPhone = await send(phone, 'GET', '/v1/account')
+  const phoneAdds = await send(phone, 'POST', '/v1/devices', { publicKey: newDeviceKey().publicKey, name: 'X' })
+  const removed = await send(pc, 'DELETE', `/v1/devices/${deviceIdOf(phone.publicKey)}`)
+  const phoneAfter = await send(phone, 'GET', '/v1/account')
+  const addedAgain = await send(pc, 'POST', '/v1/devices', { publicKey: phone.publicKey, name: 'Phone' })
+  record('the computer adds and removes a phone; the phone can do less; removed, it is out',
+    added.status === 201 && asPhone.data?.device?.kind === 'phone' && phoneAdds.code === '403 computer_only' && removed.status === 200 && phoneAfter.code === '401 bad_signature' && addedAgain.status === 201,
+    `add ${added.status}, as phone ${asPhone.code}, phone adds ${phoneAdds.code}, remove ${removed.status}, phone afterwards ${phoneAfter.code}`)
+
+  const stale = await send(pc, 'POST', '/v1/licence', { answer: answerFor(pc, { ...lic, issuedAgoMs: 120_000, plan: 'personal-superhero' }) })
+  const up = await send(pc, 'POST', '/v1/licence', { answer: answerFor(pc, { ...lic, issuedAgoMs: 30_000, plan: 'personal-superhero' }) })
+  const cancelled = await send(pc, 'POST', '/v1/licence', { answer: answerFor(pc, { ...lic, issuedAgoMs: 10_000, status: 'cancelled' }) })
+  const afterCancel = await send(phone, 'GET', '/v1/account')
+  const back = await send(pc, 'POST', '/v1/licence', { answer: answerFor(pc, lic) })
+  record('the gateway follows the licence: Super Hero gives 40 cloud flows, an old answer changes nothing, cancelled ends the use, active again restores it',
+    stale.code === '409 stale_answer' && up.data?.limits?.cloudFlows === 40 && cancelled.status === 200 && afterCancel.code === '403 licence_not_active' && back.status === 200,
+    `old answer ${stale.code}; Super Hero: ${up.data?.limits?.cloudFlows} flows; cancelled ${cancelled.status}, the phone then ${afterCancel.code}; active again ${back.status}`)
+
+  const second = newDeviceKey()
+  const olderInstall = await send(second, 'POST', '/v1/register', { answer: answerFor(second, { licenceId: lic.licenceId, installId: `ins_hostcheck2${RUN}`.slice(0, 44), issuedAgoMs: 300_000 }), publicKey: second.publicKey })
+  record('another install of the same licence with an older answer does not take over', olderInstall.code === '409 install_replaced' && (await send(pc, 'GET', '/v1/account')).status === 200, olderInstall.code)
+
+  const del = await send(pc, 'DELETE', '/v1/account')
+  if (del.status === 200) registered.length = 0
+  const afterDel = [await send(pc, 'GET', '/v1/account'), await send(phone, 'GET', '/v1/account')].map((r) => r.code)
+  record('deleting the account ends it for the computer and the phone', del.data?.deleted === true && afterDel.every((c) => c === '401 bad_signature'), `delete ${del.status}; afterwards ${afterDel.join(', ')}`)
+} catch (e) {
+  code = 1
+  console.error(`ERROR: ${e?.message ?? e}`)
+} finally {
+  // nothing of this check stays: what it registered, and the key it added
+  for (const d of registered) await send(d, 'DELETE', '/v1/account').catch(() => {})
+  try {
+    removeTestKey()
+    deploy()
+    // the upload blocked this process for a while: the connection kept open from before is dead; open a fresh one
+    await send(null, 'GET', '/v1/health').catch(() => {})
+    // the host may go on using the old settings for a moment: ask until the key is refused, and say how long it took
+    const started = Date.now()
+    let last = ''
+    let accepted = 0
+    for (;;) {
+      const late = newDeviceKey()
+      const r = await send(late, 'POST', '/v1/register', { answer: answerFor(late, { licenceId: `lic_hostchecklate${RUN}`.slice(0, 36), installId: `ins_hostchecklate${RUN}`.slice(0, 44) }), publicKey: late.publicKey })
+      last = r.code
+      if (r.status !== 200) break
+      accepted++
+      await send(late, 'DELETE', '/v1/account').catch(() => {})
+      if (Date.now() - started > 180_000) break
+      await new Promise((res) => setTimeout(res, 5000))
+    }
+    record('the key of this check is out of the settings of the gateway again: its answers are refused at once', last === '403 licence_refused' && accepted === 0 && !fs.readFileSync(configFile, 'utf8').includes(MARK),
+      `${last}; still accepted ${accepted} time(s), for about ${Math.round((Date.now() - started) / 1000)} s after the upload`)
+  } catch (e) {
+    code = 1
+    console.error(`ERROR while taking the test key out again: ${e?.message ?? e}. Run this script again, or remove the lines between ${MARK} in gateway/config.local.php and deploy.`)
+  }
+}
+const failed = results.filter((r) => !r.ok)
+console.log(`\n${results.length - failed.length} of ${results.length} checks passed${code ? '; STOPPED BY AN ERROR' : ''}${failed.length ? `; FAILED: ${failed.length}` : ''}.`)
+process.exit(code || failed.length ? 1 : 0)

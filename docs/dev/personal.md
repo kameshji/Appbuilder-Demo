@@ -171,11 +171,21 @@ Plan: [docs/plan/personal-gateway-spec.md](../plan/personal-gateway-spec.md). Ho
 
 10 of 10, three runs in a row, PHP 8.4 on this PC. Found by the tests, fixed: after deleting an account the device ids were still in the rate table.
 
-First deploy to the owner's host (21 Nov 2026, evening): the upload by FTP over TLS works (9 files; the FTP host name had to be the hosting company's own, the one its certificate names); the host runs Apache with PHP 8.3, rewriting works, sodium and PDO are there; `config.php`, `cron.php`, `app/` and `.htaccess` are not readable from outside (403 / 404). **The gateway does not work there yet**: it cannot reach its database (driver error 2002: no database server at the address in the settings; the owner has to put the database host from his hosting panel into `gateway/config.local.php`). So MariaDB is still unverified.
+On the owner's host (21 Nov 2026, evening; `https://cloud.pothipath.com`, Apache, PHP 8.3, MariaDB on the hosting company's database server):
+
+- `scripts/gateway/deploy.mjs` uploads by FTP over TLS (the FTP host name must be the hosting company's own, the one its certificate names) and its outside check passes: health answers, an unsigned call is refused, `config.php`, `cron.php`, `app/` and `.htaccess` are not readable.
+- `scripts/gateway/host-check.mjs`: **8 of 8** with signed requests against the real PHP and MariaDB: register (Free refused), a name in other alphabets stored as sent, a request counts once, nonces that differ only in case are two nonces (MariaDB's binary collation works), wrong clock and wrong gateway refused, phones added and removed, the licence followed (40 flows, cancelled, active again), an older install does not take over, account deletion, and the check's own key refused again at once after it is taken out of the settings. The host's clock is 2 seconds from this computer's.
+
+Found on the host, fixed:
+- **The host's PHP kept an old copy of the settings for a while after an upload**: a licence key that had been taken out of `config.php` was still trusted. The gateway now reads its settings fresh on every request (`gw_config`); the host check proves it.
+- **One upload left the host with missing and empty files while the script reported success** (the gateway was down for some minutes; nothing was readable that should not be: PHP files are run, not shown). The script had only seen the last file's result. It now stops at the first file that fails, retries, and uploads every file under a temporary name and renames it when complete. Why that one upload lost files is not known.
+- The database is not on `localhost` on this hosting; the gateway now says "cannot reach its database" with the driver's number instead of a plain internal error.
+
+Left on the host by a failed run of the check: one test licence row with one device (`lic_hostchecklate...`). Nobody holds its key; the clean-up deletes it 30 days after its answer ran out.
 
 Not verified, or not built:
-- **MariaDB.** There is no MariaDB or MySQL program on this PC; the tests use SQLite. The SQL avoids everything the three differ in, and the tables use a binary collation so that ids and nonces compare exactly, but **nothing has run on MariaDB yet**. The first run on the host is the first real one.
-- **The host.** PHP version, sodium, `.htaccess` (needs Apache with mod_rewrite, or LiteSpeed), cron, FTP over TLS: unknown until the subdomain exists. The deploy script has never uploaded anything: its listing and its refusal without settings were run, the upload and the outside check were not.
+- **MariaDB** is verified only as far as the host check goes (above). The larger local test (10 tests) runs on SQLite; it was not run against MariaDB.
+- **Cron** is not set up on the host (clean-up then runs now and then with a request). `.htaccess` protection was checked from outside only.
 - **The product does not use the gateway yet**: nothing in the running product calls it (that is part G2, with the licence check that carries the device's nonce and the sealed storage of the device key).
 - **The daily re-check of licences by the gateway itself** (plan, O-H3) is not built: a cancelled licence can use the gateway until its answer runs out (up to 7 days) unless the computer hands in the newer answer.
 - "Deleted" means the rows are deleted. A database keeps deleted bytes on disk for a while; the gateway cannot scrub a shared host's disk or its backups.
