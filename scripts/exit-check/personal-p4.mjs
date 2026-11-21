@@ -114,7 +114,14 @@ async function connect(debugPort) {
   if (!browser) throw new Error('Electron did not open its debugging port.')
   return browser
 }
-const portalPage = (browser, origin) => until(async () => (await browser.pages()).find((p) => p.url().startsWith(origin)) ?? null, 60_000)
+// the address is asked of the page itself: the one puppeteer remembers can be stale when it attached in the middle of a navigation
+const portalPage = (browser, origin) => until(async () => {
+  for (const p of await browser.pages()) {
+    const url = await Promise.race([p.evaluate(() => location.href).catch(() => ''), sleep(3000).then(() => '')])
+    if (url.startsWith(origin)) return p
+  }
+  return null
+}, 60_000)
 
 let code = 0
 let shell = null

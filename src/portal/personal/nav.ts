@@ -6,7 +6,7 @@
  * Presentation only: what a person may do is decided on the server (the edition gate: server/core/personal/edition.ts).
  */
 import {
-  Archive, Bot, CheckSquare, ClipboardList, Cloud, Globe, Home, LayoutDashboard, LayoutGrid, LayoutTemplate, MessageCircle, Network, PenLine, Printer,
+  Archive, Bot, CheckSquare, ClipboardList, Cloud, Globe, Home, LayoutDashboard, LayoutGrid, LayoutTemplate, Network, PenLine, Printer,
   Smartphone, StickyNote, Table2, Workflow, type LucideIcon,
 } from 'lucide-react'
 import type { Route } from '@/router'
@@ -41,9 +41,8 @@ const GROUPS: PersonalNavGroup[] = [
       { key: 'notes', label: 'Notes', icon: StickyNote, route: { page: 'u', id: 'notes' }, active: 'notes' },
       { key: 'whiteboards', label: 'Whiteboards', icon: PenLine, route: { page: 'u', id: 'whiteboards' }, active: 'whiteboards' },
       { key: 'clipboard', label: 'Clipboard', icon: ClipboardList, route: { page: 'u', id: 'clipboard' }, active: 'clipboard' },
-      soon('browser', Globe),
+      { key: 'browser', label: 'Browser', icon: Globe, route: { page: 'u', id: 'browser' }, active: 'browser' },
       soon('assistant', Bot),
-      soon('social', MessageCircle),
     ],
   },
   {

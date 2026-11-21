@@ -25,10 +25,12 @@
  *                                  packaged copy)
  *   APPBUILDER_DESKTOP_TEST=1      tests: the window is placed off the screen, never takes the focus, and links to the
  *                                  system browser are only recorded
+ *   APPBUILDER_DESKTOP_TEST_PERMISSION  tests only: 'allow' answers a web page's permission question in the in-app
+ *                                  browser with yes (nobody can press the system dialog); anything else: no
  *   APPBUILDER_DESKTOP_TEST_CLIPBOARD   tests only (with APPBUILDER_DESKTOP_TEST=1): a JSON file that stands in for the
  *                                  system clipboard, so a test never reads or changes what the person has copied
  */
-import { app, BrowserWindow, clipboard, ipcMain, Menu, nativeImage, safeStorage, session, shell } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, safeStorage, session, shell, WebContentsView } from 'electron'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -38,6 +40,7 @@ import {
 } from './lib.mjs'
 import { DB_NAME, DB_USER, binariesProblem, newPassword } from './postgres.mjs'
 import { fileClipboard, readClips, writeClip } from './clipboard.mjs'
+import { createBrowser } from './browser.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const root = path.resolve(here, '..')
@@ -59,12 +62,14 @@ let server = null
 let database = null
 let origin = ''
 let quitting = false
+let browser = null
+const browserLog = []
 const stateFile = () => path.join(app.getPath('userData'), 'desktop-state.json')
 const externalLog = []
 
 function writeState(extra = {}) {
   // no secrets: where the shell's server listens, for diagnostics and the exit check
-  const state = { pid: process.pid, serverPid: server?.child.pid ?? null, databasePid: database?.child.pid ?? null, origin, packaged: app.isPackaged, external: externalLog, ...extra }
+  const state = { pid: process.pid, serverPid: server?.child.pid ?? null, databasePid: database?.child.pid ?? null, origin, packaged: app.isPackaged, external: externalLog, ...(TEST ? { browser: browserLog } : {}), ...extra }
   try {
     fs.mkdirSync(app.getPath('userData'), { recursive: true })
     fs.writeFileSync(stateFile(), JSON.stringify(state, null, 2))
@@ -87,13 +92,15 @@ function openExternal(url) {
 }
 
 // tests run with windows nobody sees: timers and painting must not be slowed down there
-// the preload script offers a page one thing: the system clipboard, for the Clipboard page (answered below, own pages only)
+// the preload script offers a page two things: the system clipboard and the in-app browser (answered below, own pages only)
 const WEB_PREFERENCES = { sandbox: true, contextIsolation: true, nodeIntegration: false, webviewTag: false, spellcheck: true, preload: path.join(here, 'preload.cjs'), ...(TEST ? { backgroundThrottling: false } : {}) }
 // tests: a real, painted window (screenshots need one) that nobody sees and that never takes the focus
 const TEST_WINDOW = TEST ? { x: -20000, y: -20000, skipTaskbar: true, focusable: false, show: false } : {}
 
 /** every window and frame: stays on the server's origin; other web and mail links go to the system browser */
 function guard(contents) {
+  // a tab of the in-app browser lives in a profile's own session and has its own rules (desktop/browser.mjs)
+  if (contents.session !== session.defaultSession) return
   const block = (event, url) => {
     // the shell's own start and error pages are data: pages loaded by the shell, never navigated to by a page
     if (origin && sameOrigin(url, origin)) return
@@ -117,10 +124,12 @@ function guard(contents) {
  * The system clipboard for the Clipboard page (desktop/preload.cjs asks, desktop/clipboard.mjs decides what is taken).
  * Answered only for the top page of a window when that page is the server's own; nothing is read unless a page asks.
  */
+/** is the asker the top page of a window of the shell, and one of the server's own pages? (never a tab of the in-app browser: those have no way to ask) */
+const own = (event) => !!origin && !!event.senderFrame && event.senderFrame === event.sender.mainFrame && sameOrigin(event.senderFrame.url, origin) && event.sender.session === session.defaultSession
+
 function clipboardBridge() {
   const testFile = TEST && process.env.APPBUILDER_DESKTOP_TEST_CLIPBOARD
   const sys = testFile ? fileClipboard(path.resolve(testFile)) : { clipboard, imageFrom: (buf) => nativeImage.createFromBuffer(buf) }
-  const own = (event) => !!origin && !!event.senderFrame && event.senderFrame === event.sender.mainFrame && sameOrigin(event.senderFrame.url, origin)
   ipcMain.handle('ab:clipboard:read', (event) => {
     if (!own(event)) return { items: [], problem: 'Not available on this page.' }
     try {
@@ -139,12 +148,39 @@ function clipboardBridge() {
   })
 }
 
+/**
+ * The in-app browser for the Browser page (desktop/browser.mjs holds the rules). The page draws the tab strip and
+ * says where the page area is; the tabs are views of the main window. Asked through desktop/preload.cjs, answered
+ * only for the server's own top page of the main window.
+ */
+function browserBridge() {
+  browser = createBrowser({
+    WebContentsView, session, dialog, downloadsDir: () => app.getPath('downloads'),
+    window: () => mainWindow, serverOrigin: () => origin, file: path.join(app.getPath('userData'), 'browser.json'),
+    test: TEST, testAnswers: { permission: process.env.APPBUILDER_DESKTOP_TEST_PERMISSION },
+    log: (entry) => { if (TEST) { browserLog.push(entry); writeState() } },
+    onState: (state) => {
+      const wc = mainWindow?.webContents
+      if (wc && !wc.isDestroyed() && origin && sameOrigin(wc.getURL(), origin)) wc.send('ab:browser:state', state)
+    },
+  })
+  ipcMain.handle('ab:browser', async (event, name, arg) => {
+    if (!own(event) || event.sender !== mainWindow?.webContents) return { ok: false, problem: 'Not available on this page.' }
+    // tests only: what the assistant of a later package would get, and a picture of a tab
+    if (TEST && name === 'test:text') return browser.textOfTab(arg?.tabId)
+    if (TEST && name === 'test:picture') return { ok: true, base64: (await browser.pictureOfTab(arg?.tabId))?.toString('base64') ?? null }
+    return browser.call(String(name), arg)
+  })
+}
+
 function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1360, height: 860, minWidth: 940, minHeight: 600, autoHideMenuBar: true, ...TEST_WINDOW,
     title: 'Appbuilder Personal', backgroundColor: '#f6f7f9', webPreferences: WEB_PREFERENCES,
   })
   mainWindow.on('closed', () => { mainWindow = null })
+  // the page that placed the tabs is going away (reload, the whiteboard page): hide them until a page asks again
+  mainWindow.webContents.on('did-start-navigation', (_e, _url, isInPlace, isMainFrame) => { if (isMainFrame && !isInPlace) browser?.hide() })
   if (TEST) mainWindow.showInactive()
   return mainWindow
 }
@@ -233,6 +269,7 @@ async function start() {
 
 /** the server first (it closes its database connections), then the database */
 async function stopAll() {
+  await browser?.flush()
   if (server?.alive()) await server.stop()
   if (database?.alive()) await database.stop()
 }
@@ -261,6 +298,7 @@ if (!app.requestSingleInstanceLock()) {
     ses.setPermissionCheckHandler((_contents, permission, requestingOrigin) => permissionAllowed(permission, requestingOrigin || '', origin))
     // downloads from the portal (exports, PDFs) ask where to save; nothing is opened automatically
     clipboardBridge()
+    browserBridge()
     ses.on('will-download', (_event, item) => { if (!TEST) item.setSaveDialogOptions({ title: 'Save' }) })
     void start()
   })

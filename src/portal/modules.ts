@@ -8,7 +8,7 @@
  */
 import {
   Activity, Archive, AtSign, BookOpenCheck, Bot, CalendarClock, CheckSquare, ClipboardCheck, ClipboardList, Cloud, FileText, Folder, Globe, LayoutDashboard, LayoutTemplate, Mail,
-  MessageCircle, MessagesSquare, Network, PenLine, Printer, ScrollText, ShieldHalf, Smartphone, StickyNote, Workflow, type LucideIcon,
+  MessagesSquare, Network, PenLine, Printer, ScrollText, ShieldHalf, Smartphone, StickyNote, Workflow, type LucideIcon,
 } from 'lucide-react'
 import type { Route } from '@/router'
 
@@ -247,10 +247,10 @@ export const MODULES: readonly ModuleEntry[] = [
     ],
   },
   {
-    key: 'browser', label: 'Browser', icon: Globe, modes: ['user'], status: 'soon', phase: 'personal', product: 'personal',
+    key: 'browser', label: 'Browser', icon: Globe, modes: ['user'], status: 'live', route: { page: 'u', id: 'browser' }, phase: 'personal', product: 'personal',
     tagline: 'Web pages next to your work, in separate profiles.',
     details: [
-      'Tabs inside the app; each profile keeps its own sign-ins.',
+      'Tabs inside the desktop app; each profile keeps its own sign-ins, also for messaging and social sites.',
       'Downloads ask first and nothing is opened automatically.',
     ],
   },
@@ -260,14 +260,6 @@ export const MODULES: readonly ModuleEntry[] = [
     details: [
       'Runs on a model on this device (Ollama) or with your own key; it starts with the cheaper model and keeps to the budgets you set.',
       'It asks before it writes, sends or deletes, and every action is listed for you.',
-    ],
-  },
-  {
-    key: 'social', label: 'Social', icon: MessageCircle, modes: ['user'], status: 'soon', phase: 'personal', product: 'personal',
-    tagline: 'Your messaging and social sites in their own tabs.',
-    details: [
-      'Sign in to the official web sites yourself; each account has its own profile.',
-      'The assistant has no access to these tabs.',
     ],
   },
   {

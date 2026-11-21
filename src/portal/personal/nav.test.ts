@@ -5,6 +5,7 @@ import { settingsSections } from '../Settings'
 import { limitText, updatesText } from './api'
 import { PERSONAL_HIDDEN, personalNav } from './nav'
 import { atLimit, boardAddress, countText } from './WhiteboardsPage'
+import { areaRect, tabLabel } from './BrowserPage'
 import { broughtItems, canCopy, clipCountText, clipDataAddress, sizeText } from './ClipboardPage'
 
 const keys = (e: 'free' | 'hero' | 'superhero') => personalNav(e).flatMap((g) => g.items.map((i) => i.key))
@@ -13,7 +14,7 @@ describe('Appbuilder Personal navigation', () => {
   it('is one list for one person: work, build, this device', () => {
     expect(personalNav('free').map((g) => g.key)).toEqual(['work', 'build', 'device'])
     expect(keys('free')).toEqual([
-      'home', 'tasks', 'notes', 'whiteboards', 'clipboard', 'browser', 'assistant', 'social',
+      'home', 'tasks', 'notes', 'whiteboards', 'clipboard', 'browser', 'assistant',
       'apps', 'tables', 'datamodel', 'flows', 'dashboards', 'printtemplates', 'templates',
       'phonesync', 'backups',
     ])
@@ -44,7 +45,7 @@ describe('Appbuilder Personal navigation', () => {
   })
   it('the Personal modules stay out of the suite menus and keep the current mode', () => {
     const personal = MODULES.filter((m) => m.product === 'personal').map((m) => m.key)
-    expect(personal).toEqual(['whiteboards', 'clipboard', 'browser', 'assistant', 'social', 'phonesync', 'cloud'])
+    expect(personal).toEqual(['whiteboards', 'clipboard', 'browser', 'assistant', 'phonesync', 'cloud'])
     for (const mode of ['dev', 'user'] as const) {
       for (const k of personal) {
         expect(modulesFor(mode).map((m) => m.key), k).not.toContain(k)
@@ -56,6 +57,17 @@ describe('Appbuilder Personal navigation', () => {
     // so is the Clipboard (P4)
     expect(moduleByKey('clipboard')).toMatchObject({ status: 'live', route: { page: 'u', id: 'clipboard' } })
     expect(personalNav('free').flatMap((g) => g.items).find((i) => i.key === 'clipboard')).toMatchObject({ route: { page: 'u', id: 'clipboard' }, active: 'clipboard' })
+  })
+  it('the Browser page (P5): live, one entry for web and social profiles; tab names; the page area', () => {
+    expect(moduleByKey('browser')).toMatchObject({ status: 'live', route: { page: 'u', id: 'browser' } })
+    expect(moduleByKey('social')).toBeUndefined()
+    expect(tabLabel({ title: 'Example Domain', url: 'https://example.com/' })).toBe('Example Domain')
+    expect(tabLabel({ title: '', url: 'https://example.com/a/b/' })).toBe('example.com/a/b')
+    expect(tabLabel({ title: 'about:blank', url: '' })).toBe('New tab')
+    expect(tabLabel({ title: '  ', url: '' })).toBe('New tab')
+    expect(areaRect({ left: 240.4, top: 180.6, width: 1000.2, height: 600 })).toEqual({ x: 240, y: 181, width: 1000, height: 600 })
+    expect(areaRect({ left: 0, top: 0, width: 49, height: 600 })).toBeNull()
+    expect(areaRect({ left: 0, top: 0, width: 600, height: 10 })).toBeNull()
   })
   it('the Clipboard page: sizes, the count, what can be copied back, what a paste or drop brings', () => {
     expect([sizeText(0), sizeText(1), sizeText(1023), sizeText(1024), sizeText(1536), sizeText(1024 * 1024), sizeText(1.5 * 1024 * 1024), sizeText(25 * 1024 * 1024), sizeText(1024 ** 3)])

@@ -58,7 +58,7 @@ copyDir(path.join(root, 'server'), path.join(appDir, 'server'), notTest)
 copyDir(path.join(root, 'src'), path.join(appDir, 'src'), notTest)
 copyDir(path.join(root, 'dist'), path.join(appDir, 'dist'))
 fs.mkdirSync(path.join(appDir, 'desktop', 'licence'), { recursive: true })
-for (const f of ['main.mjs', 'lib.mjs', 'postgres.mjs', 'pg-supervisor.mjs', 'clipboard.mjs', 'preload.cjs']) fs.copyFileSync(path.join(root, 'desktop', f), path.join(appDir, 'desktop', f))
+for (const f of ['main.mjs', 'lib.mjs', 'postgres.mjs', 'pg-supervisor.mjs', 'clipboard.mjs', 'browser.mjs', 'preload.cjs']) fs.copyFileSync(path.join(root, 'desktop', f), path.join(appDir, 'desktop', f))
 fs.copyFileSync(path.join(root, 'THIRD-PARTY-NOTICES.md'), path.join(appDir, 'THIRD-PARTY-NOTICES.md'))
 const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'))
 fs.writeFileSync(path.join(appDir, 'package.json'), JSON.stringify({

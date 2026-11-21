@@ -115,7 +115,14 @@ async function connect(debugPort) {
   if (!browser) throw new Error('Electron did not open its debugging port.')
   return browser
 }
-const portalPage = (browser, origin) => until(async () => (await browser.pages()).find((p) => p.url().startsWith(origin)) ?? null, 60_000)
+// the address is asked of the page itself: the one puppeteer remembers can be stale when it attached in the middle of a navigation
+const portalPage = (browser, origin) => until(async () => {
+  for (const p of await browser.pages()) {
+    const url = await Promise.race([p.evaluate(() => location.href).catch(() => ''), sleep(3000).then(() => '')])
+    if (url.startsWith(origin)) return p
+  }
+  return null
+}, 60_000)
 
 let code = 0
 let shell = null
@@ -233,7 +240,7 @@ try {
       text: document.body.innerText,
     }
   })
-  const wantNav = ['Home', 'Tasks', 'Notes', 'Whiteboards', 'Clipboard', 'Browser', 'Assistant', 'Social', 'Apps', 'Tables', 'Data model', 'Automations', 'Dashboards', 'Print templates', 'Templates', 'Phone and sync', 'Backups']
+  const wantNav = ['Home', 'Tasks', 'Notes', 'Whiteboards', 'Clipboard', 'Browser', 'Assistant', 'Apps', 'Tables', 'Data model', 'Automations', 'Dashboards', 'Print templates', 'Templates', 'Phone and sync', 'Backups']
   const navOk = JSON.stringify(shellInfo.nav) === JSON.stringify(wantNav)
   const none = !shellInfo.modeSwitch && !shellInfo.devNav && !shellInfo.userNav && !/Security roles|Dev mode|User mode|Approvals|Mentions/.test(shellInfo.text)
   // every entry opens without an error boundary
@@ -338,7 +345,7 @@ try {
   if (!st3 || st3.error) throw new Error(`The shell did not start again: ${st3?.error ?? 'no state file'}\n${third.output().slice(-1500)}`)
   const b3 = await connect(dp3)
   const p3 = await portalPage(b3, st3.origin)
-  if (!p3) throw new Error(`No window on ${st3.origin} after the restart: ${(await b3.pages()).map((p) => p.url().slice(0, 80)).join(' | ')}\n${third.output().slice(-1500)}`)
+  if (!p3) throw new Error(`No window on ${st3.origin} after the restart (the shell says: ${readState()?.error ?? 'no error'}): ${(await b3.pages()).map((p) => decodeURIComponent(p.url()).replace(/<[^>]+>/g, ' ').slice(0, 400)).join(' | ')}\n${third.output().slice(-1500)}`)
   // still signed in (the session cookie lives in the shell's profile) and still activated (the workspace file)
   const back = !!(await p3.waitForSelector('[data-testid="portal-root"][data-edition="superhero"] [data-testid="personal-nav"]', { timeout: 60_000 }).catch(() => null))
   await b3.disconnect()

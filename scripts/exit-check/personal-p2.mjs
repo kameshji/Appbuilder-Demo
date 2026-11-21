@@ -116,7 +116,8 @@ async function open() {
   if (!state || state.error) throw new Error(`The shell did not start: ${state?.error ?? 'no state file'}\n${shell.output().slice(-2500)}`)
   const browser = await until(async () => { try { return await puppeteer.connect({ browserURL: `http://127.0.0.1:${debugPort}`, defaultViewport: null }) } catch { return null } }, 30_000)
   if (!browser) throw new Error('Electron did not open its debugging port.')
-  const page = await until(async () => (await browser.pages()).find((p) => p.url().startsWith(state.origin)) ?? null, 60_000)
+  // the address is asked of the page itself: the one puppeteer remembers can be stale when it attached in the middle of a navigation
+  const page = await until(async () => { for (const p of await browser.pages()) { const url = await Promise.race([p.evaluate(() => location.href).catch(() => ''), sleep(3000).then(() => '')]); if (url.startsWith(state.origin)) return p } return null }, 60_000)
   if (!page) throw new Error(`No window on ${state.origin}.\n${shell.output().slice(-1500)}`)
   const inPage = (method, p, body) => page.evaluate(async (m, pth, b) => {
     const r = await fetch('/api/v1' + pth, { method: m, headers: { 'X-Appbuilder': '1', ...(b ? { 'Content-Type': 'application/json' } : {}) }, body: b ? JSON.stringify(b) : undefined })

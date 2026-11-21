@@ -1,6 +1,6 @@
 # Appbuilder Personal in the code
 
-Plan and decisions: [personal-spec.md](../plan/personal-spec.md), decisions D68 to D82. This page describes what is built (packages P1 to P4) and how it was checked. Everything else in the specification is not built.
+Plan and decisions: [personal-spec.md](../plan/personal-spec.md), decisions D68 to D83. This page describes what is built (packages P1 to P5) and how it was checked. Everything else in the specification is not built.
 
 Appbuilder Personal is the same server and portal as the suite, started in another mode. The suite is unchanged when the mode is off.
 
@@ -147,6 +147,53 @@ Not verified, or not built:
 - macOS and Linux: not run. The packaging script is Windows only.
 - The licence key list of the build is empty in the repository; the packaged-copy check writes the test key into the copy it tests.
 
+## Package P5: the in-app browser
+
+### What it is
+
+- **Shell** (`desktop/browser.mjs`, `browserBridge` in `desktop/main.mjs`): a tab is a `WebContentsView` on the main window: sandboxed, isolated, no Node, **no preload script** (a web page gets nothing of the shell). A profile is a session partition (`persist:profile-<id>`) with its own cookies, storage and cache; no profile shares anything with the portal's own session. Profiles and permission answers are kept in `<user data>/browser.json` (no secrets). There is no server code in this package.
+- **Page** (`src/portal/personal/BrowserPage.tsx`, `#u-browser`): the tab strip, the address bar, back, forward, reload, and the profiles (add, sign out and clear, remove). It tells the shell where the "page area" is; the shell lays the active tab's view over it. Because the view lies over the page, it is hidden while a dialog or menu of the portal is open, while profiles are managed, and when the page is left (the tabs stay open).
+- **What a tab may load** (`tabMayLoad`, `tabMayRequest`): http and https only. Never the shell's own server, under any name of this device on that port (page, fetch, image, frame, socket: stopped in the session, before the request is sent). No `file:`, no other schemes. What the address bar means (`addressFromInput`): a web address is loaded (https when no scheme is given), words are searched (DuckDuckGo by default), anything with another scheme is refused and never sent to a search site.
+- **A page that opens a window** gets a tab in its own profile, never a native window. At most 12 tabs and 12 profiles.
+- **Downloads** go to the system's save dialog (suggested: the Downloads folder); the shell never opens a downloaded file.
+- **Permissions** (`permissionDecision`): full screen and writing to the clipboard are allowed; notifications and camera or microphone are asked once per site and profile with a system dialog and the answer is kept; only secure pages can ask; everything else (location, reading the clipboard, USB, screen capture ...) is refused.
+- **Social profiles** are profiles with a start address, meant for the official web page of a messaging or social site. The person signs in there. The product adds no script and reads nothing. `textOfTab` (what the assistant of package P6 will use to read a page) refuses a social profile in the shell itself. Nothing calls it yet outside the tests.
+- **How it names itself**: as Chrome, without "Electron" and the product's name in the user agent (`browserUserAgent`), because sites refuse browsers they do not know.
+- The navigation has one entry, "Browser". The planned separate "Social" entry is gone: a social account is a profile.
+
+### Tests and checks (P5)
+
+| What | Where |
+|---|---|
+| The address bar, what a tab may load, the user agent, the profiles file (also damaged or tampered), new profiles, permission answers, the page area | `desktop/browser.test.ts` |
+| Tab names, the page area as the page reports it, navigation | `src/portal/personal/nav.test.ts` |
+| The browser in a real Electron, against a web site served by the test on this computer | `scripts/exit-check/personal-p5.mjs` |
+
+### Package P5 exit checks: results (21 Nov 2026, Windows 11, Electron 45.4.1)
+
+| # | Check (spec section 13) | Result | How |
+|---|---|---|---|
+| 1 | Two profiles signed in to the same site with different accounts stay separate across restarts | pass | run: `personal-p5.mjs` B2 (the shell closed and started again; clearing one profile signs only that one out). The "site" is the test's own server and the "sign-in" a cookie |
+| 2 | A page cannot reach the shell's server with the portal's session | pass | run: B3. Stronger than asked: a tab cannot reach that server at all (fetch, image, frame, socket, the address bar, by any local name) |
+| 3 | The agent's tab-read refuses a social profile | pass for the shell's function | run: B7 (`textOfTab` reads a normal tab, refuses a social one). There is no agent and no route yet (P6) |
+| 4 | Downloads prompt | **partly** | run: B4 (the download reaches the code that shows the save dialog; in a test it is recorded and stopped). The dialog itself was NOT seen |
+| 5 | A page that opens a window gets a tab, not a new native window | pass | run: B5 |
+
+Also run (B1, B6, B8): a tab from the address bar, the page drawn at the size of the page area; a permission asked once per site and profile and kept (answered "no" by the test); leaving and coming back; back; the limit of 12 tabs; the portal window itself asked nothing outside the device.
+
+Not verified, or not built:
+- **No real web site was loaded.** WhatsApp Web, Instagram, a search site, a site with a login form, video, a PDF: none was tried (tests load nothing from the internet and have no accounts). Whether those sites accept this browser must be tried by hand, and can change at any time.
+- **Nobody saw the window.** The test window is off the screen. That the tab's view sits exactly over the page area was checked by numbers (the rectangle the shell uses equals the page's), and the tab's own picture has that size; the window as a person sees it, with a display scale other than 100%, was not looked at.
+- **Mouse and keyboard in a tab** were not exercised: no click, typing, scrolling, right-click menu, zoom, find in page, or printing. A right-click menu, zoom, find in page and printing are not built.
+- The permission dialog and the save dialog (system dialogs) were not seen; the "allow" answer was not run, only "no".
+- Links of the portal still go to the system browser, not to an in-app tab (in the specification; not built).
+- Open tabs are not restored after a restart (profiles and sign-ins are). No bookmarks, no history list, no choice of search site in the page.
+- A tab that plays sound, asks for a client certificate, HTTP basic sign-in, or shows a certificate error: not handled specially and not tried.
+- When a profile is removed its data is cleared, but the empty partition folder stays on disk.
+- The view is hidden while a portal menu is open; that was checked only for the profiles panel and by leaving the page, not with a real menu.
+- macOS and Linux: not run. The packaged copy: `scripts/personal/package.mjs` copies `browser.mjs`, but no new package was built and checked.
+- The texts about social accounts and several accounts are for a lawyer; nothing here claims a site's terms allow this use.
+
 ## Package P4: the clipboard
 
 ### What it is
@@ -284,3 +331,7 @@ Not verified, or only read:
 - The full vitest run has one failure when started from Git Bash on Windows (`backup.integration.test.ts` calls `tar`, and Git Bash's `tar` cannot read a `C:\` path). It fails the same way without this branch and passes from PowerShell.
 - The suite's own browser exit checks (`scripts/exit-check/p3.mjs`) were not re-run on this branch.
 - No outside security review of the shell, the lock, the limits or the gate. A person who changes the code on their own computer can remove all of them; the licence service and the gateway must not trust the device.
+
+## Exit checks: an intermittent failure that was the test's own (21 Nov 2026)
+
+About one run in six of `personal-p1.mjs` failed after its restart with "No window on the server's origin": the test attached to the window in the middle of its navigation and kept the old address. The checks now ask the page itself for its address. 14 runs in a row passed afterwards; before, 3 of about 18 failed. This is strong evidence, not proof, that the product was never at fault.

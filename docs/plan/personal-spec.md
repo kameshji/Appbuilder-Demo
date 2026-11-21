@@ -1,7 +1,7 @@
 # Appbuilder Personal: specification
 
-Status: written 21 Nov 2026 on branch `claude/personal-edition-1f0fd5`; sections 3 and 14 rewritten the same day for the owner's decisions on licences. Packages P1 to P4 are built (sections 15 to 18). Everything else is planned.
-Every "default chosen, owner may change" is repeated in section 14 and in `docs/decisions.md` (D68 to D82).
+Status: written 21 Nov 2026 on branch `claude/personal-edition-1f0fd5`; sections 3 and 14 rewritten the same day for the owner's decisions on licences. Packages P1 to P5 are built (sections 15 to 19). Everything else is planned.
+Every "default chosen, owner may change" is repeated in section 14 and in `docs/decisions.md` (D68 to D83).
 
 ## 1. Goal and non-goals
 
@@ -25,7 +25,7 @@ Every "default chosen, owner may change" is repeated in section 14 and in `docs/
 | 3b | Installer, code signing, updater | needs the owner's certificate | P2b |
 | 4 | Whiteboards | Excalidraw (MIT) | P3 (built) |
 | 5 | Clipboard (text, images and files; history) | none | P4 (built; send to phone: P7) |
-| 6 | In-app browser with separate profiles; social tabs | Electron `WebContentsView`, sessions | P5 |
+| 6 | In-app browser with separate profiles; social accounts as profiles | Electron `WebContentsView`, sessions | P5 (built; no real site tried) |
 | 7 | Agent (chat that does work) | flows, tasks, notes, tables, own tool loop | P6 |
 | 8 | Local sync and the phone build | offline PWA, idempotent writes, pairing | P7 |
 | 9 | Templates marketplace (browse, buy, install) | templates catalogue (P2-D) | P8 |
@@ -210,7 +210,8 @@ Every turn and every tool call: time, model, provider, tokens, cost, tool, argum
 - The agent's "read current tab" tool is refused for any tab whose profile is marked social, in the main process, not in the model's instructions.
 - Permissions (camera, microphone, notifications, downloads) are asked per site and per profile; downloads go to the Downloads folder after a prompt; no automatic opening of downloaded files.
 - Risks to state to users: these sites can change or block embedded browsers at any time; WhatsApp Web and Instagram check the browser version, so the Electron version must be kept current; using several accounts may break a platform's terms (the user's responsibility; text for a lawyer).
-- The portal window never navigates away from its own origin (built in P1); links open in a browser tab (P5) or, until then, the system browser.
+- The portal window never navigates away from its own origin (built in P1); its links still open in the system browser (opening them in an in-app tab is not built).
+- **Built in P5** (section 19): tabs, profiles, the rules above for loading, windows, downloads and permissions, and the refusal to read a social profile's page. A tab cannot reach the shell's own server at all. One navigation entry, "Browser"; a social account is a profile with a start address.
 
 ## 9. Web search for the agent
 
@@ -353,3 +354,9 @@ Built: `server/core/whiteboards/` (the table, the routes, what a scene may hold,
 Exit checks 2 and 4 pass. Check 1 passes with a stand-in for the system clipboard and was NOT run against the real Windows clipboard (tests never read or change it). Check 3 is not built: there is no agent route before P6; private text is left out of the list the server sends (21 Nov 2026, Windows 11, Electron 45.4.1). Results and what was not verified: [docs/dev/personal.md](../dev/personal.md).
 
 Built: `server/core/clipboard/` (two tables, the routes, the limits), `desktop/clipboard.mjs` and `desktop/preload.cjs` with the bridge in `desktop/main.mjs`, `src/portal/personal/ClipboardPage.tsx`, `scripts/exit-check/personal-p4.mjs`.
+
+## 19. Package P5: what was built and how it was checked
+
+Exit checks 1, 2 and 5 pass; check 3 passes for the shell's own function (there is no agent yet); check 4 passes up to the system's save dialog, which no test can see (21 Nov 2026, Windows 11, Electron 45.4.1). Every check ran against a web site served by the test on the same computer: no real site was loaded, nobody saw the window, and no mouse or keyboard input went into a tab. Results and what was not verified: [docs/dev/personal.md](../dev/personal.md).
+
+Built: `desktop/browser.mjs` (the rules and the tabs) with its bridge in `desktop/main.mjs` and `desktop/preload.cjs`, `src/portal/personal/BrowserPage.tsx`, `scripts/exit-check/personal-p5.mjs`. No server code.

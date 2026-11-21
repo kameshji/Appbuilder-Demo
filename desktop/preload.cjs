@@ -1,6 +1,7 @@
 /**
- * Appbuilder Personal: the only thing a page of the window can ask the shell for (package P4): the system clipboard,
- * for the Clipboard page. The shell answers only its own server's pages (desktop/main.mjs checks who asks).
+ * Appbuilder Personal: the only things a page of the window can ask the shell for: the system clipboard for the
+ * Clipboard page (package P4) and the in-app browser for the Browser page (package P5). The shell answers only its
+ * own server's pages (desktop/main.mjs checks who asks). Tabs of the in-app browser do not get this script.
  * CommonJS: a sandboxed preload script cannot be an ES module.
  */
 const { contextBridge, ipcRenderer } = require('electron')
@@ -11,5 +12,15 @@ contextBridge.exposeInMainWorld('appbuilderDesktop', {
     read: () => ipcRenderer.invoke('ab:clipboard:read'),
     /** puts text or an image on the system clipboard: { ok, problem? } */
     write: (item) => ipcRenderer.invoke('ab:clipboard:write', item),
+  },
+  browser: {
+    /** a command of the Browser page (desktop/browser.mjs commands): { ok, problem?, state } */
+    call: (name, arg) => ipcRenderer.invoke('ab:browser', String(name), arg),
+    /** tabs and profiles changed; returns the function that stops listening */
+    onState: (listener) => {
+      const fn = (_event, state) => listener(state)
+      ipcRenderer.on('ab:browser:state', fn)
+      return () => ipcRenderer.removeListener('ab:browser:state', fn)
+    },
   },
 })

@@ -423,6 +423,8 @@ EXIT_DB_PORT=5435 PUPPETEER_CORE=<folder of puppeteer-core> node scripts/exit-ch
 
 It runs its own licence service, creates and drops the databases `appbuilder_exit_personal` and `appbuilder_exit_personal_lic`, keeps its user-data folder and screenshots under `.sandbox/personal-p1`, and never opens the system browser (links for it are only recorded). Details and results: [personal.md](personal.md).
 
+The in-app browser (package P5): `node scripts/exit-check/personal-p5.mjs` serves its own small web site on 127.0.0.1 for the tabs and loads nothing from the internet; it closes and starts the shell once.
+
 The clipboard (package P4): `node scripts/exit-check/personal-p4.mjs` uses a JSON file in place of the system clipboard (`APPBUILDER_DESKTOP_TEST_CLIPBOARD`); no test reads or changes the real one.
 
 Whiteboards (package P3): `node scripts/exit-check/personal-p3.mjs` draws on a board in a real Electron. `npm run build` now builds two pages: the portal (`dist/index.html`) and the whiteboard page (`dist/whiteboard/`, `vite.whiteboard.config.ts`).
