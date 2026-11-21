@@ -147,6 +147,39 @@ Not verified, or not built:
 - macOS and Linux: not run. The packaging script is Windows only.
 - The licence key list of the build is empty in the repository; the packaged-copy check writes the test key into the copy it tests.
 
+## Cloud gateway, part G2: the mailbox (PHP) and the computer's client
+
+Plan section 5. Built on 21 Nov 2026.
+
+### What is built
+
+- **The mailbox in the gateway** (`gateway/site/app/mail.php`): store and forward between the computer and its phones. `POST /v1/mail/{to}` puts one sealed piece down, `GET /v1/mail` hands out what waits for the caller, `POST /v1/mail/ack` confirms up to a number, `GET /v1/mail/status` tells a sender how far each receiver has got.
+- **Order and once**: the sender numbers its mail to one receiver 1, 2, 3. The gateway takes a number only right after the one before; a number it already has is answered "already here" (a sender that lost the answer sends again, nothing doubles); a number ahead is refused with the expected one. Mail stays until the receiver confirms it, and is handed out again until then.
+- **Limits**: one piece at most 400 000 characters of sealed text, 50 MB held per licence (settings), an answer of at most 50 pieces or about 600 KB with "there is more".
+- **The keeping time**: mail not confirmed within 30 days is dropped by the clean-up; the receiver is told "from this sender, up to this number, dropped" and the sender sees it in its status, so nothing is lost silently.
+- **Who may send to whom**: a computer and its own phones; not two phones, not another licence's devices (those are "no such device").
+- **Removal**: removing a phone, another install taking over, deleting the account, or a licence ended for 30 days removes the mail with the device.
+- **Sealing** (`server/core/cloud/mail-seal.ts`): AES-256-GCM with a 32-byte key per phone that the gateway never gets; the seal also covers sender, receiver and number, so a piece cannot be read, changed, handed to another device or moved in the order without the receiver noticing.
+- **The client** (`server/core/cloud/gateway-client.ts`): all calls of G1 and G2 as a device makes them, signed. It takes the gateway's address as a parameter: the caller must get it from `cloudEndpoint()` (the gate for edition and consent).
+- The gateway now makes the tables of a newer part by itself when it is updated on a host that already has the older ones.
+
+### Tests (G2)
+
+`server/core/cloud/gateway-mail.php.test.ts` (9 tests; the PHP gateway with SQLite, `gateway-testkit.ts`): sealing (opens only with the same key, sender, receiver and number; any changed byte is noticed); order, repeats and numbers ahead; unconfirmed mail comes again; the database file holds the sealed text and none of the content (searched for the customer name, the table name, a column name and the key); only computer and own phones; bad, too large, mailbox full and free again after collecting; an ended licence; a queue of 60 in parts; the keeping time with both sides told; removal of mail with the device, the install and the account.
+
+`scripts/gateway/host-check.mjs` has a mailbox check on the host's MariaDB (order, repeat, number ahead, a 200 KB sealed piece back unchanged, confirming, both directions).
+
+### Results (21 Nov 2026)
+
+Local: 19 of 19 (G1 and G2). On the host (`https://cloud.pothipath.com`, PHP 8.3, MariaDB): 9 of 9, the tables of G2 made by the update itself.
+
+Not verified, or not built:
+- **Nothing in the product uses the mailbox yet.** Not built: the computer registering itself (the licence check that carries the device's nonce, the device key stored sealed), asking for its mail on a timer, applying a phone's entry through the route a direct phone uses, answering with the outcome, and publishing table updates; on the phone, the channel between page and app, sealing in the app, and "to the cloud" in the outbox (plan parts G3 and G4). So "a row entered away from home reaches the computer" does not exist yet.
+- The keeping time was tested by running the clean-up with a keeping time of 1 ms, not by waiting 30 days. On the host the clean-up runs only now and then with a request: cron is not set up there.
+- Two requests at the same instant for the same pair (the same phone sending twice at once) were not tested; MariaDB locks the pair's row, SQLite the file.
+- Files in parts (`/v1/mail/parts`) are not built: a photo larger than one piece cannot travel yet.
+- The gateway sees who sends to whom, how much and when. It does not see content. No security review has looked at the sealing or the mailbox.
+
 ## Cloud gateway, part G1: who is calling (PHP)
 
 Plan: [docs/plan/personal-gateway-spec.md](../plan/personal-gateway-spec.md). Hosting (owner, 21 Nov 2026): his own shared PHP hosting, a subdomain, MariaDB, files put there by FTP (D89).

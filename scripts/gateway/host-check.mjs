@@ -17,6 +17,7 @@ import path from 'node:path'
 import { keyIdOf } from '../../server/core/update/release.ts'
 import { signAnswer } from '../../server/core/licence/answer.ts'
 import { bindingNonce, deviceIdOf, newDeviceKey, signRequest } from '../../server/core/cloud/gateway-sign.ts'
+import { newSyncKey, openMail, sealMail } from '../../server/core/cloud/mail-seal.ts'
 
 const root = path.resolve(import.meta.dirname, '..', '..')
 const configFile = path.join(root, 'gateway', 'config.local.php')
@@ -116,6 +117,35 @@ try {
   record('the computer adds and removes a phone; the phone can do less; removed, it is out',
     added.status === 201 && asPhone.data?.device?.kind === 'phone' && phoneAdds.code === '403 computer_only' && removed.status === 200 && phoneAfter.code === '401 bad_signature' && addedAgain.status === 201,
     `add ${added.status}, as phone ${asPhone.code}, phone adds ${phoneAdds.code}, remove ${removed.status}, phone afterwards ${phoneAfter.code}`)
+
+  // the mailbox (part G2) on the host's MariaDB
+  {
+    const pcId = deviceIdOf(pc.publicKey)
+    const phId = deviceIdOf(phone.publicKey)
+    const sync = newSyncKey()
+    const piece = (seq, content) => sealMail(sync, { from: phId, to: pcId, seq }, content)
+    const big = { blob: 'x'.repeat(200_000) }
+    const s1 = await send(phone, 'POST', `/v1/mail/${pcId}`, { seq: 1, body: piece(1, { row: 'one \u0928' }) })
+    const s2 = await send(phone, 'POST', `/v1/mail/${pcId}`, { seq: 2, body: piece(2, big) })
+    const again = await send(phone, 'POST', `/v1/mail/${pcId}`, { seq: 2, body: piece(2, { other: true }) })
+    const ahead = await send(phone, 'POST', `/v1/mail/${pcId}`, { seq: 9, body: piece(9, {}) })
+    const waiting = await send(pc, 'GET', '/v1/mail')
+    let opened = []
+    try { opened = (waiting.data.mail ?? []).map((m) => openMail(sync, { from: m.from, to: pcId, seq: m.seq }, m.body)) } catch (e) { opened = [String(e.message)] }
+    const ack1 = await send(pc, 'POST', '/v1/mail/ack', { from: phId, upTo: 1 })
+    const left = await send(pc, 'GET', '/v1/mail')
+    const ack2 = await send(pc, 'POST', '/v1/mail/ack', { from: phId, upTo: 2 })
+    const empty = await send(pc, 'GET', '/v1/mail')
+    const status = await send(phone, 'GET', '/v1/mail/status')
+    const reply = await send(pc, 'POST', `/v1/mail/${phId}`, { seq: 1, body: sealMail(sync, { from: pcId, to: phId, seq: 1 }, { outcome: 'applied' }) })
+    const forPhone = await send(phone, 'GET', '/v1/mail')
+    record('the mailbox on the host: mail arrives in order and once, a large sealed piece comes back unchanged, confirmed mail is gone',
+      s1.status === 201 && s2.status === 201 && again.status === 200 && again.data.stored === false && ahead.code === '409 out_of_order' && ahead.data.expected === 3
+        && waiting.data.mail?.length === 2 && opened[0]?.row === 'one \u0928' && opened[1]?.blob?.length === 200_000
+        && ack1.data.ackedSeq === 1 && left.data.mail?.length === 1 && left.data.mail[0].seq === 2 && ack2.data.ackedSeq === 2 && empty.data.mail?.length === 0
+        && status.data.receivers?.[0]?.ackedSeq === 2 && reply.status === 201 && forPhone.data.mail?.length === 1 && forPhone.data.mail[0].from === pcId,
+      `sent ${s1.status}, ${s2.status}; number 2 again: ${again.status} stored ${again.data?.stored}; number 9: ${ahead.code} (expected ${ahead.data?.expected}); waiting ${waiting.data?.mail?.length}, opened ${opened.length === 2 && opened[1]?.blob?.length === 200_000}; after confirming 1: ${left.data?.mail?.length} left; after 2: ${empty.data?.mail?.length}; the other way: ${reply.status}, ${forPhone.data?.mail?.length} for the phone`)
+  }
 
   const stale = await send(pc, 'POST', '/v1/licence', { answer: answerFor(pc, { ...lic, issuedAgoMs: 120_000, plan: 'personal-superhero' }) })
   const up = await send(pc, 'POST', '/v1/licence', { answer: answerFor(pc, { ...lic, issuedAgoMs: 30_000, plan: 'personal-superhero' }) })

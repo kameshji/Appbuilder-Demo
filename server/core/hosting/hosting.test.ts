@@ -236,6 +236,9 @@ describe('outbound policy of a hosted install: APPBUILDER_OUTBOUND_PRIVATE=deny 
       // H-G: set by the operator in the install's environment, never typed in the product; https only (http for 127.0.0.1)
       'server/core/licence/client.ts': 'the licence check to APPBUILDER_LICENCE_URL (operator setting, https, no redirects)',
       'server/licence-service/store.ts': 'the licence service process: its own database (APPBUILDER_LICENCE_DB_URL)',
+      // Appbuilder Personal: the address is a build setting read only by cloudEndpoint() (personal/edition.ts), never typed in the product
+      'server/core/cloud/gateway-client.ts': 'the cloud gateway of Appbuilder Personal at the address from cloudEndpoint() (https only, checked again in the client, no redirects)',
+      'server/core/cloud/gateway-testkit.ts': 'tests only',
       'server/core/kernel-testkit.ts': 'tests only', 'server/core/testdb.ts': 'tests only', 'server/core/print/print-testkit.ts': 'tests only',
     }
     const re = /\bnet\.connect\(|\btls\.connect\(|\bhttps?\.request\(|new pg\.(Client|Pool)\(|createPgDb\(|createPool\(|\.env\.fetch\(|(?<![.\w])fetch\(/

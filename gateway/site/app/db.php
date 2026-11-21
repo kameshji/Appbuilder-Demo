@@ -41,6 +41,13 @@ final class GwDb
             'CREATE TABLE IF NOT EXISTS gw_log (id VARCHAR(24) NOT NULL PRIMARY KEY, at BIGINT NOT NULL, licence_id VARCHAR(40) NULL, device_id VARCHAR(40) NULL, method VARCHAR(8) NOT NULL, path VARCHAR(120) NOT NULL, status INT NOT NULL, bytes_in INT NOT NULL, bytes_out INT NOT NULL, code VARCHAR(40) NOT NULL)' . $end,
             'CREATE INDEX gw_log_at ON gw_log (at)',
             'CREATE INDEX gw_log_licence ON gw_log (licence_id)',
+            // the mailbox (mail.php): sealed text the gateway cannot read, and how far each sender and receiver have got
+            'CREATE TABLE IF NOT EXISTS gw_mail (to_device VARCHAR(40) NOT NULL, from_device VARCHAR(40) NOT NULL, seq BIGINT NOT NULL, licence_id VARCHAR(40) NOT NULL, body ' . ($mysql ? 'MEDIUMTEXT' : 'TEXT') . ' NOT NULL, bytes INT NOT NULL, created_at BIGINT NOT NULL, PRIMARY KEY (to_device, from_device, seq))' . $end,
+            'CREATE INDEX gw_mail_licence ON gw_mail (licence_id)',
+            'CREATE INDEX gw_mail_from ON gw_mail (from_device)',
+            'CREATE INDEX gw_mail_created ON gw_mail (created_at)',
+            'CREATE TABLE IF NOT EXISTS gw_mail_pairs (to_device VARCHAR(40) NOT NULL, from_device VARCHAR(40) NOT NULL, licence_id VARCHAR(40) NOT NULL, last_seq BIGINT NOT NULL, acked_seq BIGINT NOT NULL, dropped_seq BIGINT NOT NULL, PRIMARY KEY (to_device, from_device))' . $end,
+            'CREATE INDEX gw_mail_pairs_from ON gw_mail_pairs (from_device)',
         ];
     }
 
@@ -60,6 +67,12 @@ final class GwDb
     private static function tableMissing(PDOException $e): bool
     {
         return (string) $e->getCode() === '42S02' || stripos($e->getMessage(), 'no such table') !== false;
+    }
+
+    /** to end a SELECT inside a transaction whose row is changed next (MariaDB locks it; SQLite locks the file anyway) */
+    public function forUpdate(): string
+    {
+        return $this->mysql ? ' FOR UPDATE' : '';
     }
 
     public function isDuplicate(PDOException $e): bool
@@ -103,7 +116,10 @@ final class GwDb
             return $out;
         } catch (Throwable $e) {
             if ($this->pdo->inTransaction()) $this->pdo->rollBack();
-            throw $e;
+            // a table of a newer part is not there yet (the gateway was updated): make the tables, then do the work again
+            if ($this->installed || !($e instanceof PDOException) || !self::tableMissing($e)) throw $e;
+            $this->install();
+            return $this->transaction($work);
         }
     }
 }

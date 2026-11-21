@@ -1,0 +1,96 @@
+/**
+ * Appbuilder Personal, cloud gateway: the calls of the gateway as a device makes them (parts G1 and G2;
+ * gateway/site/app). Every call is signed with the device's key (gateway-sign.ts).
+ *
+ * This file does not decide whether the cloud may be used and does not read the cloud address: the caller passes the
+ * address it got from cloudEndpoint() (personal/edition.ts), which is the gate for edition and consent.
+ */
+import type { SignedAnswer } from '../licence/answer.ts'
+import { signRequest, type DeviceKey } from './gateway-sign.ts'
+
+export class GatewayError extends Error {
+  /** 0: no answer at all (no network, the gateway is down) */
+  status: number
+  code: string
+  data: unknown
+  constructor(status: number, code: string, message: string, data?: unknown) {
+    super(message)
+    this.status = status
+    this.code = code
+    this.data = data
+  }
+}
+
+export interface GatewayLicence { licenceId: string; plan: string; status: string; validUntil: string }
+export interface GatewayLimits { cloudFlows: number; phones: number }
+export interface GatewayDevice { id: string; kind: 'computer' | 'phone'; name: string; lastSeen?: string }
+export interface GatewayAccount { device: GatewayDevice; licence: GatewayLicence; limits: GatewayLimits; devices?: GatewayDevice[] }
+/** how far one sender and one receiver have got: sent, confirmed by the receiver, dropped unconfirmed after the keeping time */
+export interface MailProgress { lastSeq: number; ackedSeq: number; droppedUpTo: number }
+export interface MailPiece { from: string; seq: number; body: string; at: string }
+export interface MailWaiting { mail: MailPiece[]; more: boolean; dropped: { from: string; upTo: number }[] }
+
+export interface GatewayClientOptions {
+  /** the gateway's address (https, no trailing slash), from cloudEndpoint() */
+  endpoint: string
+  key: DeviceKey
+  fetch?: typeof fetch
+  now?: () => number
+  timeoutMs?: number
+}
+
+export function gatewayClient(o: GatewayClientOptions) {
+  // https only, and nothing but an address: no login, no path, no query (the address is a build setting, never typed)
+  let address: URL | null = null
+  try { address = new URL(o.endpoint) } catch { address = null }
+  if (!address || address.protocol !== 'https:' || address.username || address.password || address.origin !== o.endpoint) throw new Error('The cloud address must be https://host without a path.')
+  const doFetch = o.fetch ?? ((input: string, init?: RequestInit) => fetch(input, init))
+
+  async function call<T>(method: 'GET' | 'POST' | 'DELETE', uri: string, json?: unknown, accept: number[] = []): Promise<{ status: number; data: T }> {
+    const body = json === undefined ? '' : JSON.stringify(json)
+    const headers: Record<string, string> = signRequest(o.key, { audience: o.endpoint, method, uri, body, nowMs: o.now?.() })
+    if (body) headers['Content-Type'] = 'application/json'
+    let res: Response
+    try {
+      res = await doFetch(o.endpoint + uri, { method, headers, body: body || undefined, signal: AbortSignal.timeout(o.timeoutMs ?? 30_000), redirect: 'error' })
+    } catch {
+      throw new GatewayError(0, 'unreachable', 'The cloud could not be reached.')
+    }
+    let data: any = null
+    try {
+      data = JSON.parse(await res.text())
+    } catch {
+      data = null
+    }
+    if (!res.ok && !accept.includes(res.status)) {
+      const e = data?.error
+      throw new GatewayError(res.status, typeof e?.code === 'string' ? e.code : 'unexpected', typeof e?.message === 'string' ? e.message : `The cloud answered ${res.status}.`, data)
+    }
+    if (data === null || typeof data !== 'object') throw new GatewayError(res.status, 'unexpected', 'The cloud gave an answer that is not understood.')
+    return { status: res.status, data: data as T }
+  }
+
+  return {
+    /** the computer's first call; the answer must come from a licence check made with bindingNonce(key.publicKey) */
+    register: async (answer: SignedAnswer, name: string) => (await call<{ deviceId: string; licence: GatewayLicence; limits: GatewayLimits }>('POST', '/v1/register', { answer, publicKey: o.key.publicKey, name })).data,
+    /** hand in a newer licence answer (also one that says the licence ended) */
+    licence: async (answer: SignedAnswer) => (await call<{ licence: GatewayLicence; limits: GatewayLimits }>('POST', '/v1/licence', { answer })).data,
+    account: async () => (await call<GatewayAccount>('GET', '/v1/account')).data,
+    /** delete everything the gateway holds for the licence */
+    deleteAccount: async () => { await call('DELETE', '/v1/account') },
+    addPhone: async (publicKey: string, name: string) => (await call<{ deviceId: string; name: string }>('POST', '/v1/devices', { publicKey, name })).data,
+    removePhone: async (deviceId: string) => { await call('DELETE', `/v1/devices/${deviceId}`) },
+
+    /**
+     * Put one sealed piece down for another device. stored false: the gateway had this number already (the answer to
+     * an earlier try was lost). A number that is not the next one is an error whose data carries `expected`.
+     */
+    mailSend: async (to: string, seq: number, sealed: string) => (await call<MailProgress & { stored: boolean }>('POST', `/v1/mail/${to}`, { seq, body: sealed })).data,
+    /** the mail waiting for this device; handed out again until confirmed with mailAck */
+    mailWaiting: async () => (await call<MailWaiting>('GET', '/v1/mail')).data,
+    mailAck: async (from: string, upTo: number) => (await call<MailProgress>('POST', '/v1/mail/ack', { from, upTo })).data,
+    /** for this device as sender: how far each receiver has got */
+    mailStatus: async () => (await call<{ receivers: (MailProgress & { to: string })[] }>('GET', '/v1/mail/status')).data.receivers,
+  }
+}
+export type GatewayClient = ReturnType<typeof gatewayClient>

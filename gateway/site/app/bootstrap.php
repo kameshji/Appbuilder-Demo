@@ -9,6 +9,7 @@
  *   DELETE /v1/account           the computer: delete everything this gateway holds for the licence
  *   POST   /v1/devices           the computer adds a phone: { publicKey, name }
  *   DELETE /v1/devices/{id}      the computer removes a phone
+ *   the mailbox (part G2): app/mail.php
  *
  * Every call except health carries four headers: X-Ab-Device, X-Ab-Time (seconds), X-Ab-Nonce, X-Ab-Signature. The
  * signature is Ed25519, by the device's own key, over the lines
@@ -25,6 +26,7 @@ if (!defined('GW')) { http_response_code(404); exit; }
 
 require __DIR__ . '/db.php';
 require __DIR__ . '/licence.php';
+require __DIR__ . '/mail.php';
 
 const GW_TIME_WINDOW_MS = 300000;
 const GW_ANSWER_MAX_AGE_MS = 900000;
@@ -71,7 +73,9 @@ function gw_config(string $path): array
     if (!is_array($c) || !is_string($c['audience'] ?? null) || !is_string($c['db_dsn'] ?? null) || !is_array($c['licence_public_keys'] ?? null) || !is_array($c['plans'] ?? null)) {
         throw new GwError(503, 'not_configured', 'The gateway is not set up.');
     }
-    return $c + ['db_user' => null, 'db_password' => null, 'max_phones' => 5, 'rate_device' => 240, 'rate_address' => 60];
+    return $c + ['db_user' => null, 'db_password' => null, 'max_phones' => 5, 'rate_device' => 240, 'rate_address' => 60,
+        // the mailbox: one sealed piece (as text), everything held for one licence, how long unconfirmed mail is kept
+        'mail_message_bytes' => 400000, 'mail_total_bytes' => 50 * 1024 * 1024, 'mail_keep_ms' => 30 * 86400000];
 }
 
 /** a name as people typed it: no control characters, at most 80 characters */
@@ -118,9 +122,12 @@ function gw_over_limit(GwDb $db, string $bucket, int $limit, int $now, bool $cou
     return $hits >= $limit;
 }
 
-function gw_cleanup(GwDb $db, int $now): array
+function gw_cleanup(GwDb $db, array $config, int $now): array
 {
+    // devices of licences that ended long ago: with everything held for them
+    foreach ($db->all('SELECT device_id FROM gw_devices WHERE licence_id IN (SELECT licence_id FROM gw_licences WHERE valid_until < ?)', [$now - 30 * 86400000]) as $d) gw_forget_device($db, $d['device_id']);
     return [
+        'mail' => gw_mail_expire($db, $config, $now),
         'nonces' => $db->run('DELETE FROM gw_nonces WHERE seen_at < ?', [$now - 3 * GW_TIME_WINDOW_MS])->rowCount(),
         'rate' => $db->run('DELETE FROM gw_rate WHERE window_start < ?', [intdiv($now, 60000) - 60])->rowCount(),
         'log' => $db->run('DELETE FROM gw_log WHERE at < ?', [$now - 30 * 86400000])->rowCount(),
@@ -250,10 +257,11 @@ function gw_route(GwDb $db, array $config, array $req, int $now, array &$seen): 
                 // another install of this licence: the licence service decides which one is the active one, and it
                 // said "active" to this one later than to the one known here. The old install's devices go.
                 if ($p['issuedAtMs'] <= (int) $l['issued_at']) throw new GwError(409, 'install_replaced', 'This licence is used by a newer install.');
-                $db->run('DELETE FROM gw_nonces WHERE device_id IN (SELECT device_id FROM gw_devices WHERE licence_id = ?)', [$p['licenceId']]);
+                foreach ($db->all('SELECT device_id FROM gw_devices WHERE licence_id = ?', [$p['licenceId']]) as $d) gw_forget_device($db, $d['device_id']);
                 $db->run('DELETE FROM gw_devices WHERE licence_id = ?', [$p['licenceId']]);
             } elseif ($l) {
                 // the same install with a new key (set up again): the old computer key goes, its phones stay
+                foreach ($db->all('SELECT device_id FROM gw_devices WHERE licence_id = ? AND kind = ? AND device_id <> ?', [$p['licenceId'], 'computer', $device['device_id']]) as $d) gw_forget_device($db, $d['device_id']);
                 $db->run('DELETE FROM gw_devices WHERE licence_id = ? AND kind = ? AND device_id <> ?', [$p['licenceId'], 'computer', $device['device_id']]);
             }
             if ($l) {
@@ -295,8 +303,7 @@ function gw_route(GwDb $db, array $config, array $req, int $now, array &$seen): 
     if ($path === '/v1/account' && $m === 'DELETE') {
         gw_computer_only($device);
         $db->transaction(function () use ($db, $device) {
-            foreach ($db->all('SELECT device_id FROM gw_devices WHERE licence_id = ?', [$device['licence_id']]) as $d) $db->run('DELETE FROM gw_rate WHERE bucket = ?', ['d:' . $d['device_id']]);
-            $db->run('DELETE FROM gw_nonces WHERE device_id IN (SELECT device_id FROM gw_devices WHERE licence_id = ?)', [$device['licence_id']]);
+            foreach ($db->all('SELECT device_id FROM gw_devices WHERE licence_id = ?', [$device['licence_id']]) as $d) gw_forget_device($db, $d['device_id']);
             $db->run('DELETE FROM gw_devices WHERE licence_id = ?', [$device['licence_id']]);
             $db->run('DELETE FROM gw_licences WHERE licence_id = ?', [$device['licence_id']]);
             $db->run('DELETE FROM gw_log WHERE licence_id = ?', [$device['licence_id']]);
@@ -346,10 +353,12 @@ function gw_route(GwDb $db, array $config, array $req, int $now, array &$seen): 
         gw_computer_only($device);
         $gone = $db->run('DELETE FROM gw_devices WHERE device_id = ? AND licence_id = ? AND kind = ?', [$mm[1], $l['licence_id'], 'phone'])->rowCount();
         if (!$gone) throw new GwError(404, 'not_found', 'There is no such phone.');
-        $db->run('DELETE FROM gw_nonces WHERE device_id = ?', [$mm[1]]);
-        $db->run('DELETE FROM gw_rate WHERE bucket = ?', ['d:' . $mm[1]]);
+        gw_forget_device($db, $mm[1]);
         return [200, ['removed' => $mm[1]]];
     }
+
+    $mail = gw_mail_route($db, $config, $req, $now, $device, $l);
+    if ($mail !== null) return $mail;
 
     throw new GwError(404, 'not_found', 'There is no such call.');
 }
@@ -395,7 +404,7 @@ function gw_serve(string $configPath): void
             if ($status >= 400 && $seen['licence'] === null) gw_over_limit($db, 'a:' . $req['address'], PHP_INT_MAX, $now);
             $db->run('INSERT INTO gw_log (id, at, licence_id, device_id, method, path, status, bytes_in, bytes_out, code) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
                 [bin2hex(random_bytes(12)), $now, $seen['licence'], $seen['device'], substr($req['method'], 0, 8), substr($req['path'], 0, 120), $status, strlen($req['body']), strlen($text), $code]);
-            if (random_int(1, 200) === 1) gw_cleanup($db, $now); // hosts where cron does not run
+            if (random_int(1, 200) === 1) gw_cleanup($db, $config, $now); // hosts where cron does not run
         } catch (Throwable $e) {
             error_log('appbuilder-gateway: log: ' . $e->getMessage());
         }
