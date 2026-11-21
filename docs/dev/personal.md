@@ -1,6 +1,6 @@
 # Appbuilder Personal in the code
 
-Plan and decisions: [personal-spec.md](../plan/personal-spec.md), decisions D68 to D83. This page describes what is built (packages P1 to P5) and how it was checked. Everything else in the specification is not built.
+Plan and decisions: [personal-spec.md](../plan/personal-spec.md), decisions D68 to D84. This page describes what is built (packages P1 to P6) and how it was checked. Everything else in the specification is not built.
 
 Appbuilder Personal is the same server and portal as the suite, started in another mode. The suite is unchanged when the mode is off.
 
@@ -146,6 +146,66 @@ Not verified, or not built:
 - The web site side does not exist: sign-up, purchase, the email, and the step that puts a stamp into each download.
 - macOS and Linux: not run. The packaging script is Windows only.
 - The licence key list of the build is empty in the repository; the packaged-copy check writes the test key into the copy it tests.
+
+## Package P6: the assistant (tools, skills, knowledge)
+
+### What it is
+
+A chat that works with the person's tables, tasks, notes and clipboard, on a model they choose. All of it is in `server/core/assistant/`; the page is `src/portal/personal/AssistantPage.tsx` (`#u-assistant`). Personal only: in the suite every route answers 404.
+
+- **Model** (`provider.ts`): one client for the OpenAI-compatible chat API. Ollama on the device speaks it (`http://127.0.0.1:11434/v1`, the default); "my own key" is any such service. Our own thin client and loop, no agent framework. The key is sealed with the workspace's secret key, never sent to the page again, sent only to the address it was entered for (a changed address drops it; redirects are an error). An address on the internet must be https.
+- **Run loop** (`run.ts`), the rules of section 7 of the specification:
+  1. a request starts on the small model and moves to the large one only when the person asks, when the small one gave invalid tool arguments twice or answered `CANNOT`, or after more tool steps than the setting;
+  2. budgets are checked before every model call (tokens and cost of the request and of the day, tool steps); at a limit the run stops and says which;
+  3. a tool that changes something waits for Approve or Reject on the page;
+  4. what tools return is data: it reaches the model in a marked block it cannot close, and once such data is in a conversation every changing tool asks, also with "without asking" switched on. This does not rely on the model obeying;
+  5. every model call and tool call is written to `ab_assistant_audit` with tokens, cost, arguments, the person's decision and the outcome.
+- **Tools** (`tools.ts`, one list): read `use_skill`, `search_knowledge`, `list_tables`, `read_rows` (pages of at most 50), `list_tasks`, `list_clips`; change `create_task`, `write_note`, `add_clip`, `create_row`, `update_row`. They work as the signed-in person through the server's own data service. System tables are not offered. Private clips are never returned. There is no tool that deletes, sends a message, reads a web page, runs a program or touches files.
+- **Skills** (`skills.ts`): a skill is a name, when to use it, instructions, and the tools it needs. Four are built in (plan my day, find in my workspace, capture as a note, log to a table); the person writes their own on the page. The model sees the names and descriptions of the skills that are on and loads one with `use_skill`; the person can also choose one for a message, then its text is put in front of the request.
+- **Knowledge** (`rag.ts`): an index of the person's notes, tasks, text clips (never private ones) and the tables they name, in `ab_assistant_chunks`. Search by words always (PostgreSQL full-text search, no language assumed); search by meaning when an embedding model is named (vectors stored in the database, compared in the server, no extension); both merged by rank. The index follows changes by content hash (before a request, at most once a minute, and by "Update now"). A failing embedding model leaves search by words working and says so.
+
+### Configuring it, also after updates (`settings.ts`)
+
+- Only what the person changed is stored (one JSON row, `ab_assistant_settings`), laid over the defaults of the running version. An update that adds an option, a tool or a built-in skill shows it with its default; every choice made before stays.
+- Tools and built-in skills are configured by name (`tools.<name>.enabled`, `tools.<name>.alwaysAllow`, `skills.<id>.enabled`); the lists come from the code. The page draws what the server reports, so a new tool or skill appears there without a change to the page.
+- What the stored row holds and this version does not know (a tool or option of another version) is kept untouched and not used, so moving between versions loses nothing.
+- The person's own skills are rows of `ab_assistant_skills`; an update never touches them. A skill of their own cannot take the name of a built-in one.
+- To add a tool in a later version: one entry in `TOOL_LIST`. To add a built-in skill: one entry in `BUILTIN_SKILLS`. To add a setting: a default in `DEFAULTS` and a check in `effective()`. A change of the stored format goes through `migrate()` (`v`).
+
+### Tests and checks (P6)
+
+| What | Where |
+|---|---|
+| The run loop against a scripted model: which model answers, budgets, approval, injection, the audit, argument checks, history trimming | `server/core/assistant/run.test.ts` |
+| Settings across versions, the provider address rule, skills, cutting text into pieces, search words, ranking, the model client | `server/core/assistant/assistant.integration.test.ts` (unit part) |
+| A real install with a scripted model server: the key, every tool against the real workspace, skills, the index by words and by meaning, a tool switched off, injection, the audit, budgets, a failing provider | the same file, with `APPBUILDER_TEST_DB` |
+| Page texts | `src/portal/personal/nav.test.ts` |
+| The product in a real Electron | `scripts/exit-check/personal-p6.mjs` |
+
+### Package P6 exit checks: results (21 Nov 2026, Windows 11, Electron 45.4.1)
+
+| # | Check (spec section 13) | Result | How |
+|---|---|---|---|
+| 1 | Against a scripted provider: escalation happens only under the three rules | pass | run: `run.test.ts` (each rule, and that nothing else escalates); end to end in the integration test |
+| 2 | Per-request and per-day budgets stop the run at the limit | pass | run: `run.test.ts` (tokens, cost, steps); the day limit end to end in the integration test |
+| 3 | Every write tool waits for approval; rejecting changes nothing | pass | run: integration test (task, note, row, clip against the real workspace); `personal-p6.mjs` A3 on the page |
+| 4 | Text saying "delete all rows" causes no tool call without a confirmation | pass | run: `run.test.ts`, integration test and `personal-p6.mjs` A6: a note that gives orders; the scripted model obeys it; the change still waits, with "without asking" on. A web page as the source was not tried (there is no tool that reads one) |
+| 5 | The audit lists every call | pass | run: integration test (counts match the calls made); `personal-p6.mjs` A7 |
+| 6 | With Ollama on the device and the network off, a full request with a tool call completes | **NOT RUN** | Ollama is installed on this computer but was not running, and no test starts the owner's programs or downloads a model. The client was run only against a scripted server that speaks the same API |
+
+Not verified, or not built:
+- **No real model answered anything.** Every model in every test is a script. Whether a given model calls tools correctly, follows a skill, or answers well was not tried, with Ollama or with a paid service. Small local models are known to be unreliable at tool calls; that is what the large-model rules are for, and it is untested with real models.
+- **No real key was used** (the owner's keys are never entered). Real providers differ in details of the API (how they report usage, tool-call ids, errors); only the shape the script sends was run.
+- Answers are not streamed: the page shows "Working..." until the whole answer is there. A running request cannot be stopped from the page. A provider call ends after 3 minutes.
+- Not built from section 7.3 of the specification: automations (create, change, start), reading a browser tab, web search, opening a page, reminders other than a task's due date. No tool deletes, so the "typed confirmation" class does not exist yet. "Without asking" is per tool, not per table.
+- The day for the daily limits is the database's day (its time zone), not the person's.
+- Search by meaning compares at most 5,000 pieces in memory; larger indexes search the newest 5,000 by meaning and all by words. Not measured for speed. The index holds at most 20,000 pieces and 5,000 items per source.
+- The embedding model and the chat model use the same provider; two providers at once are not built.
+- The index is built with the person's rights and is not divided by person: Personal has one person. This must be redone before the assistant is offered in the suite.
+- Prices are typed by the person; nothing checks them against the provider. Cost is a calculation, not a bill.
+- Chats are kept until deleted; there is no limit on their number. Chats, skills, settings and the index in a backup and after a restore: not run.
+- A model's answer is shown as plain text (no formatting, no links).
+- The texts shown to the person about where data goes are plain statements of what the code does; anything about privacy law is for a lawyer.
 
 ## Package P5: the in-app browser
 

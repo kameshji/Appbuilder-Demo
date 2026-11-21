@@ -1,7 +1,7 @@
 # Appbuilder Personal: specification
 
-Status: written 21 Nov 2026 on branch `claude/personal-edition-1f0fd5`; sections 3 and 14 rewritten the same day for the owner's decisions on licences. Packages P1 to P5 are built (sections 15 to 19). Everything else is planned.
-Every "default chosen, owner may change" is repeated in section 14 and in `docs/decisions.md` (D68 to D83).
+Status: written 21 Nov 2026 on branch `claude/personal-edition-1f0fd5`; sections 3 and 14 rewritten the same day for the owner's decisions on licences. Packages P1 to P6 are built (sections 15 to 20). Everything else is planned.
+Every "default chosen, owner may change" is repeated in section 14 and in `docs/decisions.md` (D68 to D84).
 
 ## 1. Goal and non-goals
 
@@ -360,3 +360,11 @@ Built: `server/core/clipboard/` (two tables, the routes, the limits), `desktop/c
 Exit checks 1, 2 and 5 pass; check 3 passes for the shell's own function (there is no agent yet); check 4 passes up to the system's save dialog, which no test can see (21 Nov 2026, Windows 11, Electron 45.4.1). Every check ran against a web site served by the test on the same computer: no real site was loaded, nobody saw the window, and no mouse or keyboard input went into a tab. Results and what was not verified: [docs/dev/personal.md](../dev/personal.md).
 
 Built: `desktop/browser.mjs` (the rules and the tabs) with its bridge in `desktop/main.mjs` and `desktop/preload.cjs`, `src/portal/personal/BrowserPage.tsx`, `scripts/exit-check/personal-p5.mjs`. No server code.
+
+## 20. Package P6: what was built and how it was checked
+
+The owner asked on 21 Nov 2026 for the assistant to have skills, tools and retrieval over the person's own content (RAG), and to stay configurable after later updates. Built that way: tools and built-in skills are lists in the code that an update extends; the person's choices are stored by name over the defaults; their own skills are rows an update never touches (decision D84).
+
+Exit checks 1 to 5 pass against a scripted model. Check 6 (Ollama on the device with the network off) was NOT run: no real model answered anything in any test, and no real key was used (21 Nov 2026, Windows 11, Electron 45.4.1). Results and what was not verified: [docs/dev/personal.md](../dev/personal.md).
+
+Built: `server/core/assistant/` (settings, model client, run loop, tools, skills, knowledge index, routes, five tables), `src/portal/personal/AssistantPage.tsx`, `scripts/exit-check/personal-p6.mjs`. Not built from section 7: streaming, stopping a run, automations, reading a browser tab, web search (section 9), a tool that deletes.

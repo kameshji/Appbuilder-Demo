@@ -125,6 +125,20 @@ function oneWriter<T>(fn: () => Promise<T>): Promise<T> {
   return run
 }
 
+/** SQL: a clip that is kept (pinned, or added within the last days) */
+export const keptClipsSql = (): string => `(pinned OR used_on > now() - make_interval(days => ${Math.max(0, Math.floor(CLIP_LIMITS.unpinnedDays))}))`
+
+interface NewClip { kind: ClipKind; text: string | null; fileName: string; mime: string; data: Buffer; private: boolean }
+/** the way to add a clip of each server (set by clipboardRoutes), for other parts of the server (the assistant's tool) */
+const adders = new WeakMap<CoreServices, (d: SqlDb, userId: string, c: NewClip) => Promise<Record<string, unknown>>>()
+/** a text clip added by the server itself, under the same rules as POST /clipboard/text */
+export function addTextClip(services: CoreServices, d: SqlDb, userId: string, text: string): Promise<Record<string, unknown>> {
+  const add = adders.get(services)
+  if (!add) throw new HttpError(503, 'unavailable', 'The clipboard is not available.')
+  const t = clipText(text)
+  return add(d, userId, { kind: 'text', text: t, fileName: '', mime: 'text/plain', data: Buffer.from(t, 'utf8'), private: false })
+}
+
 export function clipboardRoutes(router: Router, services: CoreServices): void {
   const db = (): SqlDb => {
     // Personal only: in the suite these routes do not exist
@@ -143,14 +157,13 @@ export function clipboardRoutes(router: Router, services: CoreServices): void {
     if (typeof v !== 'boolean') throw new HttpError(422, 'invalid', `${name} is true or false.`, name)
     return v
   }
-  /** kept: pinned, or added within the last days */
-  const kept = (): string => `(pinned OR used_on > now() - make_interval(days => ${Math.max(0, Math.floor(CLIP_LIMITS.unpinnedDays))}))`
+  const kept = keptClipsSql
 
   /**
    * Adds a clip, or moves the same clip to the top; then makes room: clips past their days, then the oldest that are
    * not pinned until the history is within its limits. Refused (and nothing changed) when pinned clips alone fill it.
    */
-  async function add(d: SqlDb, ctx: Ctx, c: { kind: ClipKind; text: string | null; fileName: string; mime: string; data: Buffer; private: boolean }): Promise<Record<string, unknown>> {
+  async function add(d: SqlDb, userId: string, c: NewClip): Promise<Record<string, unknown>> {
     const bytes = c.data.length
     const hash = sha256(c.data)
     const full = new HttpError(422, 'invalid', 'The clipboard is full of pinned clips. Unpin or delete some to make room.')
@@ -160,7 +173,7 @@ export function clipboardRoutes(router: Router, services: CoreServices): void {
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, clock_timestamp(), clock_timestamp())
          ON CONFLICT (sha256, kind, file_name) DO UPDATE SET used_on = clock_timestamp(), private = c.private OR EXCLUDED.private
          RETURNING ${COLS}, text, (xmax = 0) AS inserted`,
-        [services.uid('clip'), c.kind, c.text, c.fileName, c.mime, bytes, hash, c.private, ctx.user!.user.id],
+        [services.uid('clip'), c.kind, c.text, c.fileName, c.mime, bytes, hash, c.private, userId],
       )
       const row = rows[0]!
       if (row.inserted) {
@@ -184,6 +197,8 @@ export function clipboardRoutes(router: Router, services: CoreServices): void {
       return { ...clip(row, { list: false }), again: !row.inserted }
     }))
   }
+
+  adders.set(services, add)
 
   router.add('GET', '/clipboard', async (ctx) => {
     const d = db()
@@ -213,7 +228,7 @@ export function clipboardRoutes(router: Router, services: CoreServices): void {
     const d = db()
     const b = body(ctx)
     const text = clipText(b.text)
-    return add(d, ctx, { kind: 'text', text, fileName: '', mime: 'text/plain', data: Buffer.from(text, 'utf8'), private: flag(b.private, 'private') ?? false })
+    return add(d, ctx.user!.user.id, { kind: 'text', text, fileName: '', mime: 'text/plain', data: Buffer.from(text, 'utf8'), private: flag(b.private, 'private') ?? false })
   }, { auth: 'user', maxBodyMB: 8 })
 
   router.add('POST', '/clipboard/file', async (ctx) => {
@@ -228,7 +243,7 @@ export function clipboardRoutes(router: Router, services: CoreServices): void {
     if (!data.length) throw new HttpError(422, 'invalid', 'The file is empty.')
     const image = imageMime(data)
     const fileName = clipFileName(ctx.query.get('name'), image ? `image.${IMAGE_EXT[image]}` : 'file')
-    return add(d, ctx, { kind: image ? 'image' : 'file', text: null, fileName, mime: image ?? 'application/octet-stream', data, private: ctx.query.get('private') === '1' })
+    return add(d, ctx.user!.user.id, { kind: image ? 'image' : 'file', text: null, fileName, mime: image ?? 'application/octet-stream', data, private: ctx.query.get('private') === '1' })
   }, { auth: 'user', raw: true, streamBody: true, maxBodyMB: ROUTE_MAX_MB })
 
   router.add('POST', '/clipboard/clear', async () => {

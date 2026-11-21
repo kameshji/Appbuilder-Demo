@@ -1,0 +1,182 @@
+/**
+ * The assistant's settings (Appbuilder Personal P6). Built to stay configurable across updates:
+ *
+ *  - Only what the person changed is stored (a "patch" over DEFAULTS). The settings in use are DEFAULTS with the patch
+ *    laid over them, so an update that adds an option, a tool or a built-in skill shows it with its default, and every
+ *    choice the person made stays.
+ *  - What the stored patch holds and this version does not know (a tool or option of a newer or older version) is kept
+ *    in storage untouched and simply not used: going back and forth between versions loses nothing.
+ *  - Tools and built-in skills are configured by name ({ tools: { <name>: { enabled, alwaysAllow } } },
+ *    { skills: { <id>: { enabled } } }); the lists themselves come from the code of the running version.
+ *  - `v` is the format of the patch; migrate() brings an older format forward.
+ *
+ * The key of a bring-your-own-key provider is sealed with the workspace's secret key, never sent to the page again,
+ * never logged, and sent only to the address it was entered for.
+ */
+import { HttpError } from '../contracts.ts'
+
+export const SETTINGS_VERSION = 1
+export type ProviderKind = 'ollama' | 'openai'
+export interface ModelSetting {
+  /** the model's name at the provider; '' = not set */
+  id: string
+  /** price per million tokens in and out, in the person's own currency unit; 0 for a model on this device */
+  inPrice: number
+  outPrice: number
+}
+export interface AssistantSettings {
+  provider: { kind: ProviderKind; baseUrl: string; hasKey: boolean }
+  models: { small: ModelSetting; large: ModelSetting }
+  /** all enforced before a model call is made; 0 = no limit for the two cost limits */
+  budgets: { requestTokens: number; dayTokens: number; requestCost: number; dayCost: number; maxSteps: number; escalateAfterSteps: number; answerTokens: number }
+  tools: Record<string, { enabled: boolean; alwaysAllow: boolean }>
+  skills: Record<string, { enabled: boolean }>
+  knowledge: { notes: boolean; tasks: boolean; clips: boolean; tables: string[]; embeddingModel: string; results: number }
+}
+
+export const OLLAMA_URL = 'http://127.0.0.1:11434/v1'
+export const DEFAULTS: AssistantSettings = {
+  provider: { kind: 'ollama', baseUrl: OLLAMA_URL, hasKey: false },
+  models: { small: { id: '', inPrice: 0, outPrice: 0 }, large: { id: '', inPrice: 0, outPrice: 0 } },
+  budgets: { requestTokens: 30_000, dayTokens: 300_000, requestCost: 0, dayCost: 0, maxSteps: 12, escalateAfterSteps: 6, answerTokens: 800 },
+  tools: {},
+  skills: {},
+  knowledge: { notes: true, tasks: true, clips: true, tables: [], embeddingModel: '', results: 6 },
+}
+
+type Json = Record<string, unknown>
+const isObj = (v: unknown): v is Json => !!v && typeof v === 'object' && !Array.isArray(v)
+
+/** an older stored format brought to this one (nothing to do yet: version 1 is the first) */
+export function migrate(stored: unknown): Json {
+  if (!isObj(stored)) return { v: SETTINGS_VERSION }
+  return { ...stored, v: SETTINGS_VERSION }
+}
+
+const num = (v: unknown, def: number, min: number, max: number, whole = true): number => {
+  if (typeof v !== 'number' || !Number.isFinite(v)) return def
+  const n = whole ? Math.floor(v) : v
+  return Math.min(max, Math.max(min, n))
+}
+const str = (v: unknown, def: string, max = 300): string => (typeof v === 'string' ? v.trim().slice(0, max) : def)
+const bool = (v: unknown, def: boolean): boolean => (typeof v === 'boolean' ? v : def)
+
+function model(v: unknown, def: ModelSetting): ModelSetting {
+  const o = isObj(v) ? v : {}
+  return { id: str(o.id, def.id, 200), inPrice: num(o.inPrice, def.inPrice, 0, 1_000_000, false), outPrice: num(o.outPrice, def.outPrice, 0, 1_000_000, false) }
+}
+
+/**
+ * The settings in use: DEFAULTS with the stored patch over them, every value checked (a wrong or missing value falls
+ * back to its default). toolNames and skillIds are those of the running version: entries for others are left out here
+ * (and stay in storage).
+ */
+export function effective(storedIn: unknown, known: { tools: { name: string; write: boolean }[]; skills: string[] }): AssistantSettings {
+  const p = migrate(storedIn)
+  const prov = isObj(p.provider) ? p.provider : {}
+  const kind: ProviderKind = prov.kind === 'openai' ? 'openai' : 'ollama'
+  const b = isObj(p.budgets) ? p.budgets : {}
+  const k = isObj(p.knowledge) ? p.knowledge : {}
+  const m = isObj(p.models) ? p.models : {}
+  const D = DEFAULTS
+  const toolsIn = isObj(p.tools) ? p.tools : {}
+  const tools: AssistantSettings['tools'] = {}
+  for (const t of known.tools) {
+    const o = isObj(toolsIn[t.name]) ? (toolsIn[t.name] as Json) : {}
+    // "always allow" exists for tools that change something; a tool that only reads never asks
+    tools[t.name] = { enabled: bool(o.enabled, true), alwaysAllow: t.write ? bool(o.alwaysAllow, false) : false }
+  }
+  const skillsIn = isObj(p.skills) ? p.skills : {}
+  const skills: AssistantSettings['skills'] = {}
+  for (const id of known.skills) skills[id] = { enabled: bool(isObj(skillsIn[id]) ? (skillsIn[id] as Json).enabled : undefined, true) }
+  const maxSteps = num(b.maxSteps, D.budgets.maxSteps, 1, 40)
+  return {
+    provider: { kind, baseUrl: str(prov.baseUrl, kind === 'ollama' ? OLLAMA_URL : '', 500), hasKey: typeof prov.keySealed === 'string' && prov.keySealed !== '' },
+    models: { small: model(m.small, D.models.small), large: model(m.large, D.models.large) },
+    budgets: {
+      requestTokens: num(b.requestTokens, D.budgets.requestTokens, 500, 5_000_000), dayTokens: num(b.dayTokens, D.budgets.dayTokens, 500, 100_000_000),
+      requestCost: num(b.requestCost, 0, 0, 1_000_000, false), dayCost: num(b.dayCost, 0, 0, 1_000_000, false),
+      maxSteps, escalateAfterSteps: Math.min(maxSteps, num(b.escalateAfterSteps, D.budgets.escalateAfterSteps, 1, 40)), answerTokens: num(b.answerTokens, D.budgets.answerTokens, 50, 8000),
+    },
+    tools, skills,
+    knowledge: {
+      notes: bool(k.notes, true), tasks: bool(k.tasks, true), clips: bool(k.clips, true),
+      tables: Array.isArray(k.tables) ? [...new Set(k.tables.filter((t): t is string => typeof t === 'string' && !!t.trim()).map((t) => t.trim()))].slice(0, 20) : [],
+      embeddingModel: str(k.embeddingModel, '', 200), results: num(k.results, D.knowledge.results, 1, 12),
+    },
+  }
+}
+
+/** where a provider may be: https anywhere; plain http only on this device or the home network (a model on this computer or another of the person's own) */
+export function providerUrlProblem(url: string): string | null {
+  let u: URL
+  try {
+    u = new URL(url)
+  } catch {
+    return 'The address of the provider is not a web address.'
+  }
+  if (u.username || u.password) return 'The address must not carry a name or password. Put the key in its own field.'
+  if (u.protocol === 'https:') return null
+  if (u.protocol !== 'http:') return 'The address of the provider must start with https:// (or http:// for a model on this device).'
+  const h = u.hostname.toLowerCase()
+  const local = h === 'localhost' || /^127\./.test(h) || h === '[::1]' || /^10\./.test(h) || /^192\.168\./.test(h) || /^172\.(1[6-9]|2\d|3[01])\./.test(h)
+  return local ? null : 'A provider on the internet must be reached with https://, so the key and your texts are not sent in the clear.'
+}
+
+/**
+ * A change from the page laid over the stored patch: the new patch to store. Only the parts the change names are
+ * touched; everything else in storage (also what this version does not know) stays. `seal` seals a new key.
+ * change.provider.key: a string sets it, '' removes it, absent keeps it. A changed address removes the key unless a
+ * new one comes with it (a key is only ever sent to the address it was entered for).
+ */
+export function applyChange(storedIn: unknown, change: unknown, seal: (plain: string) => string): Json {
+  if (!isObj(change)) throw new HttpError(422, 'invalid', 'Settings must be a JSON object.')
+  const out: Json = structuredClone(migrate(storedIn))
+  const section = (name: string): Json => {
+    if (!isObj(out[name])) out[name] = {}
+    return out[name] as Json
+  }
+  for (const [name, value] of Object.entries(change)) {
+    if (name === 'v') continue
+    if (!['provider', 'models', 'budgets', 'tools', 'skills', 'knowledge'].includes(name)) throw new HttpError(422, 'invalid', `Unknown part of the settings: ${name}.`, name)
+    if (!isObj(value)) throw new HttpError(422, 'invalid', `${name} must be an object.`, name)
+    const target = section(name)
+    if (name === 'provider') {
+      const before = typeof target.baseUrl === 'string' ? target.baseUrl : ''
+      if (value.kind !== undefined) {
+        if (value.kind !== 'ollama' && value.kind !== 'openai') throw new HttpError(422, 'invalid', 'The provider is "ollama" (a model on this device) or "openai" (your own key for an OpenAI-compatible service).', 'provider.kind')
+        target.kind = value.kind
+      }
+      if (value.baseUrl !== undefined) {
+        const url = str(value.baseUrl, '', 500).replace(/\/+$/, '')
+        const problem = url ? providerUrlProblem(url) : null
+        if (problem) throw new HttpError(422, 'invalid', problem, 'provider.baseUrl')
+        if (url) target.baseUrl = url
+        else delete target.baseUrl
+        if (url !== before) delete target.keySealed
+      }
+      if (value.key !== undefined) {
+        if (typeof value.key !== 'string' || value.key.length > 500) throw new HttpError(422, 'invalid', 'The key is not valid.', 'provider.key')
+        if (value.key.trim()) target.keySealed = seal(value.key.trim())
+        else delete target.keySealed
+      }
+      continue
+    }
+    if (name === 'tools' || name === 'skills' || name === 'models') {
+      // one level deeper: { <name>: { ...fields } } laid over what is stored for that name
+      for (const [key, fields] of Object.entries(value)) {
+        if (!isObj(fields)) throw new HttpError(422, 'invalid', `${name}.${key} must be an object.`, `${name}.${key}`)
+        target[key] = { ...(isObj(target[key]) ? (target[key] as Json) : {}), ...fields }
+      }
+      continue
+    }
+    Object.assign(target, value)
+  }
+  return out
+}
+
+/** the sealed key of the stored patch, or '' */
+export const sealedKey = (stored: unknown): string => {
+  const p = isObj(stored) && isObj(stored.provider) ? stored.provider : {}
+  return typeof p.keySealed === 'string' ? p.keySealed : ''
+}

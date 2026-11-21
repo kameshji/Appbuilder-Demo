@@ -6,6 +6,7 @@ import { limitText, updatesText } from './api'
 import { PERSONAL_HIDDEN, personalNav } from './nav'
 import { atLimit, boardAddress, countText } from './WhiteboardsPage'
 import { areaRect, tabLabel } from './BrowserPage'
+import { argLines, toolOutcome, usageText } from './AssistantPage'
 import { broughtItems, canCopy, clipCountText, clipDataAddress, sizeText } from './ClipboardPage'
 
 const keys = (e: 'free' | 'hero' | 'superhero') => personalNav(e).flatMap((g) => g.items.map((i) => i.key))
@@ -57,6 +58,27 @@ describe('Appbuilder Personal navigation', () => {
     // so is the Clipboard (P4)
     expect(moduleByKey('clipboard')).toMatchObject({ status: 'live', route: { page: 'u', id: 'clipboard' } })
     expect(personalNav('free').flatMap((g) => g.items).find((i) => i.key === 'clipboard')).toMatchObject({ route: { page: 'u', id: 'clipboard' }, active: 'clipboard' })
+  })
+  it('the Assistant page (P6): live; today\'s usage; a tool call as lines a person can check before approving; what happened to it', () => {
+    expect(moduleByKey('assistant')).toMatchObject({ status: 'live', route: { page: 'u', id: 'assistant' } })
+    expect(usageText({ tokens: 0, cost: 0, calls: 0 })).toBe('0 tokens today')
+    expect(usageText({ tokens: 1, cost: 0, calls: 1 })).toBe('1 token today')
+    expect(usageText({ tokens: 12400, cost: 0, calls: 9 })).toBe('12,400 tokens today')
+    expect(usageText({ tokens: 12400, cost: 0.00312, calls: 9 })).toBe('12,400 tokens today, cost 0.0031')
+    expect(usageText({ tokens: 9_000_000, cost: 12.5, calls: 900 })).toBe('9,000,000 tokens today, cost 12.50')
+    expect(argLines('{"subject":"Call the bank","due":"2026-12-01","n":3,"flag":true}')).toEqual(['subject: Call the bank', 'due: 2026-12-01', 'n: 3', 'flag: true'])
+    expect(argLines('{"table":"Expenses","values":{"What":"Taxi","Amount":450}}')).toEqual(['table: Expenses', 'values.What: Taxi', 'values.Amount: 450'])
+    expect(argLines('{}')).toEqual(['(no arguments)'])
+    expect(argLines('{"list":[1,2]}')).toEqual(['list: [1,2]'])
+    // what is not an object is shown as it came, never hidden
+    expect(argLines('not json {')).toEqual(['not json {'])
+    expect(argLines('[1]')).toEqual(['[1]'])
+    expect(toolOutcome({ decision: 'waiting', outcome: 'waiting', note: '' })).toBe('Waiting for your answer')
+    expect(toolOutcome({ decision: 'rejected', outcome: 'rejected', note: '' })).toBe('Rejected by you: nothing was changed')
+    expect(toolOutcome({ decision: 'approved', outcome: 'ok', note: '' })).toBe('Done, approved by you')
+    expect(toolOutcome({ decision: 'always', outcome: 'ok', note: '' })).toBe('Done (always allowed)')
+    expect(toolOutcome({ decision: 'auto', outcome: 'ok', note: '' })).toBe('Done')
+    expect(toolOutcome({ decision: 'auto', outcome: 'error', note: 'no such table' })).toBe('Did not work: no such table')
   })
   it('the Browser page (P5): live, one entry for web and social profiles; tab names; the page area', () => {
     expect(moduleByKey('browser')).toMatchObject({ status: 'live', route: { page: 'u', id: 'browser' } })

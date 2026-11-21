@@ -32,6 +32,7 @@ import { dropSystemViews, provisionSystemTables } from './system-tables.ts'
 import { FLOW_TABLES, flowsEnvironmentDdl, upgradeEnvironmentTo8Flows } from './flows/ddl.ts'
 import { whiteboardsEnvironmentDdl } from './whiteboards/ddl.ts'
 import { clipboardEnvironmentDdl } from './clipboard/ddl.ts'
+import { assistantEnvironmentDdl } from './assistant/ddl.ts'
 import { APPROVAL_TABLES, approvalsEnvironmentDdl, upgradeEnvironmentTo9Approvals } from './approvals/ddl.ts'
 import { ACTIONS_TABLES, DELIVERY_INSTALL_DDL, DELIVERY_TABLES, actionsEnvironmentDdl } from './actions/ddl.ts'
 import { RECYCLE_TABLES, recycleEnvironmentDdl, upgradeEnvironmentTo10Recycle } from './recycle-ddl.ts'
@@ -330,6 +331,8 @@ export function environmentDdl(schema: string): string[] {
     ...whiteboardsEnvironmentDdl(schema),
     // Appbuilder Personal P4: the clipboard (idempotent; unused in the suite)
     ...clipboardEnvironmentDdl(schema),
+    // Appbuilder Personal P6: the assistant (idempotent; unused in the suite)
+    ...assistantEnvironmentDdl(schema),
   ]
 }
 

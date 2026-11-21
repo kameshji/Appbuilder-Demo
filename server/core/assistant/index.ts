@@ -1,0 +1,288 @@
+/**
+ * The assistant of Appbuilder Personal (docs/plan/personal-spec.md section 7, package P6; docs/dev/personal.md).
+ * A chat that works with the person's tables, tasks, notes and clipboard through tools, on a model of the person's
+ * choice: Ollama on this device, or their own key for an OpenAI-compatible service. Nothing is sent anywhere but to
+ * that provider. Parts: settings.ts (what can be configured, kept across updates), provider.ts (the model client),
+ * run.ts (the loop and its rules), tools.ts, skills.ts, rag.ts (the knowledge index).
+ *
+ *   GET    /api/v1/assistant                      settings, tools, skills, today's usage, the knowledge index
+ *   PUT    /api/v1/assistant/settings             a change of some settings (settings.ts applyChange)
+ *   POST   /api/v1/assistant/models               asks the provider for its models (tests the address and the key)
+ *   POST   /api/v1/assistant/skills               a skill of the person's own; PUT and DELETE /assistant/skills/:id
+ *   POST   /api/v1/assistant/knowledge/rebuild    brings the knowledge index up to date now
+ *   POST   /api/v1/assistant/knowledge/search     { query } -> what the assistant would find
+ *   GET    /api/v1/assistant/chats                the chats; POST a new one; GET and DELETE /assistant/chats/:id
+ *   POST   /api/v1/assistant/chats/:id/messages   { text, skill?, large? }: runs until the answer, or until a tool call waits
+ *   POST   /api/v1/assistant/chats/:id/decision   { callId, decision: 'approve' | 'reject' }
+ *   GET    /api/v1/assistant/audit?limit=         every model call and tool call, newest first
+ *
+ * Personal only: outside Personal every route answers 404.
+ */
+import { HttpError } from '../contracts.ts'
+import type { Ctx, Router, SqlDb } from '../contracts.ts'
+import type { CoreServices } from '../services.ts'
+import { currentEnvironment } from '../env-context.ts'
+import { personalFor } from '../personal/edition.ts'
+import { applyChange, effective, sealedKey, type AssistantSettings } from './settings.ts'
+import { ProviderError, createProvider, type Provider } from './provider.ts'
+import { BASE_SYSTEM, advance, decide, newChatState, startRequest, type AuditEntry, type ChatState, type RunDeps } from './run.ts'
+import { KNOWN_TOOLS, TOOL_LIST, toolInfo, toolsFor } from './tools.ts'
+import { BUILTIN_SKILLS, allSkills, createSkill, deleteSkill, findSkill, skillText, skillsPrompt, updateSkill, type Skill } from './skills.ts'
+import { createKnowledge } from './rag.ts'
+
+export { ASSISTANT_TABLES, assistantEnvironmentDdl } from './ddl.ts'
+
+export const MESSAGE_MAX = 20_000
+export const AUDIT_PAGE_MAX = 500
+const KNOWN = { tools: KNOWN_TOOLS, skills: BUILTIN_SKILLS.map((s) => s.id) }
+const TOOL_NAMES = TOOL_LIST.map((t) => t.name)
+
+const schema = (): string => `"${currentEnvironment().schema}"`
+const S = (): string => `${schema()}."ab_assistant_settings"`
+const C = (): string => `${schema()}."ab_assistant_chats"`
+const A = (): string => `${schema()}."ab_assistant_audit"`
+const iso = (v: unknown): string => (v instanceof Date ? v.toISOString() : new Date(String(v)).toISOString())
+const notFound = () => new HttpError(404, 'not-found', 'Chat not found.')
+
+export function assistantRoutes(router: Router, services: CoreServices): void {
+  const knowledge = createKnowledge(services)
+  /** one run per chat at a time */
+  const running = new Set<string>()
+
+  const db = (): SqlDb => {
+    // Personal only: in the suite these routes do not exist
+    if (!personalFor(services).personal) throw new HttpError(404, 'not-found', 'Unknown API route.')
+    const d = services.state.db
+    if (!d) throw new HttpError(503, 'unavailable', 'The database is not configured yet.')
+    return d
+  }
+  const body = (ctx: Ctx): Record<string, unknown> => {
+    const b = ctx.body
+    if (!b || typeof b !== 'object' || Array.isArray(b)) throw new HttpError(422, 'invalid', 'Request body must be a JSON object.')
+    return b as Record<string, unknown>
+  }
+
+  async function stored(d: SqlDb): Promise<unknown> {
+    const rows = await d.query<{ data: string }>(`SELECT data FROM ${S()} WHERE id = 'settings'`)
+    if (!rows.length) return {}
+    try {
+      return JSON.parse(rows[0]!.data)
+    } catch {
+      return {}
+    }
+  }
+  const settingsOf = async (d: SqlDb): Promise<{ settings: AssistantSettings; raw: unknown }> => {
+    const raw = await stored(d)
+    return { settings: effective(raw, KNOWN), raw }
+  }
+  /** the provider with the person's key (unsealed here, used for this call only); null when nothing is set */
+  function providerOf(s: AssistantSettings, raw: unknown): Provider | null {
+    if (!s.provider.baseUrl) return null
+    const sealed = sealedKey(raw)
+    let key = ''
+    if (sealed) {
+      try {
+        key = services.secrets.decrypt(sealed)
+      } catch {
+        throw new HttpError(422, 'invalid', 'The stored key cannot be read (the workspace\'s secret key changed). Enter the key again in the assistant\'s settings.')
+      }
+    }
+    return createProvider({ baseUrl: s.provider.baseUrl, key })
+  }
+  const dayUsage = async (d: SqlDb): Promise<{ tokens: number; cost: number; calls: number }> => {
+    const r = await d.query<{ tokens: string; cost: string; calls: number }>(`SELECT COALESCE(sum(tokens_in + tokens_out), 0) AS tokens, COALESCE(sum(cost), 0) AS cost, count(*)::int AS calls FROM ${A()} WHERE kind = 'turn' AND at >= date_trunc('day', now())`)
+    return { tokens: Number(r[0]!.tokens), cost: Number(r[0]!.cost), calls: r[0]!.calls }
+  }
+
+  async function overview(d: SqlDb) {
+    const { settings } = await settingsOf(d)
+    return {
+      settings, tools: toolInfo(settings), skills: await allSkills(d, settings), today: await dayUsage(d),
+      knowledge: await knowledge.status(d, settings),
+    }
+  }
+
+  interface ChatRow { id: string; title: string; state: string; created_on: unknown; modified_on: unknown }
+  async function loadChat(d: SqlDb, id: string): Promise<{ row: ChatRow; state: ChatState }> {
+    const rows = await d.query<ChatRow>(`SELECT id, title, state, created_on, modified_on FROM ${C()} WHERE id = $1`, [id])
+    if (!rows.length) throw notFound()
+    let state: ChatState
+    try {
+      state = JSON.parse(rows[0]!.state) as ChatState
+    } catch {
+      throw new HttpError(500, 'storage', 'This chat cannot be read.')
+    }
+    return { row: rows[0]!, state }
+  }
+  const saveChat = (d: SqlDb, id: string, title: string, state: ChatState) => d.exec(`UPDATE ${C()} SET title = $2, state = $3, modified_on = now() WHERE id = $1`, [id, title, JSON.stringify(state)])
+  /** a chat as the page gets it: what was said and done, and the tool call that waits */
+  function chatView(row: ChatRow, state: ChatState, title = row.title) {
+    const p = state.pending
+    const tool = p ? TOOL_LIST.find((t) => t.name === p.call.name) : null
+    return {
+      id: row.id, title, createdOn: iso(row.created_on), log: state.log,
+      pending: p ? { callId: p.call.id, name: p.call.name, title: tool?.title ?? p.call.name, args: p.call.args, more: p.queue.length } : null,
+      // the request goes on after the person's answer
+      waiting: !!p,
+    }
+  }
+
+  /** everything a run needs, for this person and this chat */
+  async function depsFor(d: SqlDb, ctx: Ctx, chatId: string, state: ChatState): Promise<RunDeps> {
+    const { settings, raw } = await settingsOf(d)
+    const provider = providerOf(settings, raw)
+    const skills: Skill[] = await allSkills(d, settings)
+    const picked = state.skill ? findSkill(skills, state.skill) : null
+    const tools = toolsFor({ services, db: d, user: ctx.user!, settings, knowledge, provider, skills })
+    const system = [
+      BASE_SYSTEM,
+      `Today is ${new Date().toISOString().slice(0, 10)}. The person is ${ctx.user!.user.name || 'the owner of this workspace'}.`,
+      tools.some((t) => t.name === 'use_skill') ? skillsPrompt(skills) : '',
+      picked ? `The person chose this skill for the request. Follow it:\n${skillText(picked)}` : '',
+    ].filter(Boolean).join('\n\n')
+    const audit = async (e: AuditEntry): Promise<void> => {
+      await d.exec(
+        `INSERT INTO ${A()} (chat_id, kind, provider, model, tokens_in, tokens_out, cost, tool, args, decision, outcome, result_bytes) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+        [chatId, e.kind, settings.provider.kind, e.model ?? '', e.tokensIn ?? 0, e.tokensOut ?? 0, e.cost ?? 0, e.tool ?? '', e.args ?? '', e.decision ?? '', e.outcome, e.resultBytes ?? 0],
+      )
+    }
+    return {
+      settings, system, tools, audit, dayUsage: () => dayUsage(d),
+      chat: (req) => {
+        if (!provider) throw new ProviderError('No provider address is set. Open the assistant\'s settings.')
+        return provider.chat(req)
+      },
+    }
+  }
+  /** runs fn on a chat that is not already running; saves the chat whatever happens */
+  async function withChat<R>(d: SqlDb, id: string, fn: (row: ChatRow, state: ChatState) => Promise<R>): Promise<R> {
+    if (running.has(id)) throw new HttpError(409, 'conflict', 'The assistant is still working on this chat.')
+    running.add(id)
+    try {
+      const { row, state } = await loadChat(d, id)
+      return await fn(row, state)
+    } finally {
+      running.delete(id)
+    }
+  }
+
+  router.add('GET', '/assistant', async () => overview(db()), { auth: 'user' })
+
+  router.add('PUT', '/assistant/settings', async (ctx) => {
+    const d = db()
+    const next = applyChange(await stored(d), body(ctx), (plain) => services.secrets.encrypt(plain))
+    await d.exec(`INSERT INTO ${S()} (id, data) VALUES ('settings', $1) ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data, modified_on = now()`, [JSON.stringify(next)])
+    knowledge.forget()
+    return overview(d)
+  }, { auth: 'user' })
+
+  router.add('POST', '/assistant/models', async () => {
+    const d = db()
+    const { settings, raw } = await settingsOf(d)
+    const provider = providerOf(settings, raw)
+    if (!provider) return { ok: false, problem: 'No provider address is set.', models: [] }
+    try {
+      return { ok: true, problem: '', models: await provider.listModels() }
+    } catch (e) {
+      return { ok: false, problem: e instanceof Error ? e.message : 'The provider cannot be reached.', models: [] }
+    }
+  }, { auth: 'user' })
+
+  router.add('POST', '/assistant/skills', async (ctx) => createSkill(db(), services.uid('skill'), body(ctx), TOOL_NAMES), { auth: 'user' })
+  router.add('PUT', '/assistant/skills/:id', async (ctx) => updateSkill(db(), ctx.params.id, body(ctx), TOOL_NAMES), { auth: 'user' })
+  router.add('DELETE', '/assistant/skills/:id', async (ctx) => {
+    await deleteSkill(db(), ctx.params.id)
+    return { ok: true }
+  }, { auth: 'user' })
+
+  router.add('POST', '/assistant/knowledge/rebuild', async (ctx) => {
+    const d = db()
+    const { settings, raw } = await settingsOf(d)
+    return knowledge.refresh(d, ctx.user!, settings, providerOf(settings, raw), { embedMax: 2000 })
+  }, { auth: 'user' })
+
+  router.add('POST', '/assistant/knowledge/search', async (ctx) => {
+    const d = db()
+    const q = body(ctx).query
+    if (typeof q !== 'string' || !q.trim()) throw new HttpError(422, 'invalid', 'Type something to search for.', 'query')
+    const { settings, raw } = await settingsOf(d)
+    await knowledge.refreshIfStale(d, ctx.user!, settings, providerOf(settings, raw))
+    return knowledge.search(d, settings, providerOf(settings, raw), q.slice(0, 500))
+  }, { auth: 'user' })
+
+  router.add('GET', '/assistant/chats', async () => {
+    const rows = await db().query<ChatRow>(`SELECT id, title, '' AS state, created_on, modified_on FROM ${C()} ORDER BY modified_on DESC, id LIMIT 100`)
+    return { chats: rows.map((r) => ({ id: r.id, title: r.title, createdOn: iso(r.created_on), modifiedOn: iso(r.modified_on) })) }
+  }, { auth: 'user' })
+
+  router.add('POST', '/assistant/chats', async (ctx) => {
+    const d = db()
+    const id = services.uid('chat')
+    const rows = await d.query<ChatRow>(`INSERT INTO ${C()} (id, title, state, owner_id) VALUES ($1, 'New chat', $2, $3) RETURNING id, title, state, created_on, modified_on`, [id, JSON.stringify(newChatState()), ctx.user!.user.id])
+    return chatView(rows[0]!, newChatState())
+  }, { auth: 'user' })
+
+  router.add('GET', '/assistant/chats/:id', async (ctx) => {
+    const { row, state } = await loadChat(db(), ctx.params.id)
+    return chatView(row, state)
+  }, { auth: 'user' })
+
+  router.add('DELETE', '/assistant/chats/:id', async (ctx) => {
+    const r = await db().exec(`DELETE FROM ${C()} WHERE id = $1`, [ctx.params.id])
+    if (!r.affectedRows) throw notFound()
+    return { ok: true }
+  }, { auth: 'user' })
+
+  router.add('POST', '/assistant/chats/:id/messages', async (ctx) => {
+    const d = db()
+    const b = body(ctx)
+    const text = typeof b.text === 'string' ? b.text.trim() : ''
+    if (!text) throw new HttpError(422, 'invalid', 'Type a message.', 'text')
+    if (text.length > MESSAGE_MAX) throw new HttpError(422, 'invalid', `A message has at most ${MESSAGE_MAX} characters.`, 'text')
+    if (b.skill !== undefined && typeof b.skill !== 'string') throw new HttpError(422, 'invalid', 'skill is the name of a skill.', 'skill')
+    return withChat(d, ctx.params.id, async (row, state) => {
+      if (state.pending) throw new HttpError(409, 'conflict', 'A tool call is waiting for your answer first.')
+      state.skill = typeof b.skill === 'string' && b.skill.trim() ? b.skill.trim() : undefined
+      const deps = await depsFor(d, ctx, row.id, state)
+      if (state.skill && !findSkill(await allSkills(d, deps.settings), state.skill)) throw new HttpError(422, 'invalid', 'This skill does not exist or is switched off.', 'skill')
+      const title = state.log.length ? row.title : text.replace(/\s+/g, ' ').slice(0, 60)
+      // the index follows what the person wrote since the last request
+      const { settings, raw } = await settingsOf(d)
+      await knowledge.refreshIfStale(d, ctx.user!, settings, providerOf(settings, raw))
+      startRequest(state, deps, text, { large: b.large === true })
+      try {
+        await advance(state, deps)
+      } finally {
+        await saveChat(d, row.id, title, state)
+      }
+      return chatView(row, state, title)
+    })
+  }, { auth: 'user' })
+
+  router.add('POST', '/assistant/chats/:id/decision', async (ctx) => {
+    const d = db()
+    const b = body(ctx)
+    if (typeof b.callId !== 'string' || (b.decision !== 'approve' && b.decision !== 'reject')) throw new HttpError(422, 'invalid', 'Give callId and decision ("approve" or "reject").')
+    return withChat(d, ctx.params.id, async (row, state) => {
+      if (!state.pending || state.pending.call.id !== b.callId) throw new HttpError(409, 'conflict', 'This tool call is not waiting any more.')
+      const deps = await depsFor(d, ctx, row.id, state)
+      try {
+        await decide(state, deps, b.callId as string, b.decision as 'approve' | 'reject')
+      } finally {
+        await saveChat(d, row.id, row.title, state)
+      }
+      return chatView(row, state)
+    })
+  }, { auth: 'user' })
+
+  router.add('GET', '/assistant/audit', async (ctx) => {
+    const limit = Math.min(AUDIT_PAGE_MAX, Math.max(1, Math.floor(Number(ctx.query.get('limit')) || 100)))
+    const rows = await db().query<Record<string, unknown>>(`SELECT id, at, chat_id, kind, provider, model, tokens_in, tokens_out, cost, tool, args, decision, outcome, result_bytes FROM ${A()} ORDER BY id DESC LIMIT ${limit}`)
+    return {
+      entries: rows.map((r) => ({
+        id: Number(r.id), at: iso(r.at), chatId: r.chat_id, kind: r.kind, provider: r.provider, model: r.model, tokensIn: Number(r.tokens_in), tokensOut: Number(r.tokens_out), cost: Number(r.cost),
+        tool: r.tool, args: r.args, decision: r.decision, outcome: r.outcome, resultBytes: Number(r.result_bytes),
+      })),
+    }
+  }, { auth: 'user' })
+}

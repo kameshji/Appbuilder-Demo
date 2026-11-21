@@ -255,11 +255,11 @@ export const MODULES: readonly ModuleEntry[] = [
     ],
   },
   {
-    key: 'assistant', label: 'Assistant', icon: Bot, modes: ['user'], status: 'soon', phase: 'personal', product: 'personal',
+    key: 'assistant', label: 'Assistant', icon: Bot, modes: ['user'], status: 'live', route: { page: 'u', id: 'assistant' }, phase: 'personal', product: 'personal',
     tagline: 'A chat assistant that does work for you, with your permission.',
     details: [
-      'Runs on a model on this device (Ollama) or with your own key; it starts with the cheaper model and keeps to the budgets you set.',
-      'It asks before it writes, sends or deletes, and every action is listed for you.',
+      'Runs on a model on this device (Ollama) or with your own key; it starts with the smaller model and keeps to the limits you set.',
+      'It asks before it changes anything, follows the skills you write, answers from your own notes, tasks, clips and tables, and lists everything it did.',
     ],
   },
   {

@@ -49,6 +49,7 @@ import { closePrintPool } from './print/pool.ts'
 import { personalLicenceEnv, personalRoutes, startPersonal } from './personal/edition.ts'
 import { whiteboardRoutes } from './whiteboards/index.ts'
 import { clipboardRoutes } from './clipboard/index.ts'
+import { assistantRoutes } from './assistant/index.ts'
 
 export interface AppServer {
   services: CoreServices
@@ -164,6 +165,8 @@ export async function createApp(opts: CreateAppOptions = {}): Promise<AppServer>
   whiteboardRoutes(router, services)
   // Appbuilder Personal P4: the clipboard (404 outside Personal)
   clipboardRoutes(router, services)
+  // Appbuilder Personal P6: the assistant (404 outside Personal)
+  assistantRoutes(router, services)
   if (opts.boot !== false) {
     await services.boot()
     if (services.ready()) {
