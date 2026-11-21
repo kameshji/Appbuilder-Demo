@@ -1,6 +1,6 @@
 # Appbuilder Personal: the cloud gateway (PHP) for cloud flows and cloud sync
 
-Status: plan, written 21 Nov 2026 on branch `claude/personal-edition-1f0fd5`. **Nothing of this is built.** It is package P9 of [personal-spec.md](personal-spec.md) (section 6), worked out far enough to start building. Every "default chosen, owner may change" is repeated in section 12. Legal, tax and security statements are for a lawyer, an accountant and an outside reviewer; nothing here claims compliance with anything.
+Status: plan, written 21 Nov 2026 on branch `claude/personal-edition-1f0fd5`. **Part G1 (section 11) is built and tested on the development PC** (docs/dev/personal.md); it has not run on the host or on MariaDB. Hosting is decided (D89): the owner's shared PHP hosting, a subdomain, MariaDB, deployed by FTP. It is package P9 of [personal-spec.md](personal-spec.md) (section 6), worked out far enough to start building. Every "default chosen, owner may change" is repeated in section 12. Legal, tax and security statements are for a lawyer, an accountant and an outside reviewer; nothing here claims compliance with anything.
 
 ## 1. What it is for
 
@@ -179,7 +179,7 @@ Spec exit checks of P9 map to: 1 (G1, G5), 2 (G6), 3 (G6), 4 (G2 to G4), 5 (G7).
 | | Question |
 |---|---|
 | O10 (from the main spec) | Where the gateway is hosted, in which country the data lies, how long it is kept, who at our side may access it. Text for a lawyer |
-| O-H1 | Which host. It must allow: PHP 8.2 or newer with sodium, MySQL 8 or MariaDB 10.6 or newer, cron once a minute, outbound HTTPS, uploads of 4 MB. Is it shared hosting or a server of our own? |
+| O-H1 | Decided (D89): the owner's shared PHP hosting, MariaDB, FTP. Still to check there: PHP 8.1 or newer with sodium, cron once a minute, outbound HTTPS, uploads of 4 MB, FTP over TLS |
 | O-H9 | Amounts per edition besides 8 and 40 cloud flows: runs a day, mailbox size, backup size |
 | O-H10 | An outside security review before real users (required by the main spec) and who does it |
 | O-H11 | The address (domain) of the gateway, which is built into every copy of the product |

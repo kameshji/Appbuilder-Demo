@@ -1,6 +1,6 @@
 # Appbuilder Personal in the code
 
-Plan and decisions: [personal-spec.md](../plan/personal-spec.md), decisions D68 to D88. This page describes what is built (packages P1 to P6 and, of P7, pairing, the phone door, the Android app, offline entry with sync, and starting the app without the computer) and how it was checked. Everything else in the specification is not built.
+Plan and decisions: [personal-spec.md](../plan/personal-spec.md), decisions D68 to D89. This page describes what is built (packages P1 to P6 and, of P7, pairing, the phone door, the Android app, offline entry with sync, and starting the app without the computer) and how it was checked. Everything else in the specification is not built.
 
 Appbuilder Personal is the same server and portal as the suite, started in another mode. The suite is unchanged when the mode is off.
 
@@ -146,6 +146,38 @@ Not verified, or not built:
 - The web site side does not exist: sign-up, purchase, the email, and the step that puts a stamp into each download.
 - macOS and Linux: not run. The packaging script is Windows only.
 - The licence key list of the build is empty in the repository; the packaged-copy check writes the test key into the copy it tests.
+
+## Cloud gateway, part G1: who is calling (PHP)
+
+Plan: [docs/plan/personal-gateway-spec.md](../plan/personal-gateway-spec.md). Hosting (owner, 21 Nov 2026): his own shared PHP hosting, a subdomain, MariaDB, files put there by FTP (D89).
+
+### What is built
+
+- **`gateway/site`**: the gateway. Plain PHP (PDO and sodium, no framework, no dependency), three files in `app/`, one entry point `index.php`, `cron.php` for clean-up, `.htaccess` (everything goes to `index.php`; `app/`, `config.php` and `cron.php` are refused). Its tables are made on first use (a host reached only by FTP has no other moment). The same SQL runs on MariaDB, MySQL and SQLite.
+- **Calls**: `GET /v1/health`, `POST /v1/register`, `POST /v1/licence`, `GET /v1/account`, `DELETE /v1/account`, `POST /v1/devices`, `DELETE /v1/devices/{id}`.
+- **A device proves itself with its own key**: every request is signed (Ed25519) over the gateway's address, the method, the path, the time, a nonce and the hash of the body; accepted within 5 minutes and once. No password and no token travels. The product's side is `server/core/cloud/gateway-sign.ts`.
+- **A licence is proved by the licence service's signed answer**, read in PHP exactly as the product reads it. An answer counts only when it is at most 15 minutes old and its nonce was made from the device key that hands it in (`bindingNonce`): an answer somebody else got hold of cannot register another device. This needed no change of the licence service.
+- **What follows from the licence**: Free, an ended or a refused licence cannot register; a newer answer changes the plan (8 or 40 cloud flows); an answer that says cancelled ends the use for the computer and its phones; an answer past its time must be renewed by the computer before anything else works; one install per licence (a newer install takes over, the old one's devices go).
+- **Phones** are devices the computer adds and removes; a phone cannot add devices, hand in answers or delete the account.
+- **Deleting the account** removes the licence, its devices and its log lines.
+- **Brakes and logs**: requests a minute per device and per address (for requests refused before a licence is known); the log holds time, licence, device, call, outcome and sizes, never bodies or keys, for 30 days.
+- **`scripts/gateway/deploy.mjs`**: uploads `gateway/site` by FTP over TLS and then looks from outside: health answers, an unsigned call is refused, `config.php`, `cron.php` and `app/` are not readable. The FTP login and the host's settings are in two files only the owner fills in (`gateway/deploy.local.json`, `gateway/config.local.php`; both git-ignored); the password goes to curl through standard input.
+
+### Tests (G1)
+
+`server/core/cloud/gateway.php.test.ts` (10 tests): the PHP gateway under PHP's own web server with a throw-away SQLite file, driven by the product's signing code, with licence answers signed by the product's real signing code. Covers everything listed above, including: an altered answer, an answer signed by another key, for another device, too old; a replayed request, a wrong clock, another gateway's address, another path, another body; after deletion nothing of the licence is left in the database file. Skipped (with a warning) where `php` is not installed.
+
+### Results (21 Nov 2026)
+
+10 of 10, three runs in a row, PHP 8.4 on this PC. Found by the tests, fixed: after deleting an account the device ids were still in the rate table.
+
+Not verified, or not built:
+- **MariaDB.** There is no MariaDB or MySQL program on this PC; the tests use SQLite. The SQL avoids everything the three differ in, and the tables use a binary collation so that ids and nonces compare exactly, but **nothing has run on MariaDB yet**. The first run on the host is the first real one.
+- **The host.** PHP version, sodium, `.htaccess` (needs Apache with mod_rewrite, or LiteSpeed), cron, FTP over TLS: unknown until the subdomain exists. The deploy script has never uploaded anything: its listing and its refusal without settings were run, the upload and the outside check were not.
+- **The product does not use the gateway yet**: nothing in the running product calls it (that is part G2, with the licence check that carries the device's nonce and the sealed storage of the device key).
+- **The daily re-check of licences by the gateway itself** (plan, O-H3) is not built: a cancelled licence can use the gateway until its answer runs out (up to 7 days) unless the computer hands in the newer answer.
+- "Deleted" means the rows are deleted. A database keeps deleted bytes on disk for a while; the gateway cannot scrub a shared host's disk or its backups.
+- Shared hosting: the host's staff can read the database and `config.php`. In G1 that is licence ids, plans, device keys (public halves) and names of devices. No security review has looked at any of this.
 
 ## Package P7d: starting the phone app without the computer
 

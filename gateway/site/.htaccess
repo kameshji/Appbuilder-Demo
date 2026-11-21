@@ -1,0 +1,9 @@
+# Appbuilder Personal cloud gateway: every request goes to index.php; nothing else is served.
+Options -Indexes
+<IfModule mod_rewrite.c>
+RewriteEngine On
+RewriteRule ^ index.php [L]
+</IfModule>
+<FilesMatch "^(config\.php|config\.sample\.php|cron\.php)$">
+  Require all denied
+</FilesMatch>

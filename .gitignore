@@ -7,3 +7,7 @@ workspace/
 desktop/vendor/
 desktop/licence/personal-licence.json
 /release-personal/
+# Appbuilder Personal cloud gateway: the host's settings and the FTP login are never committed
+gateway/site/config.php
+gateway/config.local.php
+gateway/deploy.local.json
