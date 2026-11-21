@@ -26,6 +26,7 @@ import { codecFor, type Codec, type Sealed } from './codec'
 import { openKV, type KV } from './kv'
 import { Outbox, type ItemView, type SendRequest, type SendResult } from './outbox'
 import { onBackOnline, report, useConnectivity } from '../connectivity'
+import { injectedKey, markStartedOffline, offerKey, phoneApp } from '../app-bridge'
 import { capMessage, downloadPlan, specKey, type OfflineTableSpec } from './tables'
 import type { QueryValue } from '@/platform/http'
 import type { QueryPlan, QueryV2Response } from '@/platform/query'
@@ -158,7 +159,9 @@ function lockForeignStore(): void {
 /** the record key of a kept answer: keyed (never the request text in clear) and per environment */
 const answerKey = async (s: UserStore, key: string): Promise<string> => `a:${await s.codec!.name(`${getRequestEnvironment()}\u0000${key}`)}`
 
-async function fetchKey(userId: string): Promise<{ key: string; epoch: number } | null> {
+/** fromApp: the key did not come from the server now, but from the phone app that kept it (a start without the server) */
+async function fetchKey(userId: string): Promise<{ key: string; epoch: number; fromApp?: boolean } | null> {
+  const kept = injectedKey()
   try {
     const cached = sessionStorage.getItem(sessionKeyName(userId))
     if (cached) return JSON.parse(cached) as { key: string; epoch: number }
@@ -179,9 +182,12 @@ async function fetchKey(userId: string): Promise<{ key: string; epoch: number } 
     } catch {
       /* memory only */
     }
+    // inside the phone app: the app may keep this key for a start without the server
+    offerKey({ userId, key: k.key, epoch: k.epoch })
     return k
   } catch {
-    return null
+    // the server cannot be reached: inside the phone app, the key the app kept for this person
+    return kept && kept.userId === userId ? { key: kept.key, epoch: kept.epoch, fromApp: true } : null
   }
 }
 
@@ -240,6 +246,12 @@ async function unlock(store: UserStore): Promise<void> {
         ok = false
       }
     }
+    if (!ok && k.fromApp) {
+      // the key the phone app kept does not open this store (an older key, or a wipe not yet heard of): nothing is
+      // deleted on its word; the store stays shut until the server gives the key
+      note('locked: the kept key does not open the store')
+      return
+    }
     if (!ok) {
       // wiped (epoch raised) or another key: the old data can never be read again; delete it
       note('wiped: epoch or key changed')
@@ -250,8 +262,10 @@ async function unlock(store: UserStore): Promise<void> {
       useOffline.setState({ tables: {}, tableNotice: null })
       useOffline.setState({ lastError: 'The offline data on this device was wiped (an administrator or you asked for it).' })
     }
-    await store.kv.put('meta', 'epoch', k.epoch)
-    await store.kv.put('meta', 'check', await codec.seal('appbuilder-offline'))
+    if (!k.fromApp) {
+      await store.kv.put('meta', 'epoch', k.epoch)
+      await store.kv.put('meta', 'check', await codec.seal('appbuilder-offline'))
+    }
     // answers kept by an older version under the request text in clear: drop them (the text held filter values)
     const legacy = [...store.cacheIndex.keys()].filter((x) => !x.startsWith('a:') && !x.startsWith('snap:'))
     for (const x of legacy) {
@@ -690,6 +704,38 @@ const hook: OfflineHook = {
   snapshot: (table) => (isOfflineTable(table) ? snapshotOf(table) : Promise.resolve(undefined)),
   noteNetwork(ok) {
     report({ t: 'request', ok })
+  },
+  // starting without the server: only inside the phone app, which keeps the key (app-bridge.ts)
+  keepBoot(status, workspace) {
+    if (!phoneApp()) return
+    void ensureStarted().then(async (s) => {
+      if (s?.codec) await s.kv.put('meta', 'boot', await s.codec.seal({ status, workspace, at: Date.now() }))
+    }).catch(() => {})
+  },
+  async bootSnapshot() {
+    const k = injectedKey()
+    if (!k) return null
+    const kv = openKV(k.userId)
+    const sealed = await kv.get<Sealed>('meta', 'boot')
+    if (!sealed) return null
+    const boot = await (await codecFor(k.key)).open<{ status: unknown; workspace: { session?: { user?: { id?: string } } } }>(sealed)
+    // the record must be this person's: the key and the store are, and so must the session in it be
+    if (boot.workspace?.session?.user?.id !== k.userId) return null
+    markStartedOffline()
+    note('started from what this device kept')
+    return { status: boot.status, workspace: boot.workspace }
+  },
+  keepApp(id, definition) {
+    if (!phoneApp()) return
+    void ensureStarted().then(async (s) => {
+      if (s?.codec) await s.kv.put('meta', `appdef:${getRequestEnvironment()}:${id}`, await s.codec.seal(definition))
+    }).catch(() => {})
+  },
+  async keptApp(id) {
+    const s = await ensureStarted()
+    if (!s?.codec) return undefined
+    const sealed = await s.kv.get<Sealed>('meta', `appdef:${getRequestEnvironment()}:${id}`)
+    return sealed ? s.codec.open(sealed) : undefined
   },
 }
 let installed = false

@@ -681,6 +681,24 @@ export function createRemotePlatform(options: RemotePlatformOptions = {}): Platf
     }, true)
   }
 
+  /** the workspace answer of the last load (kept on the device for a start without the server, offline-hook.ts keepBoot) */
+  let lastWorkspace: WorkspaceResponse | null = null
+  /** the server's status answer of this start (null when the page started without the server) */
+  let lastStatus: StatusResponse | null = null
+  /**
+   * Keeps what a start without the server needs, as the workspace is NOW (apps and tables made since the page loaded
+   * are in it): the status answer of this start, and the workspace answer with its lists taken from the current state.
+   * Called after the start and whenever an app that works offline is opened.
+   */
+  function keepStart(): void {
+    const hook = offlineHook()
+    if (!hook?.keepBoot || !lastStatus || !lastWorkspace || !state.session) return
+    const now: WorkspaceResponse = {
+      ...lastWorkspace, apps: state.apps, tables: [...entries.values()].map((e) => e.def), roles: state.roles, users: state.users, connections: state.connections,
+      solutions: state.solutions, dataFiles: state.dataFiles, session: state.session, ...(state.environments.length ? { environments: state.environments } : {}),
+    }
+    hook.keepBoot(lastStatus, now)
+  }
   async function loadWorkspace(reset: boolean) {
     let ws: WorkspaceResponse
     try {
@@ -701,6 +719,7 @@ export function createRemotePlatform(options: RemotePlatformOptions = {}): Platf
       throw e
     }
     applyWorkspace(ws, reset)
+    lastWorkspace = ws
     // organisation lists for the admin console and the rule builder (others ask platform.org.directory() on demand)
     if (ws.session.privileges.isAdmin && (reset || !state.departments.length)) await loadOrg()
   }
@@ -718,7 +737,9 @@ export function createRemotePlatform(options: RemotePlatformOptions = {}): Platf
   }
 
   async function refreshStatus(): Promise<StatusResponse> {
-    const st = await call<StatusResponse>('GET', '/status')
+    return applyStatus(await call<StatusResponse>('GET', '/status'))
+  }
+  function applyStatus(st: StatusResponse): StatusResponse {
     const setup: WorkspaceState['setup'] = { needsDatabase: !!st.setup?.needsDatabase, needsAdmin: !!st.setup?.needsAdmin }
     if (st.setup?.unavailable) setup.unavailable = true
     if (st.setup?.incompatible) setup.incompatible = true
@@ -733,11 +754,26 @@ export function createRemotePlatform(options: RemotePlatformOptions = {}): Platf
   function init(): Promise<void> {
     if (!initPromise) {
       initPromise = (async () => {
-        const st = await refreshStatus()
+        let st: StatusResponse
+        try {
+          st = await refreshStatus()
+        } catch (e) {
+          // no answer at all: a device that kept what a start needs (the phone app) starts from that; the offline
+          // store then answers what it can, takes entries, and they are sent when the server is back
+          const kept = isNetworkError(e) ? await offlineHook()?.bootSnapshot?.().catch(() => null) : null
+          if (!kept) throw e
+          applyStatus(kept.status as StatusResponse)
+          applyWorkspace(kept.workspace as WorkspaceResponse, true)
+          setState({ ready: true })
+          return
+        }
         if (st.session?.user.mustChangePassword || st.session?.user.mfaEnrolmentRequired) applyPendingSession(st.session)
         else if (st.session && !st.setup.needsDatabase) {
           try {
+            lastWorkspace = null
             await loadWorkspace(true)
+            lastStatus = st
+            keepStart()
           } catch (e) {
             if (!(e instanceof PlatformError && e.code === 'unauthenticated')) throw e
             setState({ session: null })
@@ -976,9 +1012,18 @@ export function createRemotePlatform(options: RemotePlatformOptions = {}): Platf
     async load(id) {
       try {
         const res = await call<AppGetResponse>('GET', `/apps/${enc(id)}`)
+        // an app that works offline can also be opened when the page started without the server (the phone app)
+        if ((res.definition as AppDef).offline?.entry) {
+          offlineHook()?.keepApp?.(id, res.definition)
+          keepStart()
+        }
         return res.definition as AppDef
       } catch (e) {
         if (e instanceof PlatformError && e.code === 'not-found') return null
+        if (isNetworkError(e)) {
+          const kept = await offlineHook()?.keptApp?.(id).catch(() => undefined)
+          if (kept) return kept as AppDef
+        }
         throw e
       }
     },

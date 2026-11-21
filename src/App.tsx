@@ -10,6 +10,7 @@ import { ChatWindow } from '@/chat/ChatWindow'
 import { chatOpensInShell, shellRouteForChat } from '@/chat/deeplink'
 import { startPreferenceEffects } from '@/portal/theme'
 import { ConnectionBar } from '@/phone/ConnectionBar'
+import { injectedKey } from '@/phone/app-bridge'
 import { OfflineStart, offlineAtStart, rememberServerMode } from '@/phone/OfflineStart'
 import { KioskPage } from '@/portal/dashboards/KioskPage'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
@@ -33,8 +34,14 @@ export default function App() {
     offlineAtStart()
       .then((off) => {
         if (off) {
-          if (mounted.current) setState({ phase: 'offline' })
-          return new Promise<never>(() => {})
+          // inside the phone app, with the key it kept: start from what this phone kept (remote.ts init); anywhere
+          // else, and when nothing was kept, the "no connection" page
+          const fromPhone = injectedKey() ? platform.init().then(() => true, () => false) : Promise.resolve(false)
+          return fromPhone.then((started) => {
+            if (started) return
+            if (mounted.current) setState({ phase: 'offline' })
+            return new Promise<never>(() => {})
+          })
         }
         return platform.init()
       })

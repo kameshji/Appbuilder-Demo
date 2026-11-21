@@ -1,7 +1,7 @@
 # Appbuilder Personal: specification
 
-Status: written 21 Nov 2026 on branch `claude/personal-edition-1f0fd5`; sections 3 and 14 rewritten the same day for the owner's decisions on licences. Packages P1 to P6 and three parts of P7 (pairing with the phone door, the Android app, offline entry with sync) are built (sections 15 to 23). Everything else is planned.
-Every "default chosen, owner may change" is repeated in section 14 and in `docs/decisions.md` (D68 to D87).
+Status: written 21 Nov 2026 on branch `claude/personal-edition-1f0fd5`; sections 3 and 14 rewritten the same day for the owner's decisions on licences. Packages P1 to P6 and four parts of P7 (pairing with the phone door, the Android app, offline entry with sync, starting the app without the computer) are built (sections 15 to 24). Everything else is planned.
+Every "default chosen, owner may change" is repeated in section 14 and in `docs/decisions.md` (D68 to D88).
 
 ## 1. Goal and non-goals
 
@@ -389,3 +389,9 @@ Checked on an emulated Android 15 with a real Electron as the computer: 8 of 8 c
 The suite's offline entry (an encrypted outbox on the device, sent in order, each change exactly once) works inside the phone app. Added: the column merge of section 5 (a change that waited carries the values it was made from; other columns changed on the computer are merged, the same column is a conflict the person resolves, nothing is ever overwritten silently), and removal of a phone now makes what it kept unreadable with any key given out again, and the app deletes it.
 
 Run in the app on an emulator and on a real phone over the home network (21 Nov 2026): a row entered while the computer was away arrived exactly once; different columns merged; the same column asked and kept the computer's value until "Keep mine". The conflict rules have their own tests against the database. NOT built: starting the app without the computer; deletes offline (so "deletes win only after the user confirms" has nothing to act on); offline use of tasks, notes, the clipboard and the assistant. Results and what was not verified: [docs/dev/personal.md](../dev/personal.md).
+
+## 24. Package P7, fourth part (P7d): starting the phone app without the computer
+
+The app keeps a copy of the page and, in the phone's keystore, the key of what the pages keep on the phone; the pages keep a sealed start record of the workspace. With the computer away, and reached within the last 14 days, the app starts from these: apps that work offline open and take entries, which are sent once when the computer is back. This is the exception to "no cold-start offline on phones" (D32) that section 12 announced, for the phone app only; it needs a security review.
+
+Run on the emulator (21 Nov 2026): the app closed, the computer away, the app started, a row entered, the computer back: the row there exactly once. NOT run on the real phone in this step. A removed phone that stays away can still be opened offline for up to 14 days (it holds the key): spec check 5 of P7 holds only from the phone's next contact. Results and what was not verified: [docs/dev/personal.md](../dev/personal.md).

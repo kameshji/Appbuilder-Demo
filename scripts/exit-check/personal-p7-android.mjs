@@ -26,6 +26,8 @@
  *      kept, nobody is asked;
  *  O3. the same column changed on both: the app says the row changed on the computer, the computer's value stays
  *      until the person decides, and "Keep mine" then puts the phone's value;
+ *  S1. starting the app without the computer: its own copy of the pages, an offline app takes a row, and the row
+ *      arrives exactly once when the computer is back;
  *  N4. the token on the phone is not stored in the clear; closed and opened again, the app is in without a question;
  *  N5. removed on the computer: the app is out, says so, and keeps nothing of the pairing;
  *  N6. a computer with ANOTHER certificate at the same address: the app does not talk to it.
@@ -457,7 +459,13 @@ try {
   }, sel, v)
   const openRunApp = async (p, id) => {
     await p.evaluate((i) => { location.hash = '#u-' + i }, id)
-    await p.waitForSelector(`[data-testid="tab-pane-${id}"] [data-run-surface]`, { timeout: 90_000 })
+    try {
+      await p.waitForSelector(`[data-testid="tab-pane-${id}"] [data-run-surface]`, { timeout: 90_000 })
+    } catch (e) {
+      shot('p7-open-app-failed.png')
+      const seen = await p.evaluate(() => ({ href: location.href, text: document.body.innerText.replace(/\s+/g, ' ').slice(0, 400), trace: window.__abOffline?.trace?.().slice(-8) })).catch((x) => ({ text: String(x) }))
+      throw new Error(`The app ${id} did not open: ${JSON.stringify(seen)}`)
+    }
     await sleep(1500)
   }
   const bar = (p) => p.evaluate(() => ({ text: document.querySelector('[data-testid="connection-bar"]')?.textContent ?? '', count: document.querySelector('[data-testid="outbox-count"]')?.textContent ?? '', button: document.querySelector('[data-testid="outbox-button"]')?.textContent ?? '' })).catch(() => ({ text: '', count: '', button: '' }))
@@ -551,6 +559,54 @@ try {
     !!waits3 && !!asks3 && kept3 === 500 && status3.join() === 'conflict' && !!mine3,
     `the app asks: ${!!asks3} (${status3.join(', ') || 'no item'}); the computer's value meanwhile: ${kept3}; after "Keep mine": ${(await rowOf('Line 4')).Qty}`)
   await page3.keyboard.press('Escape').catch(() => {})
+
+  /* ---------------------------------------------------------------- S1. starting the app without the computer */
+  // while connected the app kept a copy of the page and the key of what the pages keep on the phone
+  await openRunApp(app, logApp.id)
+  const keptOnPhone = await until(() => {
+    const prefsNow = adb('shell', `run-as ${APP} cat shared_prefs/pairing.xml`)
+    const files = adb('shell', `run-as ${APP} ls -l files`)
+    return /name="offlineKey"/.test(prefsNow) && /page\.html/.test(files) && !/page\.html\.tmp/.test(files) ? { prefsNow, files } : null
+  }, 90_000, 2000)
+  const pageBytes = Number((/\s(\d{5,})\s.*page\.html/.exec(keptOnPhone?.files ?? '') ?? [])[1] ?? 0)
+  // give the page a moment to seal its start record, then: the app closed, the computer away, the app opened
+  await sleep(3000)
+  adb('shell', 'am', 'force-stop', APP)
+  if (inspector) { await inspector.disconnect().catch(() => {}); inspector = null }
+  if (LAN) await inPage('PUT', '/devices/access', { on: false }); else adb('reverse', '--remove', `tcp:${doorPort}`)
+  await sleep(1500)
+  startApp()
+  let cold = await appPage(DOOR_ON_PHONE)
+  const coldUp = cold ? !!(await cold.waitForSelector('[data-testid="portal-root"][data-product="personal"]', { timeout: 90_000 }).catch(() => null)) : false
+  if (!coldUp) shot('p7d-cold-failed.png')
+  const coldFacts = cold && coldUp ? await cold.evaluate(() => ({
+    href: location.href, injected: typeof window.__appbuilderPhoneBoot === 'object', nav: [...document.querySelectorAll('[data-testid="personal-nav"] [data-testid^="nav-"]')].map((b) => b.textContent.trim()).join(', '),
+    apps: [...document.querySelectorAll('[data-testid^="launcher-app-"]')].length,
+  })) : null
+  let waitsCold = false
+  let duringCold = -1
+  if (cold && coldUp) {
+    await openRunApp(cold, logApp.id)
+    await setField(cold, '[data-testid="control-ProdForm"] [id$="-Line"]', 'Cold start 1')
+    await setField(cold, '[data-testid="control-ProdForm"] [id$="-Qty"]', '7')
+    await cold.evaluate(() => document.querySelector('[data-testid="control-ProdForm"] [data-testid="form-save"]').click())
+    waitsCold = !!(await waitingCount(cold, 1))
+    await sleep(800)
+    shot('p7d-cold-start.png')
+    duringCold = (await prodRows()).filter((x) => x.Line === 'Cold start 1').length
+  }
+  // the computer is back: the page notices, asks the app, the app opens its session and loads the pages anew
+  if (LAN) await inPage('PUT', '/devices/access', { on: true }); else adb('reverse', `tcp:${doorPort}`, `tcp:${doorPort}`)
+  const arrived = await until(async () => ((await prodRows()).filter((x) => x.Line === 'Cold start 1').length >= 1 ? true : null), 240_000, 3000)
+  await sleep(5000)
+  const afterCold = (await prodRows()).filter((x) => x.Line === 'Cold start 1')
+  if (inspector) { await inspector.disconnect().catch(() => {}); inspector = null }
+  app = await appPage(DOOR_ON_PHONE)
+  const backOnline = app ? !!(await app.waitForSelector('[data-testid="portal-root"]', { timeout: 120_000 }).catch(() => null)) : false
+  const sessionBack = app && backOnline ? (await inApp(app, 'GET', '/auth/session')).status : 0
+  record('S1', 'starting the app without the computer: it shows its own copy of the pages, an app that works offline opens and takes a row; when the computer is back the row arrives exactly once and the app is connected again',
+    !!keptOnPhone && pageBytes > 1_000_000 && coldUp && !!coldFacts && coldFacts.href.startsWith(DOOR_ON_PHONE) && coldFacts.injected && coldFacts.nav === 'Home, Tasks, Notes, Clipboard, Assistant' && waitsCold && duringCold === 0 && !!arrived && afterCold.length === 1 && Number(afterCold[0].Qty) === 7 && backOnline && sessionBack === 200,
+    `kept on the phone: the key ${keptOnPhone ? 'yes' : 'NO'}, the page ${pageBytes} bytes; started without the computer: ${coldUp}${coldFacts ? ` (menu: ${coldFacts.nav}; apps listed: ${coldFacts.apps})` : ''}; the row waits on the phone: ${waitsCold}, on the computer meanwhile: ${duringCold}; after the computer is back: ${afterCold.length} row(s); connected again: ${backOnline} (session ${sessionBack})`)
 
   /* ---------------------------------------------------------------- N4. at rest; closed and opened again */
   const prefs = adb('shell', `run-as ${APP} cat shared_prefs/pairing.xml`)

@@ -31,6 +31,9 @@ import android.widget.TextView;
 
 import org.json.JSONObject;
 
+import java.io.File;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.security.cert.X509Certificate;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -47,6 +50,11 @@ import java.util.concurrent.Executors;
  *  2. Use: the app opens a session with the token (the web pages never see it), hands the session cookie to the web
  *     view and loads the computer's pages. The web view accepts the pinned certificate and no other, shows only
  *     pages of the computer, and hands other links to the phone's browser.
+ *  3. Without the computer: while connected the app keeps a copy of the page and the key of what the pages keep on
+ *     the phone (both from the pinned connection; the key in the keystore). When the computer cannot be reached at
+ *     the start, and it was reached within the last 14 days, the app shows its own copy of the page with that key:
+ *     apps that work offline open and take entries. When the computer answers again the app opens its session and the
+ *     entries are sent. Nothing is fetched from anywhere else.
  */
 public class MainActivity extends Activity {
     private static final int POLL_MS = 2000;
@@ -90,6 +98,7 @@ public class MainActivity extends Activity {
     private void forgetEverything() {
         vault.clear();
         try {
+            keptPage().delete();
             WebStorage.getInstance().deleteAllData();
             CookieManager.getInstance().removeAllCookies(null);
             CookieManager.getInstance().flush();
@@ -103,6 +112,11 @@ public class MainActivity extends Activity {
         } catch (Exception e) {
             // the token is gone in any case
         }
+    }
+
+    /** the app's own copy of the computer's page (app-private storage; removed with the pairing) */
+    private File keptPage() {
+        return new File(getFilesDir(), "page.html");
     }
 
     /* ------------------------------------------------------------------ small screens made in code */
@@ -304,10 +318,61 @@ public class MainActivity extends Activity {
                     ui.post(() -> { if (at == screen) offline(said); });
                     return;
                 }
+                vault.contact(System.currentTimeMillis());
                 ui.post(() -> { if (at == screen) showWeb(origin, pin, r.sessionCookie); });
             } catch (Exception e) {
-                ui.post(() -> { if (at == screen) offline(getString(R.string.unreachable)); });
+                // the computer did not answer: start from what this phone kept, when it has it and may
+                String page = startWithoutComputer();
+                ui.post(() -> {
+                    if (at != screen) return;
+                    if (page != null) showKeptPage(origin, pin, page);
+                    else offline(getString(vault.offlineKey().isEmpty() || !keptPage().exists() ? R.string.unreachable : R.string.unreachable_too_long));
+                });
             }
+        });
+    }
+
+    /** the kept page with the kept key in front of it, or null when the phone cannot or may not start without the computer */
+    private String startWithoutComputer() {
+        try {
+            String key = vault.offlineKey();
+            File f = keptPage();
+            if (key.isEmpty() || !f.exists() || !Door.mayStartOffline(vault.lastContact(), System.currentTimeMillis())) return null;
+            return Door.pageWithKey(new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8), key);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** while connected: a copy of the page for a start without the computer (fetched over the pinned connection) */
+    private void keepPage(String origin, String pin) {
+        io.execute(() -> {
+            try {
+                String page = PinnedClient.page(origin, pin);
+                if (!Door.looksLikeThePage(page)) return;
+                File tmp = new File(getFilesDir(), "page.html.tmp");
+                Files.write(tmp.toPath(), page.getBytes(StandardCharsets.UTF_8));
+                if (!tmp.renameTo(keptPage())) tmp.delete();
+            } catch (Exception e) {
+                // the copy from last time stays
+            }
+        });
+    }
+
+    /** while connected: ask the main page for the key the computer gave it (nothing a frame can call hands a key around) */
+    private void askForKey(WebView view, int at, int triesLeft) {
+        if (at != screen || view != web) return;
+        view.evaluateJavascript("(function(){try{return typeof window.__appbuilderOfferKey==='function'?window.__appbuilderOfferKey():''}catch(e){return ''}})()", (value) -> {
+            String record = "";
+            try {
+                Object v = new org.json.JSONTokener(value == null ? "\"\"" : value).nextValue();
+                if (v instanceof String) record = Door.cleanKeyRecord((String) v);
+            } catch (Exception e) {
+                // not offered yet
+            }
+            if (!record.isEmpty()) vault.keepOfflineKey(record);
+            // the page gets its key when an app that works offline is first opened: ask again for a while, then now and then
+            if (triesLeft > 0) ui.postDelayed(() -> askForKey(view, at, triesLeft - 1), record.isEmpty() ? 3000 : 60_000);
         });
     }
 
@@ -318,8 +383,18 @@ public class MainActivity extends Activity {
         button(box, getString(R.string.pair_anew), (v) -> { forgetEverything(); showSetup(""); });
     }
 
-    @SuppressWarnings("SetJavaScriptEnabled")
     private void showWeb(String origin, String pin, String cookie) {
+        showPages(origin, pin, cookie, null);
+    }
+
+    /** the phone's own copy of the page, started without the computer (the key is already in front of it) */
+    private void showKeptPage(String origin, String pin, String page) {
+        showPages(origin, pin, null, page);
+    }
+
+    /** keptPage == null: the computer's pages, with this phone's session; otherwise the phone's own copy, without the computer */
+    @SuppressWarnings("SetJavaScriptEnabled")
+    private void showPages(String origin, String pin, String cookie, String keptPage) {
         screen++;
         if (web != null) web.destroy();
         web = new WebView(this);
@@ -335,8 +410,10 @@ public class MainActivity extends Activity {
         CookieManager cookies = CookieManager.getInstance();
         cookies.setAcceptCookie(true);
         cookies.setAcceptThirdPartyCookies(web, false);
-        cookies.setCookie(origin, cookie + "; Path=/; Secure; HttpOnly; SameSite=Strict");
-        cookies.flush();
+        if (cookie != null) {
+            cookies.setCookie(origin, cookie + "; Path=/; Secure; HttpOnly; SameSite=Strict");
+            cookies.flush();
+        }
         int at = screen;
         web.setWebViewClient(new WebViewClient() {
             @Override public void onReceivedSslError(WebView view, SslErrorHandler handler, SslError error) {
@@ -370,7 +447,13 @@ public class MainActivity extends Activity {
                 if (!Door.inside(origin, url) && !"about:blank".equals(url)) view.stopLoading();
             }
             @Override public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
-                if (request.isForMainFrame() && at == screen) offline(getString(R.string.unreachable));
+                if (request.isForMainFrame() && at == screen && keptPage == null) offline(getString(R.string.unreachable));
+            }
+            @Override public void onPageFinished(WebView view, String url) {
+                if (at != screen || keptPage != null || !Door.inside(origin, url)) return;
+                // connected: keep what a start without the computer needs
+                keepPage(origin, pin);
+                askForKey(view, at, 40);
             }
         });
         web.setWebChromeClient(new WebChromeClient() {
@@ -400,7 +483,9 @@ public class MainActivity extends Activity {
             }
         }, "AppbuilderPhone");
         setContentView(web);
-        web.loadUrl(origin + "/");
+        if (keptPage == null) web.loadUrl(origin + "/");
+        // the phone's own copy, shown as the computer's page (same address, so it finds what the pages kept on this phone)
+        else web.loadDataWithBaseURL(origin + "/", keptPage, "text/html", "UTF-8", origin + "/");
     }
 
     @Override

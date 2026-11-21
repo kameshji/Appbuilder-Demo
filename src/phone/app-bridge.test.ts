@@ -1,0 +1,55 @@
+/**
+ * The pages' side of the phone app (app-bridge.ts): what counts as a key record, where a key may come from, and that
+ * nothing of it exists in a plain browser.
+ */
+import { afterEach, describe, expect, it } from 'vitest'
+import { asPhoneKey, injectedKey, offerKey, phoneApp } from './app-bridge'
+import { createPlatformFacade } from '@/platform'
+
+type W = { AppbuilderPhone?: unknown; __appbuilderPhoneBoot?: unknown; __appbuilderOfferKey?: () => string }
+const g = globalThis as unknown as { window?: W }
+const KEY = { userId: 'usr_1', key: 'k'.repeat(43), epoch: 2 }
+afterEach(() => { delete g.window })
+
+describe('the phone app as the pages see it', () => {
+  it('a key record: a person, a key of some length, a whole epoch; anything else is not one', () => {
+    expect(asPhoneKey({ ...KEY, extra: 'dropped' })).toEqual(KEY)
+    for (const bad of [null, undefined, 'x', 5, [], {}, { ...KEY, userId: '' }, { ...KEY, key: 'short' }, { ...KEY, epoch: 1.5 }, { ...KEY, epoch: -1 }, { ...KEY, epoch: '2' }, { userId: 'u', key: KEY.key }]) {
+      expect(asPhoneKey(bad), JSON.stringify(bad)).toBeNull()
+    }
+  })
+  it('in a plain browser there is no app, no key in front of the page, and nothing is offered', () => {
+    expect(phoneApp()).toBeNull()
+    expect(injectedKey()).toBeNull()
+    g.window = {}
+    expect(phoneApp()).toBeNull()
+    expect(injectedKey()).toBeNull()
+    offerKey(KEY)
+    expect(g.window.__appbuilderOfferKey).toBeUndefined()
+    // something that only looks like the app (no reconnect) is not the app
+    g.window = { AppbuilderPhone: {} }
+    expect(phoneApp()).toBeNull()
+  })
+  it('inside the app: the key the app put in front of the page is read (only a well-formed one); the key of this session is offered to the app', () => {
+    g.window = { AppbuilderPhone: { reconnect() {} }, __appbuilderPhoneBoot: KEY }
+    expect(phoneApp()).not.toBeNull()
+    expect(injectedKey()).toEqual(KEY)
+    g.window.__appbuilderPhoneBoot = { ...KEY, key: '' }
+    expect(injectedKey()).toBeNull()
+    offerKey({ ...KEY, epoch: 3 })
+    expect(JSON.parse(g.window.__appbuilderOfferKey!())).toEqual({ ...KEY, epoch: 3 })
+  })
+  it('inside the app the pages never fall back to the browser-only demo mode when the computer cannot be reached', async () => {
+    const made: string[] = []
+    const fake = (kind: string) => () => { made.push(kind); return { subscribe: () => () => {}, onDataError: () => () => {}, init: async () => {}, getState: () => ({ mode: kind }) } as never }
+    // a plain browser without a server: demo mode, as always
+    await createPlatformFacade({ probe: async () => false, makeDemo: fake('demo'), makeRemote: fake('server') }).init()
+    expect(made).toEqual(['demo'])
+    // the phone app, the computer away: still the server's pages (they start from what the phone kept, or say there is no connection)
+    g.window = { AppbuilderPhone: { reconnect() {} } }
+    await createPlatformFacade({ probe: async () => false, makeDemo: fake('demo'), makeRemote: fake('server') }).init()
+    g.window = { __appbuilderPhoneBoot: KEY }
+    await createPlatformFacade({ probe: async () => false, makeDemo: fake('demo'), makeRemote: fake('server') }).init()
+    expect(made).toEqual(['demo', 'server', 'server'])
+  })
+})

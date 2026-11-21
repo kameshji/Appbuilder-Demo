@@ -1,6 +1,6 @@
 # Appbuilder Personal in the code
 
-Plan and decisions: [personal-spec.md](../plan/personal-spec.md), decisions D68 to D87. This page describes what is built (packages P1 to P6 and, of P7, pairing, the phone door, the Android app, and offline entry with sync) and how it was checked. Everything else in the specification is not built.
+Plan and decisions: [personal-spec.md](../plan/personal-spec.md), decisions D68 to D88. This page describes what is built (packages P1 to P6 and, of P7, pairing, the phone door, the Android app, offline entry with sync, and starting the app without the computer) and how it was checked. Everything else in the specification is not built.
 
 Appbuilder Personal is the same server and portal as the suite, started in another mode. The suite is unchanged when the mode is off.
 
@@ -147,6 +147,44 @@ Not verified, or not built:
 - macOS and Linux: not run. The packaging script is Windows only.
 - The licence key list of the build is empty in the repository; the packaged-copy check writes the test key into the copy it tests.
 
+## Package P7d: starting the phone app without the computer
+
+### What it is
+
+Until now the app showed the computer's pages, so it could not start when the computer was away. Now it can, for apps that work offline:
+
+- **While connected, the app keeps two things** (`MainActivity`): a copy of the page (fetched over the pinned connection, 6 MB, in the app's private files) and the key of what the pages keep on the phone. The key is not handed around through anything a frame inside a page could call: the app asks the main page for it (`__appbuilderOfferKey`), checks it, and stores it encrypted with the keystore key (`Vault`).
+- **The pages keep a start record** (`keepStart` in `src/platform/remote.ts`, sealed in the phone's offline store): the status and workspace answers, with apps and tables as they are now, renewed whenever an app that works offline is opened; and the definition of each such app.
+- **Start without the computer**: when the app cannot reach the computer and reached it within the last 14 days, it shows its own copy of the page under the computer's address (so the page finds what it kept), with the key in front of it (`Door.pageWithKey`; main page only). The page opens the offline store with that key and starts from the start record (`platform.init` in `remote.ts`). Apps that work offline open, show their kept rows, and take entries into the outbox.
+- **When the computer answers again**, the page asks the app to reconnect; the app opens the phone's session and loads the pages anew; the entries are sent, each once.
+- **Never the demo mode**: inside the app the pages never fall back to the product's browser-only demo mode (which has building tools). Without a start record they say that there is no connection (`src/platform/index.ts`).
+- A key that came from the app (not from the computer just now) never deletes anything: if it does not open the store, the store stays shut until the computer gives the key.
+- When the pairing ends, the copy of the page and the key go with everything else.
+
+### Tests and checks (P7d)
+
+| What | Where |
+|---|---|
+| The 14-day rule (also a clock set back), the key record written anew from checked parts (nothing that could end a script survives), the page with its key, what counts as the product's page | `phone/android/.../DoorTest.java` (10 tests in all) |
+| The pages' side: what a key record is, nothing of it in a plain browser, never the demo mode inside the app | `src/phone/app-bridge.test.ts` |
+| S1 in the Android app: the app closed, the computer away, the app started: its own pages, the phone's menu, an offline app made after the page had loaded opens and takes a row; computer back: the row is there exactly once and the app is connected again | `scripts/exit-check/personal-p7-android.mjs` |
+
+### Results (21 Nov 2026)
+
+S1 passes on the emulator (Android 15, WebView 124): 12 of 12 checks of the Android check in that run. **It was not run on the real phone**: the owner's word for runs on his phone was for the earlier steps, and this step did not ask again.
+
+Found while testing, fixed: started without the computer, the page first came up in the browser-only demo mode with its building tools (now impossible inside the app, with a test); an app made on the computer after the phone's page had loaded was missing at a start without the computer (the start record now follows the workspace).
+
+Not verified, or not built:
+- **On a real phone** (see above), and with a phone that was restarted, or closed for days, between the two starts.
+- **After 14 days without the computer** the app refuses to start offline. The rule is tested as a rule; nobody waited 14 days and the phone's clock was not changed in the app.
+- **A removed phone that never meets the computer again** can still be started offline for up to 14 days and shows what it kept: the phone holds the key. Removing it protects the computer and stops the phone at its next contact; it cannot reach into a phone that stays away. The 14 days are the limit of that. This is a weaker promise than "removing a device makes its data undecryptable" and replaces it for phones that start offline.
+- Only apps with "Works offline (entry)" that were opened once while connected can be opened at a start without the computer. Tasks, notes, the clipboard and the assistant show nothing useful then (their pages ask the computer); the menu still lists them.
+- The page shown at such a start is the copy from the last connected start. A product update on the computer reaches the phone at the next connected start.
+- The page loaded from the phone's copy has no Content-Security-Policy header (the computer sends that header; a page loaded from the app's storage has none). The copy comes from the pinned connection and lives in the app's private storage.
+- A photo or file entered at a start without the computer; a conflict found after such a start; several days of entries: not tried.
+- The start record holds the workspace's lists (apps, tables, people's names and roles) sealed on the phone, in addition to what offline entry already kept there.
+
 ## Package P7c: offline entry and sync on the phone
 
 ### What was there, and what is new
@@ -158,7 +196,7 @@ The suite already has offline entry (docs/dev/phone.md "Offline entry"): an app 
 
 ### What "offline" means in the app today
 
-The app shows the computer's pages. Once they are open, the connection may go: entries in an offline app are kept and sent later, also when the computer's door was shut and opened again (the app opens a new session by itself and the entries follow). **The app cannot start without the computer**: with the computer away at start it says so and offers to try again. Starting offline needs the pages inside the app and the data key in the phone's keystore; that is not built.
+The app shows the computer's pages. Once they are open, the connection may go: entries in an offline app are kept and sent later, also when the computer's door was shut and opened again (the app opens a new session by itself and the entries follow). (Since P7d the app can also start without the computer; see above.)
 
 ### Tests and checks (P7c)
 
@@ -182,7 +220,7 @@ The real phone was driven over USB by script, with its owner's word; nobody type
 Spec checks of P7 now: 3 (offline entry, then sync: rows appear once) pass in the app; 4 (each conflict rule has a test) pass for column merge and overlap; "deletes win only after the user confirms" is NOT built, because a delete is never made offline (the suite refuses deletes without the server); 5 (removing a device makes its stored data undecryptable) pass as far as the computer can make it so: no key for that data is given out again, and the app deletes it at its next contact. A phone that never comes back keeps what it has, readable only while its page still holds the key in memory.
 
 Not verified, or not built:
-- **Starting the app without the computer** (cold start offline): not built. The service worker of the pages does not register inside the app (seen in the check), so the pages cannot come from the phone itself yet.
+- (Starting the app without the computer is built in P7d, without the service worker, which does not register inside the app: the app keeps its own copy of the page.)
 - **Deletes offline**, approvals, automations and anything that is not a new row, a change or a file: not offline (as in the suite).
 - Tasks, notes, the clipboard and the assistant do not work offline: only apps with "Works offline (entry)" on do. The person switches that on per app, on the computer.
 - "The computer goes away" was made by taking away the emulator's tunnel, and over the home network by shutting the computer's door. Switching Wi-Fi off on the phone, walking out of range, the computer asleep, and a phone that was closed while entries waited were not tried in the app (the last one is covered for the outbox itself by its own test).

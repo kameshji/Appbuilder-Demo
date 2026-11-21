@@ -114,6 +114,44 @@ public final class Door {
         return l.startsWith("https://") || l.startsWith("http://") || l.startsWith("mailto:");
     }
 
+    /** how long the phone may start without the computer after it last reached it */
+    public static final long OFFLINE_START_DAYS = 14;
+
+    /** may the app start from what it kept? Only for a while after the last contact with the computer (and never with a clock set back before it) */
+    public static boolean mayStartOffline(long lastContactMs, long nowMs) {
+        return lastContactMs > 0 && nowMs >= lastContactMs && nowMs - lastContactMs <= OFFLINE_START_DAYS * 24L * 3600_000L;
+    }
+
+    /**
+     * The offline data key as the page offers it and the app keeps it: {"userId":"...","key":"...","epoch":0}. Returns
+     * it written anew from its three checked parts (nothing else of the text is kept), or "" when it is not one.
+     */
+    public static String cleanKeyRecord(String json) {
+        if (json == null || json.length() > 2000) return "";
+        java.util.regex.Matcher u = java.util.regex.Pattern.compile("\"userId\"\\s*:\\s*\"([A-Za-z0-9_.:@-]{1,200})\"").matcher(json);
+        java.util.regex.Matcher k = java.util.regex.Pattern.compile("\"key\"\\s*:\\s*\"([A-Za-z0-9_-]{20,200})\"").matcher(json);
+        java.util.regex.Matcher e = java.util.regex.Pattern.compile("\"epoch\"\\s*:\\s*([0-9]{1,9})").matcher(json);
+        if (!u.find() || !k.find() || !e.find()) return "";
+        return "{\"userId\":\"" + u.group(1) + "\",\"key\":\"" + k.group(1) + "\",\"epoch\":" + Integer.parseInt(e.group(1)) + "}";
+    }
+
+    /**
+     * The page the app kept, with the key record put in front of it for the page to read (main page only). The record
+     * is written by cleanKeyRecord, so it cannot hold anything that ends the script. Returns null when the page is not
+     * the product's page.
+     */
+    public static String pageWithKey(String page, String keyRecord) {
+        if (page == null || keyRecord == null || keyRecord.isEmpty() || !looksLikeThePage(page)) return null;
+        int head = page.indexOf("<head>");
+        String script = "<script>window.__appbuilderPhoneBoot=" + keyRecord + ";</script>";
+        return head < 0 ? null : page.substring(0, head + 6) + script + page.substring(head + 6);
+    }
+
+    /** is this the product's page (and not an error page or a part of one)? */
+    public static boolean looksLikeThePage(String page) {
+        return page != null && page.length() > 10_000 && page.contains("<head>") && page.contains("id=\"root\"") && page.trim().endsWith("</html>");
+    }
+
     /** the session cookie of a Set-Cookie header ("ab_session=..."), or "" */
     public static String sessionCookie(String setCookie) {
         if (setCookie == null) return "";

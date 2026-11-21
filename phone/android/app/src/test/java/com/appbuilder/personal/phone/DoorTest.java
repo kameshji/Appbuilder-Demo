@@ -109,4 +109,45 @@ public class DoorTest {
         assertEquals("ab_session=abc123", Door.sessionCookie("ab_session=abc123"));
         for (String no : new String[] { "ab_session=; Max-Age=0", "other=1; Path=/", "", null, "xab_session=1" }) assertEquals(String.valueOf(no), "", Door.sessionCookie(no));
     }
+
+    @Test
+    public void startingWithoutTheComputer() {
+        long day = 24L * 3600_000L;
+        long last = 1_800_000_000_000L;
+        assertTrue(Door.mayStartOffline(last, last));
+        assertTrue(Door.mayStartOffline(last, last + 14 * day));
+        assertFalse(Door.mayStartOffline(last, last + 14 * day + 1));
+        // never reached the computer; or the phone's clock was set back before the last contact
+        assertFalse(Door.mayStartOffline(0, last));
+        assertFalse(Door.mayStartOffline(last, last - 1));
+    }
+
+    @Test
+    public void theKeyRecord() {
+        String good = "{\"userId\":\"usr_ab12\",\"key\":\"AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_abcdef\",\"epoch\":3}";
+        assertEquals(good, Door.cleanKeyRecord(good));
+        // written anew from its parts: order, spaces and anything else in the text do not survive
+        assertEquals(good, Door.cleanKeyRecord("{ \"epoch\" : 3, \"key\" : \"AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_abcdef\", \"x\":\"</script><script>alert(1)</script>\", \"userId\" : \"usr_ab12\" }"));
+        for (String bad : new String[] {
+            "", null, "{}", "not json", "{\"userId\":\"u\",\"key\":\"short\",\"epoch\":1}", "{\"userId\":\"u\",\"key\":\"AbCdEfGhIjKlMnOpQrStUvWxYz\"}",
+            "{\"userId\":\"</script>\",\"key\":\"AbCdEfGhIjKlMnOpQrStUvWxYz\",\"epoch\":1}", "{\"userId\":\"u\",\"key\":\"AbCdEfGhIjKlMnOp<QrStUvWxYz\",\"epoch\":1}", "x".repeat(3000),
+        }) assertEquals(String.valueOf(bad), "", Door.cleanKeyRecord(bad));
+    }
+
+    @Test
+    public void thePageWithItsKey() {
+        String key = "{\"userId\":\"usr_ab12\",\"key\":\"AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_abcdef\",\"epoch\":3}";
+        String page = "<!doctype html><html><head><meta charset=\"utf-8\"><title>x</title></head><body><div id=\"root\"></div><script>" + "/* app */".repeat(2000) + "</script></body></html>";
+        assertTrue(Door.looksLikeThePage(page));
+        String out = Door.pageWithKey(page, key);
+        assertTrue(out.startsWith("<!doctype html><html><head><script>window.__appbuilderPhoneBoot=" + key + ";</script><meta charset"));
+        assertEquals(page.length() + ("<script>window.__appbuilderPhoneBoot=" + key + ";</script>").length(), out.length());
+        // not the product's page (an error page, a cut-off download, nothing): never shown as the page
+        for (String bad : new String[] { null, "", "<html><head></head><body>Bad gateway</body></html>", page.substring(0, page.length() - 20), page.replace("id=\"root\"", "id=\"other\"") }) {
+            assertFalse(Door.looksLikeThePage(bad));
+            assertEquals(null, Door.pageWithKey(bad, key));
+        }
+        assertEquals(null, Door.pageWithKey(page, ""));
+        assertEquals(null, Door.pageWithKey(page, null));
+    }
 }

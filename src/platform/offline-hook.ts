@@ -57,6 +57,16 @@ export interface OfflineHook {
    */
   snapshot?(table: string): Promise<Snapshot | undefined>
   noteNetwork(ok: boolean): void
+  /**
+   * Starting without the server (the Appbuilder Personal phone app; src/phone/app-bridge.ts). keepBoot: what a start
+   * needs (the status and workspace answers), sealed on the device after a start with the server. bootSnapshot: that
+   * record, when the device holds the key for it; null otherwise. keepApp / keptApp: the definition of an app that
+   * works offline. All optional: without them a start needs the server, as before.
+   */
+  keepBoot?(status: unknown, workspace: unknown): void
+  bootSnapshot?(): Promise<{ status: unknown; workspace: unknown } | null>
+  keepApp?(id: string, definition: unknown): void
+  keptApp?(id: string): Promise<unknown | undefined>
 }
 
 export interface Snapshot {

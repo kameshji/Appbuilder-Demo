@@ -10,6 +10,7 @@ import { useRef, useSyncExternalStore } from 'react'
 import { createPlatform } from './core'
 import type { RelationshipRecord } from './delete-rules'
 import { createRemotePlatform } from './remote'
+import { injectedKey, phoneApp } from '@/phone/app-bridge'
 import { BrowserStorage, MemoryStorage } from './storage'
 import { PlatformError } from './contracts'
 import type { PlatformApi, StorageAdapter, UserDef, WorkspaceState } from './contracts'
@@ -76,6 +77,8 @@ const NOBODY: UserDef = { id: '', name: '', email: '', roleIds: [] }
  * Build the facade. `makeDemo` / `makeRemote` / `probe` are injectable for tests. Before init() chooses a
  * backend only getState, subscribe, onDataError and a few harmless reads work; async methods wait for init.
  */
+const inPhoneApp = (): boolean => phoneApp() !== null || injectedKey() !== null
+
 export function createPlatformFacade(deps: {
   probe?: () => Promise<boolean>
   makeDemo?: () => PlatformApi
@@ -114,7 +117,9 @@ export function createPlatformFacade(deps: {
   function choose(): Promise<PlatformApi> {
     if (!choosing) {
       choosing = (async () => {
-        const server = await probe()
+        // inside the Appbuilder Personal phone app there is no demo mode, ever: the pages are the computer's, and when
+        // the computer cannot be reached they start from what the phone kept, or not at all (a phone never builds)
+        const server = (await probe()) || inPhoneApp()
         const p = server ? makeRemote() : makeDemo()
         p.subscribe(notify)
         p.onDataError((e) => {

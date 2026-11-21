@@ -28,6 +28,7 @@ final class PinnedClient {
 
     static final int TIMEOUT_MS = 15_000;
     static final int MAX_ANSWER = 256 * 1024;
+    static final int MAX_PAGE = 32 * 1024 * 1024;
 
     static final class Answer {
         final int status;
@@ -107,6 +108,28 @@ final class PinnedClient {
             }
             InputStream in = status >= 400 ? c.getErrorStream() : c.getInputStream();
             return new Answer(status, in == null ? "" : read(in), cookie);
+        } finally {
+            c.disconnect();
+        }
+    }
+
+    /** the page of the door (GET /), accepted only from the pinned certificate; null when it did not answer 200 */
+    static String page(String origin, String pinned) throws Exception {
+        if (Door.cleanFingerprint(pinned).isEmpty()) throw new CertificateException("no pin");
+        HttpsURLConnection c = open(origin, "/", new Pin(pinned));
+        try {
+            c.setRequestMethod("GET");
+            if (c.getResponseCode() != 200) return null;
+            try (InputStream i = c.getInputStream()) {
+                ByteArrayOutputStream out = new ByteArrayOutputStream();
+                byte[] buf = new byte[65536];
+                int n;
+                while ((n = i.read(buf)) > 0) {
+                    out.write(buf, 0, n);
+                    if (out.size() > MAX_PAGE) return null;
+                }
+                return new String(out.toByteArray(), StandardCharsets.UTF_8);
+            }
         } finally {
             c.disconnect();
         }

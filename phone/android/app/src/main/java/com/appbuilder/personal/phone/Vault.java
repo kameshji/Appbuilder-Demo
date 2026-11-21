@@ -46,18 +46,17 @@ final class Vault {
         return g.generateKey();
     }
 
-    void save(String origin, String pin, String deviceId, String name, String token) throws Exception {
+    /** a text encrypted with the keystore key */
+    private String seal(String plain) throws Exception {
         Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
         c.init(Cipher.ENCRYPT_MODE, key());
-        byte[] ct = c.doFinal(token.getBytes(StandardCharsets.UTF_8));
-        String sealed = Base64.encodeToString(c.getIV(), Base64.NO_WRAP) + ":" + Base64.encodeToString(ct, Base64.NO_WRAP);
-        prefs.edit().putString("origin", origin).putString("pin", Door.cleanFingerprint(pin)).putString("deviceId", deviceId).putString("name", name).putString("token", sealed).commit();
+        byte[] ct = c.doFinal(plain.getBytes(StandardCharsets.UTF_8));
+        return Base64.encodeToString(c.getIV(), Base64.NO_WRAP) + ":" + Base64.encodeToString(ct, Base64.NO_WRAP);
     }
-
-    /** the device token, or "" when it cannot be read (then the phone must be paired again) */
-    String token() {
+    /** "" when it cannot be read */
+    private String open(String sealed) {
         try {
-            String[] p = prefs.getString("token", "").split(":");
+            String[] p = sealed.split(":");
             if (p.length != 2) return "";
             Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
             c.init(Cipher.DECRYPT_MODE, key(), new GCMParameterSpec(128, Base64.decode(p[0], Base64.NO_WRAP)));
@@ -65,6 +64,39 @@ final class Vault {
         } catch (Exception e) {
             return "";
         }
+    }
+
+    void save(String origin, String pin, String deviceId, String name, String token) throws Exception {
+        prefs.edit().putString("origin", origin).putString("pin", Door.cleanFingerprint(pin)).putString("deviceId", deviceId).putString("name", name).putString("token", seal(token)).commit();
+    }
+
+    /** the device token, or "" when it cannot be read (then the phone must be paired again) */
+    String token() {
+        return open(prefs.getString("token", ""));
+    }
+
+    /**
+     * The key of what the pages keep on this phone for offline use (entries that wait, kept rows), as the page offered
+     * it while connected. Kept encrypted like the token, so the app can start without the computer.
+     */
+    void keepOfflineKey(String keyRecord) {
+        try {
+            String clean = Door.cleanKeyRecord(keyRecord);
+            if (!clean.isEmpty()) prefs.edit().putString("offlineKey", seal(clean)).apply();
+        } catch (Exception e) {
+            // without it the app needs the computer to start, as before
+        }
+    }
+    String offlineKey() {
+        return Door.cleanKeyRecord(open(prefs.getString("offlineKey", "")));
+    }
+
+    /** the computer was reached with this phone's session just now */
+    void contact(long nowMs) {
+        prefs.edit().putLong("lastContact", nowMs).apply();
+    }
+    long lastContact() {
+        return prefs.getLong("lastContact", 0);
     }
 
     /** the pairing is over: nothing of it stays on the phone */
