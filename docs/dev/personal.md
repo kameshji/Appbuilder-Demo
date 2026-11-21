@@ -171,12 +171,14 @@ Until now the app showed the computer's pages, so it could not start when the co
 
 ### Results (21 Nov 2026)
 
-S1 passes on the emulator (Android 15, WebView 124): 12 of 12 checks of the Android check in that run. **It was not run on the real phone**: the owner's word for runs on his phone was for the earlier steps, and this step did not ask again.
+S1 passes on the emulator (Android 15, WebView 124): 12 of 12 checks of the Android check in that run. **On the real phone** (Samsung SM-G781B, Android 13, WebView 157, over the home network, with the owner's word): the first run failed at S1, the second, after the fix below, passed 12 of 12; the test app was removed from the phone afterwards.
+
+Found on the real phone, fixed: started without the computer, an app that works offline did not open (a spinner for more than 90 seconds). A computer that is away does not refuse a request, it lets it hang (the emulator's tunnel refuses at once, so it did not show there), and the page waited for each request, three times. A page that started without the computer now gives a request 5 seconds, once (`AWAY_ANSWER_MS` in `src/platform/remote.ts`, test `src/platform/remote.away.test.ts`).
 
 Found while testing, fixed: started without the computer, the page first came up in the browser-only demo mode with its building tools (now impossible inside the app, with a test); an app made on the computer after the phone's page had loaded was missing at a start without the computer (the start record now follows the workspace).
 
 Not verified, or not built:
-- **On a real phone** (see above), and with a phone that was restarted, or closed for days, between the two starts.
+- With a phone that was restarted, or closed for days, between the two starts; with the computer really switched off (the check shuts the phone door instead).
 - **After 14 days without the computer** the app refuses to start offline. The rule is tested as a rule; nobody waited 14 days and the phone's clock was not changed in the app.
 - **A removed phone that never meets the computer again** can still be started offline for up to 14 days and shows what it kept: the phone holds the key. Removing it protects the computer and stops the phone at its next contact; it cannot reach into a phone that stays away. The 14 days are the limit of that. This is a weaker promise than "removing a device makes its data undecryptable" and replaces it for phones that start offline.
 - Only apps with "Works offline (entry)" that were opened once while connected can be opened at a start without the computer. Tasks, notes, the clipboard and the assistant show nothing useful then (their pages ask the computer); the menu still lists them.

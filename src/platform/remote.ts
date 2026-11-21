@@ -158,6 +158,9 @@ interface Grant {
 
 /* ------------------------------------------------------------------ the platform */
 
+/** how long a page that started without the server waits for an answer to begin */
+const AWAY_ANSWER_MS = 5000
+
 export function createRemotePlatform(options: RemotePlatformOptions = {}): PlatformApi {
   const nowMs = options.now ?? (() => Date.now())
   const staleMs = options.staleMs ?? 30_000
@@ -239,11 +242,19 @@ export function createRemotePlatform(options: RemotePlatformOptions = {}): Platf
     let res: Response
     // P2-A plant Wi-Fi: reads that change nothing are retried with backoff after a network failure or a 502-504
     // (offline-hook.ts); writes are never retried here (the offline outbox replays them with idempotency keys)
-    const retries = isIdempotentRead(method, path) && !o.signal?.aborted ? 2 : 0
+    // a page that started without the server (the phone app) expects no answer: a computer that is switched off, or
+    // whose firewall drops the packets, does not refuse a connection, it lets it hang. So such a page waits a few
+    // seconds for an answer to begin and does not try again; kept data answers instead.
+    const away = offlineHook()?.startedOffline?.() === true
+    const retries = !away && isIdempotentRead(method, path) && !o.signal?.aborted ? 2 : 0
     for (let attempt = 0; ; attempt++) {
+      const limit = away && !o.signal ? new AbortController() : null
+      const timer = limit ? setTimeout(() => limit.abort(), AWAY_ANSWER_MS) : null
       try {
-        res = await doFetch(url, { method, headers, body, credentials: 'same-origin', signal: o.signal })
+        res = await doFetch(url, { method, headers, body, credentials: 'same-origin', signal: limit?.signal ?? o.signal })
+        if (timer) clearTimeout(timer)
       } catch (e) {
+        if (timer) clearTimeout(timer)
         if (o.signal?.aborted) throw e
         const knownOffline = typeof navigator !== 'undefined' && navigator.onLine === false
         if (attempt < retries && !knownOffline) {

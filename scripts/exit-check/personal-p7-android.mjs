@@ -678,5 +678,5 @@ try {
 }
 fs.writeFileSync(path.join(OUT, 'report.json'), JSON.stringify({ at: new Date().toISOString(), results }, null, 2))
 const failed = results.filter((r) => !r.ok)
-log(`\n${results.length - failed.length} of ${results.length} checks passed${failed.length ? `; FAILED: ${failed.map((r) => r.n).join(', ')}` : ''}. Report: ${path.join(OUT, 'report.json')}`)
+log(`\n${results.length - failed.length} of ${results.length} checks passed${code ? "; STOPPED BY AN ERROR before the remaining checks" : ""}${failed.length ? `; FAILED: ${failed.map((r) => r.n).join(', ')}` : ''}. Report: ${path.join(OUT, 'report.json')}`)
 process.exit(code || failed.length ? 1 : 0)

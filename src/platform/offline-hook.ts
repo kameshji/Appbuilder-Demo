@@ -67,6 +67,8 @@ export interface OfflineHook {
   bootSnapshot?(): Promise<{ status: unknown; workspace: unknown } | null>
   keepApp?(id: string, definition: unknown): void
   keptApp?(id: string): Promise<unknown | undefined>
+  /** this page started from what the device kept, without the server: requests are expected to fail and must not hang */
+  startedOffline?(): boolean
 }
 
 export interface Snapshot {

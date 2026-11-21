@@ -26,7 +26,7 @@ import { codecFor, type Codec, type Sealed } from './codec'
 import { openKV, type KV } from './kv'
 import { Outbox, type ItemView, type SendRequest, type SendResult } from './outbox'
 import { onBackOnline, report, useConnectivity } from '../connectivity'
-import { injectedKey, markStartedOffline, offerKey, phoneApp } from '../app-bridge'
+import { injectedKey, markStartedOffline, offerKey, phoneApp, startedOffline } from '../app-bridge'
 import { capMessage, downloadPlan, specKey, type OfflineTableSpec } from './tables'
 import type { QueryValue } from '@/platform/http'
 import type { QueryPlan, QueryV2Response } from '@/platform/query'
@@ -725,6 +725,7 @@ const hook: OfflineHook = {
     note('started from what this device kept')
     return { status: boot.status, workspace: boot.workspace }
   },
+  startedOffline: () => startedOffline(),
   keepApp(id, definition) {
     if (!phoneApp()) return
     void ensureStarted().then(async (s) => {
