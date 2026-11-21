@@ -93,6 +93,14 @@ describe('the certificate of the phone listener', () => {
     const i = (address: string, internal = false, family = 'IPv4') => ({ address, internal, family, netmask: '', mac: '', cidr: null }) as unknown as os.NetworkInterfaceInfo
     expect(lanAddress({ lo: [i('127.0.0.1', true)], eth: [i('fe80::1', false, 'IPv6'), i('8.8.8.8'), i('192.168.1.20')], wifi: [i('10.0.0.5')] })).toBe('192.168.1.20')
     expect(lanAddress({ eth: [i('172.20.4.4')] })).toBe('172.20.4.4')
+    // a computer with a VPN client and virtual switches (as found on the first real run): the home network wins, whatever the order
+    const real = { 'CloudflareWARP': [i('172.16.0.2')], 'vEthernet (Default Switch)': [i('172.24.48.1')], 'Ethernet': [i('192.168.1.9')], 'Wi-Fi 2': [i('192.168.1.5')], 'Loopback Pseudo-Interface 1': [i('127.0.0.1', true)] }
+    expect(lanAddress(real)).toBe('192.168.1.9')
+    expect(lanAddress(Object.fromEntries(Object.entries(real).reverse()))).toBe('192.168.1.5')
+    expect(lanAddress({ 'CloudflareWARP': [i('172.16.0.2')], 'Wi-Fi': [i('10.0.0.7')] })).toBe('10.0.0.7')
+    expect(lanAddress({ 'Tailscale': [i('192.168.99.1')], 'Ethernet': [i('172.20.4.4')] })).toBe('172.20.4.4')
+    // only such an adapter has a private address: better that than nothing (the person sees the address on the Phone page)
+    expect(lanAddress({ 'vEthernet (WSL)': [i('172.24.48.1')] })).toBe('172.24.48.1')
     expect(lanAddress({ eth: [i('172.32.0.1'), i('8.8.8.8')], lo: [i('127.0.0.1', true)] })).toBeNull()
     expect(lanAddress({})).toBeNull()
   })

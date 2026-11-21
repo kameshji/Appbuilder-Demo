@@ -173,9 +173,9 @@ The emulator of the check: `avdmanager create avd -n abp -k "system-images;andro
 | The address, the code, the name, the fingerprint and the pin, what the web view may show, what goes to the phone's browser, the session cookie (7 tests, on the build machine) | `phone/android/app/src/test/.../DoorTest.java` |
 | The app on an emulated Android 15 with a real Electron as the computer | `scripts/exit-check/personal-p7-android.mjs` |
 
-### Results (21 Nov 2026, Windows 11, Android 15 emulator with WebView 124, Electron 45.4.1)
+### Results (21 Nov 2026, Windows 11, Electron 45.4.1): the same six checks on an emulator (Android 15, WebView 124, through an adb tunnel) and on a real phone (Samsung SM-G781B, Android 13, WebView 157, over the home network: phone on Wi-Fi, computer on Ethernet)
 
-| # | Check | Result |
+| # | Check | Result (emulator and real phone) |
 |---|---|---|
 | N1 | An address nobody listens on is said to be unreachable; at the door's address the app shows the same certificate fingerprint as the computer's Phone page | pass |
 | N2 | "They are the same": the app waits, the computer shows the phone's name, after Confirm the app shows the computer's pages as a paired phone | pass |
@@ -187,9 +187,9 @@ The emulator of the check: `avdmanager create avd -n abp -k "system-images;andro
 Spec check 2 of P7 ("the phone refuses a PC with another certificate") is now run for the app itself (N6), on the emulator.
 
 Not verified, or not built:
-- **No real phone.** The phone is an emulator. A real phone was connected to this computer during the work and was deliberately not touched. Different Android versions and makers' web views were not tried (one image: Android 15, WebView 124).
-- **No home network.** The emulator reached the computer through `adb reverse`; Wi-Fi, the firewall, routers that isolate devices and a changing address were not tried.
-- **Typing was not done on the phone.** The debug build was started with its three fields filled in (a debug-only way in; a release build ignores it). The keyboard, the code typed by hand and wrong input in the fields were only tested as rules (`DoorTest`).
+- **One real phone, one home network, once.** With the owner's word (21 Nov 2026) the debug app was installed on his phone over USB, checked over the home network (`ANDROID_SERIAL=<serial> PHONE_LAN=1`), and removed again; all six checks passed. That is one phone model, one Android version, one router. Windows did not ask about the firewall in that run (why not was not looked into: a rule may have existed already); a computer that blocks the door, a router that isolates Wi-Fi devices, and an address that changes were not tried.
+- **Found by that run and fixed:** the door would have listened on the address of a VPN client's adapter (Cloudflare WARP) instead of the home network; `lanAddress` now leaves out VPN and virtual adapters and prefers a home router's addresses (tested with this computer's adapters). The pages offered "Add Appbuilder to your Home screen" inside the app; that hint is gone there.
+- **Nobody typed on the phone, and nobody held it.** The app was driven over USB by script: taps sent by adb, and the debug build was started with its three fields filled in (a debug-only way in; a release build ignores it). The keyboard, the code typed by hand and wrong input in the fields were only tested as rules (`DoorTest`).
 - **Scanning the QR code is not built** (it needs the camera and a barcode reader). The person types the address and the code and compares the certificate by eye. That comparison is what protects the pairing: a person who taps "They are the same" without looking gives that protection away.
 - The pin check inside the web view (`onReceivedSslError`) was run only with the right certificate. With another certificate the app stops earlier, in its own call (N6), so the web view's refusal was not reached in a test.
 - Only a debug build. No release build, no signing, no store listing, no update path for the app.

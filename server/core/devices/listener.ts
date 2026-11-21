@@ -24,11 +24,26 @@ import { isDeviceSession, markPhoneRequest, phoneAccess, rememberPhonePort, setP
 export const CERT_FILE = 'phone-cert.pem'
 export const KEY_FILE = 'phone-key.json'
 
-/** the address of this computer on the home network: the first private IPv4 address, or null */
+/** adapters that are not the home network: VPN clients and the virtual networks of this computer's own software */
+const NOT_HOME = /warp|vpn|tailscale|zerotier|wireguard|vethernet|hyper-v|wsl|docker|virtualbox|vmware|vmnet|loopback|bluetooth|tunnel|tap-|utun|tun\d/i
+
+/**
+ * The address of this computer on the home network, or null. A computer often has several private addresses (a VPN
+ * client, virtual switches); a phone can only reach the real one. So: adapters that are plainly not the home network
+ * are left out, and of the rest an address a home router gives (192.168.x.x) comes before 10.x.x.x and 172.16-31.x.x.
+ * Only when nothing else is left is a left-out adapter's private address used. APPBUILDER_PHONE_BIND overrides this.
+ */
 export function lanAddress(interfaces = os.networkInterfaces()): string | null {
-  const all = Object.values(interfaces).flat().filter((i): i is os.NetworkInterfaceInfo => !!i && i.family === 'IPv4' && !i.internal)
-  const isPrivate = (a: string) => /^10\./.test(a) || /^192\.168\./.test(a) || /^172\.(1[6-9]|2\d|3[01])\./.test(a)
-  return all.find((i) => isPrivate(i.address))?.address ?? null
+  const rank = (a: string): number => (/^192\.168\./.test(a) ? 0 : /^10\./.test(a) ? 1 : /^172\.(1[6-9]|2\d|3[01])\./.test(a) ? 2 : -1)
+  const found: { address: string; rank: number; home: boolean }[] = []
+  for (const [name, list] of Object.entries(interfaces)) {
+    for (const i of list ?? []) {
+      if (!i || i.family !== 'IPv4' || i.internal || rank(i.address) < 0) continue
+      found.push({ address: i.address, rank: rank(i.address), home: !NOT_HOME.test(name) })
+    }
+  }
+  found.sort((x, y) => Number(y.home) - Number(x.home) || x.rank - y.rank)
+  return found[0]?.address ?? null
 }
 
 /** the certificate of this workspace: read, or made and stored when there is none (or it is unusable) */

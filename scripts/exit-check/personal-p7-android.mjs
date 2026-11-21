@@ -24,6 +24,11 @@
  *  N5. removed on the computer: the app is out, says so, and keeps nothing of the pairing;
  *  N6. a computer with ANOTHER certificate at the same address: the app does not talk to it.
  *
+ * A REAL PHONE, only when its owner says so: ANDROID_SERIAL=<serial> PHONE_LAN=1. Then the computer's phone door
+ * listens on the home network (the address the product itself picks), the phone reaches it over Wi-Fi (no adb
+ * tunnel), and the app is installed on that phone, used, and removed again at the end (KEEP_APP=1 leaves it). The
+ * phone must be unlocked; the check looks at the screen only while this app is in front.
+ *
  * Settings: as personal-p1.mjs (EXIT_DB_*, PUPPETEER_CORE, KEEP), ANDROID_SDK_ROOT (default: the usual place), APK (the
  * debug build); OUT defaults to .sandbox/personal-p7-android; EXIT_DB_NAME to appbuilder_exit_personal7b.
  */
@@ -103,7 +108,7 @@ function launch(debugPort) {
       // must not leak into the server: the shell removes it (desktop/lib.mjs STRIPPED_ENV)
       APPBUILDER_ALLOWED_HOSTS: 'evil.example',
       // the phone door of this run listens on this computer only, never on its network
-      APPBUILDER_PHONE_BIND: '127.0.0.1',
+      ...(E.PHONE_LAN ? {} : { APPBUILDER_PHONE_BIND: '127.0.0.1' }),
     },
   })
   child.stdout.on('data', (d) => { out += d })
@@ -237,7 +242,10 @@ try {
   const exe = (name) => (process.platform === 'win32' ? `${name}.exe` : name)
   const ADB = path.join(SDK, 'platform-tools', exe('adb'))
   const APK = path.resolve(E.APK || path.join(root, 'phone', 'android', 'app', 'build', 'outputs', 'apk', 'debug', 'app-debug.apk'))
-  const SERIAL = 'emulator-5580'
+  const SERIAL = E.ANDROID_SERIAL || 'emulator-5580'
+  const REAL = !/^emulator-/.test(SERIAL)
+  const LAN = !!E.PHONE_LAN
+  if (REAL && !LAN) throw new Error('A real phone is checked over the home network: set PHONE_LAN=1 as well.')
   const APP = 'com.appbuilder.personal.phone'
   const androidEnv = { ...E, ANDROID_ADB_SERVER_PORT: '5097', ANDROID_AVD_HOME: path.join(root, '.sandbox', 'avd'), ANDROID_SDK_ROOT: SDK }
   if (!fs.existsSync(ADB)) throw new Error(`adb not found at ${ADB} (set ANDROID_SDK_ROOT).`)
@@ -248,8 +256,9 @@ try {
     return `${out.stdout ?? ''}${out.stderr ?? ''}`
   }
   const adbBytes = (...args) => spawnSync(ADB, ['-s', SERIAL, ...args], { env: androidEnv, timeout: 60_000, maxBuffer: 64 * 1024 * 1024 }).stdout
-  const online = () => /emulator-5580\s+device/.test(spawnSync(ADB, ['devices'], { env: androidEnv, encoding: 'utf8', timeout: 60_000 }).stdout ?? '')
+  const online = () => new RegExp(`${SERIAL}\\s+device`).test(spawnSync(ADB, ['devices'], { env: androidEnv, encoding: 'utf8', timeout: 60_000 }).stdout ?? '')
   let startedEmulator = null
+  if (!online() && REAL) throw new Error(`The phone ${SERIAL} is not connected (or has not allowed this computer).`)
   if (!online()) {
     log('Starting the emulator (a cold boot takes a few minutes)...')
     startedEmulator = spawn(path.join(SDK, 'emulator', exe('emulator')), ['-avd', 'abp', '-port', '5580', '-no-window', '-no-audio', '-no-snapshot', '-no-boot-anim', '-gpu', 'swiftshader_indirect'], { env: androidEnv, stdio: 'ignore', windowsHide: true })
@@ -258,10 +267,14 @@ try {
   const booted = await until(() => (online() && adb('shell', 'getprop', 'sys.boot_completed').trim() === '1' ? true : null), 10 * 60_000, 3000)
   if (!booted) throw new Error('The emulator did not start (create it with avdmanager as described in docs/dev/personal.md).')
   const android = { release: adb('shell', 'getprop', 'ro.build.version.release').trim(), webview: (/versionName=(\S+)/.exec(adb('shell', 'dumpsys package com.google.android.webview')) ?? [])[1] ?? '?' }
-  log(`Emulator: Android ${android.release}, WebView ${android.webview}`)
+  android.model = `${adb('shell', 'getprop', 'ro.product.manufacturer').trim()} ${adb('shell', 'getprop', 'ro.product.model').trim()}`
+  log(`${REAL ? 'Phone' : 'Emulator'}: ${android.model}, Android ${android.release}, WebView ${android.webview}`)
 
   /** what is on the phone's screen (native screens): nodes with their text, description and middle point */
+  /** is this app the one in front? On a real phone nothing else is ever looked at */
+  const inFront = () => adb('shell', 'dumpsys window').split('\n').some((l) => /mCurrentFocus/.test(l) && l.includes(APP))
   const screen = () => {
+    if (!inFront()) return []
     const xml = adb('exec-out', 'uiautomator', 'dump', '/dev/tty')
     return [...xml.matchAll(/<node [^>]*>/g)].map((m) => {
       const at = (name) => (new RegExp(` ${name}="([^"]*)"`).exec(m[0])?.[1] ?? '').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&').replace(/&#10;/g, '\n')
@@ -271,7 +284,7 @@ try {
   }
   const onScreen = (pred, ms = 40_000) => until(() => { const nodes = screen(); const n = nodes.find(pred); return n ? { n, nodes } : null }, ms, 1000)
   const tap = (n) => adb('shell', 'input', 'tap', String(Math.round(n.x)), String(Math.round(n.y)))
-  const shot = (name) => { const png = adbBytes('exec-out', 'screencap', '-p'); if (png?.length) fs.writeFileSync(path.join(OUT, name), png) }
+  const shot = (name) => { if (!inFront()) return; const png = adbBytes('exec-out', 'screencap', '-p'); if (png?.length) fs.writeFileSync(path.join(OUT, name), png) }
   const startApp = (extras = {}) => {
     adb('shell', 'am', 'force-stop', APP)
     return adb('shell', 'am', 'start', '-n', `${APP}/.MainActivity`, ...Object.entries(extras).flatMap(([k, v]) => ['--es', k, `'${String(v).replace(/'/g, '')}'`]))
@@ -298,7 +311,13 @@ try {
       return null
     }, 90_000, 1500)
   }
-  closers.push(async () => { if (inspector) await inspector.disconnect().catch(() => {}); adb('forward', '--remove-all'); adb('reverse', '--remove-all') })
+  closers.push(async () => {
+    if (inspector) await inspector.disconnect().catch(() => {})
+    adb('forward', '--remove-all')
+    if (!LAN) adb('reverse', '--remove-all')
+    // a real phone is left as it was found
+    if (REAL) { adb('shell', 'am', 'force-stop', APP); if (!E.KEEP_APP) adb('uninstall', APP) }
+  })
   const inApp = (p, method, pth, body) => p.evaluate(async (m, u, b) => {
     const res = await fetch('/api/v1' + u, { method: m, headers: { 'X-Appbuilder': '1', ...(b ? { 'Content-Type': 'application/json' } : {}) }, body: b ? JSON.stringify(b) : undefined })
     let data = null
@@ -311,7 +330,10 @@ try {
   if (access.status !== 200 || !access.data.listening) throw new Error(`phone access: ${access.status} ${JSON.stringify(access.data)}`)
   const door = access.data.listening
   const doorPort = new URL(door.url).port
-  adb('reverse', `tcp:${doorPort}`, `tcp:${doorPort}`)
+  if (!LAN) adb('reverse', `tcp:${doorPort}`, `tcp:${doorPort}`)
+  const doorHost = new URL(door.url).hostname
+  const phoneAddress = LAN ? (/inet (\d+\.\d+\.\d+\.\d+)/.exec(adb('shell', 'ip -4 addr show wlan0')) ?? [])[1] ?? 'unknown' : 'through adb'
+  log(`Phone door: ${door.url}; the phone's own address: ${phoneAddress}`)
   adb('uninstall', APP)
   const installed = adb('install', '-r', APK)
   if (!/Success/.test(installed)) throw new Error(`install: ${installed}`)
@@ -320,11 +342,11 @@ try {
   const pcShows = await until(() => page.evaluate(() => document.querySelector('[data-testid="phone-listening"]')?.textContent ?? null), 15_000)
   const short = (fp) => `${fp.slice(0, 4)} ${fp.slice(4, 8)} ${fp.slice(8, 12)} ${fp.slice(12, 16)}`
   const newCode = async () => (await inPage('POST', '/devices/pairing', {})).data.code
-  const ADDRESS = `127.0.0.1:${doorPort}`
+  const ADDRESS = `${LAN ? doorHost : '127.0.0.1'}:${doorPort}`
 
   /* ---------------------------------------------------------------- N1. unreachable; the certificate to compare */
   const closedPort = await freePort()
-  startApp({ address: `127.0.0.1:${closedPort}`, code: '12345678', name: 'Emulated phone' })
+  startApp({ address: `${LAN ? doorHost : '127.0.0.1'}:${closedPort}`, code: '12345678', name: 'Emulated phone' })
   const first = await onScreen((n) => n.text === 'Connect')
   if (!first) throw new Error(`The app did not show its first screen: ${JSON.stringify(screen().map((n) => n.text).filter(Boolean)).slice(0, 400)}`)
   const filled = first.nodes.filter((n) => /EditText/.test(n.cls)).map((n) => n.text)
@@ -334,10 +356,11 @@ try {
   startApp({ address: ADDRESS, code: await newCode(), name: 'Emulated phone' })
   tap((await onScreen((n) => n.text === 'Connect')).n)
   const compare = await onScreen((n) => n.desc === 'fingerprint')
+  if (!compare) { shot('p7b-failed.png'); throw new Error(`The app did not reach the computer at ${ADDRESS}: ${JSON.stringify(screen().map((n) => n.text).filter(Boolean)).slice(0, 400)}${LAN ? ' (over the home network: is this computer\'s firewall letting the phone in?)' : ''}`) }
   shot('p7b-compare.png')
   record('N1', 'the app: an address nobody listens on is said to be unreachable; at the door\'s address it shows the certificate\'s fingerprint, the same one the computer\'s Phone page shows',
-    filled.join('|') === `127.0.0.1:${closedPort}|12345678|Emulated phone` && !!unreachable && !!compare && compare.n.text === short(door.fingerprint) && (pcShows ?? '').includes(short(door.fingerprint)) && compare.nodes.some((n) => n.text === 'They are the same') && compare.nodes.some((n) => n.text === 'They are different'),
-    `Android ${android.release}, WebView ${android.webview}; unreachable said: ${!!unreachable}; fingerprint on the phone "${compare?.n.text}", on the computer's page: ${(pcShows ?? '').includes(short(door.fingerprint)) ? 'the same' : 'DIFFERENT'}`)
+    filled.join('|') === `${LAN ? doorHost : '127.0.0.1'}:${closedPort}|12345678|Emulated phone` && !!unreachable && !!compare && compare.n.text === short(door.fingerprint) && (pcShows ?? '').includes(short(door.fingerprint)) && compare.nodes.some((n) => n.text === 'They are the same') && compare.nodes.some((n) => n.text === 'They are different'),
+    `${android.model}, Android ${android.release}, WebView ${android.webview}${LAN ? `, over the home network (${phoneAddress} to ${ADDRESS})` : ''}; unreachable said: ${!!unreachable}; fingerprint on the phone "${compare?.n.text}", on the computer's page: ${(pcShows ?? '').includes(short(door.fingerprint)) ? 'the same' : 'DIFFERENT'}`)
 
   /* ---------------------------------------------------------------- N2. pairing */
   tap(compare.nodes.find((n) => n.text === 'They are the same'))
@@ -345,7 +368,7 @@ try {
   const pendingText = await until(() => page.evaluate(() => document.querySelector('[data-testid="phone-pending"]')?.textContent ?? null), 20_000)
   shot('p7b-waiting.png')
   await click('[data-testid="phone-confirm"]')
-  const DOOR_ON_PHONE = `https://127.0.0.1:${doorPort}`
+  const DOOR_ON_PHONE = LAN ? door.url : `https://127.0.0.1:${doorPort}`
   let app = await appPage(DOOR_ON_PHONE)
   if (!app) { shot('p7b-failed.png'); throw new Error(`The app did not show the computer's pages: ${JSON.stringify(screen().map((n) => n.text).filter(Boolean)).slice(0, 500)}`) }
   const inside = !!(await app.waitForSelector('[data-testid="portal-root"][data-product="personal"]', { timeout: 90_000 }).catch(() => null))
@@ -359,7 +382,7 @@ try {
   /* ---------------------------------------------------------------- N3. inside the app */
   const secrets = await app.evaluate(() => ({
     bridge: typeof window.AppbuilderPhone?.reconnect, bridgeKeys: Object.keys(window.AppbuilderPhone ?? {}).join(','), stored: JSON.stringify({ ...localStorage }), cookie: document.cookie,
-    nav: [...document.querySelectorAll('[data-testid="personal-nav"] [data-testid^="nav-"]')].map((b) => b.textContent.trim()), paused: document.body.innerText.includes('Live updates paused'), width: window.innerWidth,
+    nav: [...document.querySelectorAll('[data-testid="personal-nav"] [data-testid^="nav-"]')].map((b) => b.textContent.trim()), addToHome: document.body.innerText.includes('to your Home screen'), paused: document.body.innerText.includes('Live updates paused'), width: window.innerWidth,
   }))
   const refusals = []
   for (const [m, u, b] of [['POST', '/tables', { displayName: 'From the app', columns: [{ displayName: 'A', type: 'text' }] }], ['POST', '/flows', { name: 'x' }], ['PUT', '/assistant/settings', { budgets: { maxSteps: 3 } }], ['PUT', '/devices/access', { on: false }]]) refusals.push((await inApp(app, m, u, b)).status)
@@ -376,8 +399,8 @@ try {
   await sleep(800)
   shot('p7b-clipboard.png')
   record('N3', 'inside the app: the pages can ask the app only to reconnect and cannot read the device token or the session cookie; the menu is the phone\'s; building is refused; a text kept in the app is on the computer',
-    secrets.bridge === 'function' && !/abd_/.test(secrets.stored) && !/token/i.test(secrets.stored) && !/ab_session/.test(secrets.cookie) && secrets.nav.join(', ') === 'Home, Tasks, Notes, Clipboard, Assistant' && !secrets.paused && refusals.join() === '403,403,403,403' && !!kept,
-    `the app's bridge: ${secrets.bridge}; device token in the page's storage: ${/abd_/.test(secrets.stored)}; session cookie readable by the page: ${/ab_session/.test(secrets.cookie)}; menu: ${secrets.nav.join(', ')}; page width ${secrets.width}; building: ${refusals.join(', ')}; clip on the computer: ${!!kept}; live updates paused: ${secrets.paused}`)
+    secrets.bridge === 'function' && !/abd_/.test(secrets.stored) && !/token/i.test(secrets.stored) && !/ab_session/.test(secrets.cookie) && secrets.nav.join(', ') === 'Home, Tasks, Notes, Clipboard, Assistant' && !secrets.paused && !secrets.addToHome && refusals.join() === '403,403,403,403' && !!kept,
+    `the app's bridge: ${secrets.bridge}; device token in the page's storage: ${/abd_/.test(secrets.stored)}; session cookie readable by the page: ${/ab_session/.test(secrets.cookie)}; menu: ${secrets.nav.join(', ')}; page width ${secrets.width}; building: ${refusals.join(', ')}; clip on the computer: ${!!kept}; live updates paused: ${secrets.paused}; "add to your Home screen" hint shown: ${secrets.addToHome}`)
 
   /* ---------------------------------------------------------------- N4. at rest; closed and opened again */
   const prefs = adb('shell', `run-as ${APP} cat shared_prefs/pairing.xml`)
@@ -416,7 +439,7 @@ try {
   await inPage('PUT', '/devices/access', { on: false })
   for (const f of ['phone-cert.pem', 'phone-key.json']) fs.rmSync(path.join(OUT, 'workspace', f), { force: true })
   const door6 = (await inPage('PUT', '/devices/access', { on: true })).data.listening
-  adb('reverse', `tcp:${new URL(door6.url).port}`, `tcp:${new URL(door6.url).port}`)
+  if (!LAN) adb('reverse', `tcp:${new URL(door6.url).port}`, `tcp:${new URL(door6.url).port}`)
   const seenBefore = (await inPage('GET', '/devices')).data.devices[0]?.lastSeenOn
   startApp()
   const refused6 = await onScreen((n) => n.desc === 'message' && /cannot be reached/.test(n.text), 60_000)

@@ -22,7 +22,9 @@ export function AddToHome() {
       return false
     }
   })
-  if (!d.touch || d.standalone || hidden) return null
+  // inside the Appbuilder Personal phone app (phone/android) these pages already are an app: nothing to add
+  const inPhoneApp = typeof (window as unknown as { AppbuilderPhone?: unknown }).AppbuilderPhone === 'object'
+  if (!d.touch || d.standalone || hidden || inPhoneApp) return null
   const p = installPlatform(navigator.userAgent, navigator.maxTouchPoints)
   const dismiss = () => {
     setHidden(true)
