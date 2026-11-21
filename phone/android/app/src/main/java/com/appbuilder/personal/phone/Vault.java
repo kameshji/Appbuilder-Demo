@@ -19,7 +19,7 @@ import javax.crypto.spec.GCMParameterSpec;
  * and name, and the device token. The token is stored encrypted with a key that lives in the phone's keystore and
  * cannot be read out of it; the web pages never see the token. The app's data is excluded from backups (manifest).
  */
-final class Vault {
+final class Vault implements Cloud.Store {
     private static final String PREFS = "pairing";
     private static final String KEY_ALIAS = "appbuilder.personal.device";
     private final SharedPreferences prefs;
@@ -98,6 +98,20 @@ final class Vault {
     long lastContact() {
         return prefs.getLong("lastContact", 0);
     }
+
+    /* what the phone keeps for the cloud (Cloud.Store): addresses and counts in clear, keys encrypted like the token */
+    @Override public String get(String name) { return prefs.getString(name, ""); }
+    @Override public void put(String name, String value) { prefs.edit().putString(name, value).commit(); }
+    @Override public String secret(String name) { return open(prefs.getString(name, "")); }
+    @Override public void putSecret(String name, String value) {
+        try {
+            prefs.edit().putString(name, seal(value)).commit();
+        } catch (Exception e) {
+            // not kept: the cloud is not used until it can be
+            prefs.edit().remove(name).commit();
+        }
+    }
+    @Override public void remove(String name) { prefs.edit().remove(name).commit(); }
 
     /** the pairing is over: nothing of it stays on the phone */
     void clear() {

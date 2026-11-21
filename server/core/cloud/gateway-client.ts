@@ -85,7 +85,7 @@ export function gatewayClient(o: GatewayClientOptions) {
      * Put one sealed piece down for another device. stored false: the gateway had this number already (the answer to
      * an earlier try was lost). A number that is not the next one is an error whose data carries `expected`.
      */
-    mailSend: async (to: string, seq: number, sealed: string) => (await call<MailProgress & { stored: boolean }>('POST', `/v1/mail/${to}`, { seq, body: sealed })).data,
+    mailSend: async (to: string, seq: number, sealed: string) => (await call<MailProgress & { stored: boolean; same?: boolean | null }>('POST', `/v1/mail/${to}`, { seq, body: sealed })).data,
     /** the mail waiting for this device; handed out again until confirmed with mailAck */
     mailWaiting: async () => (await call<MailWaiting>('GET', '/v1/mail')).data,
     mailAck: async (from: string, upTo: number) => (await call<MailProgress>('POST', '/v1/mail/ack', { from, upTo })).data,

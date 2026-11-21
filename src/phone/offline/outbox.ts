@@ -16,6 +16,9 @@
  *  - Other refusals (validation rules, required columns, permissions: 4xx): the item becomes `rejected` with the
  *    message; "fix and resend" edits its values and sends it again (a new revision of its key). Server rules always win.
  *  - 401: replay pauses until the user signs in again.
+ *  - Parked (the Appbuilder Personal phone app, away from home): the transport handed the item to the cloud; the
+ *    computer's answer comes later. The item stays waiting, marked `cloud`, and the replay GOES ON with the next item
+ *    (the cloud keeps the order). A later send of the item returns the answer once it is there.
  * Item metadata needed to count and order (kind, table, status, time) is stored in clear; values, files, errors and
  * server rows are sealed with the offline key (codec.ts). Without the key (a new browser session) items can be counted
  * but not read or sent.
@@ -39,6 +42,8 @@ export interface ItemMeta {
   attempts: number
   /** revision of the idempotency key: raised by "fix and resend" and "keep mine" */
   rev: number
+  /** handed to the cloud; the computer has not answered yet (the phone app away from home) */
+  cloud?: boolean
   /** the item waits for an earlier item of the same row (computed, not stored) */
   blocked?: boolean
 }
@@ -73,6 +78,8 @@ export interface ItemView extends ItemMeta {
 export type SendResult =
   | { ok: true; result: unknown }
   | { ok: false; network: true }
+  /** handed to the cloud: no answer yet, go on with the next item */
+  | { ok: false; parked: true }
   | { ok: false; status: number; code: string; message: string; field?: string; current?: Record<string, unknown> }
 
 export interface SendRequest {
@@ -174,7 +181,7 @@ export class Outbox {
       const blocked = blockedRows.has(rowKey)
       if (it.status !== 'sending') blockedRows.add(rowKey)
       const body = this.decoded.get(it.id)
-      return { id: it.id, seq: it.seq, kind: it.kind, table: it.table, rowId: it.rowId, environmentId: it.environmentId, appId: it.appId, createdAt: it.createdAt, status: it.status, attempts: it.attempts, rev: it.rev, ...(blocked ? { blocked } : {}), ...(body ? { body } : {}) }
+      return { id: it.id, seq: it.seq, kind: it.kind, table: it.table, rowId: it.rowId, environmentId: it.environmentId, appId: it.appId, createdAt: it.createdAt, status: it.status, attempts: it.attempts, rev: it.rev, ...(it.cloud ? { cloud: true } : {}), ...(blocked ? { blocked } : {}), ...(body ? { body } : {}) }
     })
     this.viewsDirty = false
     return this.views
@@ -235,6 +242,7 @@ export class Outbox {
     if (!this.loaded) await this.load()
     if (!this.codec) return { sent: 0, stopped: this.items.length ? 'locked' : undefined }
     let sent = 0
+    let parked = 0
     const blocked = new Set<string>()
     for (const it of [...this.items]) {
       const rowKey = `${it.table}\u0000${it.rowId}`
@@ -251,6 +259,15 @@ export class Outbox {
       } catch {
         res = { ok: false, network: true }
       }
+      if (!res.ok && 'parked' in res) {
+        // in the cloud, waiting for the computer: not a failure, and the next items follow it there in order
+        it.cloud = true
+        parked++
+        await this.setStatus(it, 'waiting')
+        continue
+      }
+      // an answer with a status: whatever becomes of the item, it is not waiting in the cloud any more
+      if (!res.ok && 'status' in res) delete it.cloud
       if (res.ok) {
         await this.kv.delete('outbox', seqKey(it.seq))
         this.items = this.items.filter((x) => x !== it)
@@ -296,7 +313,8 @@ export class Outbox {
         /* ignore */
       }
     }
-    return { sent }
+    // items in the cloud still wait for the computer: the caller keeps trying, as for a network failure
+    return parked ? { sent, stopped: 'network' } : { sent }
   }
 
   /** called after every item the server accepted: (item, server answer, whether a live callback settled it) */
@@ -313,6 +331,7 @@ export class Outbox {
     delete next.error
     delete next.current
     it.rev++
+    delete it.cloud
     await this.rewrite(it, 'waiting', next)
   }
 
@@ -329,6 +348,7 @@ export class Outbox {
     delete next.error
     delete next.current
     it.rev++
+    delete it.cloud
     it.attempts = 0
     await this.rewrite(it, 'waiting', next)
   }
@@ -361,7 +381,7 @@ export class Outbox {
     return it
   }
   private metaOf(it: Stored): ItemMeta {
-    return { id: it.id, seq: it.seq, kind: it.kind, table: it.table, rowId: it.rowId, environmentId: it.environmentId, appId: it.appId, createdAt: it.createdAt, status: it.status, attempts: it.attempts, rev: it.rev }
+    return { id: it.id, seq: it.seq, kind: it.kind, table: it.table, rowId: it.rowId, environmentId: it.environmentId, appId: it.appId, createdAt: it.createdAt, status: it.status, attempts: it.attempts, rev: it.rev, ...(it.cloud ? { cloud: true } : {}) }
   }
   private async bodyOf(it: Stored): Promise<ItemBody> {
     const hit = this.decoded.get(it.id)

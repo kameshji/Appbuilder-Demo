@@ -142,10 +142,10 @@ function OutboxRow({ item }: { item: ItemView }) {
   const label = item.body?.label ?? `${item.kind === 'create' ? 'New row' : item.kind === 'update' ? 'Change' : 'File'} in ${item.table}`
   const problem = item.status === 'conflict' || item.status === 'rejected'
   return (
-    <div data-testid="outbox-item" data-status={item.status} className={cn('rounded-lg border p-3 text-sm', problem ? 'border-destructive/40 bg-destructive/5' : 'border-border')}>
+    <div data-testid="outbox-item" data-status={item.status} data-cloud={item.cloud ? 'true' : undefined} className={cn('rounded-lg border p-3 text-sm', problem ? 'border-destructive/40 bg-destructive/5' : 'border-border')}>
       <div className="flex items-center gap-2">
         <span className="min-w-0 flex-1 truncate font-medium">{label}</span>
-        <span className={cn('shrink-0 text-xs', problem ? 'text-destructive' : 'text-muted-foreground')}>{item.blocked && !problem ? 'Waiting for an earlier change' : STATUS[item.status]}</span>
+        <span className={cn('shrink-0 text-xs', problem ? 'text-destructive' : 'text-muted-foreground')}>{item.cloud && item.status === 'waiting' ? 'In the cloud, waiting for your computer' : item.blocked && !problem ? 'Waiting for an earlier change' : STATUS[item.status]}</span>
       </div>
       <div className="mt-0.5 text-xs text-muted-foreground">{new Date(item.createdAt).toLocaleString()}{item.attempts ? ` · ${item.attempts} ${item.attempts === 1 ? 'try' : 'tries'}` : ''}</div>
       {!item.body && <div className="mt-1 text-xs text-muted-foreground">Details appear once this device is connected and signed in.</div>}

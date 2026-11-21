@@ -88,6 +88,11 @@ final class PinnedClient {
 
     /** a JSON request to the door, accepted only from the pinned certificate */
     static Answer post(String origin, String pinned, String path, String json) throws Exception {
+        return post(origin, pinned, path, json, null);
+    }
+
+    /** the same with this phone's session (the cookie the door gave it) */
+    static Answer post(String origin, String pinned, String path, String json, String sessionCookie) throws Exception {
         if (Door.cleanFingerprint(pinned).isEmpty()) throw new CertificateException("no pin");
         HttpsURLConnection c = open(origin, "/api/v1" + path, new Pin(pinned));
         try {
@@ -97,6 +102,7 @@ final class PinnedClient {
             c.setFixedLengthStreamingMode(body.length);
             c.setRequestProperty("Content-Type", "application/json");
             c.setRequestProperty("X-Appbuilder", "1");
+            if (sessionCookie != null && !sessionCookie.isEmpty()) c.setRequestProperty("Cookie", sessionCookie);
             try (OutputStream out = c.getOutputStream()) {
                 out.write(body);
             }

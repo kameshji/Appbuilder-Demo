@@ -71,6 +71,13 @@ const { createHandler, listen } = await mod('server', 'licence-service', 'servic
 const { openDb } = await mod('server', 'licence-service', 'store.ts')
 const KEY_PASS = `exit-${randomBytes(12).toString('hex')}`
 const KEY = generateLicenceKey(KEY_PASS)
+// CLOUD=1: also the cloud (check C1). It uses the gateway ON THE HOST (gateway/deploy.local.json): for the time of the
+// run the host trusts this run's licence key (scripts/gateway/host-key.mjs), and everything the run registers there is
+// deleted again by withdrawing consent.
+const CLOUD = E.CLOUD === '1'
+const hostKey = CLOUD ? await mod('scripts', 'gateway', 'host-key.mjs') : null
+const GATEWAY = CLOUD ? hostKey.gatewayUrl() : ''
+let hostTrusts = false
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const log = (s) => console.log(s)
@@ -113,6 +120,7 @@ function launch(debugPort) {
       ...E, APPBUILDER_DESKTOP_TEST: '1', APPBUILDER_DESKTOP_USER_DATA: userData, APPBUILDER_WORKSPACE: path.join(OUT, 'workspace'),
       APPBUILDER_DB_HOST: DB.host, APPBUILDER_DB_PORT: String(DB.port), APPBUILDER_DB_NAME: DB.database, APPBUILDER_DB_USER: DB.user, APPBUILDER_DB_PASSWORD: DB.password,
       APPBUILDER_LICENCE_URL: licenceUrl, APPBUILDER_LICENCE_PUBLIC_KEY: KEY.publicPem,
+      ...(CLOUD ? { APPBUILDER_CLOUD_URL: GATEWAY } : {}),
       // must not leak into the server: the shell removes it (desktop/lib.mjs STRIPPED_ENV)
       APPBUILDER_ALLOWED_HOSTS: 'evil.example',
       // the phone door of this run listens on this computer only, never on its network
@@ -608,6 +616,67 @@ try {
     !!keptOnPhone && pageBytes > 1_000_000 && coldUp && !!coldFacts && coldFacts.href.startsWith(DOOR_ON_PHONE) && coldFacts.injected && coldFacts.nav === 'Home, Tasks, Notes, Clipboard, Assistant' && waitsCold && duringCold === 0 && !!arrived && afterCold.length === 1 && Number(afterCold[0].Qty) === 7 && backOnline && sessionBack === 200,
     `kept on the phone: the key ${keptOnPhone ? 'yes' : 'NO'}, the page ${pageBytes} bytes; started without the computer: ${coldUp}${coldFacts ? ` (menu: ${coldFacts.nav}; apps listed: ${coldFacts.apps})` : ''}; the row waits on the phone: ${waitsCold}, on the computer meanwhile: ${duringCold}; after the computer is back: ${afterCold.length} row(s); connected again: ${backOnline} (session ${sessionBack})`)
 
+  /* ---------------------------------------------------------------- C1. away from home: through the cloud (CLOUD=1) */
+  if (CLOUD) {
+    hostKey.trustOnHost(KEY.publicPem)
+    hostTrusts = true
+    // the Hero edition, and consent for cloud sync
+    await cli('plan', 'set', LIC.person.id, 'personal-hero')
+    await inPage('POST', '/personal/check')
+    const edition = (await inPage('GET', '/personal')).data?.edition
+    const consent = await inPage('PUT', '/personal/cloud-consent', { feature: 'sync', granted: true })
+    // the phone is set up for the cloud when it next opens its session at home: close the app and open it
+    adb('shell', 'am', 'force-stop', APP)
+    if (inspector) { await inspector.disconnect().catch(() => {}); inspector = null }
+    await sleep(1000)
+    startApp()
+    app = await appPage(DOOR_ON_PHONE)
+    await app?.waitForSelector('[data-testid="portal-root"][data-product="personal"]', { timeout: 120_000 }).catch(() => null)
+    const enrolled = await until(async () => { const v = (await inPage('GET', '/personal/cloud/sync')).data; return v?.registered && v.phones?.length === 1 ? v : null }, 90_000, 2000)
+    const prefsCloud = adb('shell', `run-as ${APP} cat shared_prefs/pairing.xml`)
+    const syncKeyOnComputer = (() => { try { return fs.readFileSync(path.join(OUT, 'workspace', 'cloud-sync.json'), 'utf8') } catch { return '' } })()
+    // the page can ask the app about the cloud, and only through the main page
+    const bridge = app ? await app.evaluate(() => ({ poke: typeof window.AppbuilderPhone?.cloud, methods: Object.keys(window.AppbuilderPhone ?? {}).sort().join(',') })) : null
+
+    let waitsCloud = false, handed = null, duringCloud = -1, arrivedCloud = null, settled = null, afterCloud = [], againApplied = -1, backHome = false, afterHome = []
+    if (enrolled && app) {
+      await openRunApp(app, logApp.id)
+      await computerAway()
+      await setField(app, '[data-testid="control-ProdForm"] [id$="-Line"]', 'Cloud 1')
+      await setField(app, '[data-testid="control-ProdForm"] [id$="-Qty"]', '5')
+      await app.evaluate(() => document.querySelector('[data-testid="control-ProdForm"] [data-testid="form-save"]').click())
+      waitsCloud = !!(await waitingCount(app, 1))
+      duringCloud = (await prodRows()).filter((x) => x.Line === 'Cloud 1').length
+      // the entry leaves the phone for the gateway (the app's own request over the internet), sealed
+      handed = await until(async () => { const t = await app.evaluate(() => window.__abOffline?.trace?.() ?? []).catch(() => []); return t.some((l) => /cloud send ok/.test(l)) ? t.filter((l) => /cloud/.test(l)).slice(-3) : null }, 120_000, 2000)
+      shot('c1-in-the-cloud.png')
+      // the computer collects (on its timer, or now) and applies it; the phone is still away
+      arrivedCloud = await until(async () => { await inPage('POST', '/personal/cloud/sync/collect'); return (await prodRows()).filter((x) => x.Line === 'Cloud 1').length >= 1 ? true : null }, 90_000, 3000)
+      // the computer's answer reaches the phone through the cloud: nothing waits any more, though the computer is still away
+      settled = await until(async () => ((await bar(app)).count === '' || (await bar(app)).count === '0' ? true : null), 150_000, 3000)
+      const stillAway = await app.evaluate(() => fetch('/api/v1/status', { cache: 'no-store' }).then(() => false, () => true)).catch(() => true)
+      afterCloud = (await prodRows()).filter((x) => x.Line === 'Cloud 1')
+      againApplied = (await inPage('POST', '/personal/cloud/sync/collect')).data?.applied ?? -1
+      settled = settled && stillAway
+      shot('c1-settled.png')
+      await computerBack()
+      if (inspector) { await inspector.disconnect().catch(() => {}); inspector = null }
+      if (LAN) { adb('shell', 'am', 'force-stop', APP); await sleep(1000); startApp() }
+      app = await appPage(DOOR_ON_PHONE)
+      backHome = app ? !!(await until(async () => ((await inApp(app, 'GET', '/auth/session').catch(() => ({ status: 0 }))).status === 200 ? true : null), 120_000, 3000)) : false
+      await sleep(4000)
+      afterHome = (await prodRows()).filter((x) => x.Line === 'Cloud 1')
+    }
+    // consent withdrawn: the account at the gateway is deleted (the gateway then refuses this phone)
+    const withdrawn = await inPage('PUT', '/personal/cloud-consent', { feature: 'sync', granted: false })
+    const cloudFileAfter = (() => { try { return JSON.parse(fs.readFileSync(path.join(OUT, 'workspace', 'cloud-sync.json'), 'utf8')) } catch { return null } })()
+    record('C1', 'away from home, through the cloud: a row entered in the app goes sealed to the gateway, the computer collects and applies it exactly once, and the answer comes back to the phone while the computer is still out of its reach',
+      edition === 'hero' && consent.status === 200 && !!enrolled && bridge?.poke === 'function' && /name="cloud\.seed"/.test(prefsCloud) && /name="cloud\.sync"/.test(prefsCloud) && syncKeyOnComputer.includes('syncSealed')
+        && waitsCloud && duringCloud === 0 && !!handed && !!arrivedCloud && !!settled && afterCloud.length === 1 && Number(afterCloud[0]?.Qty) === 5 && againApplied === 0 && backHome && afterHome.length === 1
+        && withdrawn.status === 200 && cloudFileAfter?.registered === null,
+      `gateway ${GATEWAY}; edition ${edition}; consent ${consent.status}; the phone enrolled: ${!!enrolled}; the page's bridge: ${bridge?.methods}; keys on the phone only sealed: ${/name="cloud\.seed"/.test(prefsCloud)}; row waits on the phone: ${waitsCloud}, on the computer meanwhile: ${duringCloud}; handed to the cloud: ${handed ? handed.join(' | ') : 'NO'}; on the computer after collecting: ${afterCloud.length} row(s); the phone settled while away: ${!!settled}; collected again: ${againApplied} applied; at home again: ${backHome}, rows ${afterHome.length}; consent withdrawn: ${withdrawn.status}, the computer's cloud file empty: ${cloudFileAfter?.registered === null}`)
+  }
+
   /* ---------------------------------------------------------------- N4. at rest; closed and opened again */
   const prefs = adb('shell', `run-as ${APP} cat shared_prefs/pairing.xml`)
   startApp()
@@ -648,7 +717,17 @@ try {
   if (!LAN) adb('reverse', `tcp:${new URL(door6.url).port}`, `tcp:${new URL(door6.url).port}`)
   const seenBefore = (await inPage('GET', '/devices')).data.devices[0]?.lastSeenOn
   startApp()
-  const refused6 = await onScreen((n) => n.desc === 'message' && /cannot be reached/.test(n.text), 60_000)
+  // The app does not talk to that computer. What it shows instead depends on what it kept: the message that the
+  // computer cannot be reached, or (when the phone holds a copy of the page and its key, D88) its own copy of the
+  // pages, started without the computer. Either way nothing goes to the computer with the other certificate.
+  const refused6 = await onScreen((n) => n.desc === 'message' && /cannot be reached/.test(n.text), 30_000)
+  let ownCopy6 = null
+  if (!refused6) {
+    const cold6 = await appPage(DOOR_ON_PHONE).catch(() => null)
+    ownCopy6 = cold6 ? await cold6.evaluate(async () => ({ injected: typeof window.__appbuilderPhoneBoot === 'object', reachesComputer: await fetch('/api/v1/status', { cache: 'no-store' }).then(() => true, () => false) })).catch(() => null) : null
+    if (inspector) { await inspector.disconnect().catch(() => {}); inspector = null }
+  }
+  const apart6 = !!refused6 || (!!ownCopy6 && ownCopy6.injected && !ownCopy6.reachesComputer)
   shot('p7b-other-certificate.png')
   await sleep(1500)
   const after6 = (await inPage('GET', '/devices')).data.devices[0]
@@ -656,8 +735,8 @@ try {
   const prefs6 = adb('shell', `run-as ${APP} cat shared_prefs/pairing.xml`)
   const outside = [...new Set(requests.filter((u) => !u.startsWith(origin) && !u.startsWith('data:') && !u.startsWith('blob:')))]
   record('N6', 'a computer with another certificate at the same address: the app does not talk to it (no session is opened, the token is not sent), and keeps its pairing for the real one',
-    paired6 && door6.url === door.url && door6.fingerprint !== door.fingerprint && !!refused6 && after6?.lastSeenOn === seenBefore && sessions6.every((s) => s === '') && prefs6.includes(door.fingerprint) && outside.length === 0 && errors.length === 0,
-    `paired again: ${paired6}; same address ${door6.url === door.url}, another certificate: ${door6.fingerprint !== door.fingerprint}; the app: "${refused6?.n.text.slice(0, 60) ?? 'NO MESSAGE'}"; a session opened on the computer: ${sessions6.some((s) => s !== '')}; the old pin kept: ${prefs6.includes(door.fingerprint)}; the computer's window asked other places: ${outside.length ? outside.slice(0, 2).join(', ') : 'none'}`)
+    paired6 && door6.url === door.url && door6.fingerprint !== door.fingerprint && apart6 && after6?.lastSeenOn === seenBefore && sessions6.every((s) => s === '') && prefs6.includes(door.fingerprint) && outside.length === 0 && errors.length === 0,
+    `paired again: ${paired6}; same address ${door6.url === door.url}, another certificate: ${door6.fingerprint !== door.fingerprint}; the app: "${refused6 ? refused6.n.text.slice(0, 60) : ownCopy6 ? `no message: its own copy of the pages, started without the computer (reaches that computer: ${ownCopy6.reachesComputer})` : 'NO MESSAGE'}"; a session opened on the computer: ${sessions6.some((s) => s !== '')}; the old pin kept: ${prefs6.includes(door.fingerprint)}; the computer's window asked other places: ${outside.length ? outside.slice(0, 2).join(', ') : 'none'}`)
 
   const cdp = await browser.target().createCDPSession()
   await cdp.send('Browser.close').catch(() => {})
@@ -667,6 +746,7 @@ try {
   code = 1
   console.error(`ERROR: ${e?.stack ?? e}`)
 } finally {
+  if (hostTrusts) { try { hostKey.untrustOnHost() } catch (e) { code = 1; console.error(`ERROR: the run's licence key is still trusted by the gateway on the host: ${e.message}. Run: node scripts/gateway/host-check.mjs`) } }
   if (shell) { try { shell.child.kill('SIGKILL') } catch { /* gone */ } }
   const st = readState()
   if (st?.serverPid && pidAlive(st.serverPid)) { try { process.kill(st.serverPid) } catch { /* gone */ } }

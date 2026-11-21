@@ -36,4 +36,6 @@ android {
 dependencies {
     // tests only; nothing here is part of the app
     testImplementation 'junit:junit:4.13.2'
+    // the JSON classes Android itself has (org.json), so the tests on the PC can run code that uses them
+    testImplementation 'org.json:json:20240303'
 }

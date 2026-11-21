@@ -76,7 +76,10 @@ describe.skipIf(!havePhp)('the gateway\'s mailbox', () => {
       expect(r).toEqual({ stored: true, lastSeq: seq, ackedSeq: 0, droppedUpTo: 0 })
     }
     // the answer to number 2 was lost: the phone sends it again, even with other content; nothing changes
-    expect(await phone.api.mailSend(pcId, 2, sealMail(phone.sync, { from: phone.id, to: pcId, seq: 2 }, { entry: 'other' }))).toMatchObject({ stored: false, lastSeq: 3 })
+    expect(await phone.api.mailSend(pcId, 2, sealMail(phone.sync, { from: phone.id, to: pcId, seq: 2 }, { entry: 'other' }))).toMatchObject({ stored: false, same: false, lastSeq: 3 })
+    // the very same piece again: the gateway says so (a sender that lost its count can tell the two cases apart)
+    const third = (await pc.mailWaiting()).mail[2]!.body
+    expect(await phone.api.mailSend(pcId, 3, third)).toMatchObject({ stored: false, same: true, lastSeq: 3 })
     const ahead = await phone.api.mailSend(pcId, 5, sealMail(phone.sync, { from: phone.id, to: pcId, seq: 5 }, {})).catch((e) => e)
     expect([ahead.status, ahead.code, ahead.data.expected]).toEqual([409, 'out_of_order', 4])
 

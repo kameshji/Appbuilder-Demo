@@ -27,6 +27,7 @@ import { openKV, type KV } from './kv'
 import { Outbox, type ItemView, type SendRequest, type SendResult } from './outbox'
 import { onBackOnline, report, useConnectivity } from '../connectivity'
 import { injectedKey, markStartedOffline, offerKey, phoneApp, startedOffline } from '../app-bridge'
+import { cloudAvailable, cloudOutcomeFor, cloudSend } from '../cloud-bridge'
 import { capMessage, downloadPlan, specKey, type OfflineTableSpec } from './tables'
 import type { QueryValue } from '@/platform/http'
 import type { QueryPlan, QueryV2Response } from '@/platform/query'
@@ -283,8 +284,41 @@ async function unlock(store: UserStore): Promise<void> {
 
 /* ------------------------------------------------------------------ transport (the outbox's sends) */
 
+/**
+ * Away from home, inside the phone app: the entry goes to the computer through the cloud (cloud-bridge.ts), with the
+ * same exactly-once key it would carry at home. The answer comes when the computer has applied it; until then the
+ * item is "parked". Files do not travel this way (yet): they wait for home.
+ */
+async function viaCloud(r: SendRequest): Promise<SendResult> {
+  const network: SendResult = { ok: false, network: true }
+  const { item, body } = r
+  if (!cloudAvailable() || item.kind === 'upload') return network
+  const waitingFor = new Set((mine()?.outbox.list() ?? []).map((v) => `${v.id}.${v.rev}`))
+  const o = await cloudOutcomeFor(r.idempotencyKey, (k) => waitingFor.has(k))
+  if (o) {
+    note(`cloud outcome ${o.status}`)
+    if (o.ok) return { ok: true, result: o.data }
+    // the computer could not read the entry, or its answer was too large to travel: the entry is sent again at home
+    if (o.status === 0 || (o.data as { tooLarge?: unknown } | null)?.tooLarge) return network
+    const err = (o.data as { error?: { code?: string; message?: string; field?: string }; current?: Record<string, unknown> } | null) ?? {}
+    return { ok: false, status: o.status, code: err.error?.code ?? 'storage', message: err.error?.message ?? `The computer answered ${o.status}.`, ...(err.error?.field ? { field: err.error.field } : {}), ...(err.current ? { current: err.current } : {}) }
+  }
+  // already in the cloud: wait for the computer
+  if (item.cloud) return { ok: false, parked: true }
+  const sent = await cloudSend({
+    key: r.idempotencyKey, op: item.kind === 'create' ? 'create' : 'update', table: item.table, ...(item.kind === 'update' ? { rowId: item.rowId } : {}), ...(item.environmentId ? { environmentId: item.environmentId } : {}),
+    body: item.kind === 'create'
+      ? { values: body.values ?? {}, ...(body.form ? { form: body.form } : {}) }
+      : { changes: body.values ?? {}, ...(body.ifModifiedOn ? { ifModifiedOn: body.ifModifiedOn } : {}), ...(body.ifModifiedOn && body.base ? { base: body.base } : {}), ...(body.form ? { form: body.form } : {}) },
+  })
+  note(`cloud send ${sent.ok ? 'ok' : sent.reason}`)
+  return sent.ok ? { ok: false, parked: true } : network
+}
+
 async function send(r: SendRequest): Promise<SendResult> {
   const { item, body } = r
+  // the computer is known to be away and the app can use the cloud: do not wait for a connection that will not come
+  if (cloudAvailable() && item.kind !== 'upload' && useConnectivity.getState().status === 'offline') return viaCloud(r)
   const headers: Record<string, string> = { [CSRF_HEADER]: '1', 'Idempotency-Key': r.idempotencyKey }
   if (item.environmentId) headers[ENVIRONMENT_HEADER] = item.environmentId
   const t = encodeURIComponent(item.table)
@@ -309,7 +343,7 @@ async function send(r: SendRequest): Promise<SendResult> {
     res = await fetch(url, { ...init, headers, credentials: 'same-origin' })
   } catch {
     report({ t: 'request', ok: false })
-    return { ok: false, network: true }
+    return viaCloud(r)
   }
   report({ t: 'request', ok: true })
   let data: unknown = null
@@ -337,7 +371,8 @@ export async function replay(): Promise<void> {
 function startTimers() {
   if (replayTimer || typeof window === 'undefined') return
   replayTimer = setInterval(() => {
-    if ((current?.outbox.count ?? 0) > 0 && useConnectivity.getState().status === 'online') void replay()
+    // online: send to the computer. Away from home in the phone app: hand over to the cloud and look for answers
+    if ((current?.outbox.count ?? 0) > 0 && (useConnectivity.getState().status === 'online' || cloudAvailable())) void replay()
   }, 30_000)
   onBackOnline(() => {
     void replay()

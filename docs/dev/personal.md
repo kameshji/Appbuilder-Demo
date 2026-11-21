@@ -147,6 +147,44 @@ Not verified, or not built:
 - macOS and Linux: not run. The packaging script is Windows only.
 - The licence key list of the build is empty in the repository; the packaged-copy check writes the test key into the copy it tests.
 
+## Cloud sync in the phone app (plan part G3)
+
+Built on 21 Nov 2026. With this an entry made away from home reaches the computer, and the computer's answer reaches the phone, through the gateway.
+
+### What is built
+
+- **The app holds the keys, the pages hold none.** `phone/android`: `Cloud.java` (the rules), `CloudCrypto.java` (signing text, ids, sealing: byte for byte what `gateway-sign.ts` and `mail-seal.ts` do), `Ed25519.java` (signatures, written here because Android has Ed25519 only from version 13 and the app has no library), `GatewayHttp.java` (ordinary HTTPS to the gateway, checked like any web site). The app's key for the gateway and the sync key are kept encrypted with the keystore key, like the device token.
+- **Set up at home.** When the app opens its session with the computer and is not set up yet, it makes a key, asks the computer (`POST /personal/cloud/sync/phone`, over the pinned connection) and keeps the answer. The computer answers only in Hero and Super Hero with consent for cloud sync; otherwise nothing happens. The app accepts the answer only when the computer registered the key the app just made, and the gateway address is a plain `https://` address.
+- **The channel between page and app.** A page can only say "I have something" (`AppbuilderPhone.cloud()`, no arguments, no answer). The app then asks the MAIN page for its requests and gives the answers to the main page (`evaluateJavascript`, which runs in the main page only). Nothing a frame inside a page can call carries an entry or an answer. No library was added (the plan's default O-H6 named one; it was not needed). `src/phone/cloud-bridge.ts`.
+- **One piece in flight.** The app numbers an entry, seals it and writes it down before sending, and gives no other entry a number until the gateway has that one. A lost answer sends the same bytes again. The gateway now says whether "already here" is the same piece; if it is another one (the phone lost its count), the phone takes the next free number instead of believing its entry had arrived.
+- **The outbox.** When the computer cannot be reached and the app can use the cloud, an item is handed over with the exactly-once key it would carry at home, marked "In the cloud, waiting for your computer", and the next items follow in order. Every 30 seconds the page asks for answers; an answer settles the item exactly like an answer at home (done, conflict with the computer's row, refused with the reason). Back at home the item is simply sent again with the same key. Files wait for home.
+- **Confirming.** The page confirms answers to the gateway only after the outbox has dealt with them; answers for entries nobody waits for any more count as dealt with.
+- When the gateway does not know the phone any more (removed, or cloud sync switched off), the app forgets its cloud keys and is set up again at its next start at home.
+
+### Tests
+
+| What | Where |
+|---|---|
+| Ed25519 against the standard's test vectors, against signatures made by the computer's code, and 40 random keys and messages accepted by Java's own Ed25519; ids, signing text and a piece sealed by the computer's code open on the phone side; enrolment only with an answer for this phone's key; sending in order, a lost answer, no network, a lost count; what is not an entry; collecting and confirming; a phone the gateway no longer knows | `phone/android/.../CloudTest.java` (9 tests; every request of the played gateway is checked for a valid signature) |
+| The channel (not there in a browser; requests wait in the main page; reasons; no answer in time), answers given once and confirmed only when dealt with; the outbox with parked items | `src/phone/cloud-bridge.test.ts` (5 tests) |
+| C1 in the Android app, against the gateway on the host: Hero and consent, the phone is set up at home, the computer goes away, a row entered in the app goes to the gateway, the computer collects and applies it once, the phone's item settles while the computer is still out of reach, collecting again applies nothing, at home again still one row, consent withdrawn empties the computer's cloud file | `scripts/exit-check/personal-p7-android.mjs` with `CLOUD=1` (uses `scripts/gateway/host-key.mjs`: the host trusts the run's licence key for the time of the run) |
+
+### Results (21 Nov 2026)
+
+C1 passes on the emulator (Android 15) against `https://cloud.pothipath.com`, in two runs; the second run passed all 13 checks of the Android check. App unit tests 19 of 19, page tests 119 of 119.
+
+Check N6 (another certificate at the computer's address) now accepts two outcomes: the "cannot be reached" message, or the app's own copy of the pages started without the computer (D88). In the first run with C1, N6 failed because the message did not appear within the time; why was not found out (in the second run the message appeared and N6 passed). In that failed run no session was opened on the computer with the other certificate and the phone kept its pin.
+
+Not verified, or not built:
+- **Not run on a real phone**, and not with the computer really switched off or the phone on mobile data (the emulator uses this PC's internet).
+- **A conflict or a refusal coming back through the cloud** is covered by unit tests on both sides and by the computer-side test, not by the run in the app.
+- **A start without the computer followed by entries through the cloud** (cold start, then the cloud) was not run as one sequence; each half was.
+- The phone is set up for the cloud only when it opens its session at home. Consent given on the computer while the app is open takes effect at the app's next start at home. Nothing on the phone says whether it is set up.
+- Rows from the computer to the phone (lists and lookups away from home; plan part G4), files and photos, deletes: not built.
+- `Ed25519.java` is not constant-time (BigInteger). The key signs requests to the gateway and opens no data; a reviewer should still look at it.
+- Answers arrive when the page asks (every 30 seconds while the app is open). Nothing wakes the phone.
+- No build carries the cloud address, and the host holds no real licence key: this works in the check, not in a copy a person could install.
+
 ## Cloud sync on the computer (the product's side of the gateway)
 
 Plan sections 4 and 5. Built on 21 Nov 2026. `server/core/cloud/index.ts`.

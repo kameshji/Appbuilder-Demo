@@ -62,6 +62,9 @@ public class MainActivity extends Activity {
     private static final int FILES = 7;
 
     private final ExecutorService io = Executors.newSingleThreadExecutor();
+    /** requests to the cloud gateway: on their own thread, so a slow internet never holds up the computer at home */
+    private final ExecutorService cloudIo = Executors.newSingleThreadExecutor();
+    private Cloud cloud;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private Vault vault;
     private WebView web;
@@ -73,6 +76,7 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         vault = new Vault(this);
+        cloud = new Cloud(vault, new GatewayHttp(), System::currentTimeMillis);
         if (BuildConfig.DEBUG) WebView.setWebContentsDebuggingEnabled(true);
         if (vault.paired()) connect();
         else showSetup("");
@@ -81,6 +85,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         io.shutdownNow();
+        cloudIo.shutdownNow();
         if (web != null) web.destroy();
         super.onDestroy();
     }
@@ -320,6 +325,7 @@ public class MainActivity extends Activity {
                 }
                 vault.contact(System.currentTimeMillis());
                 ui.post(() -> { if (at == screen) showWeb(origin, pin, r.sessionCookie); });
+                enrolForCloud(origin, pin, r.sessionCookie);
             } catch (Exception e) {
                 // the computer did not answer: start from what this phone kept, when it has it and may
                 String page = startWithoutComputer();
@@ -328,6 +334,52 @@ public class MainActivity extends Activity {
                     if (page != null) showKeptPage(origin, pin, page);
                     else offline(getString(vault.offlineKey().isEmpty() || !keptPage().exists() ? R.string.unreachable : R.string.unreachable_too_long));
                 });
+            }
+        });
+    }
+
+    /**
+     * At home, with this phone's session: ask the computer to set this phone up for the cloud. The computer answers
+     * only when cloud sync is part of the edition and switched on; otherwise nothing happens and nothing is kept.
+     * The answer (with the sync key) comes over the pinned connection and goes straight into the keystore-sealed store.
+     */
+    private void enrolForCloud(String origin, String pin, String cookie) {
+        try {
+            if (cloud.enrolled()) return;
+            String publicKey = cloud.newPublicKey();
+            PinnedClient.Answer r = PinnedClient.post(origin, pin, "/personal/cloud/sync/phone", new JSONObject().put("publicKey", publicKey).toString(), cookie);
+            if (r.status == 200) cloud.enrol(r.body);
+        } catch (Exception e) {
+            // tried again at the next start at home
+        }
+    }
+
+    /**
+     * The pages' requests for the cloud. A page can only say "I have something" (AppbuilderPhone.cloud(), no
+     * arguments); the app then asks the MAIN page for the requests and gives the answers to the main page. Nothing a
+     * frame inside a page can call carries an entry or an answer.
+     */
+    private void takeCloudRequests(int at) {
+        if (at != screen || web == null) return;
+        WebView view = web;
+        view.evaluateJavascript("(function(){try{return typeof window.__appbuilderCloudOut==='function'?window.__appbuilderCloudOut():''}catch(e){return ''}})()", (value) -> {
+            try {
+                Object v = new org.json.JSONTokener(value == null ? "\"\"" : value).nextValue();
+                if (!(v instanceof String) || ((String) v).isEmpty()) return;
+                org.json.JSONArray requests = new org.json.JSONArray((String) v);
+                for (int i = 0; i < requests.length() && i < 50; i++) {
+                    String request = requests.getJSONObject(i).toString();
+                    cloudIo.execute(() -> {
+                        String answer = cloud.handle(request);
+                        ui.post(() -> {
+                            if (at != screen || view != web) return;
+                            // the answer is JSON made by the app (JSONObject): a value, never code
+                            view.evaluateJavascript("(function(){try{if(typeof window.__appbuilderCloudIn==='function')window.__appbuilderCloudIn(" + answer.replace("\u2028", "\\u2028").replace("\u2029", "\\u2029") + ")}catch(e){}})()", null);
+                        });
+                    });
+                }
+            } catch (Exception e) {
+                // not requests
             }
         });
     }
@@ -480,6 +532,10 @@ public class MainActivity extends Activity {
         web.addJavascriptInterface(new Object() {
             @JavascriptInterface public void reconnect() {
                 ui.post(() -> { if (at == screen) connect(); });
+            }
+            // "the main page has requests for the cloud": no arguments, no answer (takeCloudRequests)
+            @JavascriptInterface public void cloud() {
+                ui.post(() -> takeCloudRequests(at));
             }
         }, "AppbuilderPhone");
         setContentView(web);

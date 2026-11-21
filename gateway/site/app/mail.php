@@ -11,8 +11,8 @@
  *   GET  /v1/mail/status                    for the caller as sender: how far each receiver has got
  *
  * Order and "exactly once": the sender numbers its mail to one receiver 1, 2, 3, ... The gateway takes number n only
- * right after n-1; a number it already has is answered as "already here" (a sender that lost the answer sends again
- * and nothing doubles); a number further ahead is refused with the one expected. Mail stays until the receiver
+ * right after n-1; a number it already has is answered as "already here", with whether the piece here is the same
+ * one (a sender that lost the answer sends the same piece again and nothing doubles); a number further ahead is refused with the one expected. Mail stays until the receiver
  * confirms it and is handed out again until then, so the receiver keeps the highest number it has applied and skips
  * what it has seen. Mail not confirmed within the keeping time (30 days) is dropped; both sides are told up to which
  * number.
@@ -78,7 +78,13 @@ function gw_mail_route(GwDb $db, array $config, array $req, int $now, array $dev
                 $pair = ['last_seq' => 0, 'acked_seq' => 0, 'dropped_seq' => 0];
             }
             $last = (int) $pair['last_seq'];
-            if ($seq <= $last) return [200, ['stored' => false] + gw_mail_pair_view($pair)];
+            if ($seq <= $last) {
+                // same: is the piece under this number the one sent now? true / false; null when the receiver has
+                // collected it already. A sender that lost its count learns from `false` that it must not go on
+                // from this number (its piece is NOT here).
+                $have = $db->one('SELECT body FROM gw_mail WHERE to_device = ? AND from_device = ? AND seq = ?', [$to, $me, $seq]);
+                return [200, ['stored' => false, 'same' => $have ? hash_equals($have['body'], $sealed) : null] + gw_mail_pair_view($pair)];
+            }
             if ($seq !== $last + 1) return [409, ['error' => ['code' => 'out_of_order', 'message' => 'This is not the next number for this receiver.'], 'expected' => $last + 1]];
             $held = (int) ($db->one('SELECT COALESCE(SUM(bytes), 0) AS n FROM gw_mail WHERE licence_id = ?', [$licence['licence_id']])['n'] ?? 0);
             if ($held + strlen($sealed) > (int) $config['mail_total_bytes']) throw new GwError(413, 'mailbox_full', 'The mailbox is full: the other device has to collect its mail first.');

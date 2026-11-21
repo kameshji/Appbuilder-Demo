@@ -1,6 +1,6 @@
 # Appbuilder Personal: the cloud gateway (PHP) for cloud flows and cloud sync
 
-Status: plan, written 21 Nov 2026 on branch `claude/personal-edition-1f0fd5`. **Parts G1 and the gateway's half of G2 (section 11: the mailbox, sealing, the client, and the computer's use of them: registering, enrolling a phone, collecting and applying mail; not yet the phone app, G3) are built and tested on the development PC** (docs/dev/personal.md); it runs on the owner's host (`https://cloud.pothipath.com`, PHP 8.3, MariaDB) and passed the host check there. Hosting is decided (D89): the owner's shared PHP hosting, a subdomain, MariaDB, deployed by FTP. It is package P9 of [personal-spec.md](personal-spec.md) (section 6), worked out far enough to start building. Every "default chosen, owner may change" is repeated in section 12. Legal, tax and security statements are for a lawyer, an accountant and an outside reviewer; nothing here claims compliance with anything.
+Status: plan, written 21 Nov 2026 on branch `claude/personal-edition-1f0fd5`. **Parts G1 and the gateway's half of G2 (section 11: the mailbox, sealing, the client, and the computer's use of them: registering, enrolling a phone, collecting and applying mail; and the phone app's side, G3: entries through the cloud and the answers back; not yet rows from the computer to the phone, G4) are built and tested on the development PC** (docs/dev/personal.md); it runs on the owner's host (`https://cloud.pothipath.com`, PHP 8.3, MariaDB) and passed the host check there. Hosting is decided (D89): the owner's shared PHP hosting, a subdomain, MariaDB, deployed by FTP. It is package P9 of [personal-spec.md](personal-spec.md) (section 6), worked out far enough to start building. Every "default chosen, owner may change" is repeated in section 12. Legal, tax and security statements are for a lawyer, an accountant and an outside reviewer; nothing here claims compliance with anything.
 
 ## 1. What it is for
 
@@ -192,7 +192,7 @@ Spec exit checks of P9 map to: 1 (G1, G5), 2 (G6), 3 (G6), 4 (G2 to G4), 5 (G7).
 | O-H3 | The gateway re-checks each active licence with the licence service once a day (a new read-only call there) |
 | O-H4 | The computer asks for its mail every 20 seconds while cloud sync is on |
 | O-H5 | Unconfirmed mail kept 30 days; data of an ended licence deleted after 30 days; run history 30 days |
-| O-H6 | The phone app gets a message channel to its main page and its first library (AndroidX webkit) |
+| O-H6 | Built without a library: the app asks the main page for requests and gives answers to the main page (`evaluateJavascript`); a page can only signal that it has something |
 | O-H7 | No workspace data readable at the gateway in the first version: cloud flows cannot read tables |
 | O-H8 | "Notify" in a cloud flow is a message for the person's devices, not an email or a push |
 | O-H12 | Cloud flows: schedule and webhook triggers, the steps of 6.2, limits of 6.3 |
