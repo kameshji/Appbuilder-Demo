@@ -638,6 +638,7 @@ try {
     // the page can ask the app about the cloud, and only through the main page
     const bridge = app ? await app.evaluate(() => ({ poke: typeof window.AppbuilderPhone?.cloud, methods: Object.keys(window.AppbuilderPhone ?? {}).sort().join(',') })) : null
 
+    let keptAfterMs = 0
     let waitsCloud = false, handed = null, duringCloud = -1, arrivedCloud = null, settled = null, afterCloud = [], againApplied = -1, backHome = false, afterHome = []
     if (enrolled && app) {
       await openRunApp(app, logApp.id)
@@ -645,7 +646,11 @@ try {
       await setField(app, '[data-testid="control-ProdForm"] [id$="-Line"]', 'Cloud 1')
       await setField(app, '[data-testid="control-ProdForm"] [id$="-Qty"]', '5')
       await app.evaluate(() => document.querySelector('[data-testid="control-ProdForm"] [data-testid="form-save"]').click())
-      waitsCloud = !!(await waitingCount(app, 1))
+      // over a real network the first save after the computer has gone waits for the connection attempt to give up
+      // (the computer does not refuse, it does not answer) before the row is kept on the phone
+      const savedAt = Date.now()
+      waitsCloud = !!(await until(async () => ((await bar(app)).count === '1' ? true : null), 120_000, 500))
+      keptAfterMs = Date.now() - savedAt
       duringCloud = (await prodRows()).filter((x) => x.Line === 'Cloud 1').length
       // the entry leaves the phone for the gateway (the app's own request over the internet), sealed
       handed = await until(async () => { const t = await app.evaluate(() => window.__abOffline?.trace?.() ?? []).catch(() => []); return t.some((l) => /cloud send ok/.test(l)) ? t.filter((l) => /cloud/.test(l)).slice(-3) : null }, 120_000, 2000)
@@ -674,7 +679,7 @@ try {
       edition === 'hero' && consent.status === 200 && !!enrolled && bridge?.poke === 'function' && /name="cloud\.seed"/.test(prefsCloud) && /name="cloud\.sync"/.test(prefsCloud) && syncKeyOnComputer.includes('syncSealed')
         && waitsCloud && duringCloud === 0 && !!handed && !!arrivedCloud && !!settled && afterCloud.length === 1 && Number(afterCloud[0]?.Qty) === 5 && againApplied === 0 && backHome && afterHome.length === 1
         && withdrawn.status === 200 && cloudFileAfter?.registered === null,
-      `gateway ${GATEWAY}; edition ${edition}; consent ${consent.status}; the phone enrolled: ${!!enrolled}; the page's bridge: ${bridge?.methods}; keys on the phone only sealed: ${/name="cloud\.seed"/.test(prefsCloud)}; row waits on the phone: ${waitsCloud}, on the computer meanwhile: ${duringCloud}; handed to the cloud: ${handed ? handed.join(' | ') : 'NO'}; on the computer after collecting: ${afterCloud.length} row(s); the phone settled while away: ${!!settled}; collected again: ${againApplied} applied; at home again: ${backHome}, rows ${afterHome.length}; consent withdrawn: ${withdrawn.status}, the computer's cloud file empty: ${cloudFileAfter?.registered === null}`)
+      `gateway ${GATEWAY}; edition ${edition}; consent ${consent.status}; the phone enrolled: ${!!enrolled}; the page's bridge: ${bridge?.methods}; keys on the phone only sealed: ${/name="cloud\.seed"/.test(prefsCloud)}; row waits on the phone: ${waitsCloud} (kept after ${Math.round(keptAfterMs / 1000)} s), on the computer meanwhile: ${duringCloud}; handed to the cloud: ${handed ? handed.join(' | ') : 'NO'}; on the computer after collecting: ${afterCloud.length} row(s); the phone settled while away: ${!!settled}; collected again: ${againApplied} applied; at home again: ${backHome}, rows ${afterHome.length}; consent withdrawn: ${withdrawn.status}, the computer's cloud file empty: ${cloudFileAfter?.registered === null}`)
   }
 
   /* ---------------------------------------------------------------- N4. at rest; closed and opened again */
