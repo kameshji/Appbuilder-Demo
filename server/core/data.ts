@@ -664,7 +664,31 @@ export function createDataService(deps: DataDeps): DataService & RecycleApi & { 
     })
   }
 
-  async function update(ctx: UserContext | null, table: TableDef, id: string, changesIn: Record<string, QueryValue>, opts: { ifModifiedOn?: string } = {}): Promise<JsonRow> {
+  /**
+   * Column merge (a change made offline, sent later; docs/plan/personal-spec.md section 5): the row changed since the
+   * caller saw it, but did it change in the columns the caller is changing? `base` holds, for each changed column, the
+   * value the caller saw. When every one of them is still the value on the server, the two changes do not overlap and
+   * both are kept. A changed column without a base value, or with another value on the server now, is an overlap.
+   * Values are compared as the caller gets them (after column security), so a base never tells what a hidden column holds.
+   */
+  function sameAsBase(ctx: UserContext | null, def: TableDef, existing: RawRow, columns: string[], base: Record<string, unknown>): boolean {
+    const now = rowOut(ctx, def, existing)
+    const same = (a: unknown, b: unknown): boolean => {
+      const x = a === undefined || a === '' ? null : a
+      const y = b === undefined || b === '' ? null : b
+      if (x === null || y === null) return x === y
+      if (typeof x === 'object' || typeof y === 'object') return JSON.stringify(x) === JSON.stringify(y)
+      if (String(x) === String(y)) return true
+      // the same number or the same moment written differently ("5" and 5, two spellings of one time)
+      if (typeof x !== 'boolean' && typeof y !== 'boolean' && String(x).trim() !== '' && String(y).trim() !== '' && Number(x) === Number(y)) return true
+      const tx = typeof x === 'string' && /^\d{4}-\d{2}-\d{2}/.test(x) ? Date.parse(x) : NaN
+      const ty = typeof y === 'string' && /^\d{4}-\d{2}-\d{2}/.test(y) ? Date.parse(y) : NaN
+      return Number.isFinite(tx) && tx === ty
+    }
+    return columns.length > 0 && columns.every((c) => Object.hasOwn(base, c) && Object.hasOwn(now, c) && same(JSON.parse(JSON.stringify(now[c] ?? null)), base[c]))
+  }
+
+  async function update(ctx: UserContext | null, table: TableDef, id: string, changesIn: Record<string, QueryValue>, opts: { ifModifiedOn?: string; base?: Record<string, unknown> } = {}): Promise<JsonRow> {
     const def = physical(table)
     checkWritableTable(def)
     const changes = asObject(changesIn, 'changes')
@@ -741,7 +765,8 @@ export function createDataService(deps: DataDeps): DataService & RecycleApi & { 
       const want = typeof opts.ifModifiedOn === 'string' ? Date.parse(opts.ifModifiedOn) : NaN
       if (!Number.isFinite(want)) throw new HttpError(422, 'invalid', 'ifModifiedOn must be an ISO date and time.', 'ifModifiedOn')
       const have = existing.modifiedOn instanceof Date ? existing.modifiedOn : existing.modifiedOn ? new Date(String(existing.modifiedOn)) : null
-      if (!have || have.getTime() !== want) throw versionConflict(ctx, def, id, existing)
+      // a newer save by anyone: refused, unless the caller sent what it saw and its columns are untouched (column merge)
+      if (!have || (have.getTime() !== want && !(opts.base && sameAsBase(ctx, def, existing, Object.keys(raw), opts.base)))) throw versionConflict(ctx, def, id, existing)
       // a millisecond window: values the database wrote itself (now()) carry microseconds the wire format drops
       versionGuard = and({ col: 'modifiedOn', op: 'ge', value: have.toISOString() }, { col: 'modifiedOn', op: 'lt', value: new Date(have.getTime() + 1).toISOString() })
     }

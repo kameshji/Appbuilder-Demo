@@ -594,7 +594,9 @@ export interface DataService {
    * opts.ifModifiedOn (optimistic concurrency): the row's modifiedOn the caller last saw (ISO time); when the row changed
    * since, 409 conflict (field 'modifiedOn', body member `current` = the row as the caller may see it, `changedBy`).
    */
-  update(ctx: UserContext | null, table: TableDef, id: string, changes: Record<string, QueryValue>, opts?: { ifModifiedOn?: string }): Promise<Record<string, QueryValue>>
+  /** opts.base (with ifModifiedOn): the values the caller saw in the columns it changes; when the row changed since but
+   *  not in those columns, the change is applied (column merge) instead of 409 */
+  update(ctx: UserContext | null, table: TableDef, id: string, changes: Record<string, QueryValue>, opts?: { ifModifiedOn?: string; base?: Record<string, unknown> }): Promise<Record<string, QueryValue>>
   delete(ctx: UserContext | null, table: TableDef, ids: string[]): Promise<number>
   /** opts.actorId (system context only): imported rows get createdBy = owner = that user */
   importCsv(ctx: UserContext | null, table: TableDef, csv: string, mode: 'append' | 'replace', opts?: { actorId?: string }): Promise<number>

@@ -140,6 +140,30 @@ describe('outbox', () => {
     expect(server.rows.get('r1')).toMatchObject({ Qty: 5, Note: 'x' })
   })
 
+  it('an update carries the values it was made from (for the column merge of the server), also across a restart; "keep mine" drops them', async () => {
+    const kv = new MemoryKV()
+    const server = fakeServer()
+    server.rows.set('r1', { id: 'r1', Qty: 1, Note: 'a', modifiedOn: 'v0' })
+    const first = await box(kv, server)
+    server.setOffline(true)
+    await first.o.add({ kind: 'update', table: 'Production', rowId: 'r1', environmentId: 'default', values: { Qty: 5 }, ifModifiedOn: 'old', base: { Qty: 1 } })
+    await first.o.flush()
+    // the page is closed and opened again while offline
+    const { o } = await box(kv, server)
+    const sent: unknown[] = []
+    server.script.push((r) => { sent.push({ ifModifiedOn: r.body.ifModifiedOn, base: r.body.base }); return null })
+    server.setOffline(false)
+    await o.flush()
+    expect(sent).toEqual([{ ifModifiedOn: 'old', base: { Qty: 1 } }])
+    // this fake server does not merge: the item is a conflict; the person keeps theirs
+    const [item] = o.list()
+    expect(item.status).toBe('conflict')
+    await o.keepMine(item.id)
+    server.script.push((r) => { sent.push({ ifModifiedOn: r.body.ifModifiedOn, base: r.body.base }); return null })
+    expect(await o.flush()).toEqual({ sent: 1 })
+    expect(sent[1]).toEqual({ ifModifiedOn: 'v0', base: undefined })
+    expect(server.rows.get('r1')).toMatchObject({ Qty: 5, Note: 'a' })
+  })
   it('conflict: use the server version drops the change', async () => {
     const { o, server } = await box()
     server.rows.set('r1', { id: 'r1', Qty: 1, modifiedOn: 'v0' })

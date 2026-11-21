@@ -1,7 +1,7 @@
 # Appbuilder Personal: specification
 
-Status: written 21 Nov 2026 on branch `claude/personal-edition-1f0fd5`; sections 3 and 14 rewritten the same day for the owner's decisions on licences. Packages P1 to P6 and two parts of P7 (pairing with the phone door, and the Android app) are built (sections 15 to 22). Everything else is planned.
-Every "default chosen, owner may change" is repeated in section 14 and in `docs/decisions.md` (D68 to D86).
+Status: written 21 Nov 2026 on branch `claude/personal-edition-1f0fd5`; sections 3 and 14 rewritten the same day for the owner's decisions on licences. Packages P1 to P6 and three parts of P7 (pairing with the phone door, the Android app, offline entry with sync) are built (sections 15 to 23). Everything else is planned.
+Every "default chosen, owner may change" is repeated in section 14 and in `docs/decisions.md` (D68 to D87).
 
 ## 1. Goal and non-goals
 
@@ -383,3 +383,9 @@ Still to build for P7: the phone app (Capacitor, Android) with the certificate p
 Built: `phone/android`, a native Android app with no runtime dependency besides Android. It pairs with the computer (address and code typed, the certificate's fingerprint compared by eye and then pinned), keeps the device token encrypted with a key in the phone's keystore, opens the session itself and shows the computer's pages in a web view that accepts only the pinned certificate.
 
 Checked on an emulated Android 15 with a real Electron as the computer: 8 of 8 checks pass, among them that the app does not talk to a computer with another certificate (spec check 2) and that removal on the computer ends the pairing on the phone (21 Nov 2026). The same checks passed once on a real phone (Samsung, Android 13) over the home network, driven over USB by script; nobody typed on the phone. That run found that the door picked a VPN adapter's address; fixed. NOT built: scanning the QR code, a release build with signing, offline use and sync (spec checks 3, 4, 6). Results and what was not verified: [docs/dev/personal.md](../dev/personal.md).
+
+## 23. Package P7, third part (P7c): offline entry and sync on the phone
+
+The suite's offline entry (an encrypted outbox on the device, sent in order, each change exactly once) works inside the phone app. Added: the column merge of section 5 (a change that waited carries the values it was made from; other columns changed on the computer are merged, the same column is a conflict the person resolves, nothing is ever overwritten silently), and removal of a phone now makes what it kept unreadable with any key given out again, and the app deletes it.
+
+Run in the app on an emulator and on a real phone over the home network (21 Nov 2026): a row entered while the computer was away arrived exactly once; different columns merged; the same column asked and kept the computer's value until "Keep mine". The conflict rules have their own tests against the database. NOT built: starting the app without the computer; deletes offline (so "deletes win only after the user confirms" has nothing to act on); offline use of tasks, notes, the clipboard and the assistant. Results and what was not verified: [docs/dev/personal.md](../dev/personal.md).

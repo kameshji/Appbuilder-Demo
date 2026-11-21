@@ -11,7 +11,8 @@
  *   3. the computer shows the phone's name; the person confirms or refuses there      POST /devices/pending/:id
  *   4. the phone collects its device token, once                                      POST /devices/claim
  *   5. with the token the phone opens a session whenever it needs one                 POST /devices/session
- * A device is removed on the computer (DELETE /devices/:id): its token and its session end at once.
+ * A device is removed on the computer (DELETE /devices/:id): its token and its session end at once, and the person's
+ * offline epoch is raised, so what the phone kept for offline use cannot be opened with any key given out again.
  *
  * A phone's session is the person's own, limited (phoneLimits, deviceRefusal): the Operator pass of the suite (no
  * maker route, no design route, nothing flagged pass: 'full') and no administrator route.
@@ -33,6 +34,7 @@ import { createSession } from '../auth.ts'
 import { requestSession } from '../identity/index.ts'
 import { qrSvg } from '../identity/qr.ts'
 import { personalFor } from '../personal/edition.ts'
+import { raiseOfflineEpoch } from '../offline.ts'
 
 export const DEVICES_FILE_NAME = 'devices.json'
 export const CODE_TTL_MS = 2 * 60_000
@@ -353,6 +355,10 @@ export function deviceRoutes(router: Router, services: CoreServices): void {
     await endSession(d)
     s.file.devices = s.file.devices.filter((x) => x !== d)
     save(s)
+    // what the phone kept for offline use (entries that wait, rows, drafts) was sealed with a key of the person's
+    // current epoch: a new epoch means no key the server gives out again opens it. This also empties the offline
+    // stores of the person's other devices; they fill again at their next use.
+    if (services.state.db) await raiseOfflineEpoch(services.state.db, d.userId, ctx.user!.user.id).catch(() => {})
     await services.meta.audit({ userId: ctx.user!.user.id, action: 'personal.phone.removed', details: { name: d.name } }).catch(() => {})
     return view(s)
   }, { auth: 'user', pass: 'full' })

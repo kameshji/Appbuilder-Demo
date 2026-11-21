@@ -20,6 +20,12 @@
  *      computer's pages as a paired phone (use only);
  *  N3. inside the app: the pages cannot read the device token or the session cookie; the menu is the phone's; building
  *      is refused; a text kept on the phone is on the computer;
+ *  O1. offline entry in the app: the computer goes away, a row is entered in an app that works offline, it waits on
+ *      the phone; when the computer is back it is sent exactly once;
+ *  O2. a row changed on the phone while offline and, in another column, on the computer meanwhile: both changes are
+ *      kept, nobody is asked;
+ *  O3. the same column changed on both: the app says the row changed on the computer, the computer's value stays
+ *      until the person decides, and "Keep mine" then puts the phone's value;
  *  N4. the token on the phone is not stored in the clear; closed and opened again, the app is in without a question;
  *  N5. removed on the computer: the app is out, says so, and keeps nothing of the pairing;
  *  N6. a computer with ANOTHER certificate at the same address: the app does not talk to it.
@@ -401,6 +407,150 @@ try {
   record('N3', 'inside the app: the pages can ask the app only to reconnect and cannot read the device token or the session cookie; the menu is the phone\'s; building is refused; a text kept in the app is on the computer',
     secrets.bridge === 'function' && !/abd_/.test(secrets.stored) && !/token/i.test(secrets.stored) && !/ab_session/.test(secrets.cookie) && secrets.nav.join(', ') === 'Home, Tasks, Notes, Clipboard, Assistant' && !secrets.paused && !secrets.addToHome && refusals.join() === '403,403,403,403' && !!kept,
     `the app's bridge: ${secrets.bridge}; device token in the page's storage: ${/abd_/.test(secrets.stored)}; session cookie readable by the page: ${/ab_session/.test(secrets.cookie)}; menu: ${secrets.nav.join(', ')}; page width ${secrets.width}; building: ${refusals.join(', ')}; clip on the computer: ${!!kept}; live updates paused: ${secrets.paused}; "add to your Home screen" hint shown: ${secrets.addToHome}`)
+
+  /* ================================================================ offline entry and sync, inside the app */
+  // an app that works offline, made on the computer (the phone could not make it): a form for new rows, and one to change a row
+  const mk = async (m, u, b) => { const res = await inPage(m, u, b); if (res.status !== 200) throw new Error(`${m} ${u}: ${res.status} ${JSON.stringify(res.data).slice(0, 200)}`); return res.data }
+  await mk('POST', '/tables', { displayName: 'Production', name: 'Production', columns: [{ displayName: 'Line', name: 'Line', type: 'text', required: true }, { displayName: 'Qty', name: 'Qty', type: 'number' }, { displayName: 'Code', name: 'Code', type: 'text' }] })
+  const node = (id, name, type, props) => ({ id, name, type, props, children: [] })
+  const logApp = await mk('POST', '/apps', { name: 'Production log', width: 360, height: 800 })
+  const logDef = (await mk('GET', `/apps/${logApp.id}`)).definition
+  logDef.dataSources = ['Production']
+  logDef.offline = { entry: true }
+  logDef.screens[0].children = [node('n_form', 'ProdForm', 'Form', { X: '=16', Y: '=16', Width: '=328', Height: '=420', DataSource: '="Production"', Mode: '=FormMode.New', Fields: '="Line,Qty,Code"', Columns: '=1' })]
+  await mk('PUT', `/apps/${logApp.id}`, { definition: logDef })
+  const editApp = await mk('POST', '/apps', { name: 'Production edit', width: 360, height: 800 })
+  const editDef = (await mk('GET', `/apps/${editApp.id}`)).definition
+  editDef.dataSources = ['Production']
+  editDef.offline = { entry: true }
+  editDef.screens[0].children = [
+    node('e_pick', 'Pick', 'TextInput', { X: '=16', Y: '=8', Width: '=328', Height: '=40', Default: '="Line 3"' }),
+    node('e_form', 'EditForm', 'Form', { X: '=16', Y: '=60', Width: '=328', Height: '=360', DataSource: '="Production"', Mode: '=FormMode.Edit', Item: '=LookUp(Production, Line = Pick.Value)', Fields: '="Line,Qty"', Columns: '=1' }),
+  ]
+  await mk('PUT', `/apps/${editApp.id}`, { definition: editDef })
+  await mk('POST', '/data/Production/rows', { values: { Line: 'Line 3', Qty: 120, Code: 'A' } })
+  await mk('POST', '/data/Production/rows', { values: { Line: 'Line 4', Qty: 7, Code: 'B' } })
+  const prodRows = async () => (await inPage('POST', '/query', { plan: { version: 2, table: 'Production' } })).data.rows
+  /**
+   * The computer goes away and comes back. Emulator: the tunnel to the computer is taken away (the session stays).
+   * Over the home network: phone access is switched off on the computer and on again (the door shuts; the phone's
+   * session ends with it and the app opens a new one when the computer is back).
+   */
+  const computerAway = async () => {
+    if (LAN) { await inPage('PUT', '/devices/access', { on: false }); return }
+    adb('reverse', '--remove', `tcp:${doorPort}`)
+    // taking the tunnel away does not close a connection that is already open: wait until one has gone idle and closed
+    // (the server closes an idle connection after a few seconds), and see that a request really fails
+    const gone = await until(async () => {
+      await sleep(8000)
+      return (await app.evaluate(() => fetch('/api/v1/status', { cache: 'no-store' }).then(() => false, () => true)).catch(() => true)) ? true : null
+    }, 90_000, 100)
+    if (!gone) throw new Error('The connection to the computer could not be taken away.')
+  }
+  const computerBack = async () => { if (LAN) await inPage('PUT', '/devices/access', { on: true }); else adb('reverse', `tcp:${doorPort}`, `tcp:${doorPort}`) }
+  const setField = (p, sel, v) => p.evaluate((s, value) => {
+    const el2 = document.querySelector(s)
+    el2.scrollIntoView({ block: 'center' })
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el2, value)
+    el2.dispatchEvent(new Event('input', { bubbles: true }))
+    el2.dispatchEvent(new Event('change', { bubbles: true }))
+  }, sel, v)
+  const openRunApp = async (p, id) => {
+    await p.evaluate((i) => { location.hash = '#u-' + i }, id)
+    await p.waitForSelector(`[data-testid="tab-pane-${id}"] [data-run-surface]`, { timeout: 90_000 })
+    await sleep(1500)
+  }
+  const bar = (p) => p.evaluate(() => ({ text: document.querySelector('[data-testid="connection-bar"]')?.textContent ?? '', count: document.querySelector('[data-testid="outbox-count"]')?.textContent ?? '', button: document.querySelector('[data-testid="outbox-button"]')?.textContent ?? '' })).catch(() => ({ text: '', count: '', button: '' }))
+  // the app notices that the computer is away when a request fails: at the latest when something is saved
+  const saysOffline = (p, ms = 30_000) => until(async () => (/offline/i.test((await bar(p)).text) ? true : null), ms, 500)
+  const waitingCount = (p, n) => until(async () => ((await bar(p)).count === String(n) ? true : null), 30_000, 500)
+  /** after the computer came back: the app's pages again (over the home network the app opened a new session and loaded them anew) */
+  const pagesBack = async (id) => {
+    if (LAN) { await sleep(4000); app = await appPage(DOOR_ON_PHONE) }
+    if (!app) throw new Error('The app did not come back to the computer\'s pages.')
+    await app.waitForSelector('[data-testid="portal-root"]', { timeout: 120_000 })
+    await openRunApp(app, id)
+    return app
+  }
+  const outboxEmpty = (p) => until(async () => { const b = await bar(p); return !b.count && !/needs you/.test(b.button) ? true : null }, 120_000, 1000)
+
+  /* ---------------------------------------------------------------- O1. a row entered while the computer is away */
+  await openRunApp(app, logApp.id)
+  const sw = await app.evaluate(async () => ({ supported: 'serviceWorker' in navigator, registered: 'serviceWorker' in navigator ? !!(await navigator.serviceWorker.getRegistration().catch(() => null)) : false }))
+  await setField(app, '[data-testid="control-ProdForm"] [id$="-Line"]', 'Line 9')
+  await setField(app, '[data-testid="control-ProdForm"] [id$="-Qty"]', '42')
+  await computerAway()
+  await saysOffline(app, 6000)
+  await app.evaluate(() => document.querySelector('[data-testid="control-ProdForm"] [data-testid="form-save"]').click())
+  const waits1 = await waitingCount(app, 1)
+  const offline1 = await saysOffline(app)
+  await sleep(500)
+  shot('p7c-offline-waiting.png')
+  await computerBack()
+  const during1 = (await prodRows()).filter((x) => x.Line === 'Line 9').length
+  const page1 = await pagesBack(logApp.id)
+  const sent1 = await outboxEmpty(page1)
+  await sleep(1500)
+  const after1 = (await prodRows()).filter((x) => x.Line === 'Line 9')
+  // and nothing more arrives later (a second replay would make a second row)
+  await sleep(4000)
+  const later1 = (await prodRows()).filter((x) => x.Line === 'Line 9').length
+  record('O1', 'offline entry in the app: with the computer away a row entered in an app that works offline waits on the phone; when the computer is back it is there exactly once',
+    !!offline1 && !!waits1 && during1 === 0 && !!sent1 && after1.length === 1 && Number(after1[0].Qty) === 42 && later1 === 1,
+    `${LAN ? 'the computer\'s door shut and opened again (the phone\'s session ended with it)' : 'the connection taken away and given back'}; the app said offline: ${!!offline1}; waiting on the phone: ${!!waits1}; on the computer meanwhile: ${during1}; after: ${after1.length} row(s), Qty ${after1[0]?.Qty}; a little later: ${later1}; service worker in the app: ${sw.registered ? 'registered' : sw.supported ? 'not registered' : 'not available'}`)
+
+  /* ---------------------------------------------------------------- O2 and O3. the same row changed on both sides */
+  const editQty = '[data-testid="control-EditForm"] [id$="-Qty"]'
+  const editLine = '[data-testid="control-EditForm"] [id$="-Line"]'
+  const pick = async (p, line) => {
+    await setField(p, '[data-testid="control-Pick"] input', line)
+    const shown = await until(() => p.evaluate((s, l) => document.querySelector(s)?.value === l, editLine, line).catch(() => false), 30_000, 500)
+    if (!shown) throw new Error(`The edit form did not show ${line}.`)
+  }
+  const rowOf = async (line) => (await prodRows()).find((x) => x.Line === line)
+  // O2: the phone changes Qty, the computer changes Code
+  await openRunApp(app, editApp.id)
+  await pick(app, 'Line 3')
+  const row3 = await rowOf('Line 3')
+  await computerAway()
+  await saysOffline(app, 6000)
+  await setField(app, editQty, '111')
+  await app.evaluate(() => document.querySelector('[data-testid="control-EditForm"] [data-testid="form-save"]').click())
+  const waits2 = await waitingCount(app, 1)
+  await computerBack()
+  await mk('PATCH', `/data/Production/rows/${encodeURIComponent(row3.id)}`, { changes: { Code: 'changed on the computer' } })
+  const page2 = await pagesBack(editApp.id)
+  const sent2 = await outboxEmpty(page2)
+  await sleep(1500)
+  const merged = await rowOf('Line 3')
+  record('O2', 'a row changed on the phone while offline and, in another column, on the computer meanwhile: both changes are kept and nobody is asked',
+    !!waits2 && !!sent2 && Number(merged.Qty) === 111 && merged.Code === 'changed on the computer',
+    `waiting on the phone: ${!!waits2}; sent without a question: ${!!sent2}; the row now: Qty ${merged.Qty} (the phone's), Code "${merged.Code}" (the computer's)`)
+
+  // O3: both change Qty
+  await pick(app, 'Line 4')
+  const row4 = await rowOf('Line 4')
+  await computerAway()
+  await saysOffline(app, 6000)
+  await setField(app, editQty, '222')
+  await app.evaluate(() => document.querySelector('[data-testid="control-EditForm"] [data-testid="form-save"]').click())
+  const waits3 = await waitingCount(app, 1)
+  await computerBack()
+  await mk('PATCH', `/data/Production/rows/${encodeURIComponent(row4.id)}`, { changes: { Qty: 500 } })
+  const page3 = await pagesBack(editApp.id)
+  const asks3 = await until(async () => (/needs you/.test((await bar(page3)).button) ? true : null), 120_000, 1000)
+  const kept3 = Number((await rowOf('Line 4')).Qty)
+  await page3.evaluate(() => document.querySelector('[data-testid="outbox-button"]').click())
+  await page3.waitForSelector('[data-testid="outbox-panel"]', { timeout: 20_000 })
+  const status3 = await page3.evaluate(() => [...document.querySelectorAll('[data-testid="outbox-item"]')].map((e) => e.getAttribute('data-status')))
+  await sleep(600)
+  shot('p7c-conflict.png')
+  await page3.evaluate(() => document.querySelector('[data-testid="outbox-keep-mine"]').click())
+  const mine3 = await until(async () => (Number((await rowOf('Line 4')).Qty) === 222 ? true : null), 60_000, 1000)
+  record('O3', 'the same column changed on both: the app says the row changed on the computer and asks; the computer\'s value stays until the person decides; "Keep mine" then puts the phone\'s value',
+    !!waits3 && !!asks3 && kept3 === 500 && status3.join() === 'conflict' && !!mine3,
+    `the app asks: ${!!asks3} (${status3.join(', ') || 'no item'}); the computer's value meanwhile: ${kept3}; after "Keep mine": ${(await rowOf('Line 4')).Qty}`)
+  await page3.keyboard.press('Escape').catch(() => {})
 
   /* ---------------------------------------------------------------- N4. at rest; closed and opened again */
   const prefs = adb('shell', `run-as ${APP} cat shared_prefs/pairing.xml`)

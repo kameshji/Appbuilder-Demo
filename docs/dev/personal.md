@@ -1,6 +1,6 @@
 # Appbuilder Personal in the code
 
-Plan and decisions: [personal-spec.md](../plan/personal-spec.md), decisions D68 to D86. This page describes what is built (packages P1 to P6 and, of P7, pairing, the phone door and the Android app) and how it was checked. Everything else in the specification is not built.
+Plan and decisions: [personal-spec.md](../plan/personal-spec.md), decisions D68 to D87. This page describes what is built (packages P1 to P6 and, of P7, pairing, the phone door, the Android app, and offline entry with sync) and how it was checked. Everything else in the specification is not built.
 
 Appbuilder Personal is the same server and portal as the suite, started in another mode. The suite is unchanged when the mode is off.
 
@@ -147,6 +147,50 @@ Not verified, or not built:
 - macOS and Linux: not run. The packaging script is Windows only.
 - The licence key list of the build is empty in the repository; the packaged-copy check writes the test key into the copy it tests.
 
+## Package P7c: offline entry and sync on the phone
+
+### What was there, and what is new
+
+The suite already has offline entry (docs/dev/phone.md "Offline entry"): an app with **Works offline (entry)** on keeps new rows, changes and files in an encrypted outbox on the device when the server cannot be reached, sends them in order when it can, each exactly once (`Idempotency-Key`), and keeps chosen tables on the device for lists and lookups. That works unchanged inside the phone app. New in this part:
+
+- **Column merge** (`sameAsBase` in `server/core/data.ts`; section 5 of the specification). A change that waited on the device carries, next to the version it was made from, the values it saw in the columns it changes (`base`). When the row changed on the computer meanwhile but those columns still hold what the phone saw, both changes are kept and nobody is asked. When one of them holds something else, it is a conflict as before: nothing is overwritten, the computer's value stays, and the app's outbox shows the item with **Keep mine** and **Use the server's**. Without `base` (every save made online) nothing changes: a stale save is refused. Values are compared as the caller may see them; clocks are never compared, only whether the version is the same.
+- **Removing a phone** raises the person's offline epoch (`raiseOfflineEpoch` in `server/core/offline.ts`): the key that sealed what the phone kept is never given out again. The phone app, when it learns that it was removed (or the person chooses "Pair this phone again"), deletes the token, its key and everything the pages kept on the phone: entries that waited, kept rows, drafts, cookies, the page cache (`forgetEverything` in `MainActivity`).
+
+### What "offline" means in the app today
+
+The app shows the computer's pages. Once they are open, the connection may go: entries in an offline app are kept and sent later, also when the computer's door was shut and opened again (the app opens a new session by itself and the entries follow). **The app cannot start without the computer**: with the computer away at start it says so and offers to try again. Starting offline needs the pages inside the app and the data key in the phone's keystore; that is not built.
+
+### Tests and checks (P7c)
+
+| What | Where |
+|---|---|
+| The conflict rules against a real database: other columns merge; the same column is a conflict and nothing is overwritten, also for a part of a change; no base, an incomplete or malformed base: refused; what counts as the same value; changed and changed back; sent twice applied once; two phones at once; a deleted row is not brought back; a wrong clock decides nothing | `server/core/offline-merge.integration.test.ts` |
+| A waiting change carries its base, also across a restart; "keep mine" drops it | `src/phone/offline/outbox.test.ts` |
+| Removing a phone changes the offline key | `server/core/devices/devices.integration.test.ts` |
+| In the Android app: O1 a row entered while the computer is away arrives exactly once; O2 phone and computer change different columns of one row: both kept; O3 both change the same column: the app asks, the computer's value stays, "Keep mine" puts the phone's | `scripts/exit-check/personal-p7-android.mjs` |
+
+### Results (21 Nov 2026)
+
+| # | Check | Emulator (Android 15, tunnel taken away) | Real phone (Samsung, Android 13, home network, the computer's door shut and opened) |
+|---|---|---|---|
+| O1 | A row entered while the computer is away waits on the phone and is there exactly once afterwards | pass | pass |
+| O2 | Phone and computer change different columns of one row: both kept, nobody asked | pass | pass |
+| O3 | Both change the same column: the app asks, the computer's value stays, "Keep mine" puts the phone's | pass | pass |
+
+The real phone was driven over USB by script, with its owner's word; nobody typed on it. On it the harder path ran: shutting the door ends the phone's session, the app opens a new one by itself when the door is back, and the waiting entry is still sent once.
+
+Spec checks of P7 now: 3 (offline entry, then sync: rows appear once) pass in the app; 4 (each conflict rule has a test) pass for column merge and overlap; "deletes win only after the user confirms" is NOT built, because a delete is never made offline (the suite refuses deletes without the server); 5 (removing a device makes its stored data undecryptable) pass as far as the computer can make it so: no key for that data is given out again, and the app deletes it at its next contact. A phone that never comes back keeps what it has, readable only while its page still holds the key in memory.
+
+Not verified, or not built:
+- **Starting the app without the computer** (cold start offline): not built. The service worker of the pages does not register inside the app (seen in the check), so the pages cannot come from the phone itself yet.
+- **Deletes offline**, approvals, automations and anything that is not a new row, a change or a file: not offline (as in the suite).
+- Tasks, notes, the clipboard and the assistant do not work offline: only apps with "Works offline (entry)" on do. The person switches that on per app, on the computer.
+- "The computer goes away" was made by taking away the emulator's tunnel, and over the home network by shutting the computer's door. Switching Wi-Fi off on the phone, walking out of range, the computer asleep, and a phone that was closed while entries waited were not tried in the app (the last one is covered for the outbox itself by its own test).
+- A file (photo) entered offline in the app was not tried here (the suite's own check covers it in a browser).
+- The merge compares values, not edits: if the computer changed a column and changed it back, the phone's change of that column is applied. That is intended and tested; it is not a history.
+- Column merge is in the suite's data service, so every app with offline entry gets it, not only Personal. The suite's own phone check (`scripts/exit-check/p2-phone.mjs`) was rerun after this change and passes 124 of 124 with Edge (`CHROME_PATH` set to Edge). With this computer's Chrome it stops at its service worker step, on the untouched main code as well, so that is this computer's browser and not this change.
+- One existing test (`server/core/tasks/tasks.integration.test.ts`, the reminder of a repeating task) failed once in a full run by one millisecond (1799999 for 1800000) and passed four times in a row afterwards. Not caused by this work; not fixed.
+
 ## Package P7b: the Android phone app
 
 ### What it is
@@ -196,7 +240,7 @@ Not verified, or not built:
 - "Add files" from the phone, downloads from the pages, the back button, rotation, a call or another app in between, low memory: not tried. Downloads are not handled (nothing happens).
 - Camera and microphone for the pages are refused; the pages' own QR and camera features do not work in the app.
 - The pages say "Kept on this device" on the Clipboard page also on the phone, where it means the computer. Not changed.
-- Offline use and sync are still not built: the app needs the computer.
+- (Offline entry and sync: see P7c above. The app still cannot start without the computer.)
 - The Gradle wrapper downloads Gradle and the Android build plugin from the internet at the first build.
 
 ## Package P7a: a paired phone that uses the workspace and never builds

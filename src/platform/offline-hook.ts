@@ -28,6 +28,8 @@ export interface QueuedWrite {
   values?: Record<string, QueryValue>
   /** update: the version the change was made from (409 when the row changed on the server since) */
   ifModifiedOn?: string
+  /** update: the values the change was made from, for the changed columns (the server merges a change of other columns) */
+  base?: Record<string, QueryValue>
   /** upload: the column and the file */
   column?: string
   file?: Blob

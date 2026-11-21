@@ -234,7 +234,8 @@ the outbox instead of failing; its optimistic row stays visible in this session.
   and writes nothing; creates carry their client-generated row id;
 - network failure / 5xx / 429 / 401: the item stays waiting and the replay stops (retried when the connection returns,
   after a queued write while online, and every 30 s);
-- 409 version conflict: `conflict` with the server's current row; **Keep mine** resends against the new version,
+- a queued change also carries `base`, the values it saw in the columns it changes: when the row changed on the server only in other columns, the server applies it (column merge, `sameAsBase` in `server/core/data.ts`) and there is no conflict;
+- 409 version conflict (the same column changed): `conflict` with the server's current row; **Keep mine** resends against the new version,
   **Use the server's** drops the change;
 - other 4xx (validation rules, required, permissions): `rejected` with the message; **Fix and resend** edits the
   values (new key revision), **Discard** drops it. Server rules always win.

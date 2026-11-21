@@ -103,6 +103,22 @@ export function deriveOfflineKey(secret: Buffer, userId: string, deviceId: strin
   return createHmac('sha256', secret).update(`appbuilder-offline-v1\u0000${userId}\u0000${deviceId}\u0000${epoch}`).digest('base64url')
 }
 
+/**
+ * Raises a person's offline epoch: the key their devices get from now on is another one, so what a device sealed with
+ * the old key is deleted by that device at its next contact and cannot be read with any key the server gives out again.
+ * Used by POST /offline/wipe and when a paired phone is removed (Appbuilder Personal, devices/index.ts).
+ */
+export async function raiseOfflineEpoch(d: SqlDb, userId: string, byUserId: string): Promise<{ epoch: number; wipedOn: string }> {
+  const st = await readState(d, userId)
+  const next: OfflineState = { epoch: st.epoch + 1, wipedOn: new Date().toISOString(), wipedBy: byUserId }
+  await d.exec(
+    `INSERT INTO "ab"."user_settings" (user_id, key, value, modified_on) VALUES ($1, $2, $3::jsonb, now())
+     ON CONFLICT (user_id, key) DO UPDATE SET value = EXCLUDED.value, modified_on = EXCLUDED.modified_on`,
+    [userId, OFFLINE_SETTING, JSON.stringify(next)],
+  )
+  return { epoch: next.epoch, wipedOn: next.wipedOn! }
+}
+
 export function offlineRoutes(router: ApiRouter, services: CoreServices & { config: ServerConfig }): void {
   let secret: Buffer | null = null
   // a separate key from the install's secret key (never the secret key itself)
@@ -120,14 +136,7 @@ export function offlineRoutes(router: ApiRouter, services: CoreServices & { conf
     const b = (ctx.body ?? {}) as { userId?: unknown }
     const target = typeof b.userId === 'string' && b.userId ? b.userId : me.user.id
     if (target !== me.user.id && !me.privileges.isAdmin) throw new HttpError(403, 'denied', 'Only an administrator can wipe the device data of another user.')
-    const d = db(services)
-    const st = await readState(d, target)
-    const next: OfflineState = { epoch: st.epoch + 1, wipedOn: new Date().toISOString(), wipedBy: me.user.id }
-    await d.exec(
-      `INSERT INTO "ab"."user_settings" (user_id, key, value, modified_on) VALUES ($1, $2, $3::jsonb, now())
-       ON CONFLICT (user_id, key) DO UPDATE SET value = EXCLUDED.value, modified_on = EXCLUDED.modified_on`,
-      [target, OFFLINE_SETTING, JSON.stringify(next)],
-    )
+    const next = await raiseOfflineEpoch(db(services), target, me.user.id)
     try {
       await services.install.audit({ userId: me.user.id, action: 'offline.wipe', environmentId: null, details: { user: target, epoch: next.epoch } })
     } catch {

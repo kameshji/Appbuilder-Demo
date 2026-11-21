@@ -376,7 +376,14 @@ describe.skipIf(!PG_URL)('phones in Appbuilder Personal (PostgreSQL, the phone l
     expect((await phone({ path: '/clipboard', cookie: d.cookie })).status).toBe(401)
     expect((await phone({ path: '/clipboard', cookie: s2.cookie })).status).toBe(200)
     expect((await h.admin.del('/devices/dev_nope')).status).toBe(404)
+    // what the phone kept for offline use is sealed with a key the computer derives; after the removal that key is never given out again
+    const keyBefore = (await phone({ method: 'POST', path: '/offline/key', body: { deviceId: 'phone-store-01' }, cookie: s2.cookie })).data
+    expect(keyBefore.key).toMatch(/^[\w-]{40,}$/)
+    expect((await h.admin.post('/offline/key', { deviceId: 'phone-store-01' })).data).toEqual(keyBefore)
     expect((await h.admin.del(`/devices/${d.deviceId}`)).status).toBe(200)
+    const keyAfter = (await h.admin.post('/offline/key', { deviceId: 'phone-store-01' })).data
+    expect(keyAfter.epoch).toBe(keyBefore.epoch + 1)
+    expect(keyAfter.key).not.toBe(keyBefore.key)
     expect((await phone({ path: '/clipboard', cookie: s2.cookie })).status).toBe(401)
     expect((await phone({ method: 'POST', path: '/devices/session', body: { deviceId: d.deviceId, token: d.token } })).status).toBe(401)
     // at most five phones

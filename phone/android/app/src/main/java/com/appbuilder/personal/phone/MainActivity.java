@@ -20,6 +20,7 @@ import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
+import android.webkit.WebStorage;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Button;
@@ -80,6 +81,28 @@ public class MainActivity extends Activity {
     public void onBackPressed() {
         if (web != null && web.getParent() != null && web.canGoBack()) web.goBack();
         else super.onBackPressed();
+    }
+
+    /**
+     * The pairing is over: the token and its key go (Vault), and so does everything the computer's pages kept on this
+     * phone: entries that waited to be sent, rows kept for offline use, drafts, cookies, the page cache.
+     */
+    private void forgetEverything() {
+        vault.clear();
+        try {
+            WebStorage.getInstance().deleteAllData();
+            CookieManager.getInstance().removeAllCookies(null);
+            CookieManager.getInstance().flush();
+            // the web view itself belongs to the main thread (this may be called from the network thread)
+            ui.post(() -> {
+                if (web != null) {
+                    web.clearCache(true);
+                    web.clearHistory();
+                }
+            });
+        } catch (Exception e) {
+            // the token is gone in any case
+        }
     }
 
     /* ------------------------------------------------------------------ small screens made in code */
@@ -265,14 +288,14 @@ public class MainActivity extends Activity {
             try {
                 String token = vault.token();
                 if (token.isEmpty()) {
-                    vault.clear();
+                    forgetEverything();
                     ui.post(() -> { if (at == screen) showSetup(getString(R.string.pair_again)); });
                     return;
                 }
                 PinnedClient.Answer r = PinnedClient.post(origin, pin, "/devices/session", new JSONObject().put("deviceId", vault.deviceId()).put("token", token).toString());
                 if (r.status == 401) {
                     // removed on the computer: nothing of this pairing stays here
-                    vault.clear();
+                    forgetEverything();
                     ui.post(() -> { if (at == screen) showSetup(getString(R.string.pair_again)); });
                     return;
                 }
@@ -292,7 +315,7 @@ public class MainActivity extends Activity {
         LinearLayout box = page(getString(R.string.app_name));
         text(box, why).setContentDescription("message");
         button(box, getString(R.string.try_again), (v) -> connect());
-        button(box, getString(R.string.pair_anew), (v) -> { vault.clear(); showSetup(""); });
+        button(box, getString(R.string.pair_anew), (v) -> { forgetEverything(); showSetup(""); });
     }
 
     @SuppressWarnings("SetJavaScriptEnabled")

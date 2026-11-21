@@ -859,6 +859,8 @@ export function createRemotePlatform(options: RemotePlatformOptions = {}): Platf
     const given = resolveKeys(def, changes)
     const typed: FxRecord = {}
     const payload: Record<string, QueryValue> = {}
+    /** the values this change starts from, for the changed columns (sent with a change that waits on the device) */
+    const seen: Record<string, QueryValue> = {}
     for (const [name, raw] of given) {
       const col = findColumn(def, name)!
       if (col.system || col.type === 'autonumber') continue
@@ -871,6 +873,7 @@ export function createRemotePlatform(options: RemotePlatformOptions = {}): Platf
       if (same) continue
       typed[name] = v
       payload[name] = convertOut(col, v)
+      seen[name] = before === undefined || before === null ? null : convertOut(col, before as never)
     }
     if (Object.keys(typed).length === 0) return existing!
     const op: Op = { seq: ++seq, kind: 'update', id, changes: typed, at: new Date(nowMs()) }
@@ -893,7 +896,9 @@ export function createRemotePlatform(options: RemotePlatformOptions = {}): Platf
     }
     // P2-A offline entry (see insertRow): the version check travels with the queued change
     const form = currentFormSubmit() // P3-D (see insertRow)
-    const queueUpdate = () => offlineHook()!.queue({ kind: 'update', table: def.name, rowId: id, values: payload, ...(ifModifiedOn ? { ifModifiedOn } : {}), ...(form ? { form } : {}) }, {
+    // a change that waits on the device also carries what it was made from: when the row changed meanwhile in other
+    // columns only, the server keeps both (column merge) instead of asking
+    const queueUpdate = () => offlineHook()!.queue({ kind: 'update', table: def.name, rowId: id, values: payload, ...(ifModifiedOn ? { ifModifiedOn, base: seen } : {}), ...(form ? { form } : {}) }, {
       done: (res) => applySaved(res as RowResponse),
       fail: (err) => rollback(e, op, 'update', [id], err),
     })

@@ -46,6 +46,8 @@ export interface ItemMeta {
 export interface ItemBody {
   values?: Record<string, unknown>
   ifModifiedOn?: string
+  /** update: the values the change was made from (column merge on the server) */
+  base?: Record<string, unknown>
   column?: string
   fileName?: string
   fileType?: string
@@ -92,6 +94,7 @@ export interface NewItem {
   appId?: string
   values?: Record<string, unknown>
   ifModifiedOn?: string
+  base?: Record<string, unknown>
   column?: string
   file?: Blob
   fileName?: string
@@ -196,6 +199,7 @@ export class Outbox {
     const body: ItemBody = {
       ...(n.values ? { values: n.values } : {}),
       ...(n.ifModifiedOn ? { ifModifiedOn: n.ifModifiedOn } : {}),
+      ...(n.base ? { base: n.base } : {}),
       ...(n.column ? { column: n.column } : {}),
       ...(n.file ? { fileName: n.fileName ?? 'file', fileType: n.file.type || 'application/octet-stream', fileSize: n.file.size } : {}),
       ...(n.label ? { label: n.label } : {}),
@@ -304,6 +308,8 @@ export class Outbox {
     const body = await this.bodyOf(it)
     const v = body.current?.modifiedOn
     const next: ItemBody = { ...body, ...(typeof v === 'string' ? { ifModifiedOn: v } : {}) }
+    // "keep mine" is the person's decision to put their value over the server's: no merge question any more
+    delete next.base
     delete next.error
     delete next.current
     it.rev++

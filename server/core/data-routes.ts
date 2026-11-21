@@ -73,7 +73,9 @@ export function dataRoutes(router: ApiRouter, services: CoreServices): void {
     ensureTableVisible(ctx.user!, t)
     const b = body(ctx)
     // ifModifiedOn: optimistic concurrency (a stale save answers 409 with the current row)
-    const opts = b.ifModifiedOn !== undefined && b.ifModifiedOn !== null ? { ifModifiedOn: b.ifModifiedOn as string } : undefined
+    // base (a change made offline): the values the caller saw in the columns it changes; untouched columns merge (data.ts)
+    const base = b.base && typeof b.base === 'object' && !Array.isArray(b.base) ? (b.base as Record<string, unknown>) : undefined
+    const opts = b.ifModifiedOn !== undefined && b.ifModifiedOn !== null ? { ifModifiedOn: b.ifModifiedOn as string, ...(base ? { base } : {}) } : undefined
     const key = idempotencyKeyOf(ctx)
     if (key) return idempotentWrite(services, ctx.user!, key, t.id, 'update', async () => ({ row: await services.data.update(ctx.user!, t, ctx.params.id, (b.changes ?? {}) as never, opts) }))
     return { row: await services.data.update(ctx.user!, t, ctx.params.id, (b.changes ?? {}) as never, opts) }
