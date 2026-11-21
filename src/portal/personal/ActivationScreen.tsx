@@ -9,7 +9,7 @@ import { platform } from '@/platform'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { errMsg } from '../kit'
-import { activate, fetchPersonal } from './api'
+import { activate, checkPersonalNow, fetchPersonal } from './api'
 
 export function ActivationScreen() {
   const [licenceId, setLicenceId] = useState('')
@@ -17,10 +17,12 @@ export function ActivationScreen() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [problem, setProblem] = useState('')
+  // null: not known yet; true: this copy carries its licence (nothing to type)
+  const [stamped, setStamped] = useState<boolean | null>(null)
 
   useEffect(() => {
     // why it is not activated, when the server knows (a licence entered before that could not be verified)
-    fetchPersonal().then((v) => setProblem(v.problem ?? ''), () => undefined)
+    fetchPersonal().then((v) => { setProblem(v.problem ?? ''); setStamped(v.stamped) }, () => setStamped(false))
   }, [])
 
   const submit = async (e: FormEvent) => {
@@ -37,8 +39,49 @@ export function ActivationScreen() {
     }
   }
 
+  const checkAgain = async () => {
+    setBusy(true)
+    setError('')
+    try {
+      const v = await checkPersonalNow()
+      if (v.activated) window.location.reload()
+      else {
+        setProblem(v.problem ?? 'The licence could not be checked yet.')
+        setBusy(false)
+      }
+    } catch (err) {
+      setError(errMsg(err))
+      setBusy(false)
+    }
+  }
+
+  if (stamped) {
+    return (
+      <div className="grid h-full place-items-center overflow-auto bg-canvas p-6 text-foreground" data-testid="activation-screen" data-stamped="true">
+        <div className="w-full max-w-md rounded-2xl border border-border bg-card p-7 shadow-xs">
+          <div className="mb-5 flex items-center gap-3">
+            <span className="grid size-10 place-items-center rounded-xl bg-primary text-primary-foreground"><Shapes className="size-5" /></span>
+            <div>
+              <h1 className="text-lg font-semibold tracking-tight">Checking your licence</h1>
+              <p className="text-xs text-muted-foreground">This copy carries its licence. It needs an internet connection to check it the first time.</p>
+            </div>
+          </div>
+          <p className="mb-4 rounded-md border border-border bg-muted px-3 py-2 text-xs text-muted-foreground" data-testid="activation-problem">{problem || 'The licence has not been checked yet.'}</p>
+          {error && <p className="mb-3 text-sm text-destructive" role="alert" data-testid="activation-error">{error}</p>}
+          <Button className="w-full" disabled={busy} onClick={() => void checkAgain()} data-testid="activation-check">
+            <KeyRound /> {busy ? 'Checking the licence...' : 'Check again'}
+          </Button>
+          <p className="mt-4 text-xs leading-relaxed text-muted-foreground">
+            Only the licence is checked online, now and at least once a week. Your tables, files, automations and their processing stay on this device.
+          </p>
+        </div>
+      </div>
+    )
+  }
+  if (stamped === null) return <div className="grid h-full place-items-center bg-canvas text-sm text-muted-foreground" data-testid="activation-screen" data-stamped="unknown">Starting...</div>
+
   return (
-    <div className="grid h-full place-items-center overflow-auto bg-canvas p-6 text-foreground" data-testid="activation-screen">
+    <div className="grid h-full place-items-center overflow-auto bg-canvas p-6 text-foreground" data-testid="activation-screen" data-stamped="false">
       <form onSubmit={submit} className="w-full max-w-md rounded-2xl border border-border bg-card p-7 shadow-xs">
         <div className="mb-5 flex items-center gap-3">
           <span className="grid size-10 place-items-center rounded-xl bg-primary text-primary-foreground"><Shapes className="size-5" /></span>

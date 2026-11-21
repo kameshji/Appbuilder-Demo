@@ -199,6 +199,8 @@ function DatabaseStep({ onDone, code, setCode }: { onDone(): void; code: string;
 function AdminStep({ code, setCode }: { code: string; setCode(v: string): void }) {
   const { fail } = useToast()
   const [askCode] = useState(() => !setupCodeOk(code))
+  // Appbuilder Personal: one person, so no talk of administrators and more people
+  const personal = usePlatform((s) => s.product?.kind === 'personal')
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -226,7 +228,7 @@ function AdminStep({ code, setCode }: { code: string; setCode(v: string): void }
   }
 
   return (
-    <GateFrame step={<Steps current={2} />} title="Create the administrator" subtitle="This account can manage connections, tables, roles and users. You can add more people afterwards.">
+    <GateFrame step={personal ? undefined : <Steps current={2} />} title={personal ? 'Create your sign-in' : 'Create the administrator'} subtitle={personal ? 'This is the one sign-in of this copy. Your data stays on this computer.' : 'This account can manage connections, tables, roles and users. You can add more people afterwards.'}>
       <form onSubmit={(e) => void submit(e)} className="grid gap-4" data-testid="setup-admin-form">
         {askCode && <SetupCodeField value={code} onChange={setCode} autoFocus />}
         <Field label="Your name" htmlFor="admin-name"><Input id="admin-name" autoFocus={!askCode} autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} data-testid="setup-admin-name" /></Field>
@@ -236,18 +238,35 @@ function AdminStep({ code, setCode }: { code: string; setCode(v: string): void }
         <NewPasswordFields password={password} confirm={confirm} onPassword={setPassword} onConfirm={setConfirm} email={email} idPrefix="admin-pw" labelNew="Password" />
         <FormError message={error} />
         <Button type="submit" disabled={!valid || busy} data-testid="setup-admin-create">
-          {busy ? <Spinner /> : <ShieldCheck />} {busy ? 'Creating...' : 'Create administrator and sign in'}
+          {busy ? <Spinner /> : <ShieldCheck />} {busy ? 'Creating...' : personal ? 'Create and sign in' : 'Create administrator and sign in'}
         </Button>
       </form>
     </GateFrame>
   )
 }
 
+/**
+ * The desktop shell opens the first run with the setup code in the address (?setup=XXXXXXXX): the person types no code.
+ * It is taken out of the address at once. Typed or given, the server checks it the same way.
+ */
+function setupCodeFromAddress(): string {
+  try {
+    const u = new URL(window.location.href)
+    const v = (u.searchParams.get('setup') ?? '').replace(/-/g, '').toUpperCase()
+    if (!u.searchParams.has('setup')) return ''
+    u.searchParams.delete('setup')
+    window.history.replaceState(null, '', u.pathname + u.search + u.hash)
+    return /^[A-Z0-9]{8}$/.test(v) ? v : ''
+  } catch {
+    return ''
+  }
+}
+
 export function SetupWizard() {
   const needsDatabase = usePlatform((s) => s.setup.needsDatabase)
   const [dbDone, setDbDone] = useState(false)
   // typed once, used by both steps (the server checks it on each)
-  const [code, setCode] = useState('')
+  const [code, setCode] = useState(setupCodeFromAddress)
   return (
     <div data-testid="setup-wizard" className="h-full">
       {needsDatabase && !dbDone ? <DatabaseStep onDone={() => setDbDone(true)} code={code} setCode={setCode} /> : <AdminStep code={code} setCode={setCode} />}

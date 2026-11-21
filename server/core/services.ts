@@ -12,7 +12,8 @@ import type {
 import { createPgDb, friendlyConnectionError, isPgError, withClient } from '../connectors/postgres/db.ts'
 import { flushAllFiles } from '../connectors/files/index.ts'
 import { createSecretBox, loadSecretKey } from './secrets.ts'
-import { withTableLimit, type CreationLimits } from './limits.ts'
+import { withPeopleLimit, withTableLimit, type CreationLimits } from './limits.ts'
+import { personalMode } from './personal/mode.ts'
 import { SCHEMA_VERSION, SchemaTooNewError, UnsuitableDatabaseError, createMetaStore } from './meta-store.ts'
 import { DEFAULT_ENVIRONMENT_ID, currentEnvironment, runInEnvironment } from './env-context.ts'
 import { orgContextFor } from '../../src/platform/orgsec.ts'
@@ -212,7 +213,7 @@ export function createServices(config: ServerConfig, opts: { env?: NodeJS.Proces
     return state.meta
   }
 
-  const environments = createEnvironmentManager({ install: () => state.install, workspaceDir: config.workspaceDir, max: maxEnvironments(procEnv) })
+  const environments = createEnvironmentManager({ install: () => state.install, workspaceDir: config.workspaceDir, max: personalMode(procEnv) ? 1 : maxEnvironments(procEnv) })
   // the data files folder is the current environment's (workspace/env/<id>/files); the ConnectionManager copies this
   // object per environment and connection, so each connector instance keeps the folder of its own environment
   const env: ConnectorEnv = {
@@ -350,7 +351,7 @@ export function createServices(config: ServerConfig, opts: { env?: NodeJS.Proces
       await db.close().catch(() => {})
       throw new HttpError(422, 'invalid', friendlyConnectionError(e, settings, password))
     }
-    const meta = withTableLimit(withTableCache(watchSessions(createMetaStore(db, secrets)), db), () => creationLimits()?.tables ?? null)
+    const meta = withPeopleLimit(withTableLimit(withTableCache(watchSessions(createMetaStore(db, secrets)), db), () => creationLimits()?.tables ?? null), () => creationLimits()?.people ?? null)
     const install = createInstallStore(db)
     let migration: MigrationSummary | undefined
     // a server upgrade: an install backup of the database as it is, before the first migration step (package J)

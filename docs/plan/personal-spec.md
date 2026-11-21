@@ -1,7 +1,7 @@
 # Appbuilder Personal: specification
 
-Status: written 21 Nov 2026 on branch `claude/personal-edition-1f0fd5`; sections 3 and 14 rewritten the same day for the owner's decisions on licences. Package P1 is built (section 15). Everything else is planned.
-Every "default chosen, owner may change" is repeated in section 14 and in `docs/decisions.md` (D68 to D78).
+Status: written 21 Nov 2026 on branch `claude/personal-edition-1f0fd5`; sections 3 and 14 rewritten the same day for the owner's decisions on licences. Packages P1 and P2 are built (sections 15 and 16). Everything else is planned.
+Every "default chosen, owner may change" is repeated in section 14 and in `docs/decisions.md` (D68 to D80).
 
 ## 1. Goal and non-goals
 
@@ -21,7 +21,8 @@ Every "default chosen, owner may change" is repeated in section 14 and in `docs/
 |---|---|---|---|
 | 1 | Desktop shell: starts the server on the device, shows the portal | `server/main.ts`, Electron | P1 (built) |
 | 2 | Personal mode: one-person navigation, activation, editions (Free / Hero / Super Hero), Free limits | portal shell, the licence client | P1 (built) |
-| 3 | Bundled database, first run without a console, installer | PostgreSQL binaries | P2 |
+| 3 | Bundled database, first run without a console, the licence in the copy, a packaged copy | PostgreSQL 16 programs | P2 (built) |
+| 3b | Installer, code signing, updater | needs the owner's certificate | P2b |
 | 4 | Whiteboard | Excalidraw (MIT), attachments | P3 |
 | 5 | Universal clipboard (text and files; history; send to phone) | attachments, notes | P4 |
 | 6 | In-app browser with separate profiles; social tabs | Electron `WebContentsView`, sessions | P5 |
@@ -53,18 +54,18 @@ Owner decisions of 21 Nov 2026 (later the same day; they supersede the first ver
 | Price | none | one-time | one-time |
 | Activation and a licence check at least once a week | yes | yes | yes |
 | Data and processing on the device | yes | yes | yes |
-| Tables | 5 * | no limit | no limit |
-| Flows (automations) | 3 * | no limit | no limit |
-| Whiteboards | 3 * | no limit | no limit |
+| Tables | 25 | no limit | no limit |
+| Flows (automations) | 10 | no limit | no limit |
+| Whiteboards | 3 | no limit | no limit |
 | Local sync (same Wi-Fi or cable) | yes | yes | yes |
 | Agent with Ollama or the user's own key | yes | yes | yes |
 | Templates marketplace | open | open | open, 10% off every asset |
 | Cloud flows, cloud sync, cloud backup (PHP gateway), each after consent | **no** | yes | yes |
-| Flows that can run in the cloud | 0 | 5 * | 25 * |
+| Flows that can run in the cloud | 0 | 8 | 40 |
 | Updates | yes, see O-U * | 2 years from purchase | for life |
 | Preview features | last | second | first |
 
-\* Numbers and the Free update rule are defaults chosen here; the owner has not given them (open decisions O-L and O-U). They live in one table in the code (`ENTITLEMENTS` in `server/core/personal/edition.ts`).
+The numbers are the owner's (21 Nov 2026). \* The update rule for Free is a default chosen here (open decision O-U). All of it lives in one table in the code (`ENTITLEMENTS` in `server/core/personal/edition.ts`).
 
 ### 3.2 Activation and the weekly check
 
@@ -76,13 +77,17 @@ Personal uses the suite's licence mechanism unchanged in kind (`server/core/lice
 - **A week without the licence service** (default chosen, owner may change, O-W): the install becomes **read-only** through the existing gate: reading, sign-in and export go on, changes are refused until a check succeeds. The person is not locked out of their own data. The same happens when the licence is suspended or used on a second install.
 - **An upgrade or downgrade** is a change of plan at the licence service; the install shows it at its next check ("Check now" in Settings > Edition). Nothing is deleted on a downgrade; the Free limits only stop new tables and flows.
 
-Built and tested in P1. Not built: buying a licence, the page where a person gets a licence id and key (a Free licence included), a public licence service address in the build (today `APPBUILDER_LICENCE_URL` must be set; the built-in key list is still empty), moving a licence to a new computer.
+**The licence is part of the copy (owner, 21 Nov 2026).** A person signs up on our web site (Free) or buys (Hero, Super Hero) and gets a download link by email. The download is the same code for everyone plus one small file made for that licence: the **stamp** (`desktop/licence/personal-licence.json`, made by `licence-service key stamp <licence> --out <file>`). It holds the licence id, a new install key and the edition, signed with the licence key. The copy activates itself with it at first run; the person types nothing. A stamped copy takes no other licence: manual activation is refused by the server, licence settings in the environment are ignored, and the edition in use is never above the stamp's nor above what the licence service says. **An upgrade is a new download** (the Super Hero copy), not a switch inside the product. A stamp that was edited, replaced by one signed with another key, or removed locks the copy with the reason. Manual activation (typing an id and a key) remains only in development runs without a stamp file.
+
+**What this does and does not give.** The owner asked that the licence check cannot be bypassed. On a computer the user controls, that cannot be promised by any design: the program files can be changed. What is built makes it need real effort: the stamp is signed, a packaged copy takes no setting from its environment (licence service address, trusted key, licence file, database, Node options), and the check runs on the server side of the product. What actually protects revenue is outside the device and must do its own checks: the licence service (one install per licence, weekly), the gateway (every cloud call), the marketplace (prices and purchases), and updates (only for licences that include them). Code signing (needs the owner's certificate) lets Windows show that the copy is ours and unchanged; it does not stop a person who chooses to run a changed copy.
+
+Built and tested in P1 and P2. Not built: the web site (sign-up, purchase, the email with the link), the step that puts a stamp into each download on the server, a public licence service address and the vendor's licence key in the build (today the key list in the repository is empty), moving a licence to a new computer.
 
 ### 3.3 Limits of the Free edition
 
 Enforced where things are stored, so every way of creating one is covered (Tables page, data model designer, templates, solution imports, auto apps): `server/core/limits.ts` for tables, `flows/store.ts` for flows. A new one beyond the limit is refused with `403 limit_reached`; existing ones can still be changed and deleted; rows are not limited. System tables of the core data model do not count. The sample tables seeded at first run count and can be deleted. Whiteboards get the same check when they exist (P3).
 
-Known gaps: limits are per environment and the environment pages still open by address, so a Free user could create a second environment (close this in P2 by refusing more than one environment in Personal). Restoring a backup can bring back more tables than the limit; nothing is removed, new ones are refused.
+Personal has one environment and one person: a second environment and a second sign-in are refused by the server (P2). Known gap: restoring a backup can bring back more tables than the limit; nothing is removed, new ones are refused.
 
 ### 3.4 Cloud features: one gate on the server
 
@@ -148,7 +153,7 @@ Local sync and cloud sync are **two features with separate switches, separate co
 
 ## 6. Cloud sync, cloud flows, cloud backup (Hero and Super Hero, through the PHP gateway)
 
-- One cloud endpoint, operated by us: **the PHP gateway** (owner, 21 Nov 2026; this settles D12 for Personal). It verifies the licence on every call, enforces the edition's amounts (cloud flows: Hero 5, Super Hero 25 by default) and stores per-licence data encrypted with a key derived on the device (the gateway cannot read row contents; cloud flows are the exception, see below). PHP limits what a cloud flow can do in one request; long-running flows need a scheduler on the gateway's host (to design in P9).
+- One cloud endpoint, operated by us: **the PHP gateway** (owner, 21 Nov 2026; this settles D12 for Personal). It verifies the licence on every call, enforces the edition's amounts (cloud flows: Hero 8, Super Hero 40) and stores per-licence data encrypted with a key derived on the device (the gateway cannot read row contents; cloud flows are the exception, see below). PHP limits what a cloud flow can do in one request; long-running flows need a scheduler on the gateway's host (to design in P9).
 - **Cloud backup:** the existing backup archive, passphrase-encrypted on the device, uploaded; restore downloads and uses the existing restore.
 - **Cloud sync:** the same change feed as local sync, relayed through the endpoint between the user's own devices, end-to-end encrypted.
 - **Cloud flows:** flows that must run while the PC is off (schedules, webhooks). They need the data they act on in readable form at the endpoint; the consent screen must say so plainly. Scope for the first version: schedule and webhook triggers, HTTP and notify steps, writes queued for the device. Anything more is a later decision.
@@ -252,15 +257,18 @@ Each package ends with: `npm run typecheck`, `npm run lint`, `npx vitest run` wi
 7. The portal window refuses to navigate to another origin and refuses new windows to another origin (the portal's own pop-outs stay allowed, with the same restrictions).
 8. A week without the licence service: read-only (reading and export go on); writable again at the next successful check.
 
-**P2. Bundled database, first run, installer**
-1. On a clean Windows user profile the installer installs, the first start creates the database and the one user without a console or a setup code typed by hand, and the portal opens signed in.
-2. Kill the shell with Task Manager: no PostgreSQL or server process remains after 10 seconds; the next start works.
-3. Power-off test (kill PostgreSQL mid-write, 20 times): the next start recovers every time.
-4. A second Windows user on the same PC gets their own data.
-5. Update from version N to N+1 keeps data; a failed update rolls back.
-6. Only one person and one environment can exist: creating a second sign-in or a second environment is refused by the server.
-7. First run asks for the licence (activation) after creating the database and the one user; without the internet it says so and waits.
-8. The updater offers a version only while the licence includes it (Hero: 2 years; Super Hero: for life).
+**P2. Bundled database, first run, the licence in the copy, a packaged copy (built; results in section 16)**
+1. First run with no console and no internet: the shell creates the database; the window asks only for a name, an email address and a password; then the copy waits for its licence check.
+2. With the licence service reachable the copy opens in the edition of its stamp; nothing is typed.
+3. One person, one environment, no other licence: a second sign-in, a second environment and manual activation are refused by the server.
+4. The database listens on loopback only; its password is generated on the device and stored sealed by the operating system.
+5. Quit: no server, supervisor or PostgreSQL process is left; the next start is signed in, activated, with the data.
+6. The shell killed: no server and no PostgreSQL after 10 seconds; the next start works.
+7. PostgreSQL killed while writing (3 times in the product, 20 times on a cluster of its own): every start recovers; no confirmed row is lost.
+8. The stamp edited: the copy is locked and says why; the original file opens it again.
+9. The same checks pass against a packaged copy (Electron, server, portal, dependencies and PostgreSQL in one folder).
+
+Moved to a later package (P2b), not built: the installer and its test on a clean Windows profile; a second Windows user on the same PC; the program's icon and version details; code signing; the updater and its check of the update entitlement (Hero 2 years, Super Hero for life); update from version N to N+1 with rollback.
 
 **P3. Whiteboard.** 0. Free: a whiteboard beyond the limit is refused by the server. 1. Draw, close, reopen: identical scene. 2. Two windows editing the same board: the second save is refused with the version conflict, nothing lost. 3. A 5 MB image embeds and survives backup and restore. 4. No network request leaves the device while drawing (checked in the browser's network log).
 
@@ -284,11 +292,13 @@ Each package ends with: `npm run typecheck`, `npm run lint`, `npx vitest run` wi
 |---|---|
 | O1 licence rule | Verified online by our service, at least once a week. "Offline" means data and processing stay on the device |
 | O2 before activation | The product does not let the user in |
-| O3 / cloud | Cloud features through our PHP gateway for Hero and Super Hero; none in Free |
+| O3 / cloud | Cloud features through our PHP gateway for Hero and Super Hero; none in Free. The gateway does its own checks |
 | O5 database | PostgreSQL 16 on the device; may change in a later update |
 | O9 agent | Bring your own key or Ollama |
 | O17 price | One-time price for Hero and for Super Hero; Free costs nothing |
-| new | Free: limits on tables, flows and whiteboards; marketplace open |
+| O-L numbers | Free: 25 tables, 10 flows, 3 whiteboards. Cloud flows: Hero 8, Super Hero 40 |
+| O-F Free licence | Sign-up on our web site; the download link comes by email |
+| new | The licence is part of the copy (a signed file in the download); an upgrade is a new download of the Super Hero copy |
 | new | Hero and Super Hero differ in cloud amounts, 10% marketplace discount (Super Hero), updates (life against 2 years) |
 | new | Preview features: Super Hero, then Hero, then Free |
 
@@ -296,10 +306,10 @@ Each package ends with: `npm run typecheck`, `npm run lint`, `npx vitest run` wi
 
 | # | Question | Default chosen |
 |---|---|---|
-| O-L | The numbers: Free limits (tables, flows, whiteboards) and cloud flows for Hero and Super Hero | 5 / 3 / 3; 5 and 25 |
 | O-W | After a week without a licence check: locked out, or read-only? | Read-only (reading and export go on), as in the suite |
 | O-U | Does Free get updates? Do security fixes reach a Hero install after its 2 years? | Free: yes, after the paid editions. Security fixes: yes, for everyone (recommended; an unpatched browser shell is a risk to the user) |
-| O-F | How does a person get a Free licence (sign-up with an email address, or a key handed out on the web site)? | Not decided; nothing built |
+| O-D | After an upgrade the person installs the Super Hero copy over the Hero one. Does it keep the data of the same Windows user (same folder), and what happens to the old licence? | Same user-data folder, so the data stays; the old licence is cancelled at the licence service by the shop |
+| O-S | Code signing certificate (without it Windows warns at every download) and who builds the per-licence downloads | Needs the owner |
 | O-G | The cloud gateway is PHP (D12 was open). Does the licence service move to PHP too, or stay the Node service that exists? | Stays as built; the gateway is a separate service |
 | O-N | Number of installs per licence; moving a licence to a new computer | One install; the service's duplicate rule (7 days, then the older install is read-only) |
 | O4 | Desktop shell | Electron (D68) |
@@ -323,3 +333,11 @@ All exit checks pass (21 Nov 2026, Windows 11, Electron 45.4.1 with Node 24.22.3
 Built: `server/core/personal/edition.ts` (activation, the three editions and what each allows, the lock before activation, consent, the cloud gate and its routes), `server/core/limits.ts` (table and flow limits), a 7-day validity for Personal plans in the licence client and service, the `cloud` route option and the activation lock in the router, `product`, `edition` and `activated` in `GET /status`, the activation screen, the one-person navigation and Settings > Edition in the portal, the Electron shell in `desktop/`, IPC shutdown in `server/main.ts`, `scripts/exit-check/personal-p1.mjs`.
 
 Not built in P1, although a reader might expect it: getting or buying a licence, a licence service address in the build, the updater's check of the update entitlement, a trimmed Admin console (the "Backups" entry opens the suite's whole console), the strict one-person and one-environment rules on the server, any real cloud feature (only the gate and three status routes exist), the PHP gateway.
+
+## 16. Package P2: what was built and how it was checked
+
+All nine exit checks pass (21 Nov 2026, Windows 11, Electron 45.4.1, PostgreSQL 16.11), in a development run and against a packaged copy. Results and what was not verified: [docs/dev/personal.md](../dev/personal.md).
+
+Built: `desktop/postgres.mjs` and `desktop/pg-supervisor.mjs` (the bundled PostgreSQL: created at first run, loopback only, started as a child so it ends with the shell, stopped cleanly on quit), the database settings sealed by the operating system, first run without a console (the setup code goes to the setup screen by the shell), `server/core/personal/stamp.ts` and `licence-service key stamp` (the licence in the copy), self-activation and the refusal of any other licence, one person and one environment on the server, a clean environment for the packaged copy's server, `scripts/personal/package.mjs` (a runnable folder), `scripts/exit-check/personal-p2.mjs`.
+
+Not built: see P2b in section 13, and the web site side (sign-up, purchase, email, stamping each download).

@@ -1,6 +1,6 @@
 # Appbuilder Personal in the code
 
-Plan and decisions: [personal-spec.md](../plan/personal-spec.md), decisions D68 to D78. This page describes what is built (package P1) and how it was checked. Everything else in the specification is not built.
+Plan and decisions: [personal-spec.md](../plan/personal-spec.md), decisions D68 to D80. This page describes what is built (packages P1 and P2) and how it was checked. Everything else in the specification is not built.
 
 Appbuilder Personal is the same server and portal as the suite, started in another mode. The suite is unchanged when the mode is off.
 
@@ -27,8 +27,8 @@ The plan names the edition: `personal-free`, `personal-hero`, `personal-superher
 ## Server: `server/core/personal/edition.ts`
 
 - **State.** `personalFor(services)` reads the licence client's current view on every call: activated (a valid answer for a Personal plan exists), the edition, its `ENTITLEMENTS`, the update dates, the consents. Nothing is cached, so a check, a lapse or an upgrade shows at once.
-- **The lock.** `personalLocked()` is called by the router for every route, before the session: in Personal and not activated, everything except `/status`, `/setup/*`, `/auth/*`, `GET /personal` and `POST /personal/activate` answers `403 activation_required`. The WebSocket endpoint is not covered (it carries nothing without the routes; close it in P2).
-- **Activation.** `POST /personal/activate { licenceId, installKey }` restarts the licence client with them and checks at once. Kept only when the service answers with a valid Personal licence for that id; otherwise the client goes back to what it had and the reason is returned. Audited (`personal.activated`, `personal.activation_failed`).
+- **The lock.** `personalLocked()` is called by the router for every route, before the session: in Personal and not activated, everything except `/status`, `/setup/*`, `/auth/*`, `GET /personal`, `POST /personal/activate` and `POST /personal/check` answers `403 activation_required`. The WebSocket endpoint is not covered (it carries nothing without the routes; close it in P2).
+- **Activation by hand** (development runs only; a copy with a stamp refuses it, see package P2). `POST /personal/activate { licenceId, installKey }` restarts the licence client with them and checks at once. Kept only when the service answers with a valid Personal licence for that id; otherwise the client goes back to what it had and the reason is returned. Audited (`personal.activated`, `personal.activation_failed`).
 - **A lapsed week, a suspended licence, a duplicate install:** the existing read-only gate (`503 licence_read_only`). The install stays "activated": reading and export go on.
 - **Limits** (`server/core/limits.ts`): `services.setCreationLimits()` gives the table and flow limits of the edition (null: none). Tables are checked in the meta store's `upsert` (a new id beyond the limit, system tables excepted), flows in the flow store's `insert`. `403 limit_reached`.
 - **The cloud gate.** A cloud route is registered with the route option `cloud: 'flows' | 'sync' | 'backup'`; the router refuses it before the handler: outside Personal `404` (before the session), then `403 activation_required`, Free `403 edition_required`, no consent `403 cloud_consent_required`. `cloudEndpoint(services, feature)` applies the same rule and is the only reader of `APPBUILDER_CLOUD_URL` (a test fails otherwise). Every route under `/personal/cloud/` must carry the option, and no other route may.
@@ -69,9 +69,87 @@ The portal only presents. Pages the navigation does not list (Security roles, So
 - The window: `sandbox`, `contextIsolation`, no Node integration, no preload, no `<webview>`. It stays on the server's origin; other web and mail links go to the system browser; other schemes are dropped. Permissions are granted only to the server's own pages and only from a short list.
 - `<user data>/desktop-state.json` holds the shell's pid, the server's pid and the origin (no secrets) for diagnostics and the exit check.
 
-Not there yet (package P2): the bundled database, a first run without a console (the setup code is printed where the shell was started), the installer, code signing, auto-update and its check of the update entitlement. Electron is a development dependency today; when it ships it becomes part of the product and its notices (Electron, Chromium, Node) must go into `THIRD-PARTY-NOTICES.md`.
+The bundled database, the first run and the packaged copy are described under package P2 below. Not there yet: the installer, code signing, auto-update and its check of the update entitlement. Electron is a development dependency today; when it ships it becomes part of the product and its notices (Electron, Chromium, Node) must go into `THIRD-PARTY-NOTICES.md`.
 
-## Tests and checks
+## Package P2: the bundled database, first run, the licence in the copy, a packaged copy
+
+### The licence in the copy: `server/core/personal/stamp.ts`
+
+A download is the same code for everyone plus `desktop/licence/personal-licence.json`, the **stamp**: `{ alg, keyId, payload, signature }` with the payload `{ v, product: 'appbuilder-personal', edition, licenceId, installKey, issuedAt }`, signed with the licence key. Made on the vendor's side by `licence-service key stamp <licence> --out <file>` (it issues a new install key for a `personal-*` licence and needs the signing key, as `serve` does).
+
+- The shell names the file to the server (`APPBUILDER_PERSONAL_LICENCE_FILE`); a packaged copy always does, so a missing file locks the copy instead of opening manual activation.
+- `edition.ts`: with a valid stamp the licence client starts with the stamp's id and key (the copy activates itself); `POST /personal/activate` answers `403 denied`; licence ids in the environment are ignored; the edition in use is the lower of the stamp's and the licence service's.
+- A stamp that does not verify (edited, another key, not a stamp, missing) means: not activated, with the reason; `POST /personal/check` does not help.
+- `desktop/licence/service.json` `{ "url": "https://..." }` is the licence service address of a build.
+- A packaged copy's server gets a clean environment (`serverEnv({ clean: true })` in `desktop/lib.mjs`): every `APPBUILDER_*`, `NODE_*` and `ELECTRON_*` variable of the shell's environment is dropped, then the shell's own decisions are added. So the licence service address, the trusted key, the licence file, the database and Node options cannot be set from outside.
+
+What this is not: protection against a person who changes the program files on their own computer. The files are readable text. The licence service, the gateway, the marketplace and the update server must each check the licence themselves.
+
+### One person, one environment
+
+`server/core/limits.ts` `withPeopleLimit`: in Personal the meta store refuses a second person (`403 limit_reached`); service accounts of flows do not count. `services.ts` creates the environment manager with a maximum of 1 in Personal.
+
+### The database: `desktop/postgres.mjs`, `desktop/pg-supervisor.mjs`
+
+- Programs: `desktop/vendor/pgsql/bin` in a packaged copy (`scripts/personal/package.mjs` copies bin, lib and share of a PostgreSQL 16 folder, without pgAdmin, StackBuilder, documentation, headers and message catalogues: about 80 MB); `APPBUILDER_PG_BIN` in development. Neither is in the repository.
+- Cluster: `<user data>/pgdata`, created at first run by `initdb` (UTF-8, `--locale=C`, ICU `und` so upper and lower work for every script, `scram-sha-256`). User and database are both `appbuilder`.
+- Password: generated on the device, written to `<user data>/database.json` sealed with Electron `safeStorage` (Windows DPAPI: readable only by the same Windows user) **before** the cluster is created.
+- Every start gives the settings that matter on the command line (`serverArgs`): the port, `listen_addresses=127.0.0.1`, `fsync=on`, `full_page_writes=on`, `synchronous_commit=on`, password authentication. An edited `postgresql.conf` cannot open it to the network.
+- The port is kept from the last start when it is still free; otherwise another free one is taken and stored.
+- **Lifetime.** The shell forks the supervisor (IPC). The supervisor starts `postgres` as its own child. Found by test: when the shell is killed, Windows ends its whole process tree at once, so the supervisor never gets to stop anything; a PostgreSQL started through `pg_ctl` is detached and stayed behind. As a child it ends with the tree, and the next start recovers as after a power cut. On a normal quit the shell stops the server, then tells the supervisor, which runs `pg_ctl stop -m fast`. `pg_ctl start` remains the fallback where `postgres` refuses to run (a process with administrator rights); then a killed shell can leave it running, and the next start stops it first.
+- Readiness is `pg_isready`, not an open port (a server that is recovering listens but refuses).
+- The server's backups use the bundled `pg_dump` and `pg_restore` (`APPBUILDER_PG_BIN`).
+- Development with an existing PostgreSQL still works: `APPBUILDER_DB_HOST` set and not packaged.
+
+### First run
+
+The shell gives the server a setup-code file in the user-data folder and, when the server says it needs its first sign-in, opens `/?setup=<code>`. The setup screen takes the code from the address, removes it from the address, and in Personal asks for a name, an email address and a password only ("Create your sign-in"). The setup routes stay loopback-only and the server checks the code as before.
+
+### A packaged copy: `scripts/personal/package.mjs`
+
+`node scripts/personal/package.mjs --pg <PostgreSQL 16 folder> [--stamp <file>] [--licence-url https://...]` makes `release-personal/Appbuilder Personal/Appbuilder Personal.exe` (about 605 MB unpacked: Electron 357, dependencies 150, PostgreSQL 80). The app is plain files under `resources/app` (the server runs as TypeScript by Electron's Node, so nothing is packed into an archive). Not an installer; not signed; Electron's icon and version details.
+
+### Tests and checks (P2)
+
+| What | Where | How |
+|---|---|---|
+| The stamp (sign, verify, every way it can be wrong), one person | `server/core/personal/personal.test.ts` | `npx vitest run server/core/personal` |
+| A stamped copy in a real install: self-activation, no other licence, never above the stamp or the licence, tampering, a second person and environment refused; `key stamp` | `server/core/personal/personal.integration.test.ts` | the same, with `APPBUILDER_TEST_DB` |
+| The database code with real PostgreSQL programs: first run, restart, stale server, 5 kills while writing, pg_ctl fallback, wrong password, foreign folder, the supervisor (shutdown, disconnect, broken pipes) | `desktop/postgres.test.ts` | `APPBUILDER_PG_BIN=<bin> npx vitest run desktop` (skipped without it) |
+| Environment of the packaged copy's server, database settings, setup code | `desktop/lib.test.ts` | `npx vitest run desktop` |
+| The product in a real Electron with the bundled database | `scripts/exit-check/personal-p2.mjs` | header of the script; `APP_EXE=<packaged exe>` runs it against a packaged copy |
+
+### Package P2 exit checks: results (21 Nov 2026, Windows 11, Electron 45.4.1, PostgreSQL 16.11)
+
+Each ran twice: a development run and against the packaged copy. All passed in both.
+
+| # | Check | Result |
+|---|---|---|
+| 1 | First run, no console, no internet: database created by the shell; only name, email and password asked; then waiting for the licence check | pass |
+| 2 | Licence service reachable: "Check again" opens the product in the stamp's edition, nothing typed | pass |
+| 3 | A second sign-in, a second environment and another licence refused by the server | pass |
+| 4 | Database on loopback only (the LAN address does not answer); password stored sealed | pass |
+| 5 | Quit: nothing left running; next start signed in, activated, data there | pass |
+| 6 | Shell killed: nothing left after 10 seconds (measured: about 25 ms); next start works | pass |
+| 7 | PostgreSQL killed while writing, 3 times in the product and 20 times on its own cluster: no confirmed row lost | pass |
+| 8 | Stamp edited: locked with the reason; the original opens it again | pass |
+| 9 | The same against a packaged copy | pass |
+
+Also run: the whole vitest suite against a cluster created with the shell's `initdb` settings (ICU). One existing identity test failed once in that run and passed twice when repeated on both clusters; it is not related to the database settings as far as could be seen.
+
+Not verified, or not built:
+- **No installer.** Nothing was installed on a clean Windows profile; the packaged folder ran from the worktree. A second Windows user on the same PC was not tried (the design gives each user their own folder and sealed password).
+- **Not signed.** No icon or version details of our own. Windows will warn.
+- **No updater**, so the update entitlement (Hero 2 years, Super Hero for life) is carried by the licence but checked nowhere.
+- A real power cut was not tried; killing the PostgreSQL process is the nearest thing a script can do. Sleep and resume, a full disk and anti-virus locks were not tried.
+- PostgreSQL with administrator rights (the `pg_ctl` fallback) was tested by forcing the fallback, not by running the product elevated.
+- The web site side does not exist: sign-up, purchase, the email, and the step that puts a stamp into each download.
+- macOS and Linux: not run. The packaging script is Windows only.
+- The licence key list of the build is empty in the repository; the packaged-copy check writes the test key into the copy it tests.
+
+## Package P1
+
+### Tests and checks (P1)
 
 | What | Where | How |
 |---|---|---|
@@ -81,7 +159,7 @@ Not there yet (package P2): the bundled database, a first run without a console 
 | Shell helpers and a real child process over IPC | `desktop/lib.test.ts` | `npx vitest run desktop` |
 | The window, in a real Electron, with a licence service of its own | `scripts/exit-check/personal-p1.mjs` | `npm run build`, then `node scripts/exit-check/personal-p1.mjs` (settings in its header; needs `PUPPETEER_CORE` and a sandbox PostgreSQL) |
 
-## Package P1 exit checks: results (21 Nov 2026, Windows 11, Electron 45.4.1 with Node 24.22.3)
+### Package P1 exit checks: results (21 Nov 2026, Windows 11, Electron 45.4.1 with Node 24.22.3)
 
 | # | Check (spec section 13) | Result | How |
 |---|---|---|---|

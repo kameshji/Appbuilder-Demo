@@ -268,12 +268,12 @@ try {
   await page.screenshot({ path: path.join(OUT, 'personal-edition-free.png') })
   // tables up to the limit, then refused by the server
   const tableResults = []
-  for (let i = 0; i < 8; i++) { const r = await inPage('POST', '/tables', { displayName: `Exit ${i}`, name: `ExitT${i}`, columns: [{ displayName: 'Title', type: 'text' }] }); tableResults.push(r.status === 200 ? '200' : `${r.status} ${r.data?.error?.code ?? ''}`.trim()) }
+  for (let i = 0; i < 30; i++) { const r = await inPage('POST', '/tables', { displayName: `Exit ${i}`, name: `ExitT${i}`, columns: [{ displayName: 'Title', type: 'text' }] }); tableResults.push(r.status === 200 ? '200' : `${r.status} ${r.data?.error?.code ?? ''}`.trim()) }
   const firstRefusal = tableResults.findIndex((x) => x !== '200')
   const limitOk = firstRefusal > 0 && tableResults.slice(firstRefusal).every((x) => x === '403 limit_reached')
   record(5, 'Free: cloud routes and consent refused by the server; Settings > Edition shows the limits; a table beyond the limit is refused',
-    freeCloud === '403 edition_required | 403 edition_required | 403 edition_required' && consent.status === 403 && consent.data?.error?.code === 'edition_required' && ed.name === 'Free' && /5 tables/.test(ed.tables ?? '') && /3 automations/.test(ed.flows ?? '') && ed.switches.length === 3 && ed.switches.every((s) => s === 'false/true') && ed.rows.every((r) => r === 'false') && limitOk,
-    `cloud: ${freeCloud}; consent: ${consent.status} ${consent.data?.error?.code}; edition "${ed.name}", ${ed.tables}, ${ed.flows}; switches ${ed.switches.join(' ')}; creating tables: ${tableResults.join(', ')}`)
+    freeCloud === '403 edition_required | 403 edition_required | 403 edition_required' && consent.status === 403 && consent.data?.error?.code === 'edition_required' && ed.name === 'Free' && /25 tables/.test(ed.tables ?? '') && /10 automations/.test(ed.flows ?? '') && ed.switches.length === 3 && ed.switches.every((s) => s === 'false/true') && ed.rows.every((r) => r === 'false') && limitOk,
+    `cloud: ${freeCloud}; consent: ${consent.status} ${consent.data?.error?.code}; edition "${ed.name}", ${ed.tables}, ${ed.flows}; switches ${ed.switches.join(' ')}; creating tables: ${firstRefusal} created, then ${[...new Set(tableResults.slice(firstRefusal))].join(", ")}`)
 
   /* ---------------------------------------------------------------- 6. upgrade to Super Hero; consent per feature, by clicking */
   await cli('plan', 'set', LIC.person.id, 'personal-superhero')

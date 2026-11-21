@@ -28,6 +28,18 @@ describe('the server environment', () => {
     // the caller's environment is not changed
     expect(base.APPBUILDER_HOST).toBe('0.0.0.0')
   })
+  it('a packaged copy takes no product setting from its environment; what the shell decides is all the server gets', () => {
+    const base = {
+      PATH: 'x', SystemRoot: 'C:\\Windows', APPBUILDER_LICENCE_URL: 'http://evil.test', APPBUILDER_LICENCE_PUBLIC_KEY: 'their key', APPBUILDER_LICENCE_ID: 'lic_x', APPBUILDER_LICENCE_KEY: 'abl_x',
+      APPBUILDER_PERSONAL_LICENCE_FILE: 'C:\\their\\stamp.json', APPBUILDER_LICENCE_TEST_CLOCK_FILE: 'C:\\clock', APPBUILDER_CLOUD_URL: 'https://their.cloud', APPBUILDER_DB_HOST: 'db.evil.test',
+      APPBUILDER_PRODUCT: 'suite', appbuilder_secret_key: 'x', NODE_OPTIONS: '--require C:\\evil.js', NODE_PATH: 'C:\\evil', ELECTRON_RUN_AS_NODE: '1',
+    }
+    const env = serverEnv({ base, port: 40123, workspaceDir: '/w', clean: true, extra: { APPBUILDER_DB_HOST: '127.0.0.1', APPBUILDER_DB_PORT: 5999, APPBUILDER_PERSONAL_LICENCE_FILE: '/app/licence.json', APPBUILDER_DB_SSL: null } })
+    expect(Object.keys(env).filter((k) => /^(APPBUILDER_|NODE_|ELECTRON_)/i.test(k)).sort()).toEqual(['APPBUILDER_DB_HOST', 'APPBUILDER_DB_PORT', 'APPBUILDER_HOST', 'APPBUILDER_PERSONAL_LICENCE_FILE', 'APPBUILDER_PRODUCT', 'APPBUILDER_WORKSPACE'])
+    expect(env).toMatchObject({ PATH: 'x', SystemRoot: 'C:\\Windows', APPBUILDER_PRODUCT: 'personal', APPBUILDER_DB_HOST: '127.0.0.1', APPBUILDER_DB_PORT: '5999', APPBUILDER_PERSONAL_LICENCE_FILE: '/app/licence.json' })
+    // in development the same settings pass through
+    expect(serverEnv({ base, port: 40123, workspaceDir: '/w' })).toMatchObject({ APPBUILDER_LICENCE_URL: 'http://evil.test' })
+  })
   it('refuses the ports of an install that may already run here, and nonsense', () => {
     for (const p of [5174, 5433, 5432, 80, 0, 70000, 1.5, Number.NaN]) expect(() => serverEnv({ port: p, workspaceDir: '/w' }), String(p)).toThrow(/cannot be used/)
     expect(() => serverEnv({ port: 40123, workspaceDir: '' })).toThrow(/workspace/)

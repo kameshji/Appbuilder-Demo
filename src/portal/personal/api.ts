@@ -19,6 +19,8 @@ export interface Entitlements {
 export interface PersonalView {
   personal: boolean
   activated: boolean
+  /** this copy carries its licence: nothing to type, and it takes no other licence */
+  stamped: boolean
   edition: Edition
   editionLabel: string
   entitlements: Entitlements
@@ -34,6 +36,8 @@ export interface PersonalView {
 
 export const fetchPersonal = () => idCall<PersonalView>('GET', '/personal')
 export const activate = (licenceId: string, installKey: string) => idCall<PersonalView>('POST', '/personal/activate', { licenceId, installKey })
+/** asks the licence service now; works before activation (a copy with its licence inside that started offline) */
+export const checkPersonalNow = () => idCall<PersonalView>('POST', '/personal/check', {})
 export const setCloudConsent = (feature: CloudFeature, granted: boolean) => idCall<PersonalView>('PUT', '/personal/cloud-consent', { feature, granted })
 /** asks the licence service now (the same check that runs by itself); an upgrade bought a minute ago shows after it */
 export const checkLicenceNow = () => idCall<unknown>('POST', '/install/licence/check', {})

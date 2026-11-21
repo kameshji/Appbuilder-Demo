@@ -30,7 +30,9 @@
  * feature -> 403 cloud_consent_required.
  *
  *   GET  /api/v1/personal                        the signed-in person: activation, edition, entitlements, consent
- *   POST /api/v1/personal/activate               administrators: { licenceId, installKey }; works while not activated
+ *   POST /api/v1/personal/activate               administrators: { licenceId, installKey }; works while not activated;
+ *                                                refused in a stamped copy (stamp.ts: the licence is part of the copy)
+ *   POST /api/v1/personal/check                  administrators: ask the licence service now; works while not activated
  *   PUT  /api/v1/personal/cloud-consent          administrators: { feature, granted }; refused in Free
  *   GET  /api/v1/personal/cloud/<feature>/status the first cloud routes (each behind the gate)
  */
@@ -44,6 +46,9 @@ import { INSTALL_KEY_RE, LICENCE_ID_RE, PERSONAL_PLAN_PREFIX } from '../licence/
 import { licenceFor, startLicence, type StartLicenceOptions } from '../licence/index.ts'
 import type { LicenceView } from '../licence/client.ts'
 import { errText, log } from '../util.ts'
+import { licenceKeys } from '../licence/keys.ts'
+import { personalMode } from './mode.ts'
+import { STAMP_PROBLEM_TEXT, readStamp, type StampResult } from './stamp.ts'
 
 export type Edition = 'free' | 'hero' | 'superhero'
 export const EDITIONS: readonly Edition[] = ['free', 'hero', 'superhero']
@@ -64,13 +69,12 @@ export interface Entitlements {
 }
 
 /**
- * What each edition allows. One table, so a change of the offer is one edit. The numbers for Free and the cloud flow
- * counts are defaults chosen on 21 Nov 2026; the owner may change them.
+ * What each edition allows. One table, so a change of the offer is one edit. The numbers are the owner's (21 Nov 2026).
  */
 export const ENTITLEMENTS: Record<Edition, Entitlements> = {
-  free: { tables: 5, flows: 3, whiteboards: 3, cloud: false, cloudFlows: 0, marketplaceDiscountPercent: 0, previewRank: 3 },
-  hero: { tables: null, flows: null, whiteboards: null, cloud: true, cloudFlows: 5, marketplaceDiscountPercent: 0, previewRank: 2 },
-  superhero: { tables: null, flows: null, whiteboards: null, cloud: true, cloudFlows: 25, marketplaceDiscountPercent: 10, previewRank: 1 },
+  free: { tables: 25, flows: 10, whiteboards: 3, cloud: false, cloudFlows: 0, marketplaceDiscountPercent: 0, previewRank: 3 },
+  hero: { tables: null, flows: null, whiteboards: null, cloud: true, cloudFlows: 8, marketplaceDiscountPercent: 0, previewRank: 2 },
+  superhero: { tables: null, flows: null, whiteboards: null, cloud: true, cloudFlows: 40, marketplaceDiscountPercent: 10, previewRank: 1 },
 }
 
 export function editionOfPlan(plan: string | null | undefined): Edition | null {
@@ -79,6 +83,7 @@ export function editionOfPlan(plan: string | null | undefined): Edition | null {
   return (EDITIONS as readonly string[]).includes(e) ? (e as Edition) : null
 }
 export const planOfEdition = (e: Edition): string => PERSONAL_PLAN_PREFIX + e
+const RANK: Record<Edition, number> = { free: 0, hero: 1, superhero: 2 }
 
 export type CloudFeature = 'flows' | 'sync' | 'backup'
 export const CLOUD_FEATURES: readonly CloudFeature[] = ['flows', 'sync', 'backup']
@@ -93,7 +98,7 @@ export const CONSENT_REQUIRED_CODE = 'cloud_consent_required'
 export const ACTIVATION_FILE_NAME = 'personal-activation.json'
 export const PERSONAL_FILE_NAME = 'personal.json'
 
-export const personalMode = (env: NodeJS.ProcessEnv = process.env): boolean => env.APPBUILDER_PRODUCT?.trim().toLowerCase() === 'personal'
+export { personalMode }
 
 export interface ConsentRecord { at: string; userId: string; version: number }
 
@@ -101,7 +106,9 @@ export interface PersonalState {
   personal: boolean
   /** a valid licence answer for a Personal plan exists: the product lets people in */
   activated: boolean
-  /** the licence's edition; 'free' while not activated (nothing is usable then anyway) */
+  /** this copy carries its licence (stamp.ts): it activates itself and takes no other licence */
+  stamped: boolean
+  /** the edition in use; 'free' while not activated (nothing is usable then anyway) */
   edition: Edition
   entitlements: Entitlements
   licenceId: string | null
@@ -115,7 +122,7 @@ export interface PersonalState {
 
 const noConsent = (): Record<CloudFeature, ConsentRecord | null> => ({ flows: null, sync: null, backup: null })
 const NOT_PERSONAL: PersonalState = Object.freeze({
-  personal: false, activated: false, edition: 'free', entitlements: ENTITLEMENTS.free, licenceId: null, updatesUntil: null, updatesForLife: false, problem: null, consent: Object.freeze(noConsent()),
+  personal: false, activated: false, stamped: false, edition: 'free', entitlements: ENTITLEMENTS.free, licenceId: null, updatesUntil: null, updatesForLife: false, problem: null, consent: Object.freeze(noConsent()),
 }) as PersonalState
 
 /* ------------------------------------------------------------------ files in the workspace */
@@ -176,14 +183,21 @@ const withActivation = (env: NodeJS.ProcessEnv, a: Activation): NodeJS.ProcessEn
  * activation, unless the environment names its own (development). The suite gets `env` unchanged.
  */
 export function personalLicenceEnv(services: CoreServices, env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
-  if (!personalMode(env) || env.APPBUILDER_LICENCE_ID || env.APPBUILDER_LICENCE_KEY || env.APPBUILDER_LICENCE_KEY_FILE) return env
+  if (!personalMode(env)) return env
+  // a stamped copy uses the licence it carries and nothing else; a damaged stamp means no licence at all
+  const stamp = running.get(services)?.stamp ?? null
+  if (stamp) {
+    const { APPBUILDER_LICENCE_ID: _i, APPBUILDER_LICENCE_KEY: _k, APPBUILDER_LICENCE_KEY_FILE: _f, ...rest } = env
+    return stamp.ok ? withActivation(rest, stamp.stamp) : rest
+  }
+  if (env.APPBUILDER_LICENCE_ID || env.APPBUILDER_LICENCE_KEY || env.APPBUILDER_LICENCE_KEY_FILE) return env
   const a = readActivation(services)
   return a ? withActivation(env, a) : env
 }
 
 /* ------------------------------------------------------------------ the state of one server */
 
-interface Running { env: NodeJS.ProcessEnv; workspaceDir: string; consent: Record<CloudFeature, ConsentRecord | null>; licence?: Pick<StartLicenceOptions, 'clock' | 'transport'> }
+interface Running { env: NodeJS.ProcessEnv; workspaceDir: string; consent: Record<CloudFeature, ConsentRecord | null>; stamp: StampResult | null; licence?: Pick<StartLicenceOptions, 'clock' | 'transport'> }
 const running = new WeakMap<object, Running>()
 
 export interface StartPersonalOptions {
@@ -200,22 +214,28 @@ export function startPersonal(services: CoreServices, o: StartPersonalOptions = 
     return
   }
   const workspaceDir = services.config.workspaceDir
-  running.set(services, { env, workspaceDir, consent: readConsent(workspaceDir), licence: o.licence })
+  // APPBUILDER_PERSONAL_LICENCE_FILE: the licence stamped into this copy (the desktop shell names the file it ships)
+  const stamp = readStamp(env.APPBUILDER_PERSONAL_LICENCE_FILE?.trim(), licenceKeys(env).keys)
+  running.set(services, { env, workspaceDir, consent: readConsent(workspaceDir), stamp, licence: o.licence })
   // the Free edition's limits on tables and flows, enforced where they are stored (limits.ts)
   services.setCreationLimits(() => {
     const s = personalFor(services)
-    return s.activated ? { tables: s.entitlements.tables, flows: s.entitlements.flows } : null
+    // one person, always; tables and flows by the edition once activated (before that nothing can be created anyway)
+    return { tables: s.activated ? s.entitlements.tables : null, flows: s.activated ? s.entitlements.flows : null, people: 1 }
   })
-  log('info', 'Appbuilder Personal: the licence decides the edition; not usable until activated.')
+  log('info', `Appbuilder Personal: ${stamp ? (stamp.ok ? `this copy carries the licence ${stamp.stamp.licenceId} (${EDITION_LABEL[stamp.stamp.edition]})` : STAMP_PROBLEM_TEXT[stamp.problem]) : 'no licence in this copy (development): activation by hand'}.`)
 }
 
 function stateOf(r: Running, view: LicenceView | null): PersonalState {
-  const base: PersonalState = { ...NOT_PERSONAL, personal: true, consent: r.consent }
+  const base: PersonalState = { ...NOT_PERSONAL, personal: true, stamped: !!r.stamp, consent: r.consent }
+  if (r.stamp && !r.stamp.ok) return { ...base, problem: STAMP_PROBLEM_TEXT[r.stamp.problem] }
   if (!view || !view.configured) return { ...base, problem: null }
   const lic = view.licence
   if (!lic) return { ...base, problem: view.lastCheck?.error ? `The licence could not be verified: ${view.lastCheck.error}.` : view.problems[0] ?? 'The licence has not been verified yet.' }
-  const edition = editionOfPlan(lic.plan)
-  if (!edition) return { ...base, licenceId: lic.licenceId, problem: 'This licence is not an Appbuilder Personal licence.' }
+  const plan = editionOfPlan(lic.plan)
+  if (!plan) return { ...base, licenceId: lic.licenceId, problem: 'This licence is not an Appbuilder Personal licence.' }
+  // a stamped copy never runs above the edition it was made for (an upgrade is a new download), nor above the licence
+  const edition = r.stamp?.ok && RANK[r.stamp.stamp.edition] < RANK[plan] ? r.stamp.stamp.edition : plan
   return {
     ...base, activated: true, edition, entitlements: ENTITLEMENTS[edition], licenceId: lic.licenceId,
     // Hero: the licence service sets maintenanceUntil (two years from purchase); Super Hero: updates for life
@@ -238,7 +258,7 @@ export function allowedBeforeActivation(method: string, segments: readonly strin
   const first = segments[0]
   if (first === 'status' || first === 'setup' || first === 'auth') return true
   const key = `${method} /${segments.join('/')}`
-  return key === 'GET /personal' || key === 'POST /personal/activate'
+  return key === 'GET /personal' || key === 'POST /personal/activate' || key === 'POST /personal/check'
 }
 
 /** the router's check (every route): Personal and not activated -> the error to answer with, else null */
@@ -297,6 +317,7 @@ function cloudUrl(env: NodeJS.ProcessEnv): string | null {
 export interface PersonalView {
   personal: boolean
   activated: boolean
+  stamped: boolean
   edition: Edition
   editionLabel: string
   entitlements: Entitlements
@@ -314,7 +335,7 @@ export interface PersonalView {
 
 export function personalView(state: PersonalState, admin: boolean, licence: LicenceView | null = null): PersonalView {
   const v: PersonalView = {
-    personal: state.personal, activated: state.activated, edition: state.edition, editionLabel: EDITION_LABEL[state.edition], entitlements: state.entitlements,
+    personal: state.personal, activated: state.activated, stamped: state.stamped, edition: state.edition, editionLabel: EDITION_LABEL[state.edition], entitlements: state.entitlements,
     updatesUntil: state.updatesUntil, updatesForLife: state.updatesForLife, problem: state.problem,
     cloud: CLOUD_FEATURES.map((f) => ({ feature: f, label: CLOUD_FEATURE_LABEL[f], available: state.personal && state.activated && state.entitlements.cloud, consent: state.consent[f] })),
   }
@@ -351,6 +372,8 @@ export function personalRoutes(router: Router, services: CoreServices): void {
   router.add('POST', '/personal/activate', async (ctx) => {
     const r = running.get(services)
     if (!r) throw notPersonal()
+    // a stamped copy has its licence inside: it takes no other (an upgrade is a new download)
+    if (r.stamp) throw new HttpError(403, 'denied', 'This copy carries its own licence. To use another licence, download the copy made for it.')
     const b = (ctx.body ?? {}) as { licenceId?: unknown; installKey?: unknown }
     const licenceId = typeof b.licenceId === 'string' ? b.licenceId.trim() : ''
     const installKey = typeof b.installKey === 'string' ? b.installKey.trim() : ''
@@ -377,6 +400,13 @@ export function personalRoutes(router: Router, services: CoreServices): void {
     } finally {
       activating = false
     }
+  }, { auth: 'admin', noEnvironment: true })
+
+  /** asks the licence service now (also before activation: a stamped copy that started without the internet) */
+  router.add('POST', '/personal/check', async () => {
+    if (!running.get(services)) throw notPersonal()
+    await licenceFor(services)?.check()
+    return view(true)
   }, { auth: 'admin', noEnvironment: true })
 
   router.add('PUT', '/personal/cloud-consent', async (ctx) => {

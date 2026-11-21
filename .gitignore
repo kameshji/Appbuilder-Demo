@@ -3,3 +3,7 @@ dist
 *.local
 workspace/
 /release/
+# Appbuilder Personal: never commit the database programs or a licence of a copy
+desktop/vendor/
+desktop/licence/personal-licence.json
+/release-personal/

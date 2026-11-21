@@ -210,6 +210,9 @@ process.on('SIGTERM', () => void shutdown('SIGTERM'))
 // started by the desktop shell (desktop/main.mjs) as a child process with an IPC channel: the shell asks for a clean
 // stop with the message "shutdown" (Windows has no SIGTERM), and a shell that disappeared takes the server with it
 if (typeof process.send === 'function') {
+  // the shell reads this process's output through pipes; when the shell is killed they break, and a log line that
+  // cannot be written must not end the process before the clean shutdown below has run
+  for (const s of [process.stdout, process.stderr]) s.on('error', () => {})
   process.on('message', (m) => {
     if (m === 'shutdown') void shutdown('shutdown message')
   })

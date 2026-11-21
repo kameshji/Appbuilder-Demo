@@ -8,6 +8,7 @@
  * makes the install read-only (reading goes on) until it answers again.
  */
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import type { AddressInfo } from 'node:net'
 import type http from 'node:http'
@@ -23,6 +24,7 @@ import { createHandler, listen } from '../../licence-service/service.ts'
 import { openDb } from '../../licence-service/store.ts'
 import type { PgDb } from '../../connectors/postgres/db.ts'
 import { isSystemTableId } from '../../../src/platform/system-tables.ts'
+import { signStamp } from './stamp.ts'
 import { ACTIVATION_FILE_NAME, CLOUD_FEATURES, ENTITLEMENTS, PERSONAL_FILE_NAME, allowedBeforeActivation, cloudEndpoint, personalFor, personalLicenceEnv, startPersonal } from './edition.ts'
 
 setQuiet(true)
@@ -58,7 +60,7 @@ describe.skipIf(!PG_URL)('the suite (no APPBUILDER_PRODUCT) is unchanged', () =>
     expect(() => cloudEndpoint(h.app.services, 'sync')).toThrow(/Unknown API route/)
     // more tables than the Free edition allows
     for (let i = 0; i <= ENTITLEMENTS.free.tables!; i++) expect((await h.admin.post('/tables', { displayName: `S ${i}`, name: `SuiteT${i}`, columns: [{ displayName: 'Title', type: 'text' }] })).status, String(i)).toBe(200)
-  })
+  }, 120_000)
 })
 
 describe.skipIf(!PG_URL)('Appbuilder Personal: activation, editions, limits, the cloud gate, the weekly check (PostgreSQL)', () => {
@@ -212,6 +214,7 @@ describe.skipIf(!PG_URL)('Appbuilder Personal: activation, editions, limits, the
     const max = ENTITLEMENTS.free.tables!
     const have = ((await h.admin.get('/workspace')).data.tables as { id: string }[]).filter((t) => !isSystemTableId(t.id)).length
     expect(have).toBeLessThan(max - 1)
+    expect((await personal()).stamped).toBe(false)
     const ids: string[] = []
     for (let i = have; i < max; i++) {
       const t = await table(i)
@@ -345,11 +348,145 @@ describe.skipIf(!PG_URL)('Appbuilder Personal: activation, editions, limits, the
     expect(personalFor(h.app.services)).toMatchObject({ activated: true, edition: 'superhero' })
     expect((await write()).status).toBe(503)
 
+    // the check that the restart began against the stopped service may still be under way: let it finish first
+    await licenceFor(h.app.services)!.check()
     await startService()
     v = await licenceFor(h.app.services)!.check()
     expect(v.mode).toBe('ok')
     readOnlyGateFor(h.app.services).invalidate()
     expect((await write()).status).toBe(200)
     expect(await personal()).toMatchObject({ readOnly: false, problem: null })
+  }, 60_000)
+})
+
+describe.skipIf(!PG_URL)('Appbuilder Personal: a copy that carries its licence (stamp), one person, one environment (PostgreSQL)', () => {
+  let h: KernelHarness
+  let svcDbName = ''
+  let svcEnv: NodeJS.ProcessEnv = {}
+  let svcDb: PgDb
+  let server: http.Server | null = null
+  let env: NodeJS.ProcessEnv = {}
+  let licId = ''
+  let stampFile = ''
+  let keyDir = ''
+  const k = generateLicenceKey(PASS)
+  const out: string[] = []
+  const cli = async (...argv: string[]) => {
+    out.length = 0
+    const c = await runLicenceCli(argv, svcEnv, { out: (s) => { out.push(s) }, err: (s) => { out.push(s) } })
+    expect(c, out.join('\n')).toBe(0)
+    return out.join('\n')
+  }
+  const personal = async () => (await h.admin.get('/personal')).data
+  const restart = async () => {
+    startPersonal(h.app.services, { env })
+    await startLicence(h.app.services, { env: personalLicenceEnv(h.app.services, env) }).check()
+  }
+
+  beforeAll(async () => {
+    svcDbName = testDatabaseName('perssvc2')
+    await createDatabase(svcDbName)
+    const c = pgServer!
+    keyDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ab-stamp-'))
+    fs.writeFileSync(path.join(keyDir, 'licence.key'), k.privatePem)
+    svcEnv = {
+      APPBUILDER_LICENCE_DB_URL: `postgres://${encodeURIComponent(c.user)}:${encodeURIComponent(c.password)}@${c.host}:${c.port}/${svcDbName}`,
+      APPBUILDER_LICENCE_SIGNING_KEY: path.join(keyDir, 'licence.key'), APPBUILDER_LICENCE_KEY_PASSPHRASE: PASS,
+    }
+    await cli('migrate')
+    svcDb = openDb(svcEnv)
+    licId = /licence id (lic_[a-z0-9]+)/.exec(await cli('org', 'create', '--name', 'Stamped person', '--kind', 'lifetime', '--full', '1', '--operator', '0', '--plan', 'personal-hero'))![1]!
+    stampFile = path.join(keyDir, 'personal-licence.json')
+    // the file that goes into this person's download
+    expect(await cli('key', 'stamp', licId, '--out', stampFile)).toMatch(/Licence stamp for Stamped person/)
+    server = await listen(createHandler({ db: svcDb, key: loadSigningKey(k.privatePem, PASS) }), { host: '127.0.0.1', port: 0 })
+    env = { APPBUILDER_PRODUCT: 'personal', APPBUILDER_LICENCE_URL: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, APPBUILDER_LICENCE_PUBLIC_KEY: k.publicPem, APPBUILDER_PERSONAL_LICENCE_FILE: stampFile }
+    h = await startHarness('pers2', { env })
+    await licenceFor(h.app.services)!.check()
+  }, 120_000)
+
+  afterAll(async () => {
+    const s = server
+    await new Promise<void>((r) => { if (!s) return r(); s.close(() => r()); s.closeAllConnections() })
+    await svcDb?.close()
+    await h?.close()
+    if (svcDbName) await dropDatabase(svcDbName)
+    if (keyDir) fs.rmSync(keyDir, { recursive: true, force: true })
+  }, 120_000)
+
+  it('the stamp command only stamps Personal licences, and the file holds a signed payload, not a bare key', async () => {
+    const suite = /licence id (lic_[a-z0-9]+)/.exec(await cli('org', 'create', '--name', 'A company'))![1]!
+    const c = await runLicenceCli(['key', 'stamp', suite, '--out', path.join(keyDir, 'no.json')], svcEnv, { out: () => {}, err: (s) => { out.push(s) } })
+    expect(c).not.toBe(0)
+    expect(fs.existsSync(path.join(keyDir, 'no.json'))).toBe(false)
+    const f = JSON.parse(fs.readFileSync(stampFile, 'utf8'))
+    expect(Object.keys(f).sort()).toEqual(['alg', 'keyId', 'payload', 'signature'])
+    expect(JSON.parse(Buffer.from(f.payload, 'base64').toString('utf8'))).toMatchObject({ v: 1, product: 'appbuilder-personal', edition: 'hero', licenceId: licId })
+  })
+
+  it('activates itself: nothing is typed, nothing is stored in the workspace, and it takes no other licence', async () => {
+    expect((await new Client(h.base).get('/status')).data).toMatchObject({ product: 'personal', edition: 'hero', activated: true })
+    expect(await personal()).toMatchObject({ activated: true, stamped: true, edition: 'hero', licenceId: licId })
+    expect(fs.existsSync(path.join(h.tmp, ACTIVATION_FILE_NAME))).toBe(false)
+    expect((await h.admin.get('/workspace')).status).toBe(200)
+    const other = /licence id (lic_[a-z0-9]+)/.exec(await cli('org', 'create', '--name', 'Other', '--kind', 'lifetime', '--plan', 'personal-superhero'))![1]!
+    const key = /^(abl_\S+)$/m.exec(await cli('key', 'issue', other))![1]!
+    const r = await h.admin.post('/personal/activate', { licenceId: other, installKey: key })
+    expect([r.status, code(r)]).toEqual([403, 'denied'])
+    expect(r.data.error.message).toMatch(/carries its own licence/)
+    expect(await personal()).toMatchObject({ edition: 'hero', licenceId: licId })
+    // licence ids in the environment do not replace the stamp either
+    env = { ...env, APPBUILDER_LICENCE_ID: other, APPBUILDER_LICENCE_KEY: key }
+    await restart()
+    expect(await personal()).toMatchObject({ edition: 'hero', licenceId: licId })
+    delete env.APPBUILDER_LICENCE_ID
+    delete env.APPBUILDER_LICENCE_KEY
+    await restart()
+  })
+
+  it('never runs above the edition the copy was made for, nor above the licence', async () => {
+    await cli('plan', 'set', licId, 'personal-superhero')
+    expect((await h.admin.post('/personal/check')).data).toMatchObject({ edition: 'hero', entitlements: ENTITLEMENTS.hero })
+    await cli('plan', 'set', licId, 'personal-free')
+    expect((await h.admin.post('/personal/check')).data).toMatchObject({ edition: 'free', entitlements: ENTITLEMENTS.free })
+    await cli('plan', 'set', licId, 'personal-hero')
+    expect((await h.admin.post('/personal/check')).data).toMatchObject({ edition: 'hero' })
+  })
+
+  it('one person and one environment: a second sign-in and a second environment are refused by the server', async () => {
+    const u = await h.admin.post('/users', { name: 'Second Person', email: 'second@example.com', roleIds: ['role_maker'], password: 'second-password-1' })
+    expect([u.status, code(u)], JSON.stringify(u.data)).toEqual([403, 'limit_reached'])
+    expect(u.data.error.message).toMatch(/one person/)
+    expect((await h.q<{ n: number }>(`SELECT count(*)::int AS n FROM ab.users WHERE kind <> 'service'`))[0]!.n).toBe(1)
+    const e = await h.admin.post('/environments', { name: 'Second', type: 'sandbox' })
+    expect(e.status, JSON.stringify(e.data)).not.toBe(200)
+    expect((await h.q<{ n: number }>(`SELECT count(*)::int AS n FROM ab.environments`))[0]!.n).toBe(1)
+  })
+
+  it('a stamp that was edited, replaced or removed locks the copy; the original opens it again', async () => {
+    const good = fs.readFileSync(stampFile, 'utf8')
+    const f = JSON.parse(good)
+    const p = JSON.parse(Buffer.from(f.payload, 'base64').toString('utf8'))
+    const cases: [string, string | null, RegExp][] = [
+      ['Hero edited to Super Hero', JSON.stringify({ ...f, payload: Buffer.from(JSON.stringify({ ...p, edition: 'superhero' })).toString('base64') }), /changed after it was issued/],
+      ['signed with another key', JSON.stringify(signStamp(p, loadSigningKey(generateLicenceKey(PASS).privatePem, PASS))), /not issued for this version/],
+      ['not a stamp', '{"hello":"world"}', /damaged/],
+      ['not JSON', 'x', /damaged/],
+      ['removed', null, /cannot be read/],
+    ]
+    for (const [name, text, msg] of cases) {
+      if (text === null) fs.rmSync(stampFile)
+      else fs.writeFileSync(stampFile, text)
+      await restart()
+      const st = personalFor(h.app.services)
+      expect(st, name).toMatchObject({ activated: false, stamped: true })
+      expect(st.problem, name).toMatch(msg)
+      expect((await h.admin.get('/workspace')).status, name).toBe(403)
+      // and it still takes no licence by hand
+      expect((await h.admin.post('/personal/activate', { licenceId: licId, installKey: p.installKey })).status, name).toBe(403)
+    }
+    fs.writeFileSync(stampFile, good)
+    await restart()
+    expect(await personal()).toMatchObject({ activated: true, edition: 'hero', problem: null })
   }, 60_000)
 })

@@ -17,6 +17,8 @@
  *   seats set <org> [--full n] [--operator n] [--external n]
  *   payment record <org> --paid-until YYYY-MM-DD --reference <invoice or transfer reference>
  *   suspend <org> [--notice-days n] [--message <text>] | resume <org> | cancel <org> [--notice-days n]
+ *   key stamp <org> --out <file>            Appbuilder Personal: a new install key inside the signed licence file of
+ *                                           this person's download (needs the signing key, as serve does)
  *   checkins <org> [--limit n]
  *   install release <org> <install id>     an install that no longer exists (stops the duplicate flag)
  *   audit [--limit n]
@@ -30,6 +32,7 @@ import { randomBytes } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { generateLicenceKey, loadSigningKey, newInstallKey, newLicenceId } from '../core/licence/answer.ts'
 import { trustedKeyEntry } from '../core/update/release.ts'
+import { STAMP_PRODUCT, signStamp, type LicenceStamp } from '../core/personal/stamp.ts'
 import { createPublicKey } from 'node:crypto'
 import type { SqlDb } from '../core/contracts.ts'
 import { audit, getOrg, hashKey, migrate, openDb, orgOf, tables } from './store.ts'
@@ -107,7 +110,7 @@ async function needOrg(db: SqlDb, ref: string | undefined) {
 }
 
 /** the commands that need the database; returns the organisation id for the audit */
-async function run(db: SqlDb, argv: string[], io: Io): Promise<{ org: string | null; details: unknown }> {
+async function run(db: SqlDb, argv: string[], io: Io, env: NodeJS.ProcessEnv = process.env): Promise<{ org: string | null; details: unknown }> {
   const [group, sub] = argv
   const { args, o } = flags(argv.slice(group === 'org' || group === 'key' || group === 'plan' || group === 'seats' || group === 'payment' || group === 'install' ? 2 : 1))
   const now = new Date()
@@ -166,7 +169,21 @@ async function run(db: SqlDb, argv: string[], io: Io): Promise<{ org: string | n
         io.out(`${n} key(s) revoked for ${r.name}. Installs using them get "refused" and become read-only when their last valid answer runs out (at most 72 hours).`)
         return { org: r.id, details: { revoked: n, key: o.key ?? 'all' } }
       }
-      throw new UsageError('key issue | rotate | revoke <org> [--key <id>]')
+      if (sub === 'stamp') {
+        // Appbuilder Personal: the licence file that goes into this person's download (core/personal/stamp.ts)
+        const edition = r.plan.startsWith('personal-') ? r.plan.slice('personal-'.length) : ''
+        if (edition !== 'free' && edition !== 'hero' && edition !== 'superhero') throw new UsageError(`${r.name} has the plan "${r.plan}": only personal-free, personal-hero and personal-superhero licences get a stamp.`)
+        if (!o.out) throw new UsageError('key stamp <org> --out <file>')
+        const keyFile = env.APPBUILDER_LICENCE_SIGNING_KEY
+        if (!keyFile) throw new UsageError('Set APPBUILDER_LICENCE_SIGNING_KEY to the private key file made by "keygen" (and its passphrase).')
+        const signing = loadSigningKey(fs.readFileSync(keyFile, 'utf8'), passphrase(env))
+        const k = await issueKey(db, r.id)
+        const stamp: LicenceStamp = { v: 1, product: STAMP_PRODUCT, edition, licenceId: r.id, installKey: k.key, issuedAt: now.toISOString() }
+        fs.writeFileSync(o.out, JSON.stringify(signStamp(stamp, signing), null, 2) + '\n', { mode: 0o600 })
+        io.out(`Licence stamp for ${r.name} (${r.plan}) written to ${o.out}. It contains a new install key (${k.id}); put the file into this person's download and nowhere else.`)
+        return { org: r.id, details: { keyId: k.id, stamp: edition } }
+      }
+      throw new UsageError('key issue | rotate | revoke <org> [--key <id>]; key stamp <org> --out <file>')
     }
     case 'plan': {
       if (sub !== 'set') throw new UsageError('plan set <org> <plan>')
@@ -268,7 +285,7 @@ export async function runLicenceCli(argv: string[], env: NodeJS.ProcessEnv = pro
       }
       const label = argv.slice(0, cmd === 'org' || cmd === 'key' || cmd === 'plan' || cmd === 'seats' || cmd === 'payment' || cmd === 'install' ? 2 : 1).join(' ')
       try {
-        const r = await run(db, argv, io)
+        const r = await run(db, argv, io, env)
         await audit(db, label, r.org, true, r.details)
         return 0
       } catch (e) {

@@ -10,7 +10,9 @@ import { afterAll, describe, expect, it } from 'vitest'
 import type { MetaStore } from '../contracts.ts'
 import type { TableDef } from '../../../src/platform/contracts.ts'
 import { GRACE_MS, PERSONAL_GRACE_MS, graceFor, isPersonalPlan } from '../licence/answer.ts'
-import { withTableLimit } from '../limits.ts'
+import { withPeopleLimit, withTableLimit } from '../limits.ts'
+import { generateLicenceKey, loadSigningKey, signAnswer, trustedLicenceKey, type LicencePayload } from '../licence/answer.ts'
+import { STAMP_PRODUCT, readStamp, signStamp, verifyStamp, type LicenceStamp } from './stamp.ts'
 import { SYSTEM_TABLES } from '../../../src/platform/system-tables.ts'
 import {
   CLOUD_FEATURES, CONSENT_VERSION, EDITIONS, ENTITLEMENTS, PERSONAL_FILE_NAME, allowedBeforeActivation, cloudRefusal, editionOfPlan, personalLocked, personalMode, personalView,
@@ -26,7 +28,9 @@ describe('plans, editions and what each allows', () => {
     for (const e of EDITIONS) expect(editionOfPlan(planOfEdition(e))).toBe(e)
   })
   it('Free: limits and no cloud; Hero and Super Hero: no limits, cloud, and they differ only in cloud flows, discount and preview order', () => {
-    expect(ENTITLEMENTS.free).toMatchObject({ cloud: false, cloudFlows: 0, marketplaceDiscountPercent: 0, previewRank: 3 })
+    // the owner's numbers (21 Nov 2026)
+    expect(ENTITLEMENTS.free).toMatchObject({ tables: 25, flows: 10, whiteboards: 3, cloud: false, cloudFlows: 0, marketplaceDiscountPercent: 0, previewRank: 3 })
+    expect([ENTITLEMENTS.hero.cloudFlows, ENTITLEMENTS.superhero.cloudFlows]).toEqual([8, 40])
     for (const k of ['tables', 'flows', 'whiteboards'] as const) {
       expect(ENTITLEMENTS.free[k], k).toBeGreaterThan(0)
       expect(ENTITLEMENTS.hero[k], k).toBeNull()
@@ -54,7 +58,7 @@ describe('plans, editions and what each allows', () => {
 
 describe('before activation', () => {
   it('only status, setup, signing in and activation work', () => {
-    const ok: [string, string][] = [['GET', 'status'], ['POST', 'setup/admin'], ['POST', 'setup/database'], ['POST', 'auth/login'], ['GET', 'auth/session'], ['POST', 'auth/logout'], ['GET', 'personal'], ['POST', 'personal/activate']]
+    const ok: [string, string][] = [['GET', 'status'], ['POST', 'setup/admin'], ['POST', 'setup/database'], ['POST', 'auth/login'], ['GET', 'auth/session'], ['POST', 'auth/logout'], ['GET', 'personal'], ['POST', 'personal/activate'], ['POST', 'personal/check']]
     for (const [m, p] of ok) expect(allowedBeforeActivation(m, p.split('/')), `${m} ${p}`).toBe(true)
     const no: [string, string][] = [
       ['GET', 'workspace'], ['GET', 'tables'], ['POST', 'query'], ['GET', 'data/x/rows'], ['PUT', 'personal/cloud-consent'], ['GET', 'personal/cloud/sync/status'], ['POST', 'personal'],
@@ -70,7 +74,7 @@ describe('before activation', () => {
 describe('the cloud gate', () => {
   const state = (o: Partial<PersonalState>): PersonalState => {
     const edition = o.edition ?? 'free'
-    return { personal: true, activated: true, edition, entitlements: ENTITLEMENTS[edition], licenceId: 'lic_abcdef012345', updatesUntil: null, updatesForLife: false, problem: null, consent: { flows: null, sync: null, backup: null }, ...o }
+    return { personal: true, activated: true, stamped: false, edition, entitlements: ENTITLEMENTS[edition], licenceId: 'lic_abcdef012345', updatesUntil: null, updatesForLife: false, problem: null, consent: { flows: null, sync: null, backup: null }, ...o }
   }
   const given = { at: '2026-11-21T00:00:00.000Z', userId: 'u1', version: CONSENT_VERSION }
   const all = { flows: given, sync: given, backup: given }
@@ -155,6 +159,68 @@ describe('the limit on tables', () => {
     max = 1
     await meta.tables.upsert({ ...t('t4'), name: 'still editable' } as TableDef)
     await expect(meta.tables.upsert(t('t5'))).rejects.toMatchObject({ code: 'limit_reached' })
+  })
+})
+
+describe('the licence stamped into a copy', () => {
+  const PASS = 'test-passphrase-only'
+  const k = generateLicenceKey(PASS)
+  const signing = loadSigningKey(k.privatePem, PASS)
+  const trusted = [trustedLicenceKey(k.publicPem)]
+  const stamp = (o: Partial<LicenceStamp> = {}): LicenceStamp => ({ v: 1, product: STAMP_PRODUCT, edition: 'hero', licenceId: 'lic_abcdef012345', installKey: 'abl_' + 'a'.repeat(43), issuedAt: '2026-11-21T00:00:00.000Z', ...o })
+
+  it('verifies a file signed by a trusted key, also after it was stored as text', () => {
+    expect(verifyStamp(JSON.parse(JSON.stringify(signStamp(stamp(), signing))), trusted)).toEqual({ ok: true, stamp: stamp() })
+  })
+  it('refuses an edited edition, another key, a forged key id and a changed signature', () => {
+    const f = signStamp(stamp({ edition: 'free' }), signing)
+    const forged = { ...f, payload: Buffer.from(JSON.stringify(stamp({ edition: 'superhero' }))).toString('base64') }
+    expect(verifyStamp(forged, trusted)).toEqual({ ok: false, problem: 'bad-signature' })
+    const other = generateLicenceKey(PASS)
+    const theirs = signStamp(stamp({ edition: 'superhero' }), loadSigningKey(other.privatePem, PASS))
+    expect(verifyStamp(theirs, trusted)).toEqual({ ok: false, problem: 'untrusted-key' })
+    expect(verifyStamp({ ...theirs, keyId: f.keyId }, trusted)).toEqual({ ok: false, problem: 'bad-signature' })
+    expect(verifyStamp({ ...f, signature: Buffer.alloc(64).toString('base64') }, trusted)).toEqual({ ok: false, problem: 'bad-signature' })
+    // no trusted key in the build (the repository's key list is empty): nothing verifies
+    expect(verifyStamp(f, [])).toEqual({ ok: false, problem: 'untrusted-key' })
+  })
+  it('refuses a suite licence answer signed by the same key, and payloads of the wrong shape', () => {
+    const suite: LicencePayload = {
+      v: 1, licenceId: 'lic_abcdef012345', installId: 'ins_0123456789ab', status: 'active', plan: 'personal-superhero', kind: 'lifetime', seats: { full: 1, operator: 0, external: 0 },
+      paidUntil: null, maintenanceUntil: null, noticeDays: 0, readOnlyFrom: null, message: '', issuedAt: '2026-11-21T00:00:00.000Z', validUntil: '2026-11-24T00:00:00.000Z', serverTime: '2026-11-21T00:00:00.000Z', nonce: 'aaaaaaaaaaaaaaaaaaaa',
+    }
+    expect(verifyStamp(signAnswer(suite, signing), trusted)).toEqual({ ok: false, problem: 'other-product' })
+    const bad = (o: Record<string, unknown>) => verifyStamp(signStamp({ ...stamp(), ...o } as unknown as LicenceStamp, signing), trusted)
+    for (const o of [{ v: 2 }, { edition: 'ultra' }, { licenceId: 'x' }, { installKey: 'short' }, { issuedAt: 'never' }]) expect(bad(o), JSON.stringify(o)).toEqual({ ok: false, problem: 'bad-payload' })
+    for (const f of [null, 'text', 42, [], {}, { alg: 'ed25519' }, { alg: 'ed25519', keyId: trusted[0]!.id, payload: 'x'.repeat(20_000), signature: 'c' }]) expect(verifyStamp(f, trusted).ok).toBe(false)
+  })
+  it('no file named: no stamp (development); a named file that is missing or broken is a problem, never "no stamp"', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ab-stamp-'))
+    try {
+      expect(readStamp(undefined, trusted)).toBeNull()
+      expect(readStamp('', trusted)).toBeNull()
+      const file = path.join(dir, 'personal-licence.json')
+      expect(readStamp(file, trusted)).toEqual({ ok: false, problem: 'unreadable' })
+      fs.writeFileSync(file, '{broken')
+      expect(readStamp(file, trusted)).toEqual({ ok: false, problem: 'malformed' })
+      fs.writeFileSync(file, JSON.stringify(signStamp(stamp(), signing)))
+      expect(readStamp(file, trusted)).toMatchObject({ ok: true, stamp: { edition: 'hero' } })
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  })
+})
+
+describe('one person', () => {
+  it('a second person is refused; service accounts of flows are not people', async () => {
+    const rows: { id: string; kind?: string }[] = []
+    const meta = withPeopleLimit({ users: { list: async () => rows.slice(), insert: async (u: { id: string; kind?: string }) => { rows.push(u) } } } as unknown as MetaStore, () => 1)
+    const user = (id: string, kind?: 'service') => ({ id, name: id, email: `${id}@example.test`, roleIds: [], passwordHash: null, ...(kind ? { kind } : {}) }) as Parameters<MetaStore['users']['insert']>[0]
+    await meta.users.insert(user('svc1', 'service'))
+    await meta.users.insert(user('me'))
+    await expect(meta.users.insert(user('you'))).rejects.toMatchObject({ status: 403, code: 'limit_reached', message: expect.stringMatching(/one person/) })
+    await meta.users.insert(user('svc2', 'service'))
+    expect(rows.map((r) => r.id)).toEqual(['svc1', 'me', 'svc2'])
   })
 })
 

@@ -423,6 +423,8 @@ EXIT_DB_PORT=5435 PUPPETEER_CORE=<folder of puppeteer-core> node scripts/exit-ch
 
 It runs its own licence service, creates and drops the databases `appbuilder_exit_personal` and `appbuilder_exit_personal_lic`, keeps its user-data folder and screenshots under `.sandbox/personal-p1`, and never opens the system browser (links for it are only recorded). Details and results: [personal.md](personal.md).
 
+The bundled database and the packaged copy (package P2) need the PostgreSQL 16 programs: `APPBUILDER_PG_BIN=<bin folder> npx vitest run desktop` runs `desktop/postgres.test.ts` (skipped without it), and `APPBUILDER_PG_BIN=<bin folder> node scripts/exit-check/personal-p2.mjs` runs the product with its own database in a real Electron (`APP_EXE=<packaged exe>` for a copy made by `scripts/personal/package.mjs`).
+
 ## Known gaps
 
 - No component rendering tests in the repository, and no end-to-end browser tests inside `npm test`: the browser checks are the

@@ -1,31 +1,43 @@
 /**
- * Appbuilder Personal: the desktop shell (Electron main process). docs/plan/personal-spec.md section 4, package P1;
- * docs/dev/personal.md.
+ * Appbuilder Personal: the desktop shell (Electron main process). docs/plan/personal-spec.md section 4, packages P1
+ * and P2; docs/dev/personal.md.
  *
- *   npm run desktop            starts the server on this device and shows the portal in a window
+ *   npm run desktop            starts the database and the server on this device and shows the portal in a window
  *
- * What it does: one instance per user-data folder; a free loopback port; the server (server/main.ts) as a child
- * process run by Electron's own Node with APPBUILDER_PRODUCT=personal; one sandboxed window on the server's origin;
- * the window never leaves that origin (other links go to the system browser, web and mail addresses only); closing the
- * last window stops the server cleanly; a shell that dies takes the server with it (IPC disconnect).
+ * What it does: one instance per user-data folder; the bundled PostgreSQL through its supervisor process
+ * (desktop/pg-supervisor.mjs: created at first run, loopback only, a password generated here and sealed by the
+ * operating system); a free loopback port; the server (server/main.ts) as a child process run by Electron's own Node
+ * with APPBUILDER_PRODUCT=personal; one sandboxed window on the server's origin; the first run opens with the setup
+ * code already filled in (no console); the window never leaves that origin (other links go to the system browser, web
+ * and mail addresses only); quitting stops the server, then the database; a shell that dies takes both with it (IPC
+ * disconnect).
  *
- * Not here yet (package P2): the bundled database, first run without a console, the installer. Until then the
- * database comes from APPBUILDER_DB_* or the portal's setup screen, and the setup code is printed where the shell was
- * started.
+ * Files of a copy (next to this file):
+ *   vendor/pgsql/bin                 the PostgreSQL programs (scripts/personal/prepare-postgres.mjs puts them there)
+ *   licence/personal-licence.json    the licence stamped into this copy (server/core/personal/stamp.ts)
+ *   licence/service.json             { "url": "https://..." }: the licence service of this build
  *
  * Settings (development and tests):
  *   APPBUILDER_DESKTOP_USER_DATA   the user-data folder (default: Electron's per-user folder for this app)
  *   APPBUILDER_WORKSPACE           the workspace folder (default: <user data>/workspace)
+ *   APPBUILDER_PG_BIN              the PostgreSQL programs (default: vendor/pgsql/bin)
+ *   APPBUILDER_DB_HOST ...         an existing PostgreSQL instead of the bundled one (development only: ignored by a
+ *                                  packaged copy)
  *   APPBUILDER_DESKTOP_TEST=1      tests: the window is placed off the screen, never takes the focus, and links to the
  *                                  system browser are only recorded
  */
-import { app, BrowserWindow, Menu, session, shell } from 'electron'
+import { app, BrowserWindow, Menu, safeStorage, session, shell } from 'electron'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { externalAllowed, freePort, permissionAllowed, sameOrigin, serverEnv, serverOrigin, startServer, waitForServer } from './lib.mjs'
+import {
+  externalAllowed, freePort, loadDbSettings, permissionAllowed, safeStorageSealer, sameOrigin, saveDbSettings, serverEnv, serverOrigin, setupCodeFrom, startDatabase, startServer,
+  waitForServer,
+} from './lib.mjs'
+import { DB_NAME, DB_USER, binariesProblem, newPassword } from './postgres.mjs'
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const here = path.dirname(fileURLToPath(import.meta.url))
+const root = path.resolve(here, '..')
 const TEST = process.env.APPBUILDER_DESKTOP_TEST === '1'
 
 app.setName('Appbuilder Personal')
@@ -34,6 +46,7 @@ if (process.env.APPBUILDER_DESKTOP_USER_DATA) app.setPath('userData', path.resol
 
 let mainWindow = null
 let server = null
+let database = null
 let origin = ''
 let quitting = false
 const stateFile = () => path.join(app.getPath('userData'), 'desktop-state.json')
@@ -41,7 +54,7 @@ const externalLog = []
 
 function writeState(extra = {}) {
   // no secrets: where the shell's server listens, for diagnostics and the exit check
-  const state = { pid: process.pid, serverPid: server?.child.pid ?? null, origin, external: externalLog, ...extra }
+  const state = { pid: process.pid, serverPid: server?.child.pid ?? null, databasePid: database?.child.pid ?? null, origin, packaged: app.isPackaged, external: externalLog, ...extra }
   try {
     fs.mkdirSync(app.getPath('userData'), { recursive: true })
     fs.writeFileSync(stateFile(), JSON.stringify(state, null, 2))
@@ -54,6 +67,7 @@ const page = (title, body) => 'data:text/html;charset=utf-8,' + encodeURICompone
   `<!doctype html><meta charset="utf-8"><title>Appbuilder Personal</title><body style="font:14px system-ui,sans-serif;margin:0;display:grid;place-items:center;height:100vh;background:#f6f7f9;color:#1f2933"><div style="max-width:640px;padding:24px"><h1 style="font-size:18px;margin:0 0 8px">${title}</h1>${body}</div></body>`,
 )
 const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
+const pre = (lines) => `<pre style="white-space:pre-wrap;font-size:12px;background:#fff;border:1px solid #d9dde3;border-radius:8px;padding:12px">${lines.map(escapeHtml).join('\n')}</pre>`
 
 function openExternal(url) {
   if (!externalAllowed(url)) return
@@ -61,6 +75,11 @@ function openExternal(url) {
   if (TEST) writeState()
   else void shell.openExternal(url)
 }
+
+// tests run with windows nobody sees: timers and painting must not be slowed down there
+const WEB_PREFERENCES = { sandbox: true, contextIsolation: true, nodeIntegration: false, webviewTag: false, spellcheck: true, ...(TEST ? { backgroundThrottling: false } : {}) }
+// tests: a real, painted window (screenshots need one) that nobody sees and that never takes the focus
+const TEST_WINDOW = TEST ? { x: -20000, y: -20000, skipTaskbar: true, focusable: false, show: false } : {}
 
 /** every window and frame: stays on the server's origin; other web and mail links go to the system browser */
 function guard(contents) {
@@ -74,7 +93,7 @@ function guard(contents) {
   contents.on('will-redirect', block)
   contents.setWindowOpenHandler(({ url }) => {
     if (origin && sameOrigin(url, origin)) {
-      // the portal's own pop-outs (chat, an app in its own window): same origin, same restrictions
+      // the portal's own pop-outs (an app in its own window): same origin, same restrictions
       return { action: 'allow', overrideBrowserWindowOptions: { autoHideMenuBar: true, ...TEST_WINDOW, webPreferences: WEB_PREFERENCES } }
     }
     openExternal(url)
@@ -82,12 +101,6 @@ function guard(contents) {
   })
   contents.on('will-attach-webview', (event) => event.preventDefault())
 }
-
-// tests run with hidden windows: timers and painting must not be slowed down there
-const WEB_PREFERENCES = { sandbox: true, contextIsolation: true, nodeIntegration: false, webviewTag: false, spellcheck: true, ...(TEST ? { backgroundThrottling: false } : {}) }
-
-// tests: a real, painted window (screenshots need one) that nobody sees and that never takes the focus
-const TEST_WINDOW = TEST ? { x: -20000, y: -20000, skipTaskbar: true, focusable: false, show: false } : {}
 
 function createWindow() {
   mainWindow = new BrowserWindow({
@@ -99,34 +112,92 @@ function createWindow() {
   return mainWindow
 }
 
+const say = (stream) => (line) => (stream === 'err' ? process.stderr : process.stdout).write(line + '\n')
+
+/** the bundled database: its settings for the server, or null when an existing PostgreSQL is used (development) */
+async function startBundledDatabase() {
+  const userData = app.getPath('userData')
+  // a packaged copy always uses its own database: nothing in the environment points it elsewhere
+  if (!app.isPackaged && process.env.APPBUILDER_DB_HOST) return null
+  const binDir = (!app.isPackaged && process.env.APPBUILDER_PG_BIN) || path.join(here, 'vendor', 'pgsql', 'bin')
+  const problem = binariesProblem(binDir)
+  if (problem) throw new Error(problem)
+  const file = path.join(userData, 'database.json')
+  const dataDir = path.join(userData, 'pgdata')
+  const sealer = safeStorageSealer(safeStorage)
+  let settings = loadDbSettings(file, sealer)
+  if (!settings) {
+    if (fs.existsSync(path.join(dataDir, 'PG_VERSION'))) throw new Error('The database of this profile exists, but its password cannot be read (database.json is missing or was made by another Windows user). Nothing was changed.')
+    settings = { password: newPassword() }
+    // stored before the database is created: a crash in between must not leave a database nobody can open
+    saveDbSettings(file, settings, sealer)
+  }
+  database = startDatabase({
+    entry: path.join(here, 'pg-supervisor.mjs'), binDir, dataDir, logFile: path.join(userData, 'logs', 'postgres.log'),
+    port: settings.port, password: settings.password, onLine: (line, stream) => say(stream)(line),
+  })
+  const { port } = await database.ready
+  if (port !== settings.port) saveDbSettings(file, { ...settings, port }, sealer)
+  return {
+    APPBUILDER_DB_HOST: '127.0.0.1', APPBUILDER_DB_PORT: port, APPBUILDER_DB_NAME: DB_NAME, APPBUILDER_DB_USER: DB_USER, APPBUILDER_DB_PASSWORD: settings.password, APPBUILDER_DB_SSL: null,
+    // backups use the bundled pg_dump and pg_restore
+    APPBUILDER_PG_BIN: binDir,
+  }
+}
+
+/** the licence of this copy: the stamp file and the licence service address that ship with it */
+function licenceSettings() {
+  const out = {}
+  const stamp = path.join(here, 'licence', 'personal-licence.json')
+  // a packaged copy must carry its licence: a missing file locks it instead of opening manual activation
+  if (app.isPackaged || fs.existsSync(stamp)) out.APPBUILDER_PERSONAL_LICENCE_FILE = stamp
+  else if (!process.env.APPBUILDER_PERSONAL_LICENCE_FILE) out.APPBUILDER_PERSONAL_LICENCE_FILE = null
+  try {
+    const url = JSON.parse(fs.readFileSync(path.join(here, 'licence', 'service.json'), 'utf8')).url
+    if (typeof url === 'string' && url && (app.isPackaged || !process.env.APPBUILDER_LICENCE_URL)) out.APPBUILDER_LICENCE_URL = url
+  } catch {
+    // no address in this copy: the environment's (development), or activation says so
+  }
+  return out
+}
+
 async function start() {
   const win = createWindow()
   await win.loadURL(page('Starting...', '<p>Appbuilder Personal is starting on this device.</p>'))
   try {
+    const userData = app.getPath('userData')
+    const db = await startBundledDatabase()
     const port = await freePort()
     origin = serverOrigin(port)
-    const workspaceDir = path.resolve(process.env.APPBUILDER_WORKSPACE || path.join(app.getPath('userData'), 'workspace'))
+    const workspaceDir = path.resolve((!app.isPackaged && process.env.APPBUILDER_WORKSPACE) || path.join(userData, 'workspace'))
     fs.mkdirSync(workspaceDir, { recursive: true })
+    const setupCodeFile = path.join(userData, 'setup-code.txt')
     server = startServer({
       entry: path.join(root, 'server', 'main.ts'), cwd: root,
-      env: serverEnv({ port, workspaceDir }),
-      // the server's lines (the setup code among them) appear where the shell was started
-      onLine: (line, stream) => (stream === 'err' ? process.stderr : process.stdout).write(line + '\n'),
+      env: serverEnv({ port, workspaceDir, clean: app.isPackaged, extra: { ...(db ?? {}), ...licenceSettings(), APPBUILDER_SETUP_CODE_FILE: setupCodeFile } }),
+      onLine: (line, stream) => say(stream)(line),
     })
     server.done.then(({ code }) => {
       if (quitting) return
       // the server ended by itself: say so instead of showing a dead page
-      const lines = server.lastLines(12).map(escapeHtml).join('\n')
-      mainWindow?.loadURL(page('Appbuilder Personal stopped', `<p>The server on this device ended (code ${code ?? 'none'}). Close this window and start again.</p><pre style="white-space:pre-wrap;font-size:12px;background:#fff;border:1px solid #d9dde3;border-radius:8px;padding:12px">${lines}</pre>`)).catch(() => {})
+      mainWindow?.loadURL(page('Appbuilder Personal stopped', `<p>The server on this device ended (code ${code ?? 'none'}). Close this window and start again.</p>${pre(server.lastLines(12))}`)).catch(() => {})
     })
-    await waitForServer(origin, { alive: server.alive })
+    const status = await waitForServer(origin, { alive: server.alive })
     writeState()
-    if (mainWindow) await mainWindow.loadURL(origin + '/')
+    // first run: the setup code goes to the setup screen in the address, so nobody has to read a console
+    const code = status?.setup?.needsAdmin ? setupCodeFrom(fs.existsSync(setupCodeFile) ? fs.readFileSync(setupCodeFile, 'utf8') : '') : ''
+    if (mainWindow) await mainWindow.loadURL(origin + (code ? `/?setup=${code}` : '/'))
   } catch (e) {
-    const lines = (server?.lastLines(12) ?? []).map(escapeHtml).join('\n')
-    writeState({ error: e instanceof Error ? e.message : String(e) })
-    await mainWindow?.loadURL(page('Appbuilder Personal could not start', `<p>${escapeHtml(e instanceof Error ? e.message : String(e))}</p><pre style="white-space:pre-wrap;font-size:12px;background:#fff;border:1px solid #d9dde3;border-radius:8px;padding:12px">${lines}</pre>`)).catch(() => {})
+    const msg = e instanceof Error ? e.message : String(e)
+    writeState({ error: msg })
+    await mainWindow?.loadURL(page('Appbuilder Personal could not start', `<p>${escapeHtml(msg)}</p>${pre([...(database?.lastLines(8) ?? []), ...(server?.lastLines(12) ?? [])])}`)).catch(() => {})
   }
+}
+
+/** the server first (it closes its database connections), then the database */
+async function stopAll() {
+  if (server?.alive()) await server.stop()
+  if (database?.alive()) await database.stop()
 }
 
 if (!app.requestSingleInstanceLock()) {
@@ -157,11 +228,11 @@ if (!app.requestSingleInstanceLock()) {
   })
   app.on('window-all-closed', () => app.quit())
   app.on('before-quit', (event) => {
-    if (quitting || !server || !server.alive()) return
-    // stop the server cleanly first, then quit for real
+    if (quitting || !(server?.alive() || database?.alive())) return
+    // stop the server and the database cleanly first, then quit for real
     event.preventDefault()
     quitting = true
-    server.stop().finally(() => {
+    stopAll().finally(() => {
       try { fs.rmSync(stateFile(), { force: true }) } catch { /* diagnostics only */ }
       app.quit()
     })
