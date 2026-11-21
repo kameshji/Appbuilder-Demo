@@ -40,7 +40,7 @@ const GROUPS: PersonalNavGroup[] = [
       { key: 'tasks', label: 'Tasks', icon: CheckSquare, route: { page: 'u', id: 'tasks' }, active: 'tasks' },
       { key: 'notes', label: 'Notes', icon: StickyNote, route: { page: 'u', id: 'notes' }, active: 'notes' },
       { key: 'whiteboards', label: 'Whiteboards', icon: PenLine, route: { page: 'u', id: 'whiteboards' }, active: 'whiteboards' },
-      soon('clipboard', ClipboardList),
+      { key: 'clipboard', label: 'Clipboard', icon: ClipboardList, route: { page: 'u', id: 'clipboard' }, active: 'clipboard' },
       soon('browser', Globe),
       soon('assistant', Bot),
       soon('social', MessageCircle),

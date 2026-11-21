@@ -1,7 +1,7 @@
 # Appbuilder Personal: specification
 
-Status: written 21 Nov 2026 on branch `claude/personal-edition-1f0fd5`; sections 3 and 14 rewritten the same day for the owner's decisions on licences. Packages P1, P2 and P3 are built (sections 15 to 17). Everything else is planned.
-Every "default chosen, owner may change" is repeated in section 14 and in `docs/decisions.md` (D68 to D81).
+Status: written 21 Nov 2026 on branch `claude/personal-edition-1f0fd5`; sections 3 and 14 rewritten the same day for the owner's decisions on licences. Packages P1 to P4 are built (sections 15 to 18). Everything else is planned.
+Every "default chosen, owner may change" is repeated in section 14 and in `docs/decisions.md` (D68 to D82).
 
 ## 1. Goal and non-goals
 
@@ -24,7 +24,7 @@ Every "default chosen, owner may change" is repeated in section 14 and in `docs/
 | 3 | Bundled database, first run without a console, the licence in the copy, a packaged copy | PostgreSQL 16 programs | P2 (built) |
 | 3b | Installer, code signing, updater | needs the owner's certificate | P2b |
 | 4 | Whiteboards | Excalidraw (MIT) | P3 (built) |
-| 5 | Universal clipboard (text and files; history; send to phone) | attachments, notes | P4 |
+| 5 | Clipboard (text, images and files; history) | none | P4 (built; send to phone: P7) |
 | 6 | In-app browser with separate profiles; social tabs | Electron `WebContentsView`, sessions | P5 |
 | 7 | Agent (chat that does work) | flows, tasks, notes, tables, own tool loop | P6 |
 | 8 | Local sync and the phone build | offline PWA, idempotent writes, pairing | P7 |
@@ -225,7 +225,7 @@ Every turn and every tool call: time, model, provider, tokens, cost, tool, argum
 ## 10. Whiteboard and clipboard
 
 - **Whiteboards (built, P3):** Excalidraw (MIT) as a page of its own, in a bundle of its own (the portal's bundle does not grow). A board is a row (name, scene JSON with its images embedded, version); it is saved by itself with a version check; Excalidraw's own export to PNG and SVG; fonts served by the local server, no CDN. Collaboration, the library, web embeds and the Mermaid import are off. Not built: a thumbnail in the list, linking a board from a note or a task, images as attachments (they are inside the scene, 30 MB a board at most).
-- **Clipboard:** a history of clips (text, image, file) kept in the device database and attachments store. The shell reads the system clipboard only on an explicit action or a global shortcut the user sets, never continuously in the background by default (O11). Pin, search, delete, size and age limits, "send to phone" through local sync. Clips marked private are excluded from the agent's tools.
+- **Clipboard (built, P4):** a history of clips (text, image, file) kept in the device database, bytes included. The shell reads the system clipboard only when the person chooses "Capture" on the page, never in the background (D82). Pin, search, delete, private, limits on size, number, total size and age. Not built: a global shortcut, "send to phone" (P7), the agent's tools (P6; they must skip clips marked private).
 
 ## 11. Templates marketplace
 
@@ -347,3 +347,9 @@ Not built: see P2b in section 13, and the web site side (sign-up, purchase, emai
 Exit checks 0, 1, 2 and 4 pass; check 3 passes for the image and was not run for backup and restore (21 Nov 2026, Windows 11, Electron 45.4.1). Results, the five faults found while testing, and what was not verified: [docs/dev/personal.md](../dev/personal.md).
 
 Built: `server/core/whiteboards/` (the table, the routes, what a scene may hold, the limit), `src/whiteboard/` (the drawing page with Excalidraw and its save rule) built by `vite.whiteboard.config.ts`, `src/portal/personal/WhiteboardsPage.tsx`, the policy and service worker changes that the page needs, `scripts/exit-check/personal-p3.mjs`.
+
+## 18. Package P4: what was built and how it was checked
+
+Exit checks 2 and 4 pass. Check 1 passes with a stand-in for the system clipboard and was NOT run against the real Windows clipboard (tests never read or change it). Check 3 is not built: there is no agent route before P6; private text is left out of the list the server sends (21 Nov 2026, Windows 11, Electron 45.4.1). Results and what was not verified: [docs/dev/personal.md](../dev/personal.md).
+
+Built: `server/core/clipboard/` (two tables, the routes, the limits), `desktop/clipboard.mjs` and `desktop/preload.cjs` with the bridge in `desktop/main.mjs`, `src/portal/personal/ClipboardPage.tsx`, `scripts/exit-check/personal-p4.mjs`.

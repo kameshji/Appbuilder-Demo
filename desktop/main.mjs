@@ -25,8 +25,10 @@
  *                                  packaged copy)
  *   APPBUILDER_DESKTOP_TEST=1      tests: the window is placed off the screen, never takes the focus, and links to the
  *                                  system browser are only recorded
+ *   APPBUILDER_DESKTOP_TEST_CLIPBOARD   tests only (with APPBUILDER_DESKTOP_TEST=1): a JSON file that stands in for the
+ *                                  system clipboard, so a test never reads or changes what the person has copied
  */
-import { app, BrowserWindow, Menu, safeStorage, session, shell } from 'electron'
+import { app, BrowserWindow, clipboard, ipcMain, Menu, nativeImage, safeStorage, session, shell } from 'electron'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -35,6 +37,7 @@ import {
   waitForServer,
 } from './lib.mjs'
 import { DB_NAME, DB_USER, binariesProblem, newPassword } from './postgres.mjs'
+import { fileClipboard, readClips, writeClip } from './clipboard.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const root = path.resolve(here, '..')
@@ -84,7 +87,8 @@ function openExternal(url) {
 }
 
 // tests run with windows nobody sees: timers and painting must not be slowed down there
-const WEB_PREFERENCES = { sandbox: true, contextIsolation: true, nodeIntegration: false, webviewTag: false, spellcheck: true, ...(TEST ? { backgroundThrottling: false } : {}) }
+// the preload script offers a page one thing: the system clipboard, for the Clipboard page (answered below, own pages only)
+const WEB_PREFERENCES = { sandbox: true, contextIsolation: true, nodeIntegration: false, webviewTag: false, spellcheck: true, preload: path.join(here, 'preload.cjs'), ...(TEST ? { backgroundThrottling: false } : {}) }
 // tests: a real, painted window (screenshots need one) that nobody sees and that never takes the focus
 const TEST_WINDOW = TEST ? { x: -20000, y: -20000, skipTaskbar: true, focusable: false, show: false } : {}
 
@@ -107,6 +111,32 @@ function guard(contents) {
     return { action: 'deny' }
   })
   contents.on('will-attach-webview', (event) => event.preventDefault())
+}
+
+/**
+ * The system clipboard for the Clipboard page (desktop/preload.cjs asks, desktop/clipboard.mjs decides what is taken).
+ * Answered only for the top page of a window when that page is the server's own; nothing is read unless a page asks.
+ */
+function clipboardBridge() {
+  const testFile = TEST && process.env.APPBUILDER_DESKTOP_TEST_CLIPBOARD
+  const sys = testFile ? fileClipboard(path.resolve(testFile)) : { clipboard, imageFrom: (buf) => nativeImage.createFromBuffer(buf) }
+  const own = (event) => !!origin && !!event.senderFrame && event.senderFrame === event.sender.mainFrame && sameOrigin(event.senderFrame.url, origin)
+  ipcMain.handle('ab:clipboard:read', (event) => {
+    if (!own(event)) return { items: [], problem: 'Not available on this page.' }
+    try {
+      return readClips(sys.clipboard)
+    } catch {
+      return { items: [], problem: 'The clipboard could not be read.' }
+    }
+  })
+  ipcMain.handle('ab:clipboard:write', (event, item) => {
+    if (!own(event)) return { ok: false, problem: 'Not available on this page.' }
+    try {
+      return writeClip(sys.clipboard, item, sys.imageFrom)
+    } catch {
+      return { ok: false, problem: 'The clipboard could not be changed.' }
+    }
+  })
 }
 
 function createWindow() {
@@ -230,6 +260,7 @@ if (!app.requestSingleInstanceLock()) {
     ses.setPermissionRequestHandler((contents, permission, callback, details) => callback(permissionAllowed(permission, details.requestingUrl || contents?.getURL() || '', origin)))
     ses.setPermissionCheckHandler((_contents, permission, requestingOrigin) => permissionAllowed(permission, requestingOrigin || '', origin))
     // downloads from the portal (exports, PDFs) ask where to save; nothing is opened automatically
+    clipboardBridge()
     ses.on('will-download', (_event, item) => { if (!TEST) item.setSaveDialogOptions({ title: 'Save' }) })
     void start()
   })

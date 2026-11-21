@@ -423,6 +423,8 @@ EXIT_DB_PORT=5435 PUPPETEER_CORE=<folder of puppeteer-core> node scripts/exit-ch
 
 It runs its own licence service, creates and drops the databases `appbuilder_exit_personal` and `appbuilder_exit_personal_lic`, keeps its user-data folder and screenshots under `.sandbox/personal-p1`, and never opens the system browser (links for it are only recorded). Details and results: [personal.md](personal.md).
 
+The clipboard (package P4): `node scripts/exit-check/personal-p4.mjs` uses a JSON file in place of the system clipboard (`APPBUILDER_DESKTOP_TEST_CLIPBOARD`); no test reads or changes the real one.
+
 Whiteboards (package P3): `node scripts/exit-check/personal-p3.mjs` draws on a board in a real Electron. `npm run build` now builds two pages: the portal (`dist/index.html`) and the whiteboard page (`dist/whiteboard/`, `vite.whiteboard.config.ts`).
 
 The bundled database and the packaged copy (package P2) need the PostgreSQL 16 programs: `APPBUILDER_PG_BIN=<bin folder> npx vitest run desktop` runs `desktop/postgres.test.ts` (skipped without it), and `APPBUILDER_PG_BIN=<bin folder> node scripts/exit-check/personal-p2.mjs` runs the product with its own database in a real Electron (`APP_EXE=<packaged exe>` for a copy made by `scripts/personal/package.mjs`).

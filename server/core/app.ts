@@ -48,6 +48,7 @@ import { withPasses } from './licence/seats.ts'
 import { closePrintPool } from './print/pool.ts'
 import { personalLicenceEnv, personalRoutes, startPersonal } from './personal/edition.ts'
 import { whiteboardRoutes } from './whiteboards/index.ts'
+import { clipboardRoutes } from './clipboard/index.ts'
 
 export interface AppServer {
   services: CoreServices
@@ -161,6 +162,8 @@ export async function createApp(opts: CreateAppOptions = {}): Promise<AppServer>
   personalRoutes(router, services)
   // Appbuilder Personal P3: whiteboards (404 outside Personal)
   whiteboardRoutes(router, services)
+  // Appbuilder Personal P4: the clipboard (404 outside Personal)
+  clipboardRoutes(router, services)
   if (opts.boot !== false) {
     await services.boot()
     if (services.ready()) {

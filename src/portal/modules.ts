@@ -239,11 +239,11 @@ export const MODULES: readonly ModuleEntry[] = [
     ],
   },
   {
-    key: 'clipboard', label: 'Clipboard', icon: ClipboardList, modes: ['user'], status: 'soon', phase: 'personal', product: 'personal',
+    key: 'clipboard', label: 'Clipboard', icon: ClipboardList, modes: ['user'], status: 'live', route: { page: 'u', id: 'clipboard' }, phase: 'personal', product: 'personal',
     tagline: 'One clipboard for text and files, with a history.',
     details: [
       'Keep what you copy: text, images and files, pinned or searched later.',
-      'Send a clip to your phone over your own Wi-Fi.',
+      'Everything is stored on this device; private clips stay hidden until you open them.',
     ],
   },
   {

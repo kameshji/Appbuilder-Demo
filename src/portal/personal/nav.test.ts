@@ -5,6 +5,7 @@ import { settingsSections } from '../Settings'
 import { limitText, updatesText } from './api'
 import { PERSONAL_HIDDEN, personalNav } from './nav'
 import { atLimit, boardAddress, countText } from './WhiteboardsPage'
+import { broughtItems, canCopy, clipCountText, clipDataAddress, sizeText } from './ClipboardPage'
 
 const keys = (e: 'free' | 'hero' | 'superhero') => personalNav(e).flatMap((g) => g.items.map((i) => i.key))
 
@@ -52,6 +53,28 @@ describe('Appbuilder Personal navigation', () => {
     }
     // Whiteboards is built (P3): a page of its own, like Tasks and Notes
     expect(moduleByKey('whiteboards')).toMatchObject({ status: 'live', route: { page: 'u', id: 'whiteboards' } })
+    // so is the Clipboard (P4)
+    expect(moduleByKey('clipboard')).toMatchObject({ status: 'live', route: { page: 'u', id: 'clipboard' } })
+    expect(personalNav('free').flatMap((g) => g.items).find((i) => i.key === 'clipboard')).toMatchObject({ route: { page: 'u', id: 'clipboard' }, active: 'clipboard' })
+  })
+  it('the Clipboard page: sizes, the count, what can be copied back, what a paste or drop brings', () => {
+    expect([sizeText(0), sizeText(1), sizeText(1023), sizeText(1024), sizeText(1536), sizeText(1024 * 1024), sizeText(1.5 * 1024 * 1024), sizeText(25 * 1024 * 1024), sizeText(1024 ** 3)])
+      .toEqual(['0 bytes', '1 byte', '1023 bytes', '1 KB', '2 KB', '1 MB', '1.5 MB', '25 MB', '1 GB'])
+    expect(clipCountText(0, 0)).toBe('No clips yet')
+    expect(clipCountText(1, 12 * 1024)).toBe('1 clip, 12 KB')
+    expect(clipCountText(14, 3.2 * 1024 * 1024)).toBe('14 clips, 3.2 MB')
+    // text everywhere; images only in the desktop window and only PNG and JPEG; files are downloaded
+    expect([canCopy({ kind: 'text' }, false), canCopy({ kind: 'text' }, true)]).toEqual([true, true])
+    expect([canCopy({ kind: 'image', mime: 'image/png' }, true), canCopy({ kind: 'image', mime: 'image/jpeg' }, true), canCopy({ kind: 'image', mime: 'image/gif' }, true), canCopy({ kind: 'image', mime: 'image/png' }, false)]).toEqual([true, true, false, false])
+    expect([canCopy({ kind: 'file', mime: 'application/octet-stream' }, true), canCopy({ kind: 'file' }, false)]).toEqual([false, false])
+    const f = new File(['x'], 'a.txt')
+    expect(broughtItems({ files: [f], getData: () => 'ignored when there are files' })).toEqual({ files: [f], text: '' })
+    expect(broughtItems({ files: [], getData: (t) => (t === 'text/plain' ? ' pasted text ' : '') })).toEqual({ files: [], text: ' pasted text ' })
+    expect(broughtItems({ files: null, getData: () => '  \n ' })).toEqual({ files: [], text: '' })
+    expect(broughtItems({ getData: () => { throw new Error('no data') } })).toEqual({ files: [], text: '' })
+    expect(broughtItems(null)).toEqual({ files: [], text: '' })
+    expect(clipDataAddress('clip_a b')).toBe('/api/v1/clipboard/clip_a%20b/data')
+    expect(clipDataAddress('clip_1', true)).toBe('/api/v1/clipboard/clip_1/data?download=1')
   })
   it('the Whiteboards page says how many boards there are and when the licence is full', () => {
     expect(countText(0, 3)).toBe('0 of 3 whiteboards')

@@ -1,6 +1,6 @@
 # Appbuilder Personal in the code
 
-Plan and decisions: [personal-spec.md](../plan/personal-spec.md), decisions D68 to D81. This page describes what is built (packages P1, P2 and P3) and how it was checked. Everything else in the specification is not built.
+Plan and decisions: [personal-spec.md](../plan/personal-spec.md), decisions D68 to D82. This page describes what is built (packages P1 to P4) and how it was checked. Everything else in the specification is not built.
 
 Appbuilder Personal is the same server and portal as the suite, started in another mode. The suite is unchanged when the mode is off.
 
@@ -146,6 +146,52 @@ Not verified, or not built:
 - The web site side does not exist: sign-up, purchase, the email, and the step that puts a stamp into each download.
 - macOS and Linux: not run. The packaging script is Windows only.
 - The licence key list of the build is empty in the repository; the packaged-copy check writes the test key into the copy it tests.
+
+## Package P4: the clipboard
+
+### What it is
+
+- **Server** (`server/core/clipboard/`): two tables per environment, created with the other metadata tables (`ddl.ts`, idempotent): `ab_clips` (kind text, image or file; the text; file name; size; SHA-256; pinned; private; when it was last added) and `ab_clip_blobs` (the bytes of an image or file, removed with its clip by the database). Routes in `index.ts`: list with search and kind, add text, add a file (raw body), read one, its bytes, pin and private, delete one, remove all that are not pinned. Personal only: in the suite every route answers 404.
+- **Nothing watches the system clipboard.** A clip exists only because the person added it on the Clipboard page: "Capture clipboard" (the shell reads the clipboard once), a paste or a drop on the page, "Add files", or typed text.
+- **What is an image** is decided by the bytes (PNG, JPEG, GIF, WebP), never by the name or the header. Only an image is ever shown in a page; everything else (SVG and HTML included) is sent as a download, `application/octet-stream`, `nosniff`, with a sandbox policy.
+- **The same content again** (same bytes, kind and file name) is the same clip: it moves to the top. A unique index decides it, so two requests at the same moment still make one clip.
+- **Limits** (`CLIP_LIMITS`): 25 MB a clip, 1 MB a text, 500 clips, 1 GB in all, 30 days for a clip that is not pinned. A clip past its days is not listed or readable and is removed at the next write. When the history is full the oldest clips that are not pinned go first. Pinned clips are never dropped: when they alone fill the history, a new clip is refused and nothing of it is stored. Unpinning starts a clip's days again.
+- **Private** is a mark on a clip: its text is not in the list the server sends, the page shows it only on request, and adding the same content again never removes the mark. The assistant of package P6 must skip private clips; there is no assistant route yet.
+- **Shell** (`desktop/clipboard.mjs`, `desktop/preload.cjs`, `clipboardBridge` in `desktop/main.mjs`): the window's pages get `window.appbuilderDesktop.clipboard.read()` and `.write()`. The shell answers only the top page of a window and only when it is the server's own page. Taken from the clipboard, in this order: a file copied in the file manager (Windows, the first of a selection, format `FileNameW`), otherwise text, otherwise an image as PNG. Written back: text, or a PNG or JPEG image. A file is not written back; the page offers a download.
+- **Page** (`src/portal/personal/ClipboardPage.tsx`, `#u-clipboard`): capture, add files, type text, mark as private, search, filter by kind, show, copy, download, pin, private, remove, remove all that are not pinned. In a plain browser (no shell) there is no "Capture" and only text can be copied back.
+
+### Tests and checks (P4)
+
+| What | Where |
+|---|---|
+| Image detection, file names, text rules | `server/core/clipboard/clipboard.integration.test.ts` (unit part) |
+| A real install: not in the suite; sign-in needed; text, files and images byte for byte; what is shown and what is a download; search; the same clip again (also three at once); private; pin, delete, clear; every limit, the real 25 MB included; days | the same file, with `APPBUILDER_TEST_DB` |
+| What the shell takes from and writes to a clipboard, with a stand-in | `desktop/clipboard.test.ts` |
+| Page texts, what can be copied, what a paste or drop brings, navigation | `src/portal/personal/nav.test.ts` |
+| The product in a real Electron | `scripts/exit-check/personal-p4.mjs` |
+
+Tests never read or change the system clipboard of the computer they run on: the shell is started with `APPBUILDER_DESKTOP_TEST_CLIPBOARD`, a JSON file that stands in for it (honoured only together with `APPBUILDER_DESKTOP_TEST=1`).
+
+### Package P4 exit checks: results (21 Nov 2026, Windows 11, Electron 45.4.1)
+
+| # | Check (spec section 13) | Result | How |
+|---|---|---|---|
+| 1 | Text, an image and a file copied in another program each appear after the capture action | **partly** | run: `personal-p4.mjs` C1, C2, C3, C5 with the stand-in clipboard (page, server and the way through the shell). NOT run against the real Windows clipboard: reading `FileNameW`, a real copied image and writing back are read, not run |
+| 2 | Limits hold (size, count, age) | pass | run: integration test (size of a clip incl. the real 25 MB, count, total size, days, pinned never dropped) |
+| 3 | A private clip is not returned by the agent's tool route | **not built** | there is no agent and no agent route before P6. Run: private text is not in the list the server sends (`personal-p4.mjs` C4, integration test) |
+| 4 | Delete removes the stored bytes | pass | run: integration test (no row left in `ab_clip_blobs`); `personal-p4.mjs` C7 |
+
+Also run in the window (`personal-p4.mjs`): files chosen with "Add files"; a paste and a drop (made-up events, nobody pressed keys or dragged); search, kind filter, pin, remove all that are not pinned; a frame inside the page has no way to the clipboard; no request left the device.
+
+Not verified, or not built:
+- **The real system clipboard.** Not read and not written by any test, on purpose (it may hold the owner's own data). What Electron returns for a real copied file, image or rich text on Windows, and whether "Copy" lands in other programs, must be tried by hand.
+- macOS and Linux: a copied file is not taken there (text and images only, by reading the code; nothing was run).
+- Several files copied at once: only the first is taken by "Capture". A real paste (Ctrl+V) and a real drag from the file manager were not performed.
+- A global shortcut to capture (in the specification): not built. "Send to phone": package P7.
+- The "Download" button of a clip was not clicked (the check reads the same address); the save dialog was not seen.
+- Clips in a backup and after a restore, and when an environment is copied: not run. The tables are in the environment's schema, which the backup dumps as a whole (read, not run).
+- A history near 1 GB: the total limit was tested with small numbers; speed and memory with hundreds of 25 MB clips were not measured. A clip is held in memory while it is stored and sent.
+- The packaged copy: `scripts/personal/package.mjs` copies the two new shell files, but no new package was built and checked.
 
 ## Package P3: whiteboards
 
