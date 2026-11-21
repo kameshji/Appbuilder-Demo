@@ -41,6 +41,13 @@ const root = path.resolve(here, '..')
 const TEST = process.env.APPBUILDER_DESKTOP_TEST === '1'
 
 app.setName('Appbuilder Personal')
+if (TEST) {
+  // the test window is off the screen: Windows would treat it as covered and stop its animation frames, and a page
+  // that draws per frame (the whiteboard) would stand still
+  app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion')
+  app.commandLine.appendSwitch('disable-renderer-backgrounding')
+  app.commandLine.appendSwitch('disable-backgrounding-occluded-windows')
+}
 // before anything reads it: the single-instance lock and every profile file live under the user-data folder
 if (process.env.APPBUILDER_DESKTOP_USER_DATA) app.setPath('userData', path.resolve(process.env.APPBUILDER_DESKTOP_USER_DATA))
 

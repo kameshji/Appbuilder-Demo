@@ -1,7 +1,7 @@
 # Appbuilder Personal: specification
 
-Status: written 21 Nov 2026 on branch `claude/personal-edition-1f0fd5`; sections 3 and 14 rewritten the same day for the owner's decisions on licences. Packages P1 and P2 are built (sections 15 and 16). Everything else is planned.
-Every "default chosen, owner may change" is repeated in section 14 and in `docs/decisions.md` (D68 to D80).
+Status: written 21 Nov 2026 on branch `claude/personal-edition-1f0fd5`; sections 3 and 14 rewritten the same day for the owner's decisions on licences. Packages P1, P2 and P3 are built (sections 15 to 17). Everything else is planned.
+Every "default chosen, owner may change" is repeated in section 14 and in `docs/decisions.md` (D68 to D81).
 
 ## 1. Goal and non-goals
 
@@ -23,7 +23,7 @@ Every "default chosen, owner may change" is repeated in section 14 and in `docs/
 | 2 | Personal mode: one-person navigation, activation, editions (Free / Hero / Super Hero), Free limits | portal shell, the licence client | P1 (built) |
 | 3 | Bundled database, first run without a console, the licence in the copy, a packaged copy | PostgreSQL 16 programs | P2 (built) |
 | 3b | Installer, code signing, updater | needs the owner's certificate | P2b |
-| 4 | Whiteboard | Excalidraw (MIT), attachments | P3 |
+| 4 | Whiteboards | Excalidraw (MIT) | P3 (built) |
 | 5 | Universal clipboard (text and files; history; send to phone) | attachments, notes | P4 |
 | 6 | In-app browser with separate profiles; social tabs | Electron `WebContentsView`, sessions | P5 |
 | 7 | Agent (chat that does work) | flows, tasks, notes, tables, own tool loop | P6 |
@@ -224,7 +224,7 @@ Every turn and every tool call: time, model, provider, tokens, cost, tool, argum
 
 ## 10. Whiteboard and clipboard
 
-- **Whiteboard:** Excalidraw (MIT) embedded as a page. A board is a row (name, scene JSON, thumbnail) plus attachments for images; autosave with the existing optimistic version; export PNG/SVG; a board can be linked from a note or a task. Excalidraw's fonts and assets are bundled (no CDN). Collaboration features of Excalidraw stay off. Risk: the single-file client build grows by several MB; load the whiteboard chunk lazily if the build allows it, measure in P3.
+- **Whiteboards (built, P3):** Excalidraw (MIT) as a page of its own, in a bundle of its own (the portal's bundle does not grow). A board is a row (name, scene JSON with its images embedded, version); it is saved by itself with a version check; Excalidraw's own export to PNG and SVG; fonts served by the local server, no CDN. Collaboration, the library, web embeds and the Mermaid import are off. Not built: a thumbnail in the list, linking a board from a note or a task, images as attachments (they are inside the scene, 30 MB a board at most).
 - **Clipboard:** a history of clips (text, image, file) kept in the device database and attachments store. The shell reads the system clipboard only on an explicit action or a global shortcut the user sets, never continuously in the background by default (O11). Pin, search, delete, size and age limits, "send to phone" through local sync. Clips marked private are excluded from the agent's tools.
 
 ## 11. Templates marketplace
@@ -341,3 +341,9 @@ All nine exit checks pass (21 Nov 2026, Windows 11, Electron 45.4.1, PostgreSQL 
 Built: `desktop/postgres.mjs` and `desktop/pg-supervisor.mjs` (the bundled PostgreSQL: created at first run, loopback only, started as a child so it ends with the shell, stopped cleanly on quit), the database settings sealed by the operating system, first run without a console (the setup code goes to the setup screen by the shell), `server/core/personal/stamp.ts` and `licence-service key stamp` (the licence in the copy), self-activation and the refusal of any other licence, one person and one environment on the server, a clean environment for the packaged copy's server, `scripts/personal/package.mjs` (a runnable folder), `scripts/exit-check/personal-p2.mjs`.
 
 Not built: see P2b in section 13, and the web site side (sign-up, purchase, email, stamping each download).
+
+## 17. Package P3: what was built and how it was checked
+
+Exit checks 0, 1, 2 and 4 pass; check 3 passes for the image and was not run for backup and restore (21 Nov 2026, Windows 11, Electron 45.4.1). Results, the five faults found while testing, and what was not verified: [docs/dev/personal.md](../dev/personal.md).
+
+Built: `server/core/whiteboards/` (the table, the routes, what a scene may hold, the limit), `src/whiteboard/` (the drawing page with Excalidraw and its save rule) built by `vite.whiteboard.config.ts`, `src/portal/personal/WhiteboardsPage.tsx`, the policy and service worker changes that the page needs, `scripts/exit-check/personal-p3.mjs`.

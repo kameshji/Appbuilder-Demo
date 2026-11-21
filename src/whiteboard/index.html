@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Whiteboard</title>
+    <style>
+      html, body, #root { height: 100%; margin: 0; }
+      body { font: 14px system-ui, sans-serif; background: #fff; }
+      /* not part of the product: web embeds and the Mermaid import (they share this id), and Excalidraw's library
+         (its items are not stored with a board, and its browser is a web site) */
+      [data-testid="toolbar-embeddable"], .default-sidebar-trigger, .sidebar-trigger { display: none !important; }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <!-- before anything of Excalidraw runs: its fonts come from this server (dist/whiteboard/fonts), never from a public CDN.
+         It must be a script of its own: in the bundle below Excalidraw sets up its fonts before the page code runs. -->
+    <script>window.EXCALIDRAW_ASSET_PATH = window.location.origin + "/whiteboard/"</script>
+    <script type="module" src="./main.tsx"></script>
+  </body>
+</html>

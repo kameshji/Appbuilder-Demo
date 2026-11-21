@@ -231,7 +231,7 @@ export const MODULES: readonly ModuleEntry[] = [
 
   /* ---------------------------------------------------------------- Appbuilder Personal (planned; docs/plan/personal-spec.md) */
   {
-    key: 'whiteboard', label: 'Whiteboard', icon: PenLine, modes: ['user'], status: 'soon', phase: 'personal', product: 'personal',
+    key: 'whiteboards', label: 'Whiteboards', icon: PenLine, modes: ['user'], status: 'live', route: { page: 'u', id: 'whiteboards' }, phase: 'personal', product: 'personal',
     tagline: 'Sketch ideas, diagrams and plans on an endless board.',
     details: [
       'Hand-drawn style shapes, arrows, text and images; boards are saved on this device.',

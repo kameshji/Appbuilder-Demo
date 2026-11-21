@@ -30,6 +30,7 @@ import { BACKUP_INSTALL_DDL, BACKUP_TABLES, upgradeInstallTo7Backup } from './ba
 import { MODEL_TABLES, createRelationshipStore, modelEnvironmentDdl, upgradeEnvironmentTo7Model } from './model/store.ts'
 import { dropSystemViews, provisionSystemTables } from './system-tables.ts'
 import { FLOW_TABLES, flowsEnvironmentDdl, upgradeEnvironmentTo8Flows } from './flows/ddl.ts'
+import { whiteboardsEnvironmentDdl } from './whiteboards/ddl.ts'
 import { APPROVAL_TABLES, approvalsEnvironmentDdl, upgradeEnvironmentTo9Approvals } from './approvals/ddl.ts'
 import { ACTIONS_TABLES, DELIVERY_INSTALL_DDL, DELIVERY_TABLES, actionsEnvironmentDdl } from './actions/ddl.ts'
 import { RECYCLE_TABLES, recycleEnvironmentDdl, upgradeEnvironmentTo10Recycle } from './recycle-ddl.ts'
@@ -324,6 +325,8 @@ export function environmentDdl(schema: string): string[] {
     ...chatEnvironmentDdl(schema),
     // P3-L ledgers and India GST (version 15, independent step)
     ...ledgerEnvironmentDdl(schema),
+    // Appbuilder Personal P3: whiteboards (idempotent; unused in the suite)
+    ...whiteboardsEnvironmentDdl(schema),
   ]
 }
 

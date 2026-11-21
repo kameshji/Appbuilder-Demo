@@ -1,0 +1,10 @@
+{
+  "name": "@excalidraw/mermaid-to-excalidraw",
+  "version": "0.0.0-appbuilder-stub",
+  "description": "Appbuilder: stands in for Excalidraw's Mermaid import, which the product does not offer (it would bring Mermaid and about 150 packages).",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "main": "index.js",
+  "exports": { ".": "./index.js" }
+}

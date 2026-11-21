@@ -13,7 +13,7 @@ import { isSystemTableId } from '../../src/platform/system-tables.ts'
 
 export interface CreationLimits { tables: number | null; flows: number | null; people?: number | null }
 
-export const limitMessage = (what: 'tables' | 'flows', max: number): string =>
+export const limitMessage = (what: 'tables' | 'flows' | 'whiteboards', max: number): string =>
   `This licence allows ${max} ${what}. Delete one you no longer need, or upgrade the licence, to add another.`
 
 /** refuses a NEW table beyond the limit; changes to existing tables and system tables always pass */

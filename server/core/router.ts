@@ -72,9 +72,11 @@ export const SECURITY_HEADERS: Record<string, string> = {
  * hashes are passed (computed from the served file by static.ts), never 'unsafe-inline'. style-src keeps 'unsafe-inline':
  * React and Radix set style attributes at run time (positions of popovers, sizes, transforms), which hashes cannot cover.
  */
-export function htmlCsp(scriptHashes: string[] = []): string {
+export function htmlCsp(scriptHashes: string[] = [], opts: { embeddedFonts?: boolean } = {}): string {
   const scripts = ["'self'", ...scriptHashes.map((h) => `'sha256-${h}'`)].join(' ')
-  return `default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src ${scripts}; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'`
+  // embeddedFonts (the whiteboard page only): fonts inside the page's own stylesheet as data: URLs. Nothing is fetched.
+  const fonts = opts.embeddedFonts ? " font-src 'self' data:;" : ''
+  return `default-src 'self'; img-src 'self' data: blob:;${fonts} style-src 'self' 'unsafe-inline'; script-src ${scripts}; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'`
 }
 /** CSP for an HTML file without inline scripts */
 export const HTML_CSP = htmlCsp()

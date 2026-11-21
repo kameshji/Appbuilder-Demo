@@ -290,6 +290,8 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
+  // /whiteboard/ is a page of its own (Appbuilder Personal: the drawing page shown in a frame), not the app shell
+  if (url.pathname.startsWith('/whiteboard/')) return;
   if (req.mode === 'navigate' && !url.pathname.startsWith('/api/')) {
     // the app is one page: every page navigation gets the cached shell of this worker's build (works offline).
     // Navigations to /api/ are files and server pages (PDF previews, attachments opened in a tab, downloads,

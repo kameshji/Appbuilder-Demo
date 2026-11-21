@@ -47,6 +47,7 @@ import { licenceRoutes, startLicence, stopLicence } from './licence/index.ts'
 import { withPasses } from './licence/seats.ts'
 import { closePrintPool } from './print/pool.ts'
 import { personalLicenceEnv, personalRoutes, startPersonal } from './personal/edition.ts'
+import { whiteboardRoutes } from './whiteboards/index.ts'
 
 export interface AppServer {
   services: CoreServices
@@ -158,6 +159,8 @@ export async function createApp(opts: CreateAppOptions = {}): Promise<AppServer>
   // suite nothing happens
   startPersonal(services, { env })
   personalRoutes(router, services)
+  // Appbuilder Personal P3: whiteboards (404 outside Personal)
+  whiteboardRoutes(router, services)
   if (opts.boot !== false) {
     await services.boot()
     if (services.ready()) {

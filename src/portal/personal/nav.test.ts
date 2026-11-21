@@ -4,6 +4,7 @@ import { MODULES, modeOfRoute, moduleByKey, modulesFor } from '../modules'
 import { settingsSections } from '../Settings'
 import { limitText, updatesText } from './api'
 import { PERSONAL_HIDDEN, personalNav } from './nav'
+import { atLimit, boardAddress, countText } from './WhiteboardsPage'
 
 const keys = (e: 'free' | 'hero' | 'superhero') => personalNav(e).flatMap((g) => g.items.map((i) => i.key))
 
@@ -11,7 +12,7 @@ describe('Appbuilder Personal navigation', () => {
   it('is one list for one person: work, build, this device', () => {
     expect(personalNav('free').map((g) => g.key)).toEqual(['work', 'build', 'device'])
     expect(keys('free')).toEqual([
-      'home', 'tasks', 'notes', 'whiteboard', 'clipboard', 'browser', 'assistant', 'social',
+      'home', 'tasks', 'notes', 'whiteboards', 'clipboard', 'browser', 'assistant', 'social',
       'apps', 'tables', 'datamodel', 'flows', 'dashboards', 'printtemplates', 'templates',
       'phonesync', 'backups',
     ])
@@ -42,13 +43,23 @@ describe('Appbuilder Personal navigation', () => {
   })
   it('the Personal modules stay out of the suite menus and keep the current mode', () => {
     const personal = MODULES.filter((m) => m.product === 'personal').map((m) => m.key)
-    expect(personal).toEqual(['whiteboard', 'clipboard', 'browser', 'assistant', 'social', 'phonesync', 'cloud'])
+    expect(personal).toEqual(['whiteboards', 'clipboard', 'browser', 'assistant', 'social', 'phonesync', 'cloud'])
     for (const mode of ['dev', 'user'] as const) {
       for (const k of personal) {
         expect(modulesFor(mode).map((m) => m.key), k).not.toContain(k)
-        expect(modeOfRoute({ page: 'soon', id: k }, mode), k).toBe(mode)
+        if (moduleByKey(k)!.status === 'soon') expect(modeOfRoute({ page: 'soon', id: k }, mode), k).toBe(mode)
       }
     }
+    // Whiteboards is built (P3): a page of its own, like Tasks and Notes
+    expect(moduleByKey('whiteboards')).toMatchObject({ status: 'live', route: { page: 'u', id: 'whiteboards' } })
+  })
+  it('the Whiteboards page says how many boards there are and when the licence is full', () => {
+    expect(countText(0, 3)).toBe('0 of 3 whiteboards')
+    expect(countText(3, 3)).toBe('3 of 3 whiteboards')
+    expect(countText(1, null)).toBe('1 whiteboard')
+    expect(countText(4, null)).toBe('4 whiteboards')
+    expect([atLimit(2, 3), atLimit(3, 3), atLimit(9, 3), atLimit(99, null)]).toEqual([false, true, true, false])
+    expect(boardAddress('wb_a b&c')).toBe('/whiteboard/?id=wb_a%20b%26c')
   })
   it('Settings: the Edition section only in Personal, and no Chat section there', () => {
     const admin = { isAdmin: true, isMaker: true }

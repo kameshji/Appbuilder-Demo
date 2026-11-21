@@ -1,6 +1,6 @@
 # Appbuilder Personal in the code
 
-Plan and decisions: [personal-spec.md](../plan/personal-spec.md), decisions D68 to D80. This page describes what is built (packages P1 and P2) and how it was checked. Everything else in the specification is not built.
+Plan and decisions: [personal-spec.md](../plan/personal-spec.md), decisions D68 to D81. This page describes what is built (packages P1, P2 and P3) and how it was checked. Everything else in the specification is not built.
 
 Appbuilder Personal is the same server and portal as the suite, started in another mode. The suite is unchanged when the mode is off.
 
@@ -146,6 +146,61 @@ Not verified, or not built:
 - The web site side does not exist: sign-up, purchase, the email, and the step that puts a stamp into each download.
 - macOS and Linux: not run. The packaging script is Windows only.
 - The licence key list of the build is empty in the repository; the packaged-copy check writes the test key into the copy it tests.
+
+## Package P3: whiteboards
+
+### What it is
+
+- **Server** (`server/core/whiteboards/`): one table per environment, `ab_whiteboards` (id, name, scene as text, version), created with the other metadata tables (`ddl.ts`, idempotent). Routes in `index.ts`: list, create, read, save, delete. Personal only: in the suite every route answers 404.
+- **Saving** is guarded by the version: `PUT /whiteboards/:id { version, name?, scene? }` changes the row only when `version` is the stored one, otherwise `409` and nothing is overwritten. Creating counts and inserts in one statement, so two requests cannot both take the last place of a limited licence (`403 limit_reached`; Free: 3).
+- **What a scene may hold** (`sceneText`): elements, a short list of view settings, and embedded images as `data:image/...;base64` only. Everything else of the editor's state is dropped; a file entry that points anywhere, or is not an image, is refused. At most 50,000 elements and 30 MB with images.
+- **The drawing page** (`src/whiteboard/`, built by `vite.whiteboard.config.ts` into `dist/whiteboard/index.html` plus `dist/whiteboard/fonts`): Excalidraw 0.18 (MIT) on one board, as a page of its own at `/whiteboard/?id=<board>`. The Whiteboards page of the portal (`src/portal/personal/WhiteboardsPage.tsx`, `#u-whiteboards`) lists, creates, renames and deletes boards and opens one in the same window; the drawing page leads back. It is a separate bundle (4.7 MB), so the portal's bundle is unchanged.
+- **Save rule** (`src/whiteboard/save.ts`): a change is saved at most 0.8 s after it was made, also while the person keeps drawing; one save at a time; changes made during a save follow on the new version; a `409` stops saving for good and shows "changed in another window"; an unreachable server keeps the drawing for the next try; leaving the page saves first.
+
+### Nothing leaves the device
+
+- Excalidraw's fonts are served by the local server (`EXCALIDRAW_ASSET_PATH`, set by a script in `src/whiteboard/index.html` before the bundle runs: inside the bundle Excalidraw sets up its fonts before the page's own code).
+- Excalidraw falls back to a public CDN (esm.sh) for fonts. The build rewrites that address to the local server and **fails** when it is not found or when `esm.sh` is still in the bundle (`noFontCdn` in `vite.whiteboard.config.ts`), so an Excalidraw upgrade cannot bring the CDN back unnoticed.
+- The page's Content-Security-Policy (`default-src 'self'`) blocks any other origin as well. Only the whiteboard page additionally allows fonts embedded in its own stylesheet (`font-src 'self' data:`, `htmlCsp(..., { embeddedFonts: true })`).
+- Not part of the product, hidden on the page: web embeds and the Mermaid import (they would load other sites or a large extra library), and Excalidraw's library (its items are not stored with a board; its browser is a web site). The package `@excalidraw/mermaid-to-excalidraw` is replaced by a stub (`src/whiteboard/stubs/`, npm `overrides`): Mermaid would add about 120 packages, one of them without a declared licence.
+- The service worker of the phone app answers every page request with the portal; `/whiteboard/` is excluded (`server/core/pwa.ts`).
+
+### Found while testing (each has a test now)
+
+1. The service worker served the portal in place of the drawing page.
+2. Excalidraw tried its fonts on a CDN (blocked by the policy, but it meant the local fonts were not used).
+3. The save timer was restarted by every change report, and Excalidraw reports many times a second: a board was never saved while its state kept changing.
+4. "Not saved yet" stayed when something was drawn and removed again before the save.
+5. Inside a frame of the portal the drawing took no mouse input in the test window; the board is therefore a page of its own.
+
+### Tests and checks (P3)
+
+| What | Where |
+|---|---|
+| What a scene may hold, names | `server/core/whiteboards/whiteboards.integration.test.ts` (unit part) |
+| A real install: not in the suite; create, open, save, rename; two saves on one version (also at the same moment); refused saves change nothing; a 5 MB image byte for byte; the Free limit, a race for the last place, delete, upgrade and downgrade | the same file, with `APPBUILDER_TEST_DB` |
+| The save rule | `src/whiteboard/save.test.ts` |
+| Page texts, the board address, navigation | `src/portal/personal/nav.test.ts` |
+| The policy of the whiteboard page | `server/core/pwa.test.ts` |
+| The product in a real Electron | `scripts/exit-check/personal-p3.mjs` |
+
+### Package P3 exit checks: results (21 Nov 2026, Windows 11, Electron 45.4.1)
+
+| # | Check (spec section 13) | Result | How |
+|---|---|---|---|
+| 0 | Free: a whiteboard beyond the limit is refused by the server | pass | run: integration test; `personal-p3.mjs` W3 (the page says "3 of 3", the field is disabled, the API answers 403) |
+| 1 | Draw, close, reopen: identical scene | pass | run: `personal-p3.mjs` W1 (a rectangle drawn with the mouse in the Electron window; opening a board saves nothing) |
+| 2 | Two windows on one board: the second save is refused, nothing lost | pass | run: integration test (also two saves at the same moment); `personal-p3.mjs` W2, where the "other window" is a save sent from outside the drawing page, not a second window |
+| 3 | A 5 MB image embeds and survives backup and restore | **partly** | run: a 5 MB image comes back byte for byte (integration test). Backup and restore of boards was NOT run; the table is in the environment's schema, which the backup dumps as a whole (read, not run) |
+| 4 | No network request leaves the device while drawing | pass | run: `personal-p3.mjs` W4 (every request of the window while drawing and writing text; none to another origin; the policy had nothing to block) |
+
+Not verified, or not built:
+- Putting an image on a board through the editor's image tool, exporting as PNG or SVG, the dark theme, text in Chinese, Japanese or Korean (its font is 13 MB of the 14 MB of fonts shipped): none was exercised in the window.
+- A real second window on the same board (see check 2).
+- Boards in a backup and after a restore; boards when an environment is copied.
+- Linking a board from a note or a task (in the specification, not built). A thumbnail in the list (not built).
+- The packaged copy with whiteboards: `scripts/personal/package.mjs` copies `dist/whiteboard`, but the package 2 check was not repeated on a new package.
+- Excalidraw keeps links to its own web sites in its help dialog; a click hands them to the system browser, like any other outside link.
 
 ## Package P1
 

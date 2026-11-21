@@ -233,7 +233,7 @@ try {
       text: document.body.innerText,
     }
   })
-  const wantNav = ['Home', 'Tasks', 'Notes', 'Whiteboard', 'Clipboard', 'Browser', 'Assistant', 'Social', 'Apps', 'Tables', 'Data model', 'Automations', 'Dashboards', 'Print templates', 'Templates', 'Phone and sync', 'Backups']
+  const wantNav = ['Home', 'Tasks', 'Notes', 'Whiteboards', 'Clipboard', 'Browser', 'Assistant', 'Social', 'Apps', 'Tables', 'Data model', 'Automations', 'Dashboards', 'Print templates', 'Templates', 'Phone and sync', 'Backups']
   const navOk = JSON.stringify(shellInfo.nav) === JSON.stringify(wantNav)
   const none = !shellInfo.modeSwitch && !shellInfo.devNav && !shellInfo.userNav && !/Security roles|Dev mode|User mode|Approvals|Mentions/.test(shellInfo.text)
   // every entry opens without an error boundary

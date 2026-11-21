@@ -73,6 +73,9 @@ describe('PWA', () => {
   })
   it('CSP is unchanged by P2-A (worker and manifest fall back to self)', () => {
     expect(htmlCsp()).toBe("default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'")
+    // only the whiteboard page may use fonts embedded in its own stylesheet; nothing else changes
+    expect(htmlCsp([], { embeddedFonts: true })).toBe(htmlCsp().replace("img-src 'self' data: blob:;", "img-src 'self' data: blob:; font-src 'self' data:;"))
+    expect(htmlCsp()).not.toContain('font-src')
     expect(SECURITY_HEADERS['Permissions-Policy']).toBeUndefined()
   })
 })
