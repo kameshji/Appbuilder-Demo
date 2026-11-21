@@ -4,8 +4,9 @@
  * the person confirms it there, and from then on the phone opens its own session with the device token it was given.
  * What a paired phone may do is decided by the computer (server/core/devices): use, never build.
  *
- * The device token is kept in this browser's storage. In the phone app it belongs in the phone's keystore; that app is
- * not built yet.
+ * In the phone app (phone/android) this screen asks nothing: the app holds the device token in the phone's keystore
+ * and is asked to open the session again (window.AppbuilderPhone.reconnect). Only in a plain browser, which has no such
+ * app around it, is the token kept in the browser's storage.
  */
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Smartphone } from 'lucide-react'
@@ -32,13 +33,18 @@ export const codeDigits = (typed: string): string => {
   const d = typed.replace(/\D/g, '')
   return d.length === 8 ? d : ''
 }
+/** the phone app around these pages, when there is one (phone/android MainActivity) */
+const phoneApp = (): { reconnect(): void } | null => {
+  const a = (window as unknown as { AppbuilderPhone?: { reconnect?: unknown } }).AppbuilderPhone
+  return a && typeof a.reconnect === 'function' ? (a as { reconnect(): void }) : null
+}
 const stored = (): StoredDevice | null => { try { return readStoredDevice(localStorage.getItem(DEVICE_KEY)) } catch { return null } }
 const forget = (): void => { try { localStorage.removeItem(DEVICE_KEY) } catch { /* nothing stored */ } }
 
 type Step = { at: 'opening' } | { at: 'form' } | { at: 'waiting'; pairingId: string; secret: string; name: string }
 
 export function PhoneConnect() {
-  const [step, setStep] = useState<Step>(() => (stored() ? { at: 'opening' } : { at: 'form' }))
+  const [step, setStep] = useState<Step>(() => (phoneApp() || stored() ? { at: 'opening' } : { at: 'form' }))
   const [code, setCode] = useState('')
   const [name, setName] = useState('My phone')
   const [problem, setProblem] = useState('')
@@ -60,8 +66,14 @@ export function PhoneConnect() {
       setStep({ at: 'form' })
     }
   }, [])
-  // paired before: no question, the session is opened
-  useEffect(() => { const d = stored(); if (d) void open(d) }, [open])
+  // inside the phone app: the app opens the session (it holds the token) and loads the pages again, or shows its own
+  // pairing screen. In a browser, paired before: no question, the session is opened
+  useEffect(() => {
+    const app = phoneApp()
+    if (app) return app.reconnect()
+    const d = stored()
+    if (d) void open(d)
+  }, [open])
 
   // after the code was accepted: ask until the person has answered on the computer
   useEffect(() => {

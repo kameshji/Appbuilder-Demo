@@ -25,7 +25,7 @@ const code = (r: { data: { error?: { code?: string } } }) => r.data?.error?.code
 const KNOWN = { tools: KNOWN_TOOLS, skills: BUILTIN_SKILLS.map((s) => s.id) }
 
 /* ------------------------------------------------------------------ a scripted model server */
-type Answer = { text?: string; calls?: { id?: string; name: string; args: unknown }[]; tokens?: [number, number]; status?: number; raw?: unknown }
+type Answer = { text?: string; calls?: { id?: string; name: string; args: unknown }[]; tokens?: [number, number]; status?: number; raw?: unknown; delayMs?: number }
 interface Fake { url: string; script: (Answer | ((body: ChatBody) => Answer))[]; requests: { path: string; auth: string; body: ChatBody }[]; embedFail: boolean; close(): Promise<void> }
 interface ChatBody { model: string; messages: { role: string; content: string; tool_call_id?: string }[]; tools?: { function: { name: string } }[]; max_tokens?: number; input?: string[] }
 /** "meaning" for the fake embedding model: texts about paying money point one way, texts about travel another */
@@ -52,10 +52,11 @@ async function startFake(): Promise<Fake> {
       if (!next) return send(500, { error: { message: 'the test script has no more answers' } })
       const a = typeof next === 'function' ? next(body) : next
       if (a.status) return send(a.status, a.raw ?? { error: { message: 'scripted failure' } })
-      send(200, {
+      // a model that takes its time (so a second request arrives while the first is still running)
+      setTimeout(() => send(200, {
         choices: [{ message: { role: 'assistant', content: a.text ?? '', ...(a.calls ? { tool_calls: a.calls.map((c, i) => ({ id: c.id ?? `call_${fake.requests.length}_${i}`, type: 'function', function: { name: c.name, arguments: JSON.stringify(c.args) } })) } : {}) } }],
         usage: { prompt_tokens: a.tokens?.[0] ?? 200, completion_tokens: a.tokens?.[1] ?? 40 },
-      })
+      }), a.delayMs ?? 0)
     })
   })
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
@@ -561,7 +562,8 @@ describe.skipIf(!PG_URL)('the assistant in Appbuilder Personal (PostgreSQL, a sc
     const r = await say(await newChat(), 'hello')
     expect(of(r, 'notice').map((e) => e.text)).toEqual([expect.stringMatching(/answered 429: rate limit reached/)])
     const chat = await newChat()
-    fake.script.push({ text: 'first' }, { text: 'second' })
+    // the model is slow here: otherwise the first message could be answered before the second one arrives
+    fake.script.push({ text: 'first', delayMs: 1500 }, { text: 'second', delayMs: 1500 })
     const both = await Promise.all([say(chat, 'a'), say(chat, 'b')])
     expect(both.map((x) => x.status).sort()).toEqual([200, 409])
     fake.script.length = 0

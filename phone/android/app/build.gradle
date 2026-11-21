@@ -1,0 +1,39 @@
+// The phone app is a small native shell: one screen to pair with the computer, then the computer's own pages in a
+// WebView that accepts exactly the computer's certificate. It has NO runtime dependency besides Android itself.
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.appbuilder.personal.phone'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.appbuilder.personal.phone'
+        // 29: the WebView hands over the server's certificate itself (SslCertificate.getX509Certificate)
+        minSdk 29
+        targetSdk 35
+        versionCode 1
+        versionName '0.9.0'
+    }
+    buildFeatures {
+        buildConfig true
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    testOptions {
+        unitTests.returnDefaultValues = false
+    }
+}
+
+dependencies {
+    // tests only; nothing here is part of the app
+    testImplementation 'junit:junit:4.13.2'
+}

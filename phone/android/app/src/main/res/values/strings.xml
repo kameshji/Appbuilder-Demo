@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Appbuilder Personal</string>
+    <string name="connect_title">Connect this phone</string>
+    <string name="connect_intro">On the computer open Phone, switch on \"Let paired phones connect\" and choose \"Add a phone\". Type the address and the 8 digits shown there. The phone must be on the same network as the computer.</string>
+    <string name="field_address">Address of the computer</string>
+    <string name="field_code">Code from the computer</string>
+    <string name="field_name">Name of this phone</string>
+    <string name="default_name">My phone</string>
+    <string name="connect">Connect</string>
+    <string name="use_only">On the phone you use your apps, tasks, notes, clipboard and assistant. Building and settings stay on the computer.</string>
+    <string name="reaching">Reaching the computer…</string>
+    <string name="unreachable">The computer cannot be reached. Is it on, is phone access switched on there, and is this phone on the same network?</string>
+    <string name="compare_title">Is this your computer?</string>
+    <string name="compare_intro">The computer at this address shows this certificate. Compare it with \"Certificate\" on the computer\'s Phone page:</string>
+    <string name="compare_warning">Go on only when the two are the same. If they differ, something between this phone and your computer is not your computer.</string>
+    <string name="compare_same">They are the same</string>
+    <string name="compare_different">They are different</string>
+    <string name="compare_refused">Not connected: the certificate was not the one on your computer.</string>
+    <string name="pair_failed">Pairing did not work. Ask for a new code on the computer.</string>
+    <string name="waiting_title">Confirm on the computer</string>
+    <string name="waiting_body">The computer now asks whether \"%1$s\" may connect. Choose Confirm there.</string>
+    <string name="waited_too_long">The computer did not confirm in time. Start again with a new code.</string>
+    <string name="cancel">Cancel</string>
+    <string name="pair_again">This phone is no longer paired with the computer. Pair it again.</string>
+    <string name="try_again">Try again</string>
+    <string name="pair_anew">Pair this phone again</string>
+</resources>

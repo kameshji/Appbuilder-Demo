@@ -1,6 +1,6 @@
 # Appbuilder Personal in the code
 
-Plan and decisions: [personal-spec.md](../plan/personal-spec.md), decisions D68 to D85. This page describes what is built (packages P1 to P6 and the first part of P7) and how it was checked. Everything else in the specification is not built.
+Plan and decisions: [personal-spec.md](../plan/personal-spec.md), decisions D68 to D86. This page describes what is built (packages P1 to P6 and, of P7, pairing, the phone door and the Android app) and how it was checked. Everything else in the specification is not built.
 
 Appbuilder Personal is the same server and portal as the suite, started in another mode. The suite is unchanged when the mode is off.
 
@@ -147,6 +147,58 @@ Not verified, or not built:
 - macOS and Linux: not run. The packaging script is Windows only.
 - The licence key list of the build is empty in the repository; the packaged-copy check writes the test key into the copy it tests.
 
+## Package P7b: the Android phone app
+
+### What it is
+
+`phone/android/`: a small native Android app (Java, one screen class, about 700 lines). It pairs the phone with the computer and then shows the computer's own pages. What the phone may do there is decided by the computer (package P7a): use, never build. **It has no runtime dependency besides Android itself** (no Capacitor, no Flutter, no libraries), and one permission: the network.
+
+- **Pairing** (`MainActivity`): the person types the computer's address and the 8-digit code from the computer's Phone page. The app reads the certificate at that address and shows the first 16 characters of its fingerprint; the person compares them with "Certificate" on the computer's Phone page. From then on only that certificate is accepted (the pin). The computer asks its person to confirm; the app then collects the device token, once.
+- **The pin** (`PinnedClient`, `Door`): the door's certificate is signed by nobody, so the usual check against certificate authorities is not what decides. The app's own calls (pairing, opening a session) go only to the certificate with the pinned SHA-256 fingerprint and refuse every other before anything is sent. The web view accepts the same certificate and no other (`onReceivedSslError`), and only for pages of the computer.
+- **The token** (`Vault`): kept encrypted with a key in the phone's keystore; the app's data is excluded from backups and device transfers. The app opens the session itself and hands only the session cookie (HttpOnly) to the web view: the pages never see the token. The pages can ask the app one thing, `AppbuilderPhone.reconnect()`, which returns nothing.
+- **The web view** shows only pages of the paired computer; another web or mail link goes to the phone's browser after a tap; files, `intent:` and other schemes are blocked; file access from pages is off; camera and microphone requests are refused; "Add files" opens the phone's file picker.
+- **When it stops**: removed on the computer, the app is refused, says so, and deletes the pairing and its key. If the computer cannot be reached it says so and offers to try again.
+- The connect screen of the web pages (`PhoneConnect.tsx`) asks nothing inside the app: it asks the app to reconnect.
+
+### Building it
+
+`phone/android` is a Gradle project (wrapper included: Gradle 9.4.1, Android Gradle plugin 9.2.1, JDK 17, compile SDK 35, minimum Android 10). `local.properties` (not committed) names the SDK: `sdk.dir=C:/Users/<you>/AppData/Local/Android/Sdk` with forward slashes. `gradlew testDebugUnitTest assembleDebug` runs the unit tests and builds `app/build/outputs/apk/debug/app-debug.apk` (2.5 MB). Only a debug build exists: a release build needs the owner's signing key, which is not here and must never be committed.
+
+The emulator of the check: `avdmanager create avd -n abp -k "system-images;android-35;google_apis_playstore;x86_64" -d pixel_6` with `ANDROID_AVD_HOME=<repo>/.sandbox/avd`. The check starts it by itself, on its own adb server (port 5097), and names the emulator's serial in every adb command, so a real phone connected to the computer is never touched.
+
+### Tests and checks (P7b)
+
+| What | Where |
+|---|---|
+| The address, the code, the name, the fingerprint and the pin, what the web view may show, what goes to the phone's browser, the session cookie (7 tests, on the build machine) | `phone/android/app/src/test/.../DoorTest.java` |
+| The app on an emulated Android 15 with a real Electron as the computer | `scripts/exit-check/personal-p7-android.mjs` |
+
+### Results (21 Nov 2026, Windows 11, Android 15 emulator with WebView 124, Electron 45.4.1)
+
+| # | Check | Result |
+|---|---|---|
+| N1 | An address nobody listens on is said to be unreachable; at the door's address the app shows the same certificate fingerprint as the computer's Phone page | pass |
+| N2 | "They are the same": the app waits, the computer shows the phone's name, after Confirm the app shows the computer's pages as a paired phone | pass |
+| N3 | Inside the app: the pages cannot read the device token or the session cookie; the phone's menu; building refused; a text kept in the app is on the computer; live updates work | pass |
+| N4 | The token on the phone is stored encrypted only; closed and opened again, the app is in without a question | pass |
+| N5 | Removed on the computer: the app is out, says so, keeps nothing of the pairing | pass |
+| N6 | A computer with another certificate at the same address: the app does not talk to it and no session is opened | pass |
+
+Spec check 2 of P7 ("the phone refuses a PC with another certificate") is now run for the app itself (N6), on the emulator.
+
+Not verified, or not built:
+- **No real phone.** The phone is an emulator. A real phone was connected to this computer during the work and was deliberately not touched. Different Android versions and makers' web views were not tried (one image: Android 15, WebView 124).
+- **No home network.** The emulator reached the computer through `adb reverse`; Wi-Fi, the firewall, routers that isolate devices and a changing address were not tried.
+- **Typing was not done on the phone.** The debug build was started with its three fields filled in (a debug-only way in; a release build ignores it). The keyboard, the code typed by hand and wrong input in the fields were only tested as rules (`DoorTest`).
+- **Scanning the QR code is not built** (it needs the camera and a barcode reader). The person types the address and the code and compares the certificate by eye. That comparison is what protects the pairing: a person who taps "They are the same" without looking gives that protection away.
+- The pin check inside the web view (`onReceivedSslError`) was run only with the right certificate. With another certificate the app stops earlier, in its own call (N6), so the web view's refusal was not reached in a test.
+- Only a debug build. No release build, no signing, no store listing, no update path for the app.
+- "Add files" from the phone, downloads from the pages, the back button, rotation, a call or another app in between, low memory: not tried. Downloads are not handled (nothing happens).
+- Camera and microphone for the pages are refused; the pages' own QR and camera features do not work in the app.
+- The pages say "Kept on this device" on the Clipboard page also on the phone, where it means the computer. Not changed.
+- Offline use and sync are still not built: the app needs the computer.
+- The Gradle wrapper downloads Gradle and the Android build plugin from the internet at the first build.
+
 ## Package P7a: a paired phone that uses the workspace and never builds
 
 The owner's rule (21 Nov 2026): on the phone a person runs the apps they made and uses tasks, the clipboard, the assistant and the like; no development work there (no Studio, no changes to automations). This part of package P7 builds that rule, pairing, and the phone door. **It does not build the phone app, offline use or sync** (see the end).
@@ -182,7 +234,7 @@ The owner's rule (21 Nov 2026): on the phone a person runs the apps they made an
 The owner's rule, run: a phone is refused on every one of the server's building and administering routes (each asked, more than 100); on the phone-size browser the menu lists only Home, Tasks, Notes, Clipboard and Assistant; a table, an app, an automation, the assistant's settings and phone management asked from the phone are refused, and the person at the computer still does all of it (H4). Using, run (H5, H6): a clip kept on the phone is on the computer, Tasks and Notes open, the sample app runs with its data, live updates work, the assistant asks on the phone and the approved task is there.
 
 Not verified, or not built:
-- **There is no phone app.** The "phone" in every test is a desktop browser at phone size on the same computer. A real phone's browser would show a certificate warning for this door (a browser cannot pin a certificate), so a real phone needs the wrapper app of section 12 (Capacitor, Android), which is not built. Until it exists this package cannot be used from a real phone in a way I would recommend.
+- **(Since P7b there is an Android app, tested on an emulator; see above.)** In the tests of this part the "phone" is a desktop browser at phone size on the same computer. A real phone's browser would show a certificate warning for this door (a browser cannot pin a certificate), so a real phone needs the wrapper app of section 12 (Capacitor, Android), which is not built. Until it exists this package cannot be used from a real phone in a way I would recommend.
 - **The home network was never used.** In every test the phone door listens on 127.0.0.1. Listening on the computer's real address, the Windows firewall question, Wi-Fi isolation in routers, and a changing address (DHCP) were not tried. When the address changes, paired phones need the new address; nothing tells them (no discovery).
 - **Offline use and sync are not built**: no entries without the computer, no conflict rules, nothing kept on the phone. The phone works only while it reaches the computer.
 - The device token is kept in the browser's storage on the phone. In the app it belongs in the phone's keystore. Not built.

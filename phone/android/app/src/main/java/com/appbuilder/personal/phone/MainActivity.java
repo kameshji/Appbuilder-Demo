@@ -1,0 +1,397 @@
+package com.appbuilder.personal.phone;
+
+import android.app.Activity;
+import android.content.Intent;
+import android.graphics.Bitmap;
+import android.net.Uri;
+import android.net.http.SslError;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.text.InputType;
+import android.view.View;
+import android.view.ViewGroup;
+import android.webkit.CookieManager;
+import android.webkit.JavascriptInterface;
+import android.webkit.PermissionRequest;
+import android.webkit.SslErrorHandler;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceError;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+import org.json.JSONObject;
+
+import java.security.cert.X509Certificate;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/**
+ * Appbuilder Personal on the phone (package P7b). Two things: pair this phone with the computer, then show the
+ * computer's own pages. What the phone may do there is decided by the computer: use (apps, tasks, notes, clipboard,
+ * assistant), never build.
+ *
+ *  1. Pairing: the person types the address and the 8-digit code from the computer's Phone page. The app reads the
+ *     certificate of that address and shows its fingerprint; the person compares it with the computer's screen. From
+ *     then on only that certificate is accepted (the pin). The computer asks its person to confirm; the app then
+ *     collects the device token, once, and keeps it in the phone's keystore (Vault).
+ *  2. Use: the app opens a session with the token (the web pages never see it), hands the session cookie to the web
+ *     view and loads the computer's pages. The web view accepts the pinned certificate and no other, shows only
+ *     pages of the computer, and hands other links to the phone's browser.
+ */
+public class MainActivity extends Activity {
+    private static final int POLL_MS = 2000;
+    private static final long WAIT_FOR_COMPUTER_MS = 5 * 60_000L;
+    private static final int FILES = 7;
+
+    private final ExecutorService io = Executors.newSingleThreadExecutor();
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private Vault vault;
+    private WebView web;
+    private ValueCallback<Uri[]> fileAnswer;
+    /** counts screens: an answer that arrives for a screen the person has left is dropped */
+    private int screen;
+
+    @Override
+    protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        vault = new Vault(this);
+        if (BuildConfig.DEBUG) WebView.setWebContentsDebuggingEnabled(true);
+        if (vault.paired()) connect();
+        else showSetup("");
+    }
+
+    @Override
+    protected void onDestroy() {
+        io.shutdownNow();
+        if (web != null) web.destroy();
+        super.onDestroy();
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (web != null && web.getParent() != null && web.canGoBack()) web.goBack();
+        else super.onBackPressed();
+    }
+
+    /* ------------------------------------------------------------------ small screens made in code */
+
+    private LinearLayout page(String title) {
+        screen++;
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        int pad = dp(24);
+        box.setPadding(pad, dp(48), pad, pad);
+        TextView h = new TextView(this);
+        h.setText(title);
+        h.setTextSize(22);
+        h.setPadding(0, 0, 0, dp(12));
+        box.addView(h);
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.addView(box);
+        setContentView(scroll);
+        return box;
+    }
+    private int dp(int v) { return Math.round(v * getResources().getDisplayMetrics().density); }
+    private TextView text(LinearLayout box, String s) {
+        TextView t = new TextView(this);
+        t.setText(s);
+        t.setTextSize(15);
+        t.setPadding(0, dp(6), 0, dp(6));
+        box.addView(t);
+        return t;
+    }
+    private EditText field(LinearLayout box, String label, String value, int type) {
+        EditText e = new EditText(this);
+        e.setHint(label);
+        e.setContentDescription(label);
+        e.setText(value);
+        e.setInputType(type);
+        e.setSingleLine(true);
+        box.addView(e, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        return e;
+    }
+    private Button button(LinearLayout box, String label, View.OnClickListener on) {
+        Button b = new Button(this);
+        b.setText(label);
+        b.setAllCaps(false);
+        b.setOnClickListener(on);
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        p.topMargin = dp(10);
+        box.addView(b, p);
+        return b;
+    }
+    private void message(String title, String body, String action, Runnable then) {
+        LinearLayout box = page(title);
+        text(box, body).setContentDescription("message");
+        if (action != null) button(box, action, (v) -> then.run());
+    }
+
+    /* ------------------------------------------------------------------ 1. pairing */
+
+    private void showSetup(String problem) {
+        LinearLayout box = page(getString(R.string.connect_title));
+        text(box, getString(R.string.connect_intro));
+        // a debug build can be started with the fields filled in (the emulator check); a release build ignores this
+        Intent in = getIntent();
+        String a = BuildConfig.DEBUG && in.getStringExtra("address") != null ? in.getStringExtra("address") : "";
+        String c = BuildConfig.DEBUG && in.getStringExtra("code") != null ? in.getStringExtra("code") : "";
+        String n = BuildConfig.DEBUG && in.getStringExtra("name") != null ? in.getStringExtra("name") : getString(R.string.default_name);
+        EditText address = field(box, getString(R.string.field_address), a, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        EditText code = field(box, getString(R.string.field_code), c, InputType.TYPE_CLASS_NUMBER);
+        EditText name = field(box, getString(R.string.field_name), n, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
+        TextView note = text(box, problem);
+        note.setContentDescription("problem");
+        note.setTextColor(0xFFB3261E);
+        button(box, getString(R.string.connect), (v) -> {
+            try {
+                String origin = Door.origin(address.getText().toString());
+                String digits = Door.code(code.getText().toString());
+                String phone = Door.name(name.getText().toString());
+                probe(origin, digits, phone);
+            } catch (Door.Problem p) {
+                note.setText(p.getMessage());
+            }
+        });
+        text(box, getString(R.string.use_only));
+    }
+
+    /** reads the certificate of the address and asks the person to compare it with the computer's screen */
+    private void probe(String origin, String code, String name) {
+        message(getString(R.string.connect_title), getString(R.string.reaching), null, null);
+        int at = screen;
+        io.execute(() -> {
+            try {
+                String fp = PinnedClient.probe(origin);
+                ui.post(() -> { if (at == screen) compare(origin, fp, code, name); });
+            } catch (Exception e) {
+                ui.post(() -> { if (at == screen) showSetup(getString(R.string.unreachable)); });
+            }
+        });
+    }
+
+    private void compare(String origin, String fp, String code, String name) {
+        LinearLayout box = page(getString(R.string.compare_title));
+        text(box, getString(R.string.compare_intro));
+        TextView shown = text(box, Door.shortFingerprint(fp));
+        shown.setContentDescription("fingerprint");
+        shown.setTextSize(26);
+        shown.setTypeface(android.graphics.Typeface.MONOSPACE);
+        text(box, getString(R.string.compare_warning));
+        button(box, getString(R.string.compare_same), (v) -> pair(origin, fp, code, name));
+        button(box, getString(R.string.compare_different), (v) -> showSetup(getString(R.string.compare_refused)));
+    }
+
+    private void pair(String origin, String pin, String code, String name) {
+        message(getString(R.string.connect_title), getString(R.string.reaching), null, null);
+        int at = screen;
+        io.execute(() -> {
+            try {
+                PinnedClient.Answer r = PinnedClient.post(origin, pin, "/devices/pair", new JSONObject().put("code", code).put("name", name).toString());
+                if (r.status != 200) {
+                    String said = saidBy(r, getString(R.string.pair_failed));
+                    ui.post(() -> { if (at == screen) showSetup(said); });
+                    return;
+                }
+                JSONObject o = new JSONObject(r.body);
+                String pairingId = o.getString("pairingId");
+                String secret = o.getString("secret");
+                ui.post(() -> { if (at == screen) waitForComputer(origin, pin, pairingId, secret, o.optString("name", name)); });
+            } catch (Exception e) {
+                ui.post(() -> { if (at == screen) showSetup(getString(R.string.unreachable)); });
+            }
+        });
+    }
+
+    private void waitForComputer(String origin, String pin, String pairingId, String secret, String name) {
+        message(getString(R.string.waiting_title), getString(R.string.waiting_body, name), getString(R.string.cancel), () -> showSetup(""));
+        int at = screen;
+        long until = System.currentTimeMillis() + WAIT_FOR_COMPUTER_MS;
+        Runnable[] ask = new Runnable[1];
+        ask[0] = () -> io.execute(() -> {
+            if (at != screen) return;
+            try {
+                PinnedClient.Answer r = PinnedClient.post(origin, pin, "/devices/claim", new JSONObject().put("pairingId", pairingId).put("secret", secret).toString());
+                if (r.status != 200) {
+                    String said = saidBy(r, getString(R.string.pair_failed));
+                    ui.post(() -> { if (at == screen) showSetup(said); });
+                    return;
+                }
+                JSONObject o = new JSONObject(r.body);
+                if ("paired".equals(o.optString("status"))) {
+                    vault.save(origin, pin, o.getString("deviceId"), o.optString("name", name), o.getString("token"));
+                    ui.post(() -> { if (at == screen) connect(); });
+                    return;
+                }
+                if (System.currentTimeMillis() > until) ui.post(() -> { if (at == screen) showSetup(getString(R.string.waited_too_long)); });
+                else ui.postDelayed(ask[0], POLL_MS);
+            } catch (Exception e) {
+                // the computer did not answer this time: ask again until the time is over
+                if (System.currentTimeMillis() > until) ui.post(() -> { if (at == screen) showSetup(getString(R.string.unreachable)); });
+                else ui.postDelayed(ask[0], POLL_MS);
+            }
+        });
+        ui.postDelayed(ask[0], 800);
+    }
+
+    /** the sentence the computer answered with, or the fallback */
+    private static String saidBy(PinnedClient.Answer r, String fallback) {
+        try {
+            String m = new JSONObject(r.body).getJSONObject("error").optString("message", "");
+            return m.isEmpty() ? fallback : m;
+        } catch (Exception e) {
+            return fallback;
+        }
+    }
+
+    /* ------------------------------------------------------------------ 2. use */
+
+    /** opens this phone's session with its token and shows the computer's pages */
+    private void connect() {
+        message(getString(R.string.app_name), getString(R.string.reaching), null, null);
+        int at = screen;
+        String origin = vault.origin();
+        String pin = vault.pin();
+        io.execute(() -> {
+            try {
+                String token = vault.token();
+                if (token.isEmpty()) {
+                    vault.clear();
+                    ui.post(() -> { if (at == screen) showSetup(getString(R.string.pair_again)); });
+                    return;
+                }
+                PinnedClient.Answer r = PinnedClient.post(origin, pin, "/devices/session", new JSONObject().put("deviceId", vault.deviceId()).put("token", token).toString());
+                if (r.status == 401) {
+                    // removed on the computer: nothing of this pairing stays here
+                    vault.clear();
+                    ui.post(() -> { if (at == screen) showSetup(getString(R.string.pair_again)); });
+                    return;
+                }
+                if (r.status != 200 || r.sessionCookie.isEmpty()) {
+                    String said = saidBy(r, getString(R.string.unreachable));
+                    ui.post(() -> { if (at == screen) offline(said); });
+                    return;
+                }
+                ui.post(() -> { if (at == screen) showWeb(origin, pin, r.sessionCookie); });
+            } catch (Exception e) {
+                ui.post(() -> { if (at == screen) offline(getString(R.string.unreachable)); });
+            }
+        });
+    }
+
+    private void offline(String why) {
+        LinearLayout box = page(getString(R.string.app_name));
+        text(box, why).setContentDescription("message");
+        button(box, getString(R.string.try_again), (v) -> connect());
+        button(box, getString(R.string.pair_anew), (v) -> { vault.clear(); showSetup(""); });
+    }
+
+    @SuppressWarnings("SetJavaScriptEnabled")
+    private void showWeb(String origin, String pin, String cookie) {
+        screen++;
+        if (web != null) web.destroy();
+        web = new WebView(this);
+        WebSettings s = web.getSettings();
+        // the computer's pages are a JavaScript application
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setAllowFileAccess(false);
+        s.setAllowContentAccess(false);
+        s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        s.setSupportMultipleWindows(false);
+        s.setGeolocationEnabled(false);
+        CookieManager cookies = CookieManager.getInstance();
+        cookies.setAcceptCookie(true);
+        cookies.setAcceptThirdPartyCookies(web, false);
+        cookies.setCookie(origin, cookie + "; Path=/; Secure; HttpOnly; SameSite=Strict");
+        cookies.flush();
+        int at = screen;
+        web.setWebViewClient(new WebViewClient() {
+            @Override public void onReceivedSslError(WebView view, SslErrorHandler handler, SslError error) {
+                // the computer's certificate is signed by nobody, so the system reports it here. It is accepted when,
+                // and only when, it is the pinned one and the page is the computer's own.
+                try {
+                    X509Certificate c = error.getCertificate().getX509Certificate();
+                    if (c != null && Door.inside(origin, error.getUrl()) && Door.samePin(pin, Door.fingerprint(c.getEncoded()))) {
+                        handler.proceed();
+                        return;
+                    }
+                } catch (Exception e) {
+                    // refused below
+                }
+                handler.cancel();
+            }
+            @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                String url = request.getUrl().toString();
+                if (Door.inside(origin, url)) return false;
+                // only pages of the computer are shown here; another web or mail address goes to the phone's browser
+                if (request.isForMainFrame() && request.hasGesture() && Door.external(url)) {
+                    try {
+                        startActivity(new Intent(Intent.ACTION_VIEW, request.getUrl()));
+                    } catch (Exception e) {
+                        // no app for it
+                    }
+                }
+                return true;
+            }
+            @Override public void onPageStarted(WebView view, String url, Bitmap favicon) {
+                if (!Door.inside(origin, url) && !"about:blank".equals(url)) view.stopLoading();
+            }
+            @Override public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+                if (request.isForMainFrame() && at == screen) offline(getString(R.string.unreachable));
+            }
+        });
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override public void onPermissionRequest(PermissionRequest request) {
+                // camera and microphone are not built into this version
+                request.deny();
+            }
+            @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> answer, FileChooserParams params) {
+                if (fileAnswer != null) fileAnswer.onReceiveValue(null);
+                fileAnswer = answer;
+                try {
+                    Intent pick = new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
+                    if (params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE) pick.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+                    startActivityForResult(pick, FILES);
+                } catch (Exception e) {
+                    fileAnswer = null;
+                    return false;
+                }
+                return true;
+            }
+        });
+        // the one thing a page can ask the app: open this phone's session again (asked by the connect screen of the
+        // computer's pages when the session has ended). It returns nothing; the token never reaches a page.
+        web.addJavascriptInterface(new Object() {
+            @JavascriptInterface public void reconnect() {
+                ui.post(() -> { if (at == screen) connect(); });
+            }
+        }, "AppbuilderPhone");
+        setContentView(web);
+        web.loadUrl(origin + "/");
+    }
+
+    @Override
+    protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request != FILES || fileAnswer == null) return;
+        Uri[] picked = null;
+        if (result == RESULT_OK && data != null) {
+            if (data.getClipData() != null) {
+                picked = new Uri[data.getClipData().getItemCount()];
+                for (int i = 0; i < picked.length; i++) picked[i] = data.getClipData().getItemAt(i).getUri();
+            } else if (data.getData() != null) picked = new Uri[] { data.getData() };
+        }
+        fileAnswer.onReceiveValue(picked);
+        fileAnswer = null;
+    }
+}

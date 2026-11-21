@@ -1,7 +1,7 @@
 # Appbuilder Personal: specification
 
-Status: written 21 Nov 2026 on branch `claude/personal-edition-1f0fd5`; sections 3 and 14 rewritten the same day for the owner's decisions on licences. Packages P1 to P6 and the first part of P7 are built (sections 15 to 21). Everything else is planned.
-Every "default chosen, owner may change" is repeated in section 14 and in `docs/decisions.md` (D68 to D85).
+Status: written 21 Nov 2026 on branch `claude/personal-edition-1f0fd5`; sections 3 and 14 rewritten the same day for the owner's decisions on licences. Packages P1 to P6 and two parts of P7 (pairing with the phone door, and the Android app) are built (sections 15 to 22). Everything else is planned.
+Every "default chosen, owner may change" is repeated in section 14 and in `docs/decisions.md` (D68 to D86).
 
 ## 1. Goal and non-goals
 
@@ -238,6 +238,7 @@ Every turn and every tool call: time, model, provider, tokens, cost, tool, argum
 
 ## 12. Phone build
 
+- **Built (P7b, section 22): a small native Android app without Capacitor (D86).** It needs the computer; it does not ship the client inside the package yet. The original plan follows.
 - **A wrapper app, Android first: Capacitor (MIT). Default chosen, owner may change (O13).** The app ships the existing phone client inside the package, so it runs in a secure context without a server (service worker, camera, encrypted offline store all work), starts cold offline, and talks to the PC over the pinned local connection or to the cloud endpoint.
 - What it does: forms for the tables marked for the phone, tasks, notes, clipboard send and receive, camera and QR capture (existing), a sync screen (last sync, pending items, conflicts).
 - What it does not do: build. **The owner's rule (21 Nov 2026): the phone is for use only.** A person runs the apps they made and uses tasks, notes, the clipboard and the assistant there; no Studio, no data model, no changes to automations, no settings. The assistant is used from the phone (it runs on the computer). The server enforces this for a phone's session (section 21, D85).
@@ -376,3 +377,9 @@ Built: pairing a phone with a code and a confirmation on the computer, the phone
 Exit check 1 passes with a typed code. Checks 3 and 4 (offline entry, sync, conflict rules) are NOT BUILT. Check 2 passes only for a test client: the phone app that must pin the certificate does not exist. Check 6 (a real phone) was NOT RUN. The "phone" in every test is a desktop browser at phone size on the same computer and the phone door listened on 127.0.0.1 only (21 Nov 2026, Windows 11, Electron 45.4.1). Results and what was not verified: [docs/dev/personal.md](../dev/personal.md).
 
 Still to build for P7: the phone app (Capacitor, Android) with the certificate pinned and the token in the keystore; offline use and sync with the conflict rules of section 5; the first run on a real phone and a real home network.
+
+## 22. Package P7, second part (P7b): the Android app
+
+Built: `phone/android`, a native Android app with no runtime dependency besides Android. It pairs with the computer (address and code typed, the certificate's fingerprint compared by eye and then pinned), keeps the device token encrypted with a key in the phone's keystore, opens the session itself and shows the computer's pages in a web view that accepts only the pinned certificate.
+
+Checked on an emulated Android 15 with a real Electron as the computer: 8 of 8 checks pass, among them that the app does not talk to a computer with another certificate (spec check 2) and that removal on the computer ends the pairing on the phone (21 Nov 2026). NOT run: a real phone, a home network, typing on the phone. NOT built: scanning the QR code, a release build with signing, offline use and sync (spec checks 3, 4, 6). Results and what was not verified: [docs/dev/personal.md](../dev/personal.md).

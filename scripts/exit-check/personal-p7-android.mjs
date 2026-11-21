@@ -1,0 +1,453 @@
+#!/usr/bin/env node
+/**
+ * Appbuilder Personal, package P7b exit checks: the Android phone app (phone/android) on an EMULATED Android, paired
+ * with a REAL Electron as the computer, against a REAL server and licence service. DEVELOPER TOOL. Re-runnable.
+ *
+ *   npm run build
+ *   (in phone/android)  gradlew assembleDebug
+ *   node scripts/exit-check/personal-p7-android.mjs
+ *
+ * THE PHONE IS AN EMULATOR (Android SDK emulator, its own device definition in .sandbox/avd, its own adb server on port
+ * 5097, serial emulator-5580). Every adb command names that serial: a real phone connected to this computer is never
+ * touched. The computer's phone door listens on 127.0.0.1 only and the emulator reaches it through `adb reverse`, so
+ * the home network, Wi-Fi and the firewall are NOT part of this check. The app is the debug build, started with its
+ * fields filled in (a debug-only way in), so typing on the phone's keyboard is not checked either.
+ *
+ * After the same start as personal-p1.mjs (checks 1 and 3: the window, activation with a Free licence):
+ *  N1. the app, started with an address nobody listens on, says the computer cannot be reached; with the door's
+ *      address it shows the certificate's fingerprint, the same one the computer's Phone page shows;
+ *  N2. "They are the same": the app waits, the computer shows the phone's name, Confirm there, and the app shows the
+ *      computer's pages as a paired phone (use only);
+ *  N3. inside the app: the pages cannot read the device token or the session cookie; the menu is the phone's; building
+ *      is refused; a text kept on the phone is on the computer;
+ *  N4. the token on the phone is not stored in the clear; closed and opened again, the app is in without a question;
+ *  N5. removed on the computer: the app is out, says so, and keeps nothing of the pairing;
+ *  N6. a computer with ANOTHER certificate at the same address: the app does not talk to it.
+ *
+ * Settings: as personal-p1.mjs (EXIT_DB_*, PUPPETEER_CORE, KEEP), ANDROID_SDK_ROOT (default: the usual place), APK (the
+ * debug build); OUT defaults to .sandbox/personal-p7-android; EXIT_DB_NAME to appbuilder_exit_personal7b.
+ */
+import fs from 'node:fs'
+import net from 'node:net'
+import os from 'node:os'
+import path from 'node:path'
+import { spawn } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
+import { createRequire } from 'node:module'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import pg from 'pg'
+import { puppeteerCorePath } from './browser-env.mjs'
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
+const E = process.env
+const DB = { host: E.EXIT_DB_HOST || '127.0.0.1', port: Number(E.EXIT_DB_PORT || 5435), user: E.EXIT_DB_USER || 'abdev', password: E.EXIT_DB_PASSWORD || 'abdev-sandbox-only', database: E.EXIT_DB_NAME || 'appbuilder_exit_personal7b' }
+const LIC_DB = `${DB.database}_lic`
+const MAINT = E.EXIT_MAINT_DB || 'appbuilder_test'
+const OUT = path.resolve(E.OUT || path.join(root, '.sandbox', 'personal-p7-android'))
+if (new Set([5174, 5433]).has(DB.port)) { console.error('Port 5433 belongs to the real install; choose another.'); process.exit(2) }
+if (!/^appbuilder_exit/.test(DB.database)) { console.error('The database name must start with appbuilder_exit (it is dropped).'); process.exit(2) }
+if (!fs.existsSync(path.join(root, 'dist', 'index.html'))) { console.error('Build the app first (npm run build).'); process.exit(2) }
+
+const electronExe = createRequire(import.meta.url)('electron')
+const mod = (...p) => import(pathToFileURL(path.join(root, ...p)).href)
+const puppeteer = (await import(pathToFileURL(path.join(puppeteerCorePath(root), 'lib', 'puppeteer', 'puppeteer-core.js')).href)).default ?? null
+// the licence service of this run: the product's own code, a signing key made here (never a real key)
+const { generateLicenceKey, loadSigningKey } = await mod('server', 'core', 'licence', 'answer.ts')
+const { runLicenceCli } = await mod('server', 'licence-service', 'cli.ts')
+const { createHandler, listen } = await mod('server', 'licence-service', 'service.ts')
+const { openDb } = await mod('server', 'licence-service', 'store.ts')
+const KEY_PASS = `exit-${randomBytes(12).toString('hex')}`
+const KEY = generateLicenceKey(KEY_PASS)
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+const log = (s) => console.log(s)
+const results = []
+const record = (n, name, ok, note = '') => { results.push({ n, name, ok, note }); log(`${ok ? 'PASS' : 'FAIL'}  ${n}. ${name}${note ? `  (${note})` : ''}`) }
+
+async function maint(sql) {
+  const c = new pg.Client({ ...DB, database: MAINT })
+  await c.connect()
+  try { await c.query(sql) } finally { await c.end() }
+}
+async function freePort() {
+  return new Promise((resolve) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => resolve(p)) }) })
+}
+const pidAlive = (pid) => { try { process.kill(pid, 0); return true } catch { return false } }
+async function portOpen(port, host = '127.0.0.1') {
+  return new Promise((resolve) => { const c = net.connect({ port, host, timeout: 1500 }); c.once('connect', () => { c.destroy(); resolve(true) }); c.once('error', () => resolve(false)); c.once('timeout', () => { c.destroy(); resolve(false) }) })
+}
+async function until(fn, ms, step = 200) {
+  const end = Date.now() + ms
+  for (;;) {
+    const v = await fn()
+    if (v) return v
+    if (Date.now() > end) return null
+    await sleep(step)
+  }
+}
+
+const userData = path.join(OUT, 'user-data')
+const stateFile = path.join(userData, 'desktop-state.json')
+const readState = () => { try { return JSON.parse(fs.readFileSync(stateFile, 'utf8')) } catch { return null } }
+let licenceUrl = ''
+const closers = []
+
+function launch(debugPort) {
+  let out = ''
+  const child = spawn(electronExe, [path.join(root, 'desktop', 'main.mjs'), `--remote-debugging-port=${debugPort}`], {
+    cwd: root, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
+    env: {
+      ...E, APPBUILDER_DESKTOP_TEST: '1', APPBUILDER_DESKTOP_USER_DATA: userData, APPBUILDER_WORKSPACE: path.join(OUT, 'workspace'),
+      APPBUILDER_DB_HOST: DB.host, APPBUILDER_DB_PORT: String(DB.port), APPBUILDER_DB_NAME: DB.database, APPBUILDER_DB_USER: DB.user, APPBUILDER_DB_PASSWORD: DB.password,
+      APPBUILDER_LICENCE_URL: licenceUrl, APPBUILDER_LICENCE_PUBLIC_KEY: KEY.publicPem,
+      // must not leak into the server: the shell removes it (desktop/lib.mjs STRIPPED_ENV)
+      APPBUILDER_ALLOWED_HOSTS: 'evil.example',
+      // the phone door of this run listens on this computer only, never on its network
+      APPBUILDER_PHONE_BIND: '127.0.0.1',
+    },
+  })
+  child.stdout.on('data', (d) => { out += d })
+  child.stderr.on('data', (d) => { out += d })
+  const exited = new Promise((resolve) => child.once('exit', (code) => resolve(code)))
+  return { child, exited, output: () => out }
+}
+
+async function connect(debugPort) {
+  const browser = await until(async () => { try { return await puppeteer.connect({ browserURL: `http://127.0.0.1:${debugPort}`, defaultViewport: null }) } catch { return null } }, 30_000)
+  if (!browser) throw new Error('Electron did not open its debugging port.')
+  return browser
+}
+// the address is asked of the page itself: the one puppeteer remembers can be stale when it attached in the middle of a navigation
+const portalPage = (browser, origin) => until(async () => {
+  for (const p of await browser.pages()) {
+    const url = await Promise.race([p.evaluate(() => location.href).catch(() => ''), sleep(3000).then(() => '')])
+    if (url.startsWith(origin)) return p
+  }
+  return null
+}, 60_000)
+
+let code = 0
+let shell = null
+let licServer = null
+let licDb = null
+try {
+  if (!puppeteer) throw new Error('puppeteer-core not found (set PUPPETEER_CORE).')
+  fs.rmSync(OUT, { recursive: true, force: true })
+  fs.mkdirSync(OUT, { recursive: true })
+  for (const d of [DB.database, LIC_DB]) {
+    await maint(`DROP DATABASE IF EXISTS "${d}" WITH (FORCE)`)
+    await maint(`CREATE DATABASE "${d}" ENCODING 'UTF8' TEMPLATE template0`)
+  }
+  log(`Appbuilder Personal P7b (Android app) exit check: database ${DB.database}, Electron ${electronExe}`)
+
+  /* ---------------------------------------------------------------- the licence service of this run */
+  const svcEnv = { APPBUILDER_LICENCE_DB_URL: `postgres://${encodeURIComponent(DB.user)}:${encodeURIComponent(DB.password)}@${DB.host}:${DB.port}/${LIC_DB}` }
+  const cli = async (...argv) => {
+    const lines = []
+    const c = await runLicenceCli(argv, svcEnv, { out: (s) => { lines.push(s) }, err: (s) => { lines.push(s) } })
+    if (c !== 0) throw new Error(`licence-service ${argv.join(' ')}: ${lines.join('\n')}`)
+    return lines.join('\n')
+  }
+  await cli('migrate')
+  licDb = openDb(svcEnv)
+  const org = async (name, plan) => {
+    const id = /licence id (lic_[a-z0-9]+)/.exec(await cli('org', 'create', '--name', name, '--kind', 'lifetime', '--full', '1', '--operator', '0', '--plan', plan))[1]
+    return { id, key: /^(abl_\S+)$/m.exec(await cli('key', 'issue', id))[1] }
+  }
+  const LIC = { person: await org('Exit person', 'personal-free'), company: await org('Exit company', 'standard') }
+  licServer = await listen(createHandler({ db: licDb, key: loadSigningKey(KEY.privatePem, KEY_PASS) }), { host: '127.0.0.1', port: 0 })
+  licenceUrl = `http://127.0.0.1:${licServer.address().port}`
+
+  /* ---------------------------------------------------------------- 1. the window shows the portal of the shell's own server */
+  const debugPort = await freePort()
+  shell = launch(debugPort)
+  const state = await until(() => { const s = readState(); return s?.origin && s.serverPid ? s : null }, 90_000)
+  if (!state || state.error) throw new Error(`The shell did not start its server: ${state?.error ?? 'no state file'}\n${shell.output().slice(-2000)}`)
+  const origin = state.origin
+  const port = Number(new URL(origin).port)
+  const browser = await connect(debugPort)
+  const page = await portalPage(browser, origin)
+  if (!page) throw new Error('No window on the server origin.')
+  const errors = []
+  page.on('pageerror', (e) => errors.push(String(e)))
+  const status = await (await fetch(`${origin}/api/v1/status`, { headers: { 'X-Appbuilder': '1' } })).json()
+  // the first administrator: the setup code is printed where the shell was started (first run without a console is P2)
+  const setupCode = (/SETUP CODE:\s+([A-Z0-9-]+)/.exec(shell.output())?.[1] ?? '').replace(/-/g, '')
+  const ADMIN = { name: 'Asha', email: 'asha@example.test', password: `Pw-${randomBytes(12).toString('base64url')}` }
+  const inPage = (method, p, body) => page.evaluate(async (m, pth, b) => {
+    const r = await fetch('/api/v1' + pth, { method: m, headers: { 'X-Appbuilder': '1', ...(b ? { 'Content-Type': 'application/json' } : {}) }, body: b ? JSON.stringify(b) : undefined })
+    let data = null
+    try { data = await r.json() } catch { /* not JSON */ }
+    return { status: r.status, data }
+  }, method, p, body)
+  const click = (sel) => page.evaluate((s) => document.querySelector(s).click(), sel)
+  // typing into a React input of a window that never has the focus: the native setter and an input event
+  const fill = (sel, value) => page.evaluate((s, v) => {
+    const el = document.querySelector(s)
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, v)
+    el.dispatchEvent(new Event('input', { bubbles: true }))
+  }, sel, value)
+  const setup = await inPage('POST', '/setup/admin', { setupCode, ...ADMIN })
+  const login = await inPage('POST', '/auth/login', { email: ADMIN.email, password: ADMIN.password })
+  if (setup.status !== 200 || login.status !== 200) throw new Error(`setup ${setup.status} ${JSON.stringify(setup.data)}, login ${login.status}`)
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  const listen1 = /^http:\/\/127\.0\.0\.1:\d+$/.test(origin) && port !== 5174 && port !== 5433
+  // loopback only: the same port on the LAN address must not answer
+  const lan = Object.values(os.networkInterfaces()).flat().find((i) => i && i.family === 'IPv4' && !i.internal)?.address
+  const lanOpen = lan ? await portOpen(port, lan) : false
+  // the hostile setting did not reach the server: a request with that Host is refused
+  const evil = await new Promise((resolve) => {
+    const c = net.connect(port, '127.0.0.1', () => c.write('GET /api/v1/status HTTP/1.1\r\nHost: evil.example\r\nX-Appbuilder: 1\r\nConnection: close\r\n\r\n'))
+    let buf = ''
+    c.on('data', (d) => { buf += d })
+    c.on('close', () => resolve(Number(/^HTTP\/1\.1 (\d+)/.exec(buf)?.[1] ?? 0)))
+    c.on('error', () => resolve(0))
+  })
+  record(1, 'the window shows the portal served by the shell\'s own server on a free loopback port', listen1 && status.app === 'appbuilder' && status.product === 'personal' && page.url().startsWith(origin) && !lanOpen && evil >= 400,
+    `${origin}, server pid ${state.serverPid}, LAN address ${lan ?? 'none'} ${lanOpen ? 'OPEN' : 'closed'}, Host evil.example -> ${evil}`)
+
+  /* ---------------------------------------------------------------- 3. not activated: only the activation screen */
+  const actShown = !!(await page.waitForSelector('[data-testid="activation-screen"]', { timeout: 60_000 }).catch(() => null))
+  const lockedUi = await page.evaluate(() => ({ portal: !!document.querySelector('[data-testid="portal-root"]'), nav: !!document.querySelector('nav[aria-label="Main"]') }))
+  const lockedApi = []
+  for (const [m, p] of [['GET', '/workspace'], ['POST', '/query'], ['POST', '/tables'], ['GET', '/personal/cloud/sync/status'], ['POST', '/backups']]) { const r = await inPage(m, p, m === 'GET' ? undefined : {}); lockedApi.push(`${r.status} ${r.data?.error?.code ?? ''}`.trim()) }
+  await page.screenshot({ path: path.join(OUT, 'personal-activation.png') })
+  // a company licence of the suite is not a Personal licence
+  await fill('[data-testid="activation-licence"]', LIC.company.id)
+  await fill('[data-testid="activation-key"]', LIC.company.key)
+  await click('[data-testid="activation-submit"]')
+  const refusedText = await page.waitForSelector('[data-testid="activation-error"]', { timeout: 30_000 }).then((el) => el.evaluate((n) => n.textContent)).catch(() => '')
+  const stillLocked = (await inPage('GET', '/workspace')).status === 403
+  await fill('[data-testid="activation-licence"]', LIC.person.id)
+  await fill('[data-testid="activation-key"]', LIC.person.key)
+  await click('[data-testid="activation-submit"]')
+  const opened = !!(await page.waitForSelector('[data-testid="portal-root"][data-product="personal"]', { timeout: 60_000 }).catch(() => null))
+  const actFile = path.join(OUT, 'workspace', 'personal-activation.json')
+  const stored = fs.existsSync(actFile) ? fs.readFileSync(actFile, 'utf8') : ''
+  record(3, 'not activated: only the activation screen and refusals; a non-Personal licence is refused; a Free licence activates and the product opens',
+    actShown && !lockedUi.portal && !lockedUi.nav && lockedApi.every((x) => x === '403 activation_required') && /not an Appbuilder Personal licence/.test(refusedText ?? '') && stillLocked && opened && stored.includes(LIC.person.id) && !stored.includes(LIC.person.key),
+    `screen ${actShown}; API while locked: ${[...new Set(lockedApi)].join(', ')}; company licence: "${refusedText}"; opened after the Free licence: ${opened}; install key stored sealed: ${stored.length > 0 && !stored.includes(LIC.person.key)}`)
+  if (!opened) throw new Error('The product did not open after activation.')
+
+  /* ================================================================ package P7b: the Android app on an emulator */
+  const requests = []
+  page.on('request', (rq) => requests.push(rq.url()))
+  const { spawnSync } = await import('node:child_process')
+  const SDK = E.ANDROID_SDK_ROOT || path.join(E.LOCALAPPDATA ?? '', 'Android', 'Sdk')
+  const exe = (name) => (process.platform === 'win32' ? `${name}.exe` : name)
+  const ADB = path.join(SDK, 'platform-tools', exe('adb'))
+  const APK = path.resolve(E.APK || path.join(root, 'phone', 'android', 'app', 'build', 'outputs', 'apk', 'debug', 'app-debug.apk'))
+  const SERIAL = 'emulator-5580'
+  const APP = 'com.appbuilder.personal.phone'
+  const androidEnv = { ...E, ANDROID_ADB_SERVER_PORT: '5097', ANDROID_AVD_HOME: path.join(root, '.sandbox', 'avd'), ANDROID_SDK_ROOT: SDK }
+  if (!fs.existsSync(ADB)) throw new Error(`adb not found at ${ADB} (set ANDROID_SDK_ROOT).`)
+  if (!fs.existsSync(APK)) throw new Error(`Build the app first: ${APK} is missing.`)
+  /** adb for THE EMULATOR ONLY: every command names its serial */
+  const adb = (...args) => {
+    const out = spawnSync(ADB, ['-s', SERIAL, ...args], { env: androidEnv, encoding: 'utf8', timeout: 180_000, maxBuffer: 64 * 1024 * 1024 })
+    return `${out.stdout ?? ''}${out.stderr ?? ''}`
+  }
+  const adbBytes = (...args) => spawnSync(ADB, ['-s', SERIAL, ...args], { env: androidEnv, timeout: 60_000, maxBuffer: 64 * 1024 * 1024 }).stdout
+  const online = () => /emulator-5580\s+device/.test(spawnSync(ADB, ['devices'], { env: androidEnv, encoding: 'utf8', timeout: 60_000 }).stdout ?? '')
+  let startedEmulator = null
+  if (!online()) {
+    log('Starting the emulator (a cold boot takes a few minutes)...')
+    startedEmulator = spawn(path.join(SDK, 'emulator', exe('emulator')), ['-avd', 'abp', '-port', '5580', '-no-window', '-no-audio', '-no-snapshot', '-no-boot-anim', '-gpu', 'swiftshader_indirect'], { env: androidEnv, stdio: 'ignore', windowsHide: true })
+    closers.push(async () => { adb('emu', 'kill'); await sleep(3000); try { startedEmulator.kill() } catch { /* gone */ } })
+  }
+  const booted = await until(() => (online() && adb('shell', 'getprop', 'sys.boot_completed').trim() === '1' ? true : null), 10 * 60_000, 3000)
+  if (!booted) throw new Error('The emulator did not start (create it with avdmanager as described in docs/dev/personal.md).')
+  const android = { release: adb('shell', 'getprop', 'ro.build.version.release').trim(), webview: (/versionName=(\S+)/.exec(adb('shell', 'dumpsys package com.google.android.webview')) ?? [])[1] ?? '?' }
+  log(`Emulator: Android ${android.release}, WebView ${android.webview}`)
+
+  /** what is on the phone's screen (native screens): nodes with their text, description and middle point */
+  const screen = () => {
+    const xml = adb('exec-out', 'uiautomator', 'dump', '/dev/tty')
+    return [...xml.matchAll(/<node [^>]*>/g)].map((m) => {
+      const at = (name) => (new RegExp(` ${name}="([^"]*)"`).exec(m[0])?.[1] ?? '').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&').replace(/&#10;/g, '\n')
+      const b = /\[(\d+),(\d+)\]\[(\d+),(\d+)\]/.exec(at('bounds'))
+      return { text: at('text'), desc: at('content-desc'), cls: at('class'), x: b ? (Number(b[1]) + Number(b[3])) / 2 : 0, y: b ? (Number(b[2]) + Number(b[4])) / 2 : 0 }
+    })
+  }
+  const onScreen = (pred, ms = 40_000) => until(() => { const nodes = screen(); const n = nodes.find(pred); return n ? { n, nodes } : null }, ms, 1000)
+  const tap = (n) => adb('shell', 'input', 'tap', String(Math.round(n.x)), String(Math.round(n.y)))
+  const shot = (name) => { const png = adbBytes('exec-out', 'screencap', '-p'); if (png?.length) fs.writeFileSync(path.join(OUT, name), png) }
+  const startApp = (extras = {}) => {
+    adb('shell', 'am', 'force-stop', APP)
+    return adb('shell', 'am', 'start', '-n', `${APP}/.MainActivity`, ...Object.entries(extras).flatMap(([k, v]) => ['--es', k, `'${String(v).replace(/'/g, '')}'`]))
+  }
+  /** the pages inside the app's web view, through the debug build's inspection socket */
+  let forwardPort = 0
+  let inspector = null
+  const appPage = async (doorUrl) => {
+    if (inspector) { await inspector.disconnect().catch(() => {}); inspector = null }
+    return until(async () => {
+      const name = /@(webview_devtools_remote_\d+)/.exec(adb('shell', 'cat /proc/net/unix'))?.[1]
+      if (!name) return null
+      if (!forwardPort) forwardPort = await freePort()
+      adb('forward', `tcp:${forwardPort}`, `localabstract:${name}`)
+      try {
+        inspector = await puppeteer.connect({ browserURL: `http://127.0.0.1:${forwardPort}`, defaultViewport: null })
+        for (const p of await inspector.pages()) {
+          const url = await Promise.race([p.evaluate(() => location.href).catch(() => ''), sleep(3000).then(() => '')])
+          if (url.startsWith(doorUrl)) return p
+        }
+        await inspector.disconnect().catch(() => {})
+        inspector = null
+      } catch { /* not ready yet */ }
+      return null
+    }, 90_000, 1500)
+  }
+  closers.push(async () => { if (inspector) await inspector.disconnect().catch(() => {}); adb('forward', '--remove-all'); adb('reverse', '--remove-all') })
+  const inApp = (p, method, pth, body) => p.evaluate(async (m, u, b) => {
+    const res = await fetch('/api/v1' + u, { method: m, headers: { 'X-Appbuilder': '1', ...(b ? { 'Content-Type': 'application/json' } : {}) }, body: b ? JSON.stringify(b) : undefined })
+    let data = null
+    try { data = await res.json() } catch { /* not JSON */ }
+    return { status: res.status, data }
+  }, method, pth, body)
+
+  // the computer: phone access on (the door of this run is on this computer only), and the app installed fresh
+  const access = await inPage('PUT', '/devices/access', { on: true })
+  if (access.status !== 200 || !access.data.listening) throw new Error(`phone access: ${access.status} ${JSON.stringify(access.data)}`)
+  const door = access.data.listening
+  const doorPort = new URL(door.url).port
+  adb('reverse', `tcp:${doorPort}`, `tcp:${doorPort}`)
+  adb('uninstall', APP)
+  const installed = adb('install', '-r', APK)
+  if (!/Success/.test(installed)) throw new Error(`install: ${installed}`)
+  await click('[data-testid="personal-nav"] [data-testid="nav-phonesync"]')
+  await page.waitForSelector('[data-testid="phone-page"]', { timeout: 60_000 })
+  const pcShows = await until(() => page.evaluate(() => document.querySelector('[data-testid="phone-listening"]')?.textContent ?? null), 15_000)
+  const short = (fp) => `${fp.slice(0, 4)} ${fp.slice(4, 8)} ${fp.slice(8, 12)} ${fp.slice(12, 16)}`
+  const newCode = async () => (await inPage('POST', '/devices/pairing', {})).data.code
+  const ADDRESS = `127.0.0.1:${doorPort}`
+
+  /* ---------------------------------------------------------------- N1. unreachable; the certificate to compare */
+  const closedPort = await freePort()
+  startApp({ address: `127.0.0.1:${closedPort}`, code: '12345678', name: 'Emulated phone' })
+  const first = await onScreen((n) => n.text === 'Connect')
+  if (!first) throw new Error(`The app did not show its first screen: ${JSON.stringify(screen().map((n) => n.text).filter(Boolean)).slice(0, 400)}`)
+  const filled = first.nodes.filter((n) => /EditText/.test(n.cls)).map((n) => n.text)
+  shot('p7b-setup.png')
+  tap(first.n)
+  const unreachable = await onScreen((n) => n.desc === 'problem' && /cannot be reached/.test(n.text))
+  startApp({ address: ADDRESS, code: await newCode(), name: 'Emulated phone' })
+  tap((await onScreen((n) => n.text === 'Connect')).n)
+  const compare = await onScreen((n) => n.desc === 'fingerprint')
+  shot('p7b-compare.png')
+  record('N1', 'the app: an address nobody listens on is said to be unreachable; at the door\'s address it shows the certificate\'s fingerprint, the same one the computer\'s Phone page shows',
+    filled.join('|') === `127.0.0.1:${closedPort}|12345678|Emulated phone` && !!unreachable && !!compare && compare.n.text === short(door.fingerprint) && (pcShows ?? '').includes(short(door.fingerprint)) && compare.nodes.some((n) => n.text === 'They are the same') && compare.nodes.some((n) => n.text === 'They are different'),
+    `Android ${android.release}, WebView ${android.webview}; unreachable said: ${!!unreachable}; fingerprint on the phone "${compare?.n.text}", on the computer's page: ${(pcShows ?? '').includes(short(door.fingerprint)) ? 'the same' : 'DIFFERENT'}`)
+
+  /* ---------------------------------------------------------------- N2. pairing */
+  tap(compare.nodes.find((n) => n.text === 'They are the same'))
+  const waitingScreen = await onScreen((n) => n.text === 'Confirm on the computer')
+  const pendingText = await until(() => page.evaluate(() => document.querySelector('[data-testid="phone-pending"]')?.textContent ?? null), 20_000)
+  shot('p7b-waiting.png')
+  await click('[data-testid="phone-confirm"]')
+  const DOOR_ON_PHONE = `https://127.0.0.1:${doorPort}`
+  let app = await appPage(DOOR_ON_PHONE)
+  if (!app) { shot('p7b-failed.png'); throw new Error(`The app did not show the computer's pages: ${JSON.stringify(screen().map((n) => n.text).filter(Boolean)).slice(0, 500)}`) }
+  const inside = !!(await app.waitForSelector('[data-testid="portal-root"][data-product="personal"]', { timeout: 90_000 }).catch(() => null))
+  const session2 = (await inApp(app, 'GET', '/auth/session')).data
+  await sleep(1500)
+  shot('p7b-home.png')
+  record('N2', '"They are the same": the app waits, the computer shows the phone\'s name, and after Confirm there the app shows the computer\'s pages as a paired phone of the same person',
+    !!waitingScreen && /Emulated phone/.test(pendingText ?? '') && inside && session2?.device === true && session2.privileges.isMaker === false && session2.privileges.isAdmin === false && session2.user.email === ADMIN.email,
+    `waiting screen: ${!!waitingScreen}; the computer asks about: "${(pendingText ?? '').slice(0, 50)}"; pages shown: ${inside}; session: device ${session2?.device}, maker ${session2?.privileges?.isMaker}, administrator ${session2?.privileges?.isAdmin}`)
+
+  /* ---------------------------------------------------------------- N3. inside the app */
+  const secrets = await app.evaluate(() => ({
+    bridge: typeof window.AppbuilderPhone?.reconnect, bridgeKeys: Object.keys(window.AppbuilderPhone ?? {}).join(','), stored: JSON.stringify({ ...localStorage }), cookie: document.cookie,
+    nav: [...document.querySelectorAll('[data-testid="personal-nav"] [data-testid^="nav-"]')].map((b) => b.textContent.trim()), paused: document.body.innerText.includes('Live updates paused'), width: window.innerWidth,
+  }))
+  const refusals = []
+  for (const [m, u, b] of [['POST', '/tables', { displayName: 'From the app', columns: [{ displayName: 'A', type: 'text' }] }], ['POST', '/flows', { name: 'x' }], ['PUT', '/assistant/settings', { budgets: { maxSteps: 3 } }], ['PUT', '/devices/access', { on: false }]]) refusals.push((await inApp(app, m, u, b)).status)
+  await app.evaluate(() => document.querySelector('[data-testid="personal-nav"] [data-testid="nav-clipboard"]').click())
+  await app.waitForSelector('[data-testid="clipboard-page"]', { timeout: 60_000 })
+  const NOTE = `Typed in the Android app ${randomBytes(3).toString('hex')}`
+  await app.evaluate((v) => {
+    const el = document.querySelector('[data-testid="clipboard-text"]')
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(el, v)
+    el.dispatchEvent(new Event('input', { bubbles: true }))
+  }, NOTE)
+  await app.evaluate(() => document.querySelector('[data-testid="clipboard-text-keep"]').click())
+  const kept = await until(async () => ((await inPage('GET', '/clipboard')).data.clips.some((c) => c.text === NOTE) ? true : null), 20_000)
+  await sleep(800)
+  shot('p7b-clipboard.png')
+  record('N3', 'inside the app: the pages can ask the app only to reconnect and cannot read the device token or the session cookie; the menu is the phone\'s; building is refused; a text kept in the app is on the computer',
+    secrets.bridge === 'function' && !/abd_/.test(secrets.stored) && !/token/i.test(secrets.stored) && !/ab_session/.test(secrets.cookie) && secrets.nav.join(', ') === 'Home, Tasks, Notes, Clipboard, Assistant' && !secrets.paused && refusals.join() === '403,403,403,403' && !!kept,
+    `the app's bridge: ${secrets.bridge}; device token in the page's storage: ${/abd_/.test(secrets.stored)}; session cookie readable by the page: ${/ab_session/.test(secrets.cookie)}; menu: ${secrets.nav.join(', ')}; page width ${secrets.width}; building: ${refusals.join(', ')}; clip on the computer: ${!!kept}; live updates paused: ${secrets.paused}`)
+
+  /* ---------------------------------------------------------------- N4. at rest; closed and opened again */
+  const prefs = adb('shell', `run-as ${APP} cat shared_prefs/pairing.xml`)
+  startApp()
+  app = await appPage(DOOR_ON_PHONE)
+  const again = app ? !!(await app.waitForSelector('[data-testid="portal-root"][data-product="personal"]', { timeout: 90_000 }).catch(() => null)) : false
+  const session4 = app ? (await inApp(app, 'GET', '/auth/session')).data : null
+  const devices4 = (await inPage('GET', '/devices')).data.devices
+  record('N4', 'what the app keeps: the address, the pin and its device id, and the token only encrypted; closed and opened again, the app is in without a question',
+    prefs.includes(ADDRESS) && prefs.includes(door.fingerprint) && /name="token"/.test(prefs) && !/abd_/.test(prefs) && again && session4?.device === true && devices4.length === 1 && devices4[0].name === 'Emulated phone',
+    `stored: address ${prefs.includes(ADDRESS)}, pin ${prefs.includes(door.fingerprint)}, token entry ${/name="token"/.test(prefs)}, token in the clear: ${/abd_/.test(prefs)}; in again without a question: ${again}; phones on the computer: ${devices4.map((d) => d.name).join(', ')}`)
+
+  /* ---------------------------------------------------------------- N5. removed on the computer */
+  const removed = await inPage('DELETE', `/devices/${devices4[0]?.id}`)
+  // the pages notice (their next request is refused) and ask the app; the app is refused too and forgets the pairing
+  if (app) await app.evaluate(() => { location.hash = '#u-tasks'; location.reload() }).catch(() => {})
+  const out5 = await onScreen((n) => n.desc === 'problem' && /no longer paired/.test(n.text), 60_000)
+  shot('p7b-removed.png')
+  const prefs5 = adb('shell', `run-as ${APP} cat shared_prefs/pairing.xml`)
+  record('N5', 'removed on the computer: the app is out, says that the phone is no longer paired, and keeps nothing of the pairing',
+    removed.status === 200 && !!out5 && !prefs5.includes(door.fingerprint) && !/name="token"/.test(prefs5),
+    `removed: ${removed.status}; the app says: "${out5?.n.text ?? 'NOTHING'}"; pairing still stored on the phone: ${prefs5.includes(door.fingerprint) || /name="token"/.test(prefs5)}`)
+
+  /* ---------------------------------------------------------------- N6. another certificate at the same address */
+  startApp({ address: ADDRESS, code: await newCode(), name: 'Emulated phone' })
+  tap((await onScreen((n) => n.text === 'Connect')).n)
+  tap((await onScreen((n) => n.text === 'They are the same')).n)
+  await onScreen((n) => n.text === 'Confirm on the computer')
+  const pend6 = await until(async () => (await inPage('GET', '/devices')).data.pending[0] ?? null, 20_000)
+  await inPage('POST', `/devices/pending/${pend6.id}`, { confirm: true })
+  app = await appPage(DOOR_ON_PHONE)
+  const paired6 = app ? !!(await app.waitForSelector('[data-testid="portal-root"]', { timeout: 90_000 }).catch(() => null)) : false
+  adb('shell', 'am', 'force-stop', APP)
+  if (inspector) { await inspector.disconnect().catch(() => {}); inspector = null }
+  // the computer gets another certificate: the door is shut, its certificate removed, and opened again at the same port
+  await inPage('PUT', '/devices/access', { on: false })
+  for (const f of ['phone-cert.pem', 'phone-key.json']) fs.rmSync(path.join(OUT, 'workspace', f), { force: true })
+  const door6 = (await inPage('PUT', '/devices/access', { on: true })).data.listening
+  adb('reverse', `tcp:${new URL(door6.url).port}`, `tcp:${new URL(door6.url).port}`)
+  const seenBefore = (await inPage('GET', '/devices')).data.devices[0]?.lastSeenOn
+  startApp()
+  const refused6 = await onScreen((n) => n.desc === 'message' && /cannot be reached/.test(n.text), 60_000)
+  shot('p7b-other-certificate.png')
+  await sleep(1500)
+  const after6 = (await inPage('GET', '/devices')).data.devices[0]
+  const sessions6 = JSON.parse(fs.readFileSync(path.join(OUT, 'workspace', 'devices.json'), 'utf8')).devices.map((d) => d.sessionHash)
+  const prefs6 = adb('shell', `run-as ${APP} cat shared_prefs/pairing.xml`)
+  const outside = [...new Set(requests.filter((u) => !u.startsWith(origin) && !u.startsWith('data:') && !u.startsWith('blob:')))]
+  record('N6', 'a computer with another certificate at the same address: the app does not talk to it (no session is opened, the token is not sent), and keeps its pairing for the real one',
+    paired6 && door6.url === door.url && door6.fingerprint !== door.fingerprint && !!refused6 && after6?.lastSeenOn === seenBefore && sessions6.every((s) => s === '') && prefs6.includes(door.fingerprint) && outside.length === 0 && errors.length === 0,
+    `paired again: ${paired6}; same address ${door6.url === door.url}, another certificate: ${door6.fingerprint !== door.fingerprint}; the app: "${refused6?.n.text.slice(0, 60) ?? 'NO MESSAGE'}"; a session opened on the computer: ${sessions6.some((s) => s !== '')}; the old pin kept: ${prefs6.includes(door.fingerprint)}; the computer's window asked other places: ${outside.length ? outside.slice(0, 2).join(', ') : 'none'}`)
+
+  const cdp = await browser.target().createCDPSession()
+  await cdp.send('Browser.close').catch(() => {})
+  await Promise.race([shell.exited, sleep(30_000)])
+  shell = null
+} catch (e) {
+  code = 1
+  console.error(`ERROR: ${e?.stack ?? e}`)
+} finally {
+  if (shell) { try { shell.child.kill('SIGKILL') } catch { /* gone */ } }
+  const st = readState()
+  if (st?.serverPid && pidAlive(st.serverPid)) { try { process.kill(st.serverPid) } catch { /* gone */ } }
+  for (const c of closers.reverse()) await Promise.resolve().then(c).catch(() => {})
+  if (licServer) await new Promise((r) => { licServer.close(() => r()); licServer.closeAllConnections() })
+  await licDb?.close().catch(() => {})
+  await sleep(500)
+  if (!E.KEEP) for (const d of [DB.database, LIC_DB]) await maint(`DROP DATABASE IF EXISTS "${d}" WITH (FORCE)`).catch((e) => console.error(`drop: ${e.message}`))
+}
+fs.writeFileSync(path.join(OUT, 'report.json'), JSON.stringify({ at: new Date().toISOString(), results }, null, 2))
+const failed = results.filter((r) => !r.ok)
+log(`\n${results.length - failed.length} of ${results.length} checks passed${failed.length ? `; FAILED: ${failed.map((r) => r.n).join(', ')}` : ''}. Report: ${path.join(OUT, 'report.json')}`)
+process.exit(code || failed.length ? 1 : 0)
