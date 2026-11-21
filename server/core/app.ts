@@ -46,6 +46,7 @@ import { ledgerRoutes } from './ledger/routes.ts'
 import { licenceRoutes, startLicence, stopLicence } from './licence/index.ts'
 import { withPasses } from './licence/seats.ts'
 import { closePrintPool } from './print/pool.ts'
+import { personalRoutes, startPersonal } from './personal/edition.ts'
 
 export interface AppServer {
   services: CoreServices
@@ -71,6 +72,8 @@ export interface CreateAppOptions {
   boot?: boolean
   /** default true: print the first-run setup code to the console (tests read services.setupCode.current()) */
   printSetupCode?: boolean
+  /** tests only: the device id an Appbuilder Personal licence file is checked against (default: this computer's) */
+  personalDeviceId?: string | null
   /** default true: start the job worker (jobs, schedules, outbox dispatch); tests may drive it with services.kernel.drain() */
   jobs?: boolean
 }
@@ -153,6 +156,9 @@ export async function createApp(opts: CreateAppOptions = {}): Promise<AppServer>
   ledgerRoutes(router, services)
   // H-G / H-H: the licence state, "check now" and seat passes (Admin console > Licences)
   licenceRoutes(router, services)
+  // Appbuilder Personal: the edition (Hero / Super Hero) and the gate for cloud features; in the suite it reads nothing
+  startPersonal(services, { env, deviceId: opts.personalDeviceId })
+  personalRoutes(router, services)
   if (opts.boot !== false) {
     await services.boot()
     if (services.ready()) {

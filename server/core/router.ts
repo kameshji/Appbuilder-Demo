@@ -19,6 +19,7 @@ import { LIVE_CLIENT_HEADER } from '../../src/platform/live-protocol.ts'
 import { hostingFor } from './hosting/settings.ts'
 import { adaptCookiesOut } from './hosting/cookies.ts'
 import { readOnlyGateFor } from './hosting/read-only.ts'
+import { cloudRouteRefusal, personalFor } from './personal/edition.ts'
 import { hostingRoutes } from './hosting/routes.ts'
 import { passRefusal } from './licence/seats.ts'
 
@@ -472,6 +473,8 @@ export function createRouter(services: Services, opts: RouterOptions = {}): ApiR
       }
       // H-C: THE read-only gate (hosting/read-only.ts): one place for every route, before the session and the body
       await readOnly.check(method, routeKey, res)
+      // Appbuilder Personal: a cloud route does not exist outside Personal (the edition and consent come after the session)
+      if (route.opts.cloud && !personalFor(services).personal) throw new HttpError(404, 'not-found', 'Unknown API route.')
       const requested = requestedEnvironment(req, url)
 
       const ctx: Ctx = {
@@ -513,6 +516,9 @@ export function createRouter(services: Services, opts: RouterOptions = {}): ApiR
         // H-H: Studio, data model, flow designer and the other maker routes need a Full user pass (licence/seats.ts)
         const passDenied = passRefusal(route.opts, method, user)
         if (passDenied) throw passDenied
+        // Appbuilder Personal: THE gate for cloud features (Hero: refused; Super Hero: only with consent)
+        const cloudDenied = route.opts.cloud ? cloudRouteRefusal(services, route.opts.cloud) : null
+        if (cloudDenied) throw cloudDenied
         if (route.opts.design && method !== 'GET' && (await services.environments?.isLocked(ctx.environmentId))) {
           throw new HttpError(403, 'denied', LOCKED_MESSAGE)
         }

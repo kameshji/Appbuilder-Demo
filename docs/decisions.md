@@ -839,3 +839,48 @@ table rebuilds its indexes (1,000,000 rows: 17 s); deleted rows take space until
 
 **Consequences.** Each has an off switch by environment variable. Permissions are applied after the cache. `rekey` is not built: sealed values are spread over many modules with no list, so it first needs a registry of sealed columns with a test that fails on an unlisted `encrypt(` call.
 
+## D68. Appbuilder Personal is a mode of the same server and portal, inside an Electron shell (Personal P1, 21 Nov 2026)
+
+**Decision.** The owner asked for a second product, a one-person workspace on the user's own computer (`docs/plan/personal-spec.md`). It is the suite's server and portal started with `APPBUILDER_PRODUCT=personal`, shown in a desktop shell built on Electron (MIT). The shell starts the server as a child process on 127.0.0.1 and a free port, and the window never leaves that origin. Electron was chosen because the social web clients need a current full Chromium with separate persistent profiles. **Default chosen, owner may change.**
+
+**Consequences.** About 100 MB per install and a Chromium to keep current. The suite's behaviour is unchanged when the mode is off (tests). Electron is a development dependency until packaging (P2); then its notices join the product's.
+
+## D69. Personal is activated once online and then runs offline on a signed, device-bound licence file (Personal P1, 21 Nov 2026)
+
+**Decision.** This conflicts with the suite's rule (master plan 12, D45, D61: the licence is always verified online, 3 days of grace) and is raised with the owner as open decision O1. For Personal the default is: no periodic check; one online activation returns a licence file signed with the licence key pair and bound to the device id (a hash of the operating system's machine identifier); the install verifies it offline. No file, or one that does not verify, means the Hero edition. **Default chosen, owner may change.**
+
+**Consequences.** A licence cannot be withdrawn from an offline device; Super Hero's cloud endpoint must check the licence on every call. Device binding stops copying a folder, not a determined user. The activation endpoint and screen are not built; the built-in key list is empty, so no licence file verifies outside tests until the vendor makes the key.
+
+## D70. Hero has no cloud capability: one gate on the server, fail closed (Personal P1, 21 Nov 2026)
+
+**Decision.** "No cloud" means the product never sends the user's data to a service we run. Cloud routes carry the route option `cloud` and are refused by the router before the handler (404 outside Personal, 403 `edition_required` in Hero, 403 `cloud_consent_required` in Super Hero without consent for that feature). The cloud endpoint's address is read in one function. Connections the user makes on purpose (web pages, the user's own model key, an HTTP step, a mail relay) are not "cloud" in this sense. **Default chosen, owner may change (O3).**
+
+**Consequences.** Later cloud code has one place to pass through and tests that fail when it does not. A user who changes the code on their own machine can remove the gate, so the cloud endpoint must refuse Hero licences itself.
+
+## D71. The device database is a bundled PostgreSQL (Personal, recommended, not built)
+
+**Decision.** Bundle PostgreSQL 16 binaries managed by the shell (loopback, random port, generated password) rather than port the product to PGlite or SQLite. The product depends on PostgreSQL features throughout; PGlite's single connection and COPY limits were not tested against it. **Default chosen, owner may change (O5).**
+
+**Consequences.** 60 to 90 MB more per install; the shell must initialise, start, stop, upgrade and recover the database. Power-off recovery is an exit check of P2.
+
+## D72. The agent is our own tool loop over an OpenAI-compatible API; it never acts in social tabs (Personal, planned)
+
+**Decision.** Providers: local Ollama and the user's own key at launch; "our inference with prepaid credits" is an interface only. No LangChain, CrewAI or LiteLLM in the product. The agent acts with the user's rights, asks before it writes, sends or deletes, logs every action, treats page and file text as data, and has no access to social profiles. **Default chosen, owner may change (O6, O7).**
+
+**Consequences.** More code of our own, fewer dependencies and a smaller attack surface. Automating the social clients would break the platforms' terms, so it is excluded by design.
+
+## D73. Web search: the in-app browser and the user's own search key; no hosted search for Hero (Personal, planned)
+
+**Decision.** SearXNG is AGPL-3.0 and a Python server application; whether it runs on a Cloudflare Worker was not verified and is assumed not to. A search service we host is a service we run, so it is not offered in Hero unless the owner decides search queries are not user data. **Default chosen, owner may change (O8).**
+
+## D74. The phone build is a wrapper app (Capacitor, Android first); local sync and cloud sync are separate features (Personal, planned)
+
+**Decision.** A page served from the PC over the local network is not a secure context, so a browser tab cannot run the offline client; a wrapper app ships the client and talks to the PC over a pinned local connection. The PC is the hub; conflicts are resolved by row version, never by clocks. Cloud sync shares no code path or switch with local sync. **Default chosen, owner may change (O13).**
+
+**Consequences.** For Personal, "no cold-start offline on phones" (D32) does not apply to the wrapper app; the key is held in the phone's keystore. This needs a security review.
+
+## D75. Consent for cloud storage is per feature, versioned, stored on the device and audited (Personal P1, 21 Nov 2026)
+
+**Decision.** Cloud flows, cloud sync and cloud backup each need their own consent, off by default, recorded with time, user and the version of the consent text in `<workspace>/personal.json` and in the install audit log. Consent for an older text does not count. Withdrawing closes the gate at once. The 10% marketplace discount of Super Hero is carried in the licence file for display; the marketplace service computes the price itself.
+
+**Consequences.** The consent texts are placeholders until a lawyer writes them. Deleting what the cloud holds after withdrawal is part of the cloud package (P9), not built.

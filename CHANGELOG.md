@@ -4,6 +4,10 @@ All notable changes to Appbuilder are recorded here. The format follows [Keep a 
 
 ## [Unreleased]
 
+### Added
+- **Appbuilder Personal, package P1** (branch `claude/personal-edition-1f0fd5`; `docs/plan/personal-spec.md`, `docs/dev/personal.md`): a desktop shell (Electron) that starts the server on the device and shows the portal; a Personal mode (`APPBUILDER_PRODUCT=personal`) with a one-person navigation; the Hero and Super Hero editions from a signed, device-bound licence file; cloud features refused on the server in Hero and, in Super Hero, until consent is given per feature. No cloud feature exists yet: only the gate. Nothing is packaged or activated online. The suite is unchanged when the mode is off.
+- `server/main.ts` shuts down on the IPC message `shutdown` and when its parent's IPC channel closes (only when started with an IPC channel).
+
 ## [0.9.0] - 2026-11-21
 
 **Accounts (ledgers and India GST) is built as a prototype on a draft specification that no practising accountant has reviewed; the product makes no compliance claim.** Also: the load-test findings, the open security findings and the known bugs carried forward from 0.8.0.

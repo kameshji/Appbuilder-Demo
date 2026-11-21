@@ -25,6 +25,15 @@ Read first: `docs/plan/master-plan.md` (sections 9 to 16 are the owner's decisio
 
 Real-device phone test (`docs/dev/phone-test-script.md`); a Meta account; a mail provider; the release signing key and the licence signing key; a lawyer for `docs/launch/tester-terms-draft.md` and the employment contract; an accountant for the GST draft; an outside security review; a decision on D12 (PHP gateway); product name, pricing and entity.
 
+## Appbuilder Personal (branch `claude/personal-edition-1f0fd5` only, not on `main`)
+
+A second product from the same code: a one-person workspace on the user's own computer. Read `docs/plan/personal-spec.md` (features, Hero and Super Hero, architecture, packages P1 to P9 with exit checks, 17 open decisions for the owner), `docs/dev/personal.md` (what is built and how it was checked) and decisions D68 to D75.
+
+- Built and checked: package P1 (Electron shell that starts the server on the device, Personal mode with the one-person navigation, the edition from a signed device-bound licence file, cloud features refused on the server in Hero and until consent in Super Hero). Verify with the usual five commands plus `node scripts/exit-check/personal-p1.mjs` (real Electron; needs `npm run build`, `PUPPETEER_CORE` and a sandbox PostgreSQL in `EXIT_DB_PORT`).
+- Not built: everything from P2 on (bundled database, first run, installer, whiteboard, clipboard, in-app browser, agent, local sync and phone, marketplace, cloud). No cloud feature exists, only the gate. No activation service; the built-in licence key list is empty, so no licence file verifies outside tests.
+- Open with the owner first: O1 (Personal runs offline after one activation, against the suite's "always verified online" rule). The defaults chosen are in section 14 of the spec.
+- The shared sandbox PostgreSQL in the main checkout (`.sandbox\pgdata`, port 5435) did not start on 21 Nov 2026 ("could not locate a valid checkpoint record" after an unclean stop). It was left untouched. This branch was tested on its own cluster inside the worktree (`.sandbox\pgdata`, port 5436, same role).
+
 ## Working rules that held up
 
 Agents get exclusive file ownership and never commit; the orchestrator verifies and commits. Tests that create databases need 30 s limits; browser scripts wait for layout to settle and for exact text; no test assumes a fixed number of built-in templates, schedules or routes; always check against the minified production build; never touch ports 5174 or 5433 on the owner's PC.

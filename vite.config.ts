@@ -33,5 +33,5 @@ export default defineConfig({
     __APP_VERSION__: JSON.stringify(pkg.version),
     __THIRD_PARTY__: JSON.stringify(noticesSummary()),
   },
-  test: { environment: 'node', include: ['src/**/*.test.ts', 'server/**/*.test.ts', 'scripts/**/*.test.ts'] },
+  test: { environment: 'node', include: ['src/**/*.test.ts', 'server/**/*.test.ts', 'scripts/**/*.test.ts', 'desktop/**/*.test.ts'] },
 })

@@ -724,7 +724,8 @@ export function createRemotePlatform(options: RemotePlatformOptions = {}): Platf
     if (st.setup?.codeIn) setup.codeIn = st.setup.codeIn
     if (st.setup?.platform) setup.platform = st.setup.platform
     // storage details come only to administrators (and with the workspace); keep what we have otherwise
-    setState({ setup, ...(st.storage ? { storage: st.storage } : {}) })
+    const product: WorkspaceState['product'] = st.product === 'personal' ? { kind: 'personal', edition: st.edition === 'superhero' ? 'superhero' : 'hero' } : undefined
+    setState({ setup, product, ...(st.storage ? { storage: st.storage } : {}) })
     return st
   }
 

@@ -21,6 +21,7 @@ import { SoonBadge } from './ComingSoon'
 import { AppTabPanes, TabStrip } from './UserMode'
 import { LiveIndicator, NotificationBell } from './Notifications'
 import { QuickNoteButton } from '@/notes/QuickNote'
+import { EDITION_LABEL, personalNav, type Edition } from './personal/nav'
 
 /* ------------------------------------------------------------------ search context */
 
@@ -126,6 +127,22 @@ function ModuleNav({ mode, active, caps }: { mode: ShellMode; active: string; ca
   )
 }
 
+/** Appbuilder Personal: one list for one person (personal/nav.ts) instead of the Dev mode and User mode menus */
+function PersonalNav({ edition, active }: { edition: Edition; active: string }) {
+  return (
+    <>
+      {personalNav(edition).map((g, i) => (
+        <div key={g.key} className="flex flex-col gap-0.5" data-testid={`personal-nav-${g.key}`}>
+          <div className={cn('mb-0.5 px-2.5 text-[10.5px] font-semibold uppercase tracking-wider text-muted-foreground/80', i > 0 && 'mt-3')}>{g.label}</div>
+          {g.items.map((n) => (
+            <NavButton key={n.key} testId={`nav-${n.key}`} active={active === n.active} icon={n.icon} label={n.label} soon={n.soon} onClick={() => go(n.route)} />
+          ))}
+        </div>
+      ))}
+    </>
+  )
+}
+
 /** Dev mode / User mode switch for makers and admins */
 function ModeSwitch({ mode, onChange }: { mode: ShellMode; onChange(m: ShellMode): void }) {
   const opt = (m: ShellMode, label: string, Icon: typeof Home, title: string) => (
@@ -169,6 +186,9 @@ export function Shell({ route, mode, canSwitch, onModeChange, activeTab, hidden,
   const { q, setQ } = useContext(SearchCtx)
   const { theme, toggle } = useTheme()
   const storage = usePlatform((s) => s.storage)
+  // Appbuilder Personal (the server says so in GET /status): the one-person shell
+  const product = usePlatform((s) => s.product)
+  const personal = product?.kind === 'personal'
   const caps = useCaps()
   const active = activeNav(route)
   const user = mode === 'user'
@@ -182,18 +202,23 @@ export function Shell({ route, mode, canSwitch, onModeChange, activeTab, hidden,
   useEffect(() => { setNavOpen(false) }, [route])
 
   return (
-    <div data-testid="portal-root" data-mode={mode} hidden={hidden} className={cn('flex h-full flex-col overflow-hidden bg-background text-foreground md:min-w-[900px]', hidden && 'hidden')}>
+    <div data-testid="portal-root" data-mode={mode} data-product={personal ? 'personal' : undefined} data-edition={personal ? product.edition : undefined} hidden={hidden} className={cn('flex h-full flex-col overflow-hidden bg-background text-foreground md:min-w-[900px]', hidden && 'hidden')}>
       <header className="flex h-12 shrink-0 items-center gap-2 border-b border-border bg-card px-2 md:gap-3 md:px-4">
         {!appTab && (
           <Button variant="ghost" size="icon-sm" className="md:hidden" aria-label="Menu" aria-expanded={navOpen} onClick={() => setNavOpen((v) => !v)} data-testid="nav-toggle">
             <Menu />
           </Button>
         )}
-        <button type="button" onClick={() => go(user ? { page: 'u' } : { page: 'home' })} title="Appbuilder home" className="flex shrink-0 items-center gap-2 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring/40" aria-label="Appbuilder home">
+        <button type="button" onClick={() => go(user && !personal ? { page: 'u' } : { page: 'home' })} title="Appbuilder home" className="flex shrink-0 items-center gap-2 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring/40" aria-label="Appbuilder home">
           <span className="grid size-7 place-items-center rounded-lg bg-primary text-primary-foreground shadow-xs"><Shapes className="size-4" /></span>
-          <span className="hidden text-[15px] font-semibold tracking-tight sm:inline">Appbuilder</span>
+          <span className="hidden text-[15px] font-semibold tracking-tight sm:inline">{personal ? 'Appbuilder Personal' : 'Appbuilder'}</span>
         </button>
-        {canSwitch && <div className="hidden md:block"><ModeSwitch mode={mode} onChange={onModeChange} /></div>}
+        {personal && (
+          <button type="button" data-testid="edition-badge" onClick={() => go({ page: 'settings', id: 'edition' })} title="Edition and cloud features" className="hidden h-6 shrink-0 items-center rounded-md border border-border bg-background px-2 text-xs font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40 sm:inline-flex">
+            {EDITION_LABEL[product.edition]}
+          </button>
+        )}
+        {canSwitch && !personal && <div className="hidden md:block"><ModeSwitch mode={mode} onChange={onModeChange} /></div>}
         <div className="relative mx-auto hidden w-full max-w-lg md:block">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <input
@@ -213,7 +238,7 @@ export function Shell({ route, mode, canSwitch, onModeChange, activeTab, hidden,
           )}
         </div>
         <div className="flex items-center gap-2">
-          {!user && (
+          {!user && !personal && (
             <Tooltip>
               <TooltipTrigger asChild>
                 <span data-testid="storage-badge" tabIndex={0} className="flex h-7 max-w-[220px] items-center gap-1.5 rounded-md border border-border bg-background px-2 text-xs text-muted-foreground">
@@ -233,7 +258,7 @@ export function Shell({ route, mode, canSwitch, onModeChange, activeTab, hidden,
           {/* Power Platform order: notifications, chat, environment, account (last) */}
           <QuickNoteButton />
           <NotificationBell />
-          <div className="hidden items-center gap-2 md:flex"><ChatButton /><EnvironmentPicker /></div>
+          {!personal && <div className="hidden items-center gap-2 md:flex"><ChatButton /><EnvironmentPicker /></div>}
           <ProfileAvatar />
         </div>
       </header>
@@ -244,9 +269,11 @@ export function Shell({ route, mode, canSwitch, onModeChange, activeTab, hidden,
       {user && <TabStrip activeId={activeTab} />}
       <div className="flex min-h-0 flex-1">
         {!appTab && (
-          <nav aria-label="Main" data-testid={user ? 'user-nav' : 'dev-nav'} className={cn('w-56 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-border bg-card/60 p-2.5 md:flex', navOpen ? 'fixed top-12 bottom-0 left-0 z-40 flex bg-card shadow-lg md:static md:bg-card/60 md:shadow-none' : 'hidden')}>
-            {canSwitch && <div className="mb-2 md:hidden"><ModeSwitch mode={mode} onChange={onModeChange} /></div>}
-            {user ? (
+          <nav aria-label="Main" data-testid={personal ? 'personal-nav' : user ? 'user-nav' : 'dev-nav'} className={cn('w-56 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-border bg-card/60 p-2.5 md:flex', navOpen ? 'fixed top-12 bottom-0 left-0 z-40 flex bg-card shadow-lg md:static md:bg-card/60 md:shadow-none' : 'hidden')}>
+            {canSwitch && !personal && <div className="mb-2 md:hidden"><ModeSwitch mode={mode} onChange={onModeChange} /></div>}
+            {personal ? (
+              <PersonalNav edition={product.edition} active={active} />
+            ) : user ? (
               <>
                 <NavButton testId="nav-my-apps" active={active === 'u'} icon={LayoutGrid} label="My apps" onClick={() => go({ page: 'u' })} />
                 <ModuleNav mode="user" active={active} caps={caps} />
@@ -260,7 +287,12 @@ export function Shell({ route, mode, canSwitch, onModeChange, activeTab, hidden,
               </>
             )}
             <div className="mt-auto flex min-w-0 shrink-0 flex-col gap-2 pt-3">
-              {!user && (
+              {personal && (
+                <div className="rounded-lg border border-border bg-background p-3 text-xs text-muted-foreground" data-testid="personal-data-note">
+                  Your data is stored on this device.
+                </div>
+              )}
+              {!user && !personal && (
                 <div className="rounded-lg border border-border bg-background p-3 text-xs text-muted-foreground">
                   {caps.server ? 'Your data lives in the default database of this environment. Data files and device-only connections stay on this machine.' : 'Everything lives in your workspace in this browser. Export a package to share it.'}
                 </div>

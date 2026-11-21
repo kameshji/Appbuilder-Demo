@@ -109,6 +109,9 @@ export interface StatusResponse {
   }
   /** true when the workspace is usable (database reachable and compatible, administrator exists) */
   ok: boolean
+  /** Appbuilder Personal only (absent in the suite): the product and its edition, so the portal shows the one-person shell */
+  product?: 'personal'
+  edition?: 'hero' | 'superhero'
   /** admins only: default store description for the UI, e.g. "PostgreSQL 16.4 at 127.0.0.1:5432/appbuilder" */
   storage?: { kind: 'postgres'; location: string } | null
   /** admins only */

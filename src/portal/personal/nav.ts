@@ -1,0 +1,75 @@
+/**
+ * Appbuilder Personal: the one-person navigation (docs/plan/personal-spec.md). One list for one person: no Dev mode /
+ * User mode switch, no roles, organisation, chat, approvals or environments. The pages are the suite's own pages; the
+ * planned ones are placeholder pages of the module registry (modules.ts, product 'personal').
+ *
+ * Presentation only: what a person may do is decided on the server (the edition gate: server/core/personal/edition.ts).
+ */
+import {
+  Archive, Bot, CheckSquare, ClipboardList, Cloud, Globe, Home, LayoutDashboard, LayoutGrid, LayoutTemplate, MessageCircle, Network, PenLine, Printer,
+  Smartphone, StickyNote, Table2, Workflow, type LucideIcon,
+} from 'lucide-react'
+import type { Route } from '@/router'
+import { moduleByKey } from '../modules'
+
+export type Edition = 'hero' | 'superhero'
+export const EDITION_LABEL: Record<Edition, string> = { hero: 'Hero', superhero: 'Super Hero' }
+
+export interface PersonalNavItem {
+  key: string
+  label: string
+  icon: LucideIcon
+  route: Route
+  /** the value of the shell's activeNav(route) that lights this entry up */
+  active: string
+  /** a planned module (placeholder page) */
+  soon?: boolean
+  /** only this edition lists it */
+  edition?: Edition
+}
+export interface PersonalNavGroup { key: string; label: string; items: PersonalNavItem[] }
+
+const soon = (key: string, icon: LucideIcon, edition?: Edition): PersonalNavItem => ({
+  key, label: moduleByKey(key)?.label ?? key, icon, route: { page: 'soon', id: key }, active: `soon-${key}`, soon: true, ...(edition ? { edition } : {}),
+})
+
+const GROUPS: PersonalNavGroup[] = [
+  {
+    key: 'work', label: 'My work', items: [
+      { key: 'home', label: 'Home', icon: Home, route: { page: 'home' }, active: 'home' },
+      { key: 'tasks', label: 'Tasks', icon: CheckSquare, route: { page: 'u', id: 'tasks' }, active: 'tasks' },
+      { key: 'notes', label: 'Notes', icon: StickyNote, route: { page: 'u', id: 'notes' }, active: 'notes' },
+      soon('whiteboard', PenLine),
+      soon('clipboard', ClipboardList),
+      soon('browser', Globe),
+      soon('assistant', Bot),
+      soon('social', MessageCircle),
+    ],
+  },
+  {
+    key: 'build', label: 'Build', items: [
+      { key: 'apps', label: 'Apps', icon: LayoutGrid, route: { page: 'apps' }, active: 'apps' },
+      { key: 'tables', label: 'Tables', icon: Table2, route: { page: 'tables' }, active: 'tables' },
+      { key: 'datamodel', label: 'Data model', icon: Network, route: { page: 'datamodel' }, active: 'datamodel' },
+      { key: 'flows', label: 'Automations', icon: Workflow, route: { page: 'flows' }, active: 'flows' },
+      { key: 'dashboards', label: 'Dashboards', icon: LayoutDashboard, route: { page: 'u', id: 'dashboards' }, active: 'dashboards' },
+      { key: 'printtemplates', label: 'Print templates', icon: Printer, route: { page: 'printtemplates' }, active: 'printtemplates' },
+      { key: 'templates', label: 'Templates', icon: LayoutTemplate, route: { page: 'templates' }, active: 'templates' },
+    ],
+  },
+  {
+    key: 'device', label: 'This device', items: [
+      soon('phonesync', Smartphone),
+      soon('cloud', Cloud, 'superhero'),
+      { key: 'backups', label: 'Backups', icon: Archive, route: { page: 'admin', id: 'backups' }, active: 'admin' },
+    ],
+  },
+]
+
+/** the navigation of an edition: Hero lists no cloud entry */
+export function personalNav(edition: Edition): PersonalNavGroup[] {
+  return GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => !i.edition || i.edition === edition) }))
+}
+
+/** entries of the suite that Appbuilder Personal does not list (they stay reachable by address; the server decides access) */
+export const PERSONAL_HIDDEN = ['roles', 'solutions', 'connections', 'datafiles', 'approvals', 'accounts', 'reports', 'mentions', 'chat', 'agents', 'sites', 'files', 'documents', 'mail'] as const

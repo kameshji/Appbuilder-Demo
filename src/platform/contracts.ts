@@ -531,6 +531,8 @@ export interface WorkspaceState {
   }
   /** null when signed out (server mode). Demo mode: always the run-as user. */
   session: Session | null
+  /** Appbuilder Personal only (from GET /status): the one-person shell and its edition; absent in the suite */
+  product?: { kind: 'personal'; edition: 'hero' | 'superhero' }
   storage: { kind: StorageAdapter['kind'] | 'postgres'; location: string }
   apps: AppMeta[]
   tables: TableDef[]
@@ -574,6 +576,8 @@ export class PlatformError extends Error {
     | 'mfa_required' | 'reauth_required' | 'mfa_enrolment_required'
     /** hosting (H-C): 503, the install is read-only (suspended, payment, maintenance) or its licence could not be verified */
     | ReadOnlyErrorCode
+    /** Appbuilder Personal: a cloud feature refused (403: the Hero edition; no consent yet) or not set up in this build (503) */
+    | 'edition_required' | 'cloud_consent_required' | 'cloud_not_configured'
   /** the server's request id of the failed call (X-Request-Id): shown as "Reference: ..." so support can find it in the log */
   requestId?: string
   constructor(code: PlatformError['code'], message: string) {

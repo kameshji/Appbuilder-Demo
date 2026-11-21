@@ -28,6 +28,9 @@ export type ApiErrorCode =
   /** package I: 401 the password was right, the second step is needed (POST /auth/login/verify); 403 the action needs a
    *  fresh proof of identity (POST /auth/reauth); 403 two-step verification must be set up before anything else */
   | 'mfa_required' | 'reauth_required' | 'mfa_enrolment_required'
+  /** Appbuilder Personal (personal/edition.ts): 403 a cloud feature in the Hero edition; 403 no consent for it yet; 503
+   *  the cloud endpoint is not set up in this build */
+  | 'edition_required' | 'cloud_consent_required' | 'cloud_not_configured'
 
 /** Throw from anywhere in a request; the router turns it into { error: { code, message, field? } }. */
 export class HttpError extends Error {
@@ -118,6 +121,11 @@ export interface RouteOptions {
   csrfExempt?: boolean
   /** H-H: only a Full user pass may use it (also refused to an administrator holding an Operator pass; licence/seats.ts) */
   pass?: 'full'
+  /**
+   * Appbuilder Personal: a cloud feature's route (personal/edition.ts). The router refuses it before the handler:
+   * 404 outside Personal, 403 edition_required in the Hero edition, 403 cloud_consent_required without consent.
+   */
+  cloud?: 'flows' | 'sync' | 'backup'
 }
 
 export interface Router {

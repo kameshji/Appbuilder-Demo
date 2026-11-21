@@ -10,7 +10,7 @@
 import { beforeSignOut, wipeDeviceData } from '@/phone/offline'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import {
-  ArrowLeft, Bell, Check, Database, Download, ExternalLink, FileText, Info, KeyRound, Languages, LogOut, MessagesSquare, Monitor, Moon,
+  ArrowLeft, BadgeCheck, Bell, Check, Database, Download, ExternalLink, FileText, Info, KeyRound, Languages, LogOut, MessagesSquare, Monitor, Moon,
   Palette, PenTool, ShieldHalf, Sun, Trash2, UserRound, X, type LucideIcon,
 } from 'lucide-react'
 import { platform, usePlatform } from '@/platform'
@@ -35,6 +35,7 @@ import { NOTIFICATION_KINDS } from '@/platform/live-protocol'
 import type { NotificationSettings } from '@/platform/live-api'
 import { fetchServerInfo } from './serverApi'
 import type { ShellMode } from './modules'
+import { EditionSection } from './personal/EditionSection'
 import { Badge } from '@/components/ui/badge'
 import {
   ChangeEmailDialog, CodeInput, RecoveryCodesDialog, SessionList, SignInHistoryDialog, TotpEnrolDialog, isCancelled, useReauth,
@@ -44,10 +45,11 @@ import {
   startEmailCodes, type SecurityState, type SessionEntry,
 } from './identityApi'
 
-export type SettingsSection = 'profile' | 'appearance' | 'region' | 'notifications' | 'chat' | 'studio' | 'data' | 'admin' | 'about'
-interface SectionDef { key: SettingsSection; label: string; icon: LucideIcon; need?: 'maker' | 'admin' }
+export type SettingsSection = 'profile' | 'edition' | 'appearance' | 'region' | 'notifications' | 'chat' | 'studio' | 'data' | 'admin' | 'about'
+interface SectionDef { key: SettingsSection; label: string; icon: LucideIcon; need?: 'maker' | 'admin'; personal?: true }
 const SECTIONS: SectionDef[] = [
   { key: 'profile', label: 'Profile', icon: UserRound },
+  { key: 'edition', label: 'Edition', icon: BadgeCheck, personal: true },
   { key: 'appearance', label: 'Appearance', icon: Palette },
   { key: 'region', label: 'Language and region', icon: Languages },
   { key: 'notifications', label: 'Notifications', icon: Bell },
@@ -59,8 +61,9 @@ const SECTIONS: SectionDef[] = [
 ]
 
 /** the sections this user sees, in order */
-export function settingsSections(caps: { isAdmin: boolean; isMaker: boolean }): SettingsSection[] {
-  return SECTIONS.filter((s) => !s.need || (s.need === 'admin' ? caps.isAdmin : caps.isMaker || caps.isAdmin)).map((s) => s.key)
+export function settingsSections(caps: { isAdmin: boolean; isMaker: boolean }, personal = false): SettingsSection[] {
+  // Appbuilder Personal: its Edition section; no Chat section (one person)
+  return SECTIONS.filter((s) => (personal ? s.key !== 'chat' : !s.personal) && (!s.need || (s.need === 'admin' ? caps.isAdmin : caps.isMaker || caps.isAdmin))).map((s) => s.key)
 }
 
 /* ------------------------------------------------------------------ building blocks */
@@ -104,7 +107,8 @@ const NativeSelect = ({ id, value, onChange, children, testId, className }: { id
 
 export function SettingsPage({ section, mode }: { section?: string; mode: ShellMode }) {
   const caps = useCaps()
-  const visible = settingsSections(caps)
+  const personal = usePlatform((s) => s.product?.kind === 'personal')
+  const visible = settingsSections(caps, personal)
   const current: SettingsSection = visible.includes(section as SettingsSection) ? (section as SettingsSection) : 'profile'
   const fallback: Route = mode === 'user' ? { page: 'u' } : { page: 'home' }
   const close = () => go(settingsReturnRoute(fallback))
@@ -152,6 +156,7 @@ export function SettingsPage({ section, mode }: { section?: string; mode: ShellM
           <div className="mx-auto w-full max-w-3xl px-8 py-7" data-testid={`settings-section-${current}`}>
             <h2 className="mb-5 text-xl font-semibold tracking-tight">{SECTIONS.find((s) => s.key === current)!.label}</h2>
             {current === 'profile' && <ProfileSection />}
+            {current === 'edition' && <EditionSection />}
             {current === 'appearance' && <AppearanceSection />}
             {current === 'region' && <RegionSection />}
             {current === 'notifications' && <NotificationsSection />}

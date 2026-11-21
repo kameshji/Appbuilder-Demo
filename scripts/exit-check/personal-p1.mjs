@@ -1,0 +1,303 @@
+#!/usr/bin/env node
+/**
+ * Appbuilder Personal, package P1 exit checks (docs/plan/personal-spec.md section 13) in a REAL Electron against a
+ * REAL server and the production build. DEVELOPER TOOL (sandbox values only), not part of the product. Re-runnable.
+ *
+ *   npm run build
+ *   node scripts/exit-check/personal-p1.mjs
+ *
+ *  1. the shell opens a window that shows the portal served by a server it started on a free loopback port; quitting
+ *     the shell stops the server (no process left, the port closed); a shell that is killed takes the server with it;
+ *  2. a second start with the same user-data folder ends at once and starts no second server;
+ *  3. the portal shows the one-person navigation, no mode switch, environment picker or chat button; Hero edition;
+ *  4. cloud routes are refused in Hero from inside the window (403 edition_required); Settings > Edition says Hero and
+ *     its cloud switches are off (the server test personal.integration.test.ts covers Super Hero and consent);
+ *  4b. Super Hero: a licence file signed for this device (with a key made for this run and trusted through
+ *     APPBUILDER_LICENCE_PUBLIC_KEY) is installed; the shell shows Super Hero and the Cloud entry; each cloud route is
+ *     refused until its switch in Settings > Edition is clicked, and again after it is clicked off;
+ *  6. the window refuses to navigate to another origin and refuses a new window to another origin (recorded as a link
+ *     for the system browser; in test mode nothing is opened).
+ * (Check 5, licence files, is server/core/personal/*.test.ts.)
+ *
+ * The windows are not shown (APPBUILDER_DESKTOP_TEST=1). The user-data folder and workspace are under OUT. The
+ * administrator's password is generated at each run and kept in memory only.
+ *
+ * Settings: EXIT_DB_HOST (127.0.0.1), EXIT_DB_PORT (5435), EXIT_DB_USER (abdev), EXIT_DB_PASSWORD (abdev-sandbox-only),
+ * EXIT_DB_NAME (appbuilder_exit_personal), EXIT_MAINT_DB (appbuilder_test), OUT (.sandbox/personal-p1), PUPPETEER_CORE, KEEP.
+ */
+import fs from 'node:fs'
+import net from 'node:net'
+import path from 'node:path'
+import { spawn } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
+import { createRequire } from 'node:module'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import pg from 'pg'
+import { puppeteerCorePath } from './browser-env.mjs'
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
+const E = process.env
+const DB = { host: E.EXIT_DB_HOST || '127.0.0.1', port: Number(E.EXIT_DB_PORT || 5435), user: E.EXIT_DB_USER || 'abdev', password: E.EXIT_DB_PASSWORD || 'abdev-sandbox-only', database: E.EXIT_DB_NAME || 'appbuilder_exit_personal' }
+const MAINT = E.EXIT_MAINT_DB || 'appbuilder_test'
+const OUT = path.resolve(E.OUT || path.join(root, '.sandbox', 'personal-p1'))
+if (new Set([5174, 5433]).has(DB.port)) { console.error('Port 5433 belongs to the real install; choose another.'); process.exit(2) }
+if (!/^appbuilder_exit/.test(DB.database)) { console.error('The database name must start with appbuilder_exit (it is dropped).'); process.exit(2) }
+if (!fs.existsSync(path.join(root, 'dist', 'index.html'))) { console.error('Build the app first (npm run build).'); process.exit(2) }
+
+const electronExe = createRequire(import.meta.url)('electron')
+// a licence key pair for this run only: the shell's server trusts its public half (never a real key)
+const { generateLicenceKey, loadSigningKey } = await import(pathToFileURL(path.join(root, 'server', 'core', 'licence', 'answer.ts')).href)
+const { PERSONAL_PRODUCT, signPersonalLicence } = await import(pathToFileURL(path.join(root, 'server', 'core', 'personal', 'licence-file.ts')).href)
+const KEY_PASS = `exit-${randomBytes(12).toString('hex')}`
+const KEY = generateLicenceKey(KEY_PASS)
+const puppeteer = (await import(pathToFileURL(path.join(puppeteerCorePath(root), 'lib', 'puppeteer', 'puppeteer-core.js')).href)).default ?? null
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+const log = (s) => console.log(s)
+const results = []
+const record = (n, name, ok, note = '') => { results.push({ n, name, ok, note }); log(`${ok ? 'PASS' : 'FAIL'}  ${n}. ${name}${note ? `  (${note})` : ''}`) }
+
+async function maint(sql) {
+  const c = new pg.Client({ ...DB, database: MAINT })
+  await c.connect()
+  try { await c.query(sql) } finally { await c.end() }
+}
+async function freePort() {
+  return new Promise((resolve) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => resolve(p)) }) })
+}
+const pidAlive = (pid) => { try { process.kill(pid, 0); return true } catch { return false } }
+async function portOpen(port) {
+  return new Promise((resolve) => { const c = net.connect(port, '127.0.0.1'); c.once('connect', () => { c.destroy(); resolve(true) }); c.once('error', () => resolve(false)) })
+}
+async function until(fn, ms, step = 200) {
+  const end = Date.now() + ms
+  for (;;) {
+    const v = await fn()
+    if (v) return v
+    if (Date.now() > end) return null
+    await sleep(step)
+  }
+}
+
+const userData = path.join(OUT, 'user-data')
+const stateFile = path.join(userData, 'desktop-state.json')
+const readState = () => { try { return JSON.parse(fs.readFileSync(stateFile, 'utf8')) } catch { return null } }
+
+function launch(debugPort) {
+  let out = ''
+  const child = spawn(electronExe, [path.join(root, 'desktop', 'main.mjs'), `--remote-debugging-port=${debugPort}`], {
+    cwd: root, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
+    env: {
+      ...E, APPBUILDER_DESKTOP_TEST: '1', APPBUILDER_DESKTOP_USER_DATA: userData, APPBUILDER_WORKSPACE: path.join(OUT, 'workspace'),
+      APPBUILDER_DB_HOST: DB.host, APPBUILDER_DB_PORT: String(DB.port), APPBUILDER_DB_NAME: DB.database, APPBUILDER_DB_USER: DB.user, APPBUILDER_DB_PASSWORD: DB.password,
+      // must not leak into the server: the shell removes them (desktop/lib.mjs STRIPPED_ENV)
+      APPBUILDER_ALLOWED_HOSTS: 'evil.example',
+      APPBUILDER_LICENCE_PUBLIC_KEY: KEY.publicPem,
+    },
+  })
+  child.stdout.on('data', (d) => { out += d })
+  child.stderr.on('data', (d) => { out += d })
+  const exited = new Promise((resolve) => child.once('exit', (code) => resolve(code)))
+  return { child, exited, output: () => out }
+}
+
+async function connect(debugPort) {
+  const browser = await until(async () => { try { return await puppeteer.connect({ browserURL: `http://127.0.0.1:${debugPort}`, defaultViewport: null }) } catch { return null } }, 30_000)
+  if (!browser) throw new Error('Electron did not open its debugging port.')
+  return browser
+}
+async function portalPage(browser, origin) {
+  return until(async () => (await browser.pages()).find((p) => p.url().startsWith(origin)) ?? null, 60_000)
+}
+
+let code = 0
+let shell = null
+try {
+  if (!puppeteer) throw new Error('puppeteer-core not found (set PUPPETEER_CORE).')
+  fs.rmSync(OUT, { recursive: true, force: true })
+  fs.mkdirSync(OUT, { recursive: true })
+  await maint(`DROP DATABASE IF EXISTS "${DB.database}" WITH (FORCE)`)
+  await maint(`CREATE DATABASE "${DB.database}" ENCODING 'UTF8' TEMPLATE template0`)
+  log(`Appbuilder Personal P1 exit check: database ${DB.database}, Electron ${electronExe}`)
+
+  /* ---------------------------------------------------------------- 1. the window shows the portal of the shell's own server */
+  const debugPort = await freePort()
+  shell = launch(debugPort)
+  const state = await until(() => { const s = readState(); return s?.origin && s.serverPid ? s : null }, 90_000)
+  if (!state || state.error) throw new Error(`The shell did not start its server: ${state?.error ?? 'no state file'}\n${shell.output().slice(-2000)}`)
+  const origin = state.origin
+  const port = Number(new URL(origin).port)
+  const browser = await connect(debugPort)
+  const page = await portalPage(browser, origin)
+  if (!page) throw new Error('No window on the server origin.')
+  const errors = []
+  page.on('pageerror', (e) => errors.push(String(e)))
+  const status = await (await fetch(`${origin}/api/v1/status`, { headers: { 'X-Appbuilder': '1' } })).json()
+  // the first administrator: the setup code is printed where the shell was started (first run without a console is P2)
+  const setupCode = (/SETUP CODE:\s+([A-Z0-9-]+)/.exec(shell.output())?.[1] ?? '').replace(/-/g, '')
+  const ADMIN = { name: 'Asha', email: 'asha@example.test', password: `Pw-${randomBytes(12).toString('base64url')}` }
+  const inPage = (method, p, body) => page.evaluate(async (m, pth, b) => {
+    const r = await fetch('/api/v1' + pth, { method: m, headers: { 'X-Appbuilder': '1', ...(b ? { 'Content-Type': 'application/json' } : {}) }, body: b ? JSON.stringify(b) : undefined })
+    let data = null
+    try { data = await r.json() } catch { /* not JSON */ }
+    return { status: r.status, data }
+  }, method, p, body)
+  const setup = await inPage('POST', '/setup/admin', { setupCode, ...ADMIN })
+  const login = await inPage('POST', '/auth/login', { email: ADMIN.email, password: ADMIN.password })
+  if (setup.status !== 200 || login.status !== 200) throw new Error(`setup ${setup.status} ${JSON.stringify(setup.data)}, login ${login.status}`)
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await page.waitForSelector('[data-testid="portal-root"]', { timeout: 60_000 })
+  const listen = /^http:\/\/127\.0\.0\.1:\d+$/.test(origin) && port !== 5174 && port !== 5433
+  // loopback only: the same port on the LAN address must not answer
+  const lan = Object.values((await import('node:os')).networkInterfaces()).flat().find((i) => i && i.family === 'IPv4' && !i.internal)?.address
+  const lanOpen = lan ? await new Promise((resolve) => { const c = net.connect({ port, host: lan, timeout: 1500 }); c.once('connect', () => { c.destroy(); resolve(true) }); c.once('error', () => resolve(false)); c.once('timeout', () => { c.destroy(); resolve(false) }) }) : false
+  // the hostile setting did not reach the server: a request with that Host is refused
+  const evil = await new Promise((resolve) => {
+    const c = net.connect(port, '127.0.0.1', () => c.write('GET /api/v1/status HTTP/1.1\r\nHost: evil.example\r\nX-Appbuilder: 1\r\nConnection: close\r\n\r\n'))
+    let buf = ''
+    c.on('data', (d) => { buf += d })
+    c.on('close', () => resolve(Number(/^HTTP\/1\.1 (\d+)/.exec(buf)?.[1] ?? 0)))
+    c.on('error', () => resolve(0))
+  })
+  record(1, 'the window shows the portal served by the shell\'s own server on a free loopback port', listen && status.app === 'appbuilder' && page.url().startsWith(origin) && !lanOpen && evil >= 400,
+    `${origin}, server pid ${state.serverPid}, LAN address ${lan ?? 'none'} ${lanOpen ? 'OPEN' : 'closed'}, Host evil.example -> ${evil}`)
+
+  /* ---------------------------------------------------------------- 3. the one-person navigation */
+  const shellInfo = await page.evaluate(() => {
+    const q = (s) => document.querySelector(s)
+    const rootEl = q('[data-testid="portal-root"]')
+    return {
+      product: rootEl?.getAttribute('data-product'), edition: rootEl?.getAttribute('data-edition'),
+      nav: [...document.querySelectorAll('[data-testid="personal-nav"] button[data-testid^="nav-"]')].map((b) => b.querySelector('span')?.textContent?.trim()),
+      modeSwitch: !!q('[data-testid="mode-switch"]'), devNav: !!q('[data-testid="dev-nav"]'), userNav: !!q('[data-testid="user-nav"]'),
+      chat: !!q('[data-testid="chat-button"]'), env: !!q('[data-testid="env-picker"]'),
+      brand: document.querySelector('header button[aria-label="Appbuilder home"]')?.textContent?.trim(), badge: q('[data-testid="edition-badge"]')?.textContent?.trim(),
+      text: document.body.innerText,
+    }
+  })
+  const wantNav = ['Home', 'Tasks', 'Notes', 'Whiteboard', 'Clipboard', 'Browser', 'Assistant', 'Social', 'Apps', 'Tables', 'Data model', 'Automations', 'Dashboards', 'Print templates', 'Templates', 'Phone and sync', 'Backups']
+  const navOk = JSON.stringify(shellInfo.nav) === JSON.stringify(wantNav)
+  const none = !shellInfo.modeSwitch && !shellInfo.devNav && !shellInfo.userNav && !/Security roles|Dev mode|User mode|Approvals|Mentions/.test(shellInfo.text)
+  // every entry opens without an error boundary
+  const broken = []
+  for (const label of wantNav) {
+    await page.evaluate((l) => { [...document.querySelectorAll('[data-testid="personal-nav"] button')].find((b) => b.querySelector('span')?.textContent?.trim() === l)?.click() }, label)
+    await sleep(400)
+    const bad = await page.evaluate(() => !document.querySelector('[data-testid="personal-nav"]') || !!document.querySelector('[data-testid^="error-boundary"]') || /Something went wrong/i.test(document.body.innerText))
+    if (bad) broken.push(label)
+  }
+  await page.screenshot({ path: path.join(OUT, 'personal-shell.png') })
+  record(3, 'the one-person navigation, Hero edition, no mode switch / environment picker / chat button', shellInfo.product === 'personal' && shellInfo.edition === 'hero' && navOk && none && !shellInfo.chat && !shellInfo.env && shellInfo.brand === 'Appbuilder Personal' && shellInfo.badge === 'Hero' && broken.length === 0 && errors.length === 0,
+    `nav ${navOk ? 'as specified' : JSON.stringify(shellInfo.nav)}; brand "${shellInfo.brand}", badge "${shellInfo.badge}"; broken pages: ${broken.join(', ') || 'none'}; page errors: ${errors.length}`)
+
+  /* ---------------------------------------------------------------- 4. cloud refused in Hero, from inside the window */
+  const cloud = []
+  for (const f of ['flows', 'sync', 'backup']) { const r = await inPage('GET', `/personal/cloud/${f}/status`); cloud.push(`${r.status} ${r.data?.error?.code ?? ''}`.trim()) }
+  const consent = await inPage('PUT', '/personal/cloud-consent', { feature: 'sync', granted: true })
+  await page.evaluate(() => { location.hash = '#settings-edition' })
+  await page.waitForSelector('[data-testid="edition-section"]', { timeout: 20_000 })
+  const ed = await page.evaluate(() => ({
+    name: document.querySelector('[data-testid="edition-name"]')?.textContent,
+    switches: [...document.querySelectorAll('[data-testid$="-switch"]')].map((s) => `${s.getAttribute('aria-checked')}/${s.hasAttribute('disabled') || s.getAttribute('data-disabled') !== null}`),
+    rows: [...document.querySelectorAll('[data-testid^="cloud-"][data-available]')].map((r) => r.getAttribute('data-available')),
+    device: document.querySelector('[data-testid="edition-device"]')?.textContent,
+  }))
+  await page.screenshot({ path: path.join(OUT, 'personal-edition.png') })
+  record(4, 'Hero: every cloud route and cloud consent refused by the server; Settings > Edition says so', cloud.every((c) => c === '403 edition_required') && consent.status === 403 && consent.data?.error?.code === 'edition_required' && /^Hero \(not activated\)$/.test(ed.name ?? '') && ed.switches.length === 3 && ed.switches.every((s) => s === 'false/true') && ed.rows.every((r) => r === 'false') && /^dev_[a-f0-9]{32}$/.test(ed.device ?? ''),
+    `cloud: ${cloud.join(' | ')}; consent: ${consent.status} ${consent.data?.error?.code}; edition "${ed.name}"; switches ${ed.switches.join(' ')}; device ${ed.device}`)
+
+  /* ---------------------------------------------------------------- 6. the window stays on its origin */
+  await page.evaluate(() => { location.hash = '#home' })
+  const targetsBefore = (await browser.pages()).length
+  await page.evaluate(() => { try { location.href = 'https://example.com/leave' } catch { /* refused */ } })
+  await sleep(1200)
+  await page.evaluate(() => { window.open('https://example.com/popup') })
+  await page.evaluate(() => { const a = document.createElement('a'); a.href = 'file:///C:/Windows/win.ini'; a.target = '_blank'; document.body.append(a); a.click(); a.remove() })
+  await sleep(1200)
+  const after = { url: page.url(), pages: (await browser.pages()).map((p) => p.url()), ext: readState()?.external ?? [] }
+  const stayed = after.url.startsWith(origin) && after.pages.length === targetsBefore && after.pages.every((u) => u.startsWith(origin) || u.startsWith('devtools://'))
+  record(6, 'the window refuses another origin and a new window to another origin', stayed && after.ext.includes('https://example.com/leave') && after.ext.includes('https://example.com/popup') && !after.ext.some((u) => u.startsWith('file:')),
+    `still at ${after.url}; windows ${after.pages.length}; handed to the system browser (recorded only): ${after.ext.join(', ') || 'nothing'}`)
+
+  /* ---------------------------------------------------------------- 4b. Super Hero: consent per feature, by clicking */
+  const cloudNow = async () => {
+    const out = []
+    for (const f of ['flows', 'sync', 'backup']) { const r = await inPage('GET', `/personal/cloud/${f}/status`); out.push(r.status === 200 ? '200' : `${r.status} ${r.data?.error?.code ?? ''}`.trim()) }
+    return out.join(' | ')
+  }
+  const licence = (deviceId, edition) => signPersonalLicence({ v: 1, product: PERSONAL_PRODUCT, edition, licenceId: 'lic_exitcheck0001', deviceId, issuedAt: new Date().toISOString(), marketplaceDiscountPercent: 10 }, loadSigningKey(KEY.privatePem, KEY_PASS))
+  // a file for another device is refused and changes nothing
+  const wrong = await inPage('POST', '/personal/licence', licence('dev_' + '0'.repeat(32), 'superhero'))
+  const installed = await inPage('POST', '/personal/licence', licence(ed.device, 'superhero'))
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  const superShell = !!(await page.waitForSelector('[data-testid="portal-root"][data-edition="superhero"]', { timeout: 60_000 }).catch(() => null))
+  const sh = await page.evaluate(() => ({
+    badge: document.querySelector('[data-testid="edition-badge"]')?.textContent?.trim(),
+    cloudEntry: !!document.querySelector('[data-testid="personal-nav"] [data-testid="nav-cloud"]'),
+  }))
+  const before = await cloudNow()
+  await page.evaluate(() => { location.hash = '#settings-edition' })
+  await page.waitForSelector('[data-testid="edition-section"][data-edition="superhero"]', { timeout: 20_000 })
+  await page.evaluate(() => document.querySelector('[data-testid="cloud-sync-switch"]').click())
+  const sinceShown = !!(await page.waitForSelector('[data-testid="cloud-sync-since"]', { timeout: 20_000 }).catch(() => null))
+  const withSync = await cloudNow()
+  await page.evaluate(() => document.querySelector('[data-testid="cloud-sync-switch"]').click())
+  await page.waitForFunction(() => !document.querySelector('[data-testid="cloud-sync-since"]'), { timeout: 20_000 }).catch(() => {})
+  const withdrawn = await cloudNow()
+  await page.screenshot({ path: path.join(OUT, 'personal-edition-superhero.png') })
+  const need = '403 cloud_consent_required'
+  record('4b', 'Super Hero: licence file for this device installed; each cloud feature only after its own consent, off again when withdrawn',
+    wrong.status === 400 && installed.status === 200 && superShell && sh.badge === 'Super Hero' && sh.cloudEntry && before === `${need} | ${need} | ${need}` && sinceShown && withSync === `${need} | 200 | ${need}` && withdrawn === before,
+    `other device's file: ${wrong.status}; install: ${installed.status}; badge "${sh.badge}", Cloud entry ${sh.cloudEntry}; before: ${before}; after clicking Cloud sync: ${withSync}; after clicking it off: ${withdrawn}`)
+  await page.evaluate(() => { location.hash = '#home' })
+
+  /* ---------------------------------------------------------------- 2. a second start */
+  const second = launch(await freePort())
+  const secondCode = await Promise.race([second.exited, sleep(30_000).then(() => 'timeout')])
+  if (secondCode === 'timeout') second.child.kill()
+  const s2 = readState()
+  record(2, 'a second start ends at once and starts no second server', secondCode === 0 && s2?.serverPid === state.serverPid && s2?.origin === origin && s2.external.includes('second-instance') && pidAlive(state.serverPid),
+    `second shell exit code ${secondCode}; server pid still ${s2?.serverPid}; first shell told: ${s2?.external.includes('second-instance')}`)
+
+  /* ---------------------------------------------------------------- 1b. quitting stops the server; a killed shell takes it along */
+  const cdp = await browser.target().createCDPSession()
+  await cdp.send('Browser.close').catch(() => {})
+  const quitCode = await Promise.race([shell.exited, sleep(30_000).then(() => 'timeout')])
+  const serverGone = !!(await until(async () => !pidAlive(state.serverPid) && !(await portOpen(port)), 15_000))
+  const cleanStop = /shutdown message: shutting down/.test(shell.output())
+  record('1b', 'quitting the shell stops the server cleanly (no process left, port closed)', quitCode !== 'timeout' && serverGone && cleanStop, `shell exit ${quitCode}; server process ${pidAlive(state.serverPid) ? 'ALIVE' : 'gone'}; clean shutdown logged: ${cleanStop}`)
+  shell = null
+
+  const dp3 = await freePort()
+  const third = launch(dp3)
+  shell = third
+  fs.rmSync(stateFile, { force: true })
+  const st3 = await until(() => { const s = readState(); return s?.origin && s.serverPid ? s : null }, 90_000)
+  if (!st3 || st3.error) throw new Error(`The shell did not start again: ${st3?.error ?? 'no state file'}\n${third.output().slice(-1500)}`)
+  // signed in still? the session cookie lives in the shell's profile
+  const b3 = await connect(dp3)
+  const p3 = await portalPage(b3, st3.origin)
+  if (!p3) throw new Error(`No window on ${st3.origin} after the restart: ${(await b3.pages()).map((p) => p.url().slice(0, 80)).join(' | ')}
+${third.output().slice(-1500)}`)
+  await p3.waitForSelector('[data-testid="portal-root"], [data-testid="login-form"], form', { timeout: 60_000 })
+  const signedIn = await p3.evaluate(() => !!document.querySelector('[data-testid="personal-nav"]'))
+  await b3.disconnect()
+  third.child.kill('SIGKILL')
+  await third.exited
+  const gone3 = !!(await until(async () => !pidAlive(st3.serverPid) && !(await portOpen(Number(new URL(st3.origin).port))), 20_000))
+  record('1c', 'a shell that is killed takes its server with it; the next start works and is still signed in', gone3 && st3.origin !== origin && signedIn, `new port ${new URL(st3.origin).port}; signed in after restart: ${signedIn}; server after the kill: ${gone3 ? 'gone' : 'ALIVE'}`)
+  if (!gone3) { try { process.kill(st3.serverPid) } catch { /* gone */ } }
+  shell = null
+} catch (e) {
+  code = 1
+  console.error(`ERROR: ${e?.stack ?? e}`)
+} finally {
+  if (shell) { try { shell.child.kill('SIGKILL') } catch { /* gone */ } }
+  const st = readState()
+  if (st?.serverPid && pidAlive(st.serverPid)) { try { process.kill(st.serverPid) } catch { /* gone */ } }
+  await sleep(500)
+  if (!E.KEEP) await maint(`DROP DATABASE IF EXISTS "${DB.database}" WITH (FORCE)`).catch((e) => console.error(`drop: ${e.message}`))
+}
+fs.writeFileSync(path.join(OUT, 'report.json'), JSON.stringify({ at: new Date().toISOString(), results }, null, 2))
+const failed = results.filter((r) => !r.ok)
+log(`\n${results.length - failed.length} of ${results.length} checks passed${failed.length ? `; FAILED: ${failed.map((r) => r.n).join(', ')}` : ''}. Report: ${path.join(OUT, 'report.json')}`)
+process.exit(code || failed.length ? 1 : 0)

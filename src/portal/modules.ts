@@ -7,8 +7,8 @@
  * Phases are the build phases of docs/plan/master-plan.md (section 5).
  */
 import {
-  Activity, Archive, AtSign, BookOpenCheck, Bot, CalendarClock, CheckSquare, ClipboardCheck, FileText, Folder, Globe, LayoutDashboard, LayoutTemplate, Mail, MessagesSquare, Network,
-  Printer, ScrollText, ShieldHalf, StickyNote, Workflow, type LucideIcon,
+  Activity, Archive, AtSign, BookOpenCheck, Bot, CalendarClock, CheckSquare, ClipboardCheck, ClipboardList, Cloud, FileText, Folder, Globe, LayoutDashboard, LayoutTemplate, Mail,
+  MessageCircle, MessagesSquare, Network, PenLine, Printer, ScrollText, ShieldHalf, Smartphone, StickyNote, Workflow, type LucideIcon,
 } from 'lucide-react'
 import type { Route } from '@/router'
 
@@ -23,6 +23,7 @@ export const PHASES = {
   P5: 'P5 Documents',
   P6: 'P6 Sites',
   later: 'Later (not yet in a phase)',
+  personal: 'Appbuilder Personal (docs/plan/personal-spec.md)',
 } as const
 export type Phase = keyof typeof PHASES
 
@@ -47,6 +48,8 @@ export interface ModuleEntry {
   need?: 'maker' | 'admin'
   /** false: not a menu entry of its own (a planned part of a live module, e.g. Admin console > Backups) */
   inMenu?: false
+  /** 'personal': a module of Appbuilder Personal only (its menu is src/portal/personal/nav.ts; the suite's menus skip it) */
+  product?: 'personal'
 }
 
 export const MODULES: readonly ModuleEntry[] = [
@@ -225,10 +228,69 @@ export const MODULES: readonly ModuleEntry[] = [
       'Not scheduled yet: outgoing email notifications come first, with flows in P1 Automation.',
     ],
   },
+
+  /* ---------------------------------------------------------------- Appbuilder Personal (planned; docs/plan/personal-spec.md) */
+  {
+    key: 'whiteboard', label: 'Whiteboard', icon: PenLine, modes: ['user'], status: 'soon', phase: 'personal', product: 'personal',
+    tagline: 'Sketch ideas, diagrams and plans on an endless board.',
+    details: [
+      'Hand-drawn style shapes, arrows, text and images; boards are saved on this device.',
+      'Link a board from a note or a task, and export it as an image.',
+    ],
+  },
+  {
+    key: 'clipboard', label: 'Clipboard', icon: ClipboardList, modes: ['user'], status: 'soon', phase: 'personal', product: 'personal',
+    tagline: 'One clipboard for text and files, with a history.',
+    details: [
+      'Keep what you copy: text, images and files, pinned or searched later.',
+      'Send a clip to your phone over your own Wi-Fi.',
+    ],
+  },
+  {
+    key: 'browser', label: 'Browser', icon: Globe, modes: ['user'], status: 'soon', phase: 'personal', product: 'personal',
+    tagline: 'Web pages next to your work, in separate profiles.',
+    details: [
+      'Tabs inside the app; each profile keeps its own sign-ins.',
+      'Downloads ask first and nothing is opened automatically.',
+    ],
+  },
+  {
+    key: 'assistant', label: 'Assistant', icon: Bot, modes: ['user'], status: 'soon', phase: 'personal', product: 'personal',
+    tagline: 'A chat assistant that does work for you, with your permission.',
+    details: [
+      'Runs on a model on this device (Ollama) or with your own key; it starts with the cheaper model and keeps to the budgets you set.',
+      'It asks before it writes, sends or deletes, and every action is listed for you.',
+    ],
+  },
+  {
+    key: 'social', label: 'Social', icon: MessageCircle, modes: ['user'], status: 'soon', phase: 'personal', product: 'personal',
+    tagline: 'Your messaging and social sites in their own tabs.',
+    details: [
+      'Sign in to the official web sites yourself; each account has its own profile.',
+      'The assistant has no access to these tabs.',
+    ],
+  },
+  {
+    key: 'phonesync', label: 'Phone and sync', icon: Smartphone, modes: ['user'], status: 'soon', phase: 'personal', product: 'personal',
+    tagline: 'Log data on your phone and sync it with this computer.',
+    details: [
+      'Pair a phone with a code on the screen; sync over the same Wi-Fi or a cable, with nothing sent to the cloud.',
+      'Entries made away from the computer are kept on the phone and sent when it is back.',
+    ],
+  },
+  {
+    key: 'cloud', label: 'Cloud', icon: Cloud, modes: ['user'], status: 'soon', phase: 'personal', product: 'personal',
+    tagline: 'Cloud flows, cloud sync and cloud backup (Super Hero edition).',
+    details: [
+      'Each one stays off until you allow it, and says what it stores before you do.',
+      'The Hero edition has no cloud features: everything stays on this device.',
+    ],
+  },
 ]
 
 export const moduleByKey = (key: string): ModuleEntry | undefined => MODULES.find((m) => m.key === key)
-export const modulesFor = (mode: ShellMode): ModuleEntry[] => MODULES.filter((m) => m.modes.includes(mode) && m.inMenu !== false)
+/** the suite's menus (Appbuilder Personal has its own: personal/nav.ts) */
+export const modulesFor = (mode: ShellMode): ModuleEntry[] => MODULES.filter((m) => m.modes.includes(mode) && m.inMenu !== false && !m.product)
 /** the route a menu entry opens (live module: its route; planned: its placeholder page) */
 export const moduleRoute = (m: ModuleEntry): Route => (m.status === 'live' && m.route ? m.route : { page: 'soon', id: m.key })
 
@@ -247,7 +309,7 @@ export function modeOfRoute(route: Route, current: ShellMode): ShellMode {
   if (route.page === 'settings') return current
   if (route.page === 'soon') {
     const m = moduleByKey(route.id)
-    return !m || m.modes.includes(current) ? current : m.modes[0]
+    return !m || m.product === 'personal' || m.modes.includes(current) ? current : m.modes[0]
   }
   return 'dev'
 }

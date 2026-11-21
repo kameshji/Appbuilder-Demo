@@ -412,6 +412,17 @@ script is not run in CI, and `npm run lint` is not part of the workflow yet. Not
 `postgres:17` (and `mysql:8.4` for the connector) to turn the version targets into tested facts (add it as a `strategy.matrix` over the
 service image).
 
+## Appbuilder Personal (package P1)
+
+Unit and integration tests run with the rest (`server/core/personal`, `src/portal/personal`, `desktop`; vitest also collects `desktop/**/*.test.ts`). The window itself is checked in a real Electron, off the screen, by a developer tool that is not part of CI:
+
+```bash
+npm run build
+EXIT_DB_PORT=5435 PUPPETEER_CORE=<folder of puppeteer-core> node scripts/exit-check/personal-p1.mjs
+```
+
+It creates and drops the database `appbuilder_exit_personal`, keeps its user-data folder and screenshots under `.sandbox/personal-p1`, and never opens the system browser (links for it are only recorded). Details and results: [personal.md](personal.md).
+
 ## Known gaps
 
 - No component rendering tests in the repository, and no end-to-end browser tests inside `npm test`: the browser checks are the

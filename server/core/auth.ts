@@ -28,6 +28,7 @@ import { setCookie } from './identity/util.ts'
 import { DEFAULT_ENVIRONMENT_ID, runInEnvironment } from './env-context.ts'
 import { NoEnvironmentError } from './environments.ts'
 import { applyPass } from './licence/seats.ts'
+import { personalFor } from './personal/edition.ts'
 
 /** version of the running server (package.json next to server/); read once */
 let appVersion: string | null = null
@@ -417,6 +418,12 @@ export function authRoutes(router: ApiRouter, services: CoreServices): void {
       setup,
       ok: reachable && !needsAdmin && !incompatible,
       session: ctx.user ? ctx.user.session() : null,
+    }
+    // Appbuilder Personal: the portal shows the one-person shell (the edition is no secret: it decides nothing here)
+    const personal = personalFor(services)
+    if (personal.personal) {
+      out.product = 'personal'
+      out.edition = personal.edition
     }
     // details (host, port, database name, server version, error text naming them) for administrators only
     if (ctx.user?.privileges.isAdmin && !ctx.user.user.mustChangePassword) {

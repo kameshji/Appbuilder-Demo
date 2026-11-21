@@ -207,3 +207,11 @@ async function shutdown(signal: string) {
 }
 process.on('SIGINT', () => void shutdown('SIGINT'))
 process.on('SIGTERM', () => void shutdown('SIGTERM'))
+// started by the desktop shell (desktop/main.mjs) as a child process with an IPC channel: the shell asks for a clean
+// stop with the message "shutdown" (Windows has no SIGTERM), and a shell that disappeared takes the server with it
+if (typeof process.send === 'function') {
+  process.on('message', (m) => {
+    if (m === 'shutdown') void shutdown('shutdown message')
+  })
+  process.on('disconnect', () => void shutdown('parent process gone'))
+}
