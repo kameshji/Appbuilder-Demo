@@ -6,11 +6,11 @@
  *   npm run build
  *   node scripts/personal/package.mjs --pg <PostgreSQL 16 folder> --licence-url https://cloud.example.com
  *   node scripts/personal/release.mjs --version 1.0.0 --key <release key file> --notes <notes.txt>
- *        [--folder "release-personal/Appbuilder Personal"] [--out release-personal/updates] [--security]
+ *        [--folder "release-personal/PA Studio"] [--out release-personal/updates] [--security]
  *        [--free-after-days 7] [--publish]
  *
  * It writes release.json, release-keys.json (scripts/release/release-keys.json), SHA256SUMS and its signature into
- * the program folder, then appbuilder-personal-<version>-win-x64.zip and latest.json into --out. The ZIP is also
+ * the program folder, then pa-studio-<version>-win-x64.zip and latest.json into --out. The ZIP is also
  * what new people download (unpack it, start "Appbuilder Personal.exe"; it offers to install itself).
  *
  * --publish uploads the ZIP and then latest.json by FTP (gateway/deploy.local.json) to <remoteDir>/updates/personal/,
