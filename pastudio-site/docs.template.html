@@ -29,7 +29,7 @@
   <article>
     <span class="label">Docs</span>
     <h1>Using {{short}}</h1>
-    <p class="lead">How to install it and get going. More guides are being written; their sections say so.</p>
+    <p class="lead">How to install it, build your first app, and look after your work.</p>
 
     <h2 id="start">Getting started</h2>
     <ol>
@@ -53,17 +53,69 @@
     <p>After an upgrade you get a new licence file: open <b>Settings › Edition › New licence file</b> and choose it.</p>
 
     <h2 id="tasks">Tasks and notes</h2>
-    <p class="pending">Being written: planning your day, reminders, finding notes.</p>
+    <h3>Tasks</h3>
+    <ol>
+      <li>Open <b>Tasks</b>, type in <b>Add a task</b>, pick a due date if you like, and press <b>Add</b>.</li>
+      <li>Press the circle at the left of a task to mark it done; press it again to reopen it. The <b>Board</b> view shows Open, In progress and Done side by side.</li>
+      <li>Press a task for its details: description, priority, due date and time, and <b>Remind me</b>, which notifies you at that time.</li>
+      <li>For something that comes back, turn on <b>Repeat this task</b> (for example every week on Monday). When you mark it done, the next one is made for you.</li>
+    </ol>
+    <p>When you have tasks due today or overdue, you get one summary each morning after 08:00.</p>
+    <h3>Notes</h3>
+    <ol>
+      <li>Open <b>Notes</b> and press <b>New</b>. Give the note a title and write. There is no Save button: the note is saved a moment after you stop typing.</li>
+      <li>The bar above the text has headings, lists, <b>checklists</b>, tables, links and images. <kbd>Ctrl</kbd>+<kbd>B</kbd>, <kbd>I</kbd>, <kbd>U</kbd> and <kbd>K</kbd> work as usual. Text pasted from a web page keeps its headings, lists and tables.</li>
+      <li>A note can point at a record, for example an order: press the record button and pick it. The note then also shows on that record&rsquo;s history.</li>
+      <li>Search looks through the titles and text of all your notes. Pin the ones you use often; <b>Pinned</b> and <b>Recent</b> show them first.</li>
+    </ol>
 
     <h2 id="tables">Tables and apps</h2>
-    <p class="pending">Being written: making a table, bringing in a spreadsheet, turning a table into an app.</p>
+    <p>A <b>table</b> holds your data in columns, like a sheet. An <b>app</b> is the screens you and your phone use to work with it: a list, a form and buttons.</p>
+    <h3>From a spreadsheet, in two clicks</h3>
+    <ol>
+      <li>Save the sheet as a CSV file (in Excel: <b>File &rsaquo; Save As &rsaquo; CSV</b>).</li>
+      <li>Open <b>Tables</b>, choose <b>Import CSV</b> and pick the file. Each column becomes a column of the table, with its type taken from the values.</li>
+      <li>Go to <b>Home</b>, choose <b>Start with data</b>, pick your table and choose <b>Create app</b>. You get a working list with search, and a form to add and change rows.</li>
+    </ol>
+    <p>A workbook with several related sheets (customers and orders, say): open <b>Data model &rsaquo; Import &rsaquo; Excel or CSV</b>. It makes one table per sheet and offers the links between them; tick the ones to keep. Then bring each sheet&rsquo;s rows in on its table&rsquo;s page with <b>Import CSV</b>.</p>
+    <h3>A table of your own</h3>
+    <p>On <b>Tables</b>, choose <b>New table</b>, name it and add columns: text, numbers, currency, dates, yes/no, a choice from a list, a link to another table (<b>Lookup</b>), images and files. On a table&rsquo;s page you can add <b>Validation rules</b> (for example &ldquo;the quantity must be more than 0&rdquo;), <b>Formula columns</b> (for example quantity times price) and <b>Rollups</b> (totals from linked rows). They apply everywhere the table is used.</p>
+    <h3>Apps for the phone</h3>
+    <p>When you make an app with <b>Create app</b> on a table&rsquo;s page, choose the device: <b>Desktop</b> or <b>Phone</b>. A phone app is laid out for a narrow screen; a desktop app shown on a phone is only scaled down. To change an app&rsquo;s screens, open it with <b>Edit</b>: you drag UI components onto the screen and set what they show and do.</p>
+    <p>The Free edition holds 25 tables; Hero and Super Hero have no limit.</p>
 
     <h2 id="automations">Automations</h2>
-    <p class="pending">Being written: your first automation, what it can do, seeing what ran.</p>
+    <p>An automation does a job for you when something happens: a row is added or changed, a time comes round, or you press a button in an app. It runs on your computer, so it keeps working while no app is open.</p>
+    <h3>Your first automation</h3>
+    <ol>
+      <li>Open a table and choose <b>Automate</b> (or open <b>Automations</b> and choose <b>New flow</b>).</li>
+      <li>Pick a ready-made one, for example <b>Reminder some days before a date</b>, <b>Tell the owner when a row is added</b>, or <b>Copy a row to another table when its status changes</b>. Choose the table and columns it should use. It is created switched off.</li>
+      <li>Press <b>Test</b>: it runs with a sample row and shows each step&rsquo;s result, without changing anything unless you choose <b>Run for real</b>.</li>
+      <li>When it looks right, choose <b>Publish</b> and switch it on.</li>
+    </ol>
+    <h3>What it can do</h3>
+    <p>Start <b>when a row is created, changed or deleted</b> (also only when certain columns change, or when a condition holds), <b>on a schedule</b> (every morning, weekdays at 08:30, and so on), or <b>when you run it</b> from an app or with <b>Run now</b>. Steps can check a condition, add or change rows, wait, loop over rows, notify you and run another automation. You build it by clicking; no code.</p>
+    <h3>Seeing what ran</h3>
+    <p>Every run is kept with what each step got and gave back. The <b>Runs</b> tab lists them; open one to see it on the canvas. When a run fails you get a notification, and you can run it again from the step that failed. Changes you make are a draft until you publish them, and <b>Versions</b> lets you go back to an earlier one.</p>
+    <p>The Free edition holds 10 automations; Hero and Super Hero have no limit.</p>
 
     <h2 id="assistant">The assistant</h2>
     <p>The assistant uses the AI you choose: your own key from an AI provider, or a model running on your computer with Ollama. Set it up on the <b>Assistant</b> page.</p>
-    <p class="pending">Being written: getting a key, using Ollama, what the assistant may do.</p>
+    <h3>Choose where the model runs</h3>
+    <p>Open <b>Assistant &rsaquo; Model and limits</b>. Under <b>Where the model runs</b> pick one:</p>
+    <ul>
+      <li><b>Ollama on this computer</b>: free, and nothing leaves your computer. Install Ollama from ollama.com, download a model (for example <kbd>ollama pull llama3.2</kbd> in a terminal), then type the model&rsquo;s name under <b>Small model</b>. A small model answers quickly on most computers; a larger one needs a strong graphics card.</li>
+      <li><b>My own key</b>: a model from an AI provider with an OpenAI-compatible service. Enter the provider&rsquo;s address (it ends in <kbd>/v1</kbd>), your key from the provider&rsquo;s website, and the model&rsquo;s name. Your questions go to that provider, under its terms and prices. The key is stored sealed on your computer and is only ever sent to that address.</li>
+    </ul>
+    <p>Choose <b>Check the connection</b>, then <b>Save</b>. A <b>Large model</b> is optional: it is used only when you ask for it, or when the small one cannot manage.</p>
+    <h3>What it may do</h3>
+    <ul>
+      <li>It can read your tables, tasks, notes and clipboard, and add tasks, notes, clips and rows. It cannot delete anything, send messages, open web pages, run programs or touch your files.</li>
+      <li>Every change waits for you: it shows exactly what it will create, with <b>Approve</b> and <b>Reject</b>. On the <b>Tools</b> tab you can let a tool act <b>Without asking</b>, but once the assistant has read text from your data in a chat it asks again anyway, so text in a note or a row cannot make it act on its own.</li>
+      <li><b>Limits</b> caps tokens and cost per request and per day. <b>Activity</b> lists every question, every tool it used and what you decided.</li>
+    </ul>
+    <h3>Skills and knowledge</h3>
+    <p><b>Skills</b> are ways of working it follows: four come built in (plan my day, find in my workspace, capture as a note, log to a table), and you can write your own in plain words. <b>Knowledge</b> lets it find things in your notes, tasks, clips and the tables you name, by words, and by meaning too if you add an embedding model (for example <kbd>nomic-embed-text</kbd> in Ollama).</p>
 
     <h2 id="phone">The phone app</h2>
     <ol>
@@ -76,7 +128,13 @@
     <p>{{short}} checks for a new version twice a day. A strip under the top bar tells you, and <b>Settings › Updates</b> shows what is new. Choose <b>Download the update</b>, then <b>Restart and update</b>. Your data is not touched, and the version before stays on your computer until the next update.</p>
 
     <h2 id="backups">Backups and moving to a new computer</h2>
-    <p class="pending">Being written: making and restoring a backup, moving to a new computer.</p>
+    <p>Your work lives only on your computer, so keep a copy somewhere else.</p>
+    <ol>
+      <li>Open <b>Backups</b> and choose <b>Back up now</b>. Tick <b>Encrypt with a passphrase</b> if the copy will leave your computer. Keep the passphrase safe: without it nobody, you included, can open the backup.</li>
+      <li>Next to the backup, choose <b>Download</b> and keep the file on a USB drive or your own cloud storage.</li>
+      <li>Under <b>Schedule and retention</b>, turn on <b>Automatic backups</b> so a copy is made regularly, and choose how many to keep.</li>
+    </ol>
+    <p><b>Restoring, or moving to a new computer:</b> write to us before you start and we will take you through it. These steps are not yet simple enough to do alone. Your licence is for one person on one computer; when you move, we move it with you.</p>
 
     <h2 id="remove">Removing it</h2>
     <p>Open <b>Settings › Apps › Installed apps</b> in Windows, find Pothipath PA Studio and choose <b>Uninstall</b>. Your data stays in your user folder; delete it yourself if you want it gone.</p>
