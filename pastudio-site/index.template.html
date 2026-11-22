@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{name}}: {{tagline}}</title>
+<meta name="description" content="{{name}} keeps your tables, apps, notes, tasks and automations on your own computer, with an AI assistant that uses your own key, and a phone app for when you are out. Free to start.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<link rel="canonical" href="{{url}}/">
+<meta property="og:title" content="{{name}}">
+<meta property="og:description" content="{{tagline}}">
+<meta property="og:image" content="{{url}}/assets/home.png">
+<style>
+:root{--ink:#14181f;--muted:#5b6472;--line:#e3e6eb;--bg:#f6f7f9;--card:#fff;--brand:#4b46c9;--brand-ink:#fff;--soft:#eeedfb;--ok:#1f7a4d}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;font:17px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans",sans-serif;color:var(--ink);background:var(--bg)}
+a{color:var(--brand)}
+.wrap{max-width:1120px;margin:0 auto;padding:0 22px}
+header.top{position:sticky;top:0;z-index:5;background:rgba(246,247,249,.92);backdrop-filter:saturate(1.4) blur(8px);border-bottom:1px solid var(--line)}
+header.top .wrap{display:flex;align-items:center;gap:20px;height:62px}
+.logo{display:flex;align-items:center;gap:10px;font-weight:700;color:var(--ink);text-decoration:none}
+.logo b{display:grid;place-items:center;width:32px;height:32px;border-radius:9px;background:var(--brand);color:#fff;font-size:15px}
+nav.links{margin-left:auto;display:flex;gap:22px;font-size:15px}
+nav.links a{color:var(--muted);text-decoration:none}
+nav.links a:hover{color:var(--ink)}
+.btn{white-space:nowrap;display:inline-block;padding:11px 20px;border-radius:9px;font-weight:600;text-decoration:none;border:1px solid transparent;font-size:16px}
+.btn.primary{background:var(--brand);color:var(--brand-ink)}
+.btn.primary:hover{filter:brightness(1.08)}
+.btn.ghost{border-color:var(--line);background:var(--card);color:var(--ink)}
+.hero{padding:72px 0 40px;text-align:center}
+.hero h1{font-size:clamp(34px,5vw,54px);line-height:1.1;letter-spacing:-.02em;margin:0 auto 18px;max-width:860px}
+.hero p.lead{font-size:clamp(18px,2.2vw,21px);color:var(--muted);max-width:720px;margin:0 auto 28px}
+.hero .ctas{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
+.hero small{display:block;margin-top:14px;color:var(--muted);font-size:14px}
+.shot{margin:44px auto 0;max-width:1000px;border-radius:14px;border:1px solid var(--line);background:var(--card);box-shadow:0 18px 50px rgba(20,24,31,.12);overflow:hidden}
+.shot .bar{display:flex;gap:7px;padding:11px 14px;border-bottom:1px solid var(--line);background:#fafbfc}
+.shot .bar i{width:11px;height:11px;border-radius:50%;background:#dfe2e7;display:block}
+.shot img{display:block;width:100%;height:auto}
+section{padding:70px 0}
+section h2{font-size:clamp(26px,3.4vw,36px);letter-spacing:-.01em;margin:0 0 12px;line-height:1.2}
+section p.sub{color:var(--muted);margin:0 0 36px;max-width:720px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px}
+.card h3{margin:0 0 6px;font-size:18px}
+.card p{margin:0;color:var(--muted);font-size:15.5px}
+.card .ic{display:grid;place-items:center;width:38px;height:38px;border-radius:10px;background:var(--soft);color:var(--brand);font-weight:700;margin-bottom:14px}
+.band{background:var(--card);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:40px;align-items:center}
+@media (max-width:820px){.two{grid-template-columns:1fr}nav.links{display:none}}
+.logo .shortname{display:none}
+@media (max-width:520px){.logo .long{display:none}.logo .shortname{display:inline}header.top .btn{padding:9px 14px;font-size:15px;margin-left:auto}}
+ul.ticks{list-style:none;padding:0;margin:0}
+ul.ticks li{padding:7px 0 7px 30px;position:relative}
+ul.ticks li:before{content:"";position:absolute;left:2px;top:15px;width:14px;height:8px;border-left:2.5px solid var(--ok);border-bottom:2.5px solid var(--ok);transform:rotate(-45deg)}
+.plans{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:18px;align-items:stretch}
+.plan{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:26px;display:flex;flex-direction:column}
+.plan.best{border:2px solid var(--brand);box-shadow:0 10px 30px rgba(75,70,201,.14)}
+.plan .tag{font-size:12.5px;font-weight:700;color:var(--brand);text-transform:uppercase;letter-spacing:.06em;min-height:18px}
+.plan h3{margin:4px 0 2px;font-size:22px}
+.plan .price{font-size:30px;font-weight:750;margin:8px 0 2px}
+.plan .price span{font-size:15px;font-weight:500;color:var(--muted)}
+.plan .note{color:var(--muted);font-size:14.5px;margin-bottom:16px}
+.plan ul{margin:0 0 22px;flex:1}
+.plan ul li{font-size:15.5px}
+.plan .btn{text-align:center}
+.soon{display:inline-block;font-size:12px;font-weight:600;color:#8a5a00;background:#fff3d6;border-radius:6px;padding:1px 7px;margin-left:6px;vertical-align:1px}
+details{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 20px;margin-bottom:10px}
+details summary{cursor:pointer;font-weight:600}
+details p{color:var(--muted);margin:10px 0 0}
+ol.steps{padding-left:22px}
+ol.steps li{margin:8px 0}
+.warn{background:#fff8e6;border:1px solid #f0d99a;border-radius:12px;padding:16px 20px;font-size:15.5px}
+footer{padding:40px 0 60px;color:var(--muted);font-size:14.5px;border-top:1px solid var(--line)}
+footer .wrap{display:flex;gap:24px;flex-wrap:wrap;justify-content:space-between}
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <a class="logo" href="#"><b>PA</b><span class="long">{{name}}</span><span class="shortname">{{short}}</span></a>
+  <nav class="links" aria-label="Sections"><a href="#features">What it does</a><a href="#private">Your data</a><a href="#phone">Phone</a><a href="#pricing">Editions</a><a href="#install">Install</a><a href="#faq">Questions</a></nav>
+  <a class="btn primary" href="{{signupUrl}}">Get it free</a>
+</div></header>
+
+<main>
+<div class="wrap hero">
+  <h1>Your personal assistant and app builder, on your own computer</h1>
+  <p class="lead">Keep your tasks, notes, tables and little business apps in one place. Automate the busywork, ask an AI assistant that uses your own key, and take it all on your phone. Your data stays on your computer.</p>
+  <div class="ctas"><a class="btn primary" href="{{signupUrl}}">Get {{short}} free</a><a class="btn ghost" href="#pricing">See the editions</a></div>
+  <small>For Windows 10 and 11 &middot; Android phone app included &middot; Version {{version}}</small>
+  <div class="shot" role="img" aria-label="{{short}}: the home page with apps, tables, whiteboards and the assistant">
+    <div class="bar"><i></i><i></i><i></i></div>
+    <img src="assets/home.png" width="1064" height="524" alt="">
+  </div>
+</div>
+
+<section id="features"><div class="wrap">
+  <h2>Everything you keep track of, in one app</h2>
+  <p class="sub">Start with what you need today. Build more when you are ready, without writing code.</p>
+  <div class="grid">
+    <div class="card"><div class="ic">&#10003;</div><h3>Tasks and notes</h3><p>Write things down, plan your day, and find any note again in seconds.</p></div>
+    <div class="card"><div class="ic">&#9638;</div><h3>Tables and apps</h3><p>Customers, orders, stock, expenses: keep them in tables and turn them into simple apps with lists and forms.</p></div>
+    <div class="card"><div class="ic">&#8635;</div><h3>Automations</h3><p>Let routine steps run by themselves: when a row changes, send a reminder, update another table, make a record.</p></div>
+    <div class="card"><div class="ic">&#9998;</div><h3>Whiteboards</h3><p>Sketch ideas, plans and diagrams on an open canvas next to your data.</p></div>
+    <div class="card"><div class="ic">&#9733;</div><h3>AI assistant</h3><p>Ask questions about your own notes and tables, and let it prepare entries for you. It asks before it changes anything.</p></div>
+    <div class="card"><div class="ic">&#9673;</div><h3>Clipboard and browser</h3><p>Keep what you copy when you choose to, and browse the web inside the app with separate profiles.</p></div>
+  </div>
+</div></section>
+
+<section id="private" class="band"><div class="wrap two">
+  <div>
+    <h2>Your data stays with you</h2>
+    <p class="sub">{{short}} runs on your own computer. Your tables, files, automations and their processing stay there, not on someone else's server.</p>
+    <ul class="ticks">
+      <li>Works without the internet. The licence is checked online once a week.</li>
+      <li>The AI assistant uses your own key from the AI provider you choose, or a model running on your computer (Ollama). We never see your prompts.</li>
+      <li>Cloud features in Hero and Super Hero are off until you switch each one on.</li>
+      <li>Backups of everything, checked after they are written.</li>
+    </ul>
+  </div>
+  <div class="card">
+    <h3>What we do keep</h3>
+    <p>Your e-mail address (to send your licence and messages about it) and a weekly licence check: your licence number, the app's version, and whether the check passed. Nothing from your tables or notes.</p>
+  </div>
+</div></section>
+
+<section id="phone"><div class="wrap two">
+  <div class="card">
+    <h3>At home</h3>
+    <p>Pair your Android phone with your computer once. Your apps, tasks and notes open on the phone over your home Wi-Fi.</p>
+    <h3 style="margin-top:18px">Away from home <span class="soon">Hero and Super Hero</span></h3>
+    <p>Keep entering data when you are out. Entries travel sealed through our cloud and reach your computer when it is on; only your devices can open them.</p>
+  </div>
+  <div>
+    <h2>Your apps in your pocket</h2>
+    <p class="sub">The phone app shows what you built on the computer. Use it to run your apps, tick off tasks and add entries. Building stays on the computer, so nothing gets changed by accident.</p>
+    <ul class="ticks">
+      <li>Works with Android 10 and newer.</li>
+      <li>Entries made without a connection wait on the phone and are sent later.</li>
+      <li>Remove a phone from the computer and it loses access at once.</li>
+    </ul>
+  </div>
+</div></section>
+
+<section id="pricing" class="band"><div class="wrap">
+  <h2>Pay once, use it for good</h2>
+  <p class="sub">No subscription. Start free and upgrade when you need more. An upgrade is a new licence file: your data stays as it is.</p>
+  <div class="plans">
+    <div class="plan">
+      <div class="tag">&nbsp;</div>
+      <h3>Free</h3>
+      <div class="price">Free</div>
+      <div class="note">For trying it and for small needs</div>
+      <ul class="ticks">
+        <li>Up to 25 tables, 10 automations, 3 whiteboards</li>
+        <li>Tasks, notes, clipboard, browser</li>
+        <li>AI assistant with your own key or Ollama</li>
+        <li>Phone app at home</li>
+        <li>New versions a week after the paid editions</li>
+      </ul>
+      <a class="btn ghost" href="{{signupUrl}}">Get it free</a>
+    </div>
+    <div class="plan best">
+      <div class="tag">Recommended</div>
+      <h3>Hero</h3>
+      <div class="price">{{heroPrice}}</div>
+      <div class="note">{{priceNote}}</div>
+      <ul class="ticks">
+        <li>No limit on tables, automations or whiteboards</li>
+        <li>Phone entries away from home, through our cloud</li>
+        <li>Automations that run in the cloud while your computer is off (8) <span class="soon">Coming</span></li>
+        <li>Cloud backup <span class="soon">Coming</span></li>
+        <li>Updates for 2 years; the version you have keeps working after that</li>
+      </ul>
+      <a class="btn primary" href="{{heroBuy}}">{{heroBuyLabel}}</a>
+    </div>
+    <div class="plan">
+      <div class="tag">For life</div>
+      <h3>Super Hero</h3>
+      <div class="price">{{superheroPrice}}</div>
+      <div class="note">{{priceNote}}</div>
+      <ul class="ticks">
+        <li>Everything in Hero</li>
+        <li>Cloud automations: 40 <span class="soon">Coming</span></li>
+        <li>10% off everything in the templates marketplace <span class="soon">Coming</span></li>
+        <li>New features first</li>
+        <li>Updates for life</li>
+      </ul>
+      <a class="btn ghost" href="{{superheroBuy}}">{{superheroBuyLabel}}</a>
+    </div>
+  </div>
+  <p style="color:var(--muted);font-size:14.5px;margin-top:18px">Security fixes reach every edition at once. One licence is for one person on one computer.</p>
+</div></section>
+
+<section id="install"><div class="wrap two">
+  <div>
+    <h2>Up and running in five minutes</h2>
+    <ol class="steps">
+      <li><a href="{{signupUrl}}">Sign up</a> with your e-mail address and open the link we send you.</li>
+      <li>Download your licence file and {{short}} (a ZIP file, about 280 MB).</li>
+      <li>Unpack the ZIP and start <b>Appbuilder Personal.exe</b>. Choose <b>Install</b>.</li>
+      <li>Create your sign-in, then choose your licence file. Done.</li>
+    </ol>
+  </div>
+  <div class="warn">
+    <b>Windows will show "Windows protected your PC".</b> {{short}} is new and not code-signed yet, so Windows does not know it. Choose <b>More info</b>, check that the app is <b>Appbuilder Personal.exe</b>, then <b>Run anyway</b>. Windows asks only once. Download it only from the link in your sign-up e-mail.
+  </div>
+</div></section>
+
+<section id="faq" class="band"><div class="wrap">
+  <h2>Questions</h2>
+  <details><summary>Do I need the internet?</summary><p>Only to activate it, for a licence check at least once a week, and for updates. Everything else works offline.</p></details>
+  <details><summary>Which AI does the assistant use?</summary><p>The one you choose. Enter your own key from an AI provider, or run a model on your own computer with Ollama. You pay the provider directly, if at all; {{short}} adds no charge.</p></details>
+  <details><summary>Is there a Mac or iPhone version?</summary><p>Not yet. {{short}} runs on Windows 10 and 11, and the phone app on Android 10 and newer.</p></details>
+  <details><summary>What happens after Hero's two years of updates?</summary><p>Your version keeps working, with all your data. Security fixes still reach it. New features need Super Hero, or a new Hero licence.</p></details>
+  <details><summary>How do I move to a new computer?</summary><p>Make a backup in {{short}}, install it on the new computer, restore the backup and choose your licence file again. One licence is for one computer at a time.</p></details>
+  <details><summary>Why is the program called "Appbuilder Personal" on my computer?</summary><p>That is its name inside version {{version}}. A later update renames it to {{short}}.</p></details>
+</div></section>
+</main>
+
+<footer><div class="wrap">
+  <div>&copy; {{year}} Pothipath &middot; {{name}}</div>
+  <div>{{footerLinks}}</div>
+</div></footer>
+</body>
+</html>
