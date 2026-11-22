@@ -7,7 +7,8 @@
  *   node scripts/personal/package.mjs --pg <PostgreSQL 16 folder> --licence-url https://cloud.example.com
  *   node scripts/personal/release.mjs --version 1.0.0 --key <release key file> --notes <notes.txt>
  *        [--folder "release-personal/PA Studio"] [--out release-personal/updates] [--security]
- *        [--free-after-days 7] [--publish]
+ *        [--free-after-days 7] [--publish | --publish-only]
+ *   --publish-only uploads the release made before (in --out) without signing again, e.g. after an upload broke off.
  *
  * It writes release.json, release-keys.json (scripts/release/release-keys.json), SHA256SUMS and its signature into
  * the program folder, then pa-studio-<version>-win-x64.zip and latest.json into --out. The ZIP is also
@@ -47,10 +48,21 @@ const ask = (q) => new Promise((resolve) => {
   rl._writeToOutput = (s) => { if (s.includes(q)) process.stdout.write(s) }
   rl.question(q, (v) => { rl.close(); process.stdout.write('\n'); resolve(v) })
 })
-const passphrase = process.env.APPBUILDER_RELEASE_KEY_PASSPHRASE ?? await ask('Passphrase of the release key: ')
+// --publish-only: upload a release made before (its ZIP and latest.json in --out), for example after an upload broke off
+const made = () => {
+  const manifestFile = path.join(out, 'latest.json')
+  if (!fs.existsSync(manifestFile)) die(`${manifestFile} is missing: make the release first (without --publish-only).`)
+  const manifest = JSON.parse(Buffer.from(JSON.parse(fs.readFileSync(manifestFile, 'utf8')).manifest, 'base64').toString('utf8'))
+  if (manifest.version !== version) die(`${manifestFile} is version ${manifest.version}, not ${version}.`)
+  const zipFile = path.join(out, manifest.file.name)
+  if (!fs.existsSync(zipFile) || fs.statSync(zipFile).size !== manifest.file.size) die(`${zipFile} is missing or not the size latest.json names.`)
+  return { manifest, manifestFile, zipFile, files: '(made before)' }
+}
+const publishOnly = has('publish-only')
+const passphrase = publishOnly ? '' : process.env.APPBUILDER_RELEASE_KEY_PASSPHRASE ?? await ask('Passphrase of the release key: ')
 
-console.log('Listing and signing every file, then making the ZIP: this takes a few minutes and prints nothing meanwhile ...')
-const r = buildRelease({
+if (!publishOnly) console.log('Listing and signing every file, then making the ZIP: this takes a few minutes and prints nothing meanwhile ...')
+const r = publishOnly ? made() : buildRelease({
   folder, version, trustedKeys: trusted, privatePem: fs.readFileSync(keyFile, 'utf8'), passphrase,
   notes: fs.readFileSync(path.resolve(notesFile), 'utf8'), security: has('security'),
   freeAfterDays: opt('free-after-days') === undefined ? undefined : Number(opt('free-after-days')), outDir: out,
@@ -58,7 +70,7 @@ const r = buildRelease({
 console.log(`Release ${version}: ${r.files} files, ${Math.round(r.manifest.file.size / 1048576)} MB`)
 console.log(`  ${r.zipFile}`)
 console.log(`  ${r.manifestFile}  (Free edition from ${r.manifest.freeFrom.slice(0, 10)}${r.manifest.security ? '; a security fix: everybody at once' : ''})`)
-if (!has('publish')) {
+if (!has('publish') && !publishOnly) {
   console.log('Not published. Add --publish to upload it to the host.')
   process.exit(0)
 }
@@ -75,6 +87,8 @@ const block = (local, name) => {
   return [
     `user = ${q(`${settings.user}:${settings.password}`)}`, settings.plainFtp === true ? '' : 'ssl-reqd',
     'ftp-create-dirs', 'silent', 'show-error', 'fail', 'retry = 3', 'retry-delay = 4', 'connect-timeout = 30',
+    // a long upload leaves the control connection quiet for minutes: keep it alive so the host does not drop it
+    'keepalive-time = 15',
     `upload-file = ${q(local)}`, `url = ${q(`ftp://${settings.host}:${port}${enc(remoteDir)}/${enc(temp)}`)}`,
     `quote = ${q(`-RNFR ${temp}`)}`, `quote = ${q(`-RNTO ${name}`)}`,
   ].filter(Boolean).join('\n')
