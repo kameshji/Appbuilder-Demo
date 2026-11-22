@@ -23,6 +23,11 @@ return [
     'mail_from' => 'licences@example.com',
     'download_url' => 'https://example.com/download',
     'android_download_url' => '',   // the phone app's APK, shown on the sign-up page when set
+    // founding places (app/places.php): the sign-up gives no new Free licence past cap_free; reservations stop at the caps
+    'cap_free' => 300, 'cap_hero' => 200, 'cap_superhero' => 100,
+    'reservations' => true,          // the reservation form of the Hero and Super Hero cards
+    'sales_email' => '',             // the owner's address: told of every place held
+    'site_origin' => 'https://pastudio.pothipath.com', // the site that may read the counts
     'privacy_url' => '',
     'terms_url' => '',
     'signup_rate_address' => 5,

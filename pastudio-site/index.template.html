@@ -129,27 +129,55 @@
 
 <section class="band" id="editions" style="padding-top:0"><div class="shell">
   <div data-reveal class="band-head center"><span class="chip">Editions</span><h2>Pay once. <span class="dim">Keep it for good.</span></h2></div>
-  <div data-reveal class="tiers">
+  <div data-reveal class="founding"><svg class="ticket" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8a2 2 0 0 0 2-2h14a2 2 0 0 0 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 0-2 2H5a2 2 0 0 0-2-2v-2a2 2 0 0 0 0-4z"/><path d="M14 6v2M14 11v2M14 16v2"/></svg><p><b>Founding places.</b> These prices are for the first 300 Free, 200 Hero and 100 Super Hero members, and we look after them first. For everyone after them, PA Studio becomes a monthly subscription from March 2027. What you get now stays yours.</p></div>
+  <div class="tiers">
     <div data-reveal class="tier">
       <span class="label">To try it</span><h3>Free</h3><div class="amount">{{currency}}0</div>
       <p>Build your first working app and use it on your phone at home.</p>
       <ul><li>25 tables, 10 automations, 3 whiteboards</li><li>The assistant with your own key or Ollama</li><li>New versions a week after paid editions</li></ul>
+      <div class="places" data-places="free"><div class="places-top"><svg class="ticket" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8a2 2 0 0 0 2-2h14a2 2 0 0 0 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 0-2 2H5a2 2 0 0 0-2-2v-2a2 2 0 0 0 0-4z"/><path d="M14 6v2M14 11v2M14 16v2"/></svg><span><b data-left>300</b> of 300 founding places left</span></div><span class="places-bar"><i data-bar style="width:0%"></i></span></div>
       <a class="btn btn-outline" href="{{signupUrl}}">Get it free</a>
     </div>
     <div data-reveal class="tier main">
       <span class="label">Recommended</span><h3>Hero</h3><div class="amount">{{heroPrice}} <small>once</small></div>
       <p>One serious workspace with no limits, and your phone wherever you are.</p>
       <ul><li>No limit on tables, automations, whiteboards</li><li>Phone entries away from home</li><li>Updates for 2 years; your version keeps working</li></ul>
-      <a class="btn btn-primary" href="{{heroBuy}}">{{heroBuyLabel}}</a>
+      <div class="places" data-places="hero"><div class="places-top"><svg class="ticket" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8a2 2 0 0 0 2-2h14a2 2 0 0 0 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 0-2 2H5a2 2 0 0 0-2-2v-2a2 2 0 0 0 0-4z"/><path d="M14 6v2M14 11v2M14 16v2"/></svg><span><b data-left>200</b> of 200 founding places left</span></div><span class="places-bar"><i data-bar style="width:0%"></i></span></div>
+      <details class="reserve">
+        <summary class="btn btn-primary">Reserve a founding place</summary>
+        <form method="post" action="{{cloudUrl}}/reserve" class="reserve-form">
+          <input type="hidden" name="edition" value="hero">
+          <label>Your name<input name="name" required maxlength="120" autocomplete="name"></label>
+          <label>E-mail address<input name="email" type="email" required maxlength="254" autocomplete="email"></label>
+          <label>What will you build? <span>(optional)</span><input name="note" maxlength="500"></label>
+          <label class="hp" aria-hidden="true">Leave this empty<input name="website" tabindex="-1" autocomplete="off"></label>
+          <label class="check"><input type="checkbox" name="agree" value="1" required><span>Keep my name and address to hold my place and write to me about it.</span></label>
+          <button type="submit" class="btn btn-light">Hold my Hero place</button>
+          <p class="form-note">We mail you a link to confirm; then we write with how to pay. Nothing is charged here.</p>
+        </form>
+      </details>
     </div>
     <div data-reveal class="tier">
       <span class="label">For good</span><h3>Super Hero</h3><div class="amount">{{superheroPrice}} <small>once</small></div>
       <p>Everything in Hero, with updates for life and new features first.</p>
       <ul><li>Updates for life</li><li>New features before anyone else</li><li>More cloud automations when they arrive</li></ul>
-      <a class="btn btn-outline" href="{{superheroBuy}}">{{superheroBuyLabel}}</a>
+      <div class="places" data-places="superhero"><div class="places-top"><svg class="ticket" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8a2 2 0 0 0 2-2h14a2 2 0 0 0 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 0-2 2H5a2 2 0 0 0-2-2v-2a2 2 0 0 0 0-4z"/><path d="M14 6v2M14 11v2M14 16v2"/></svg><span><b data-left>100</b> of 100 founding places left</span></div><span class="places-bar"><i data-bar style="width:0%"></i></span></div>
+      <details class="reserve">
+        <summary class="btn btn-outline">Reserve a founding place</summary>
+        <form method="post" action="{{cloudUrl}}/reserve" class="reserve-form">
+          <input type="hidden" name="edition" value="superhero">
+          <label>Your name<input name="name" required maxlength="120" autocomplete="name"></label>
+          <label>E-mail address<input name="email" type="email" required maxlength="254" autocomplete="email"></label>
+          <label>What will you build? <span>(optional)</span><input name="note" maxlength="500"></label>
+          <label class="hp" aria-hidden="true">Leave this empty<input name="website" tabindex="-1" autocomplete="off"></label>
+          <label class="check"><input type="checkbox" name="agree" value="1" required><span>Keep my name and address to hold my place and write to me about it.</span></label>
+          <button type="submit" class="btn btn-primary">Hold my Super Hero place</button>
+          <p class="form-note">We mail you a link to confirm; then we write with how to pay. Nothing is charged here.</p>
+        </form>
+      </details>
     </div>
   </div>
-  <p class="small" style="margin:1.2rem auto 0;text-align:center">Prices in US dollars. Buying today: write to <a href="mailto:{{salesEmail}}">{{salesEmail}}</a> from the address you signed up with; we reply with how to pay and send your licence file. Your data stays as it is.</p>
+  <p class="small" style="margin:1.4rem auto 0;text-align:center">Prices in US dollars, paid once. Questions before you reserve: <a href="mailto:{{salesEmail}}">{{salesEmail}}</a>.</p>
   <div style="text-align:center">
   <details data-reveal class="compare"><summary>Compare every feature</summary>
   <div class="editions-wrap" style="text-align:left">

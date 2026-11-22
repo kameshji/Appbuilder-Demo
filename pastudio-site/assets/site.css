@@ -440,3 +440,47 @@ footer a:hover { color: var(--ink) }
   .wb-piece:nth-child(1) { left: 2% } .wb-piece:nth-child(9) { left: auto; right: 4% }
   .wb-box .rot { display: none }
 }
+
+/* ================================================================ founding places (editions)
+ * A ticket is the icon: a numbered pass, limited, and yours once you hold it. The Hero card is the dark one, slightly
+ * larger; each card counts its places left; Hero and Super Hero reserve with a short form (sent to the licence server). */
+.founding { display: flex; gap: .9rem; align-items: flex-start; max-width: 46rem; margin: 0 auto 2.6rem; padding: 1rem 1.2rem; background: var(--card); border: 1px solid var(--line-strong); border-radius: 14px }
+.founding .ticket { width: 1.6rem; height: 1.6rem; color: var(--pop); flex: none; margin-top: .1rem }
+.founding p { margin: 0; font-size: .95rem }
+.founding b { color: var(--ink) }
+.tiers { align-items: center }
+.tier.main { position: relative; z-index: 1; transform: scale(1.045); background: linear-gradient(160deg, #23204A 0%, #16151C 70%); color: #CFCDE0; border: 1px solid rgba(124,116,255,.45);
+  box-shadow: 0 0 0 4px rgba(79,70,229,.12), 0 30px 60px -20px rgba(41,33,140,.55) }
+.tier.main h3, .tier.main .amount { color: #fff }
+.tier.main .amount small, .tier.main p, .tier.main li { color: #B9B7CC }
+.tier.main li:before { border-color: #FFB4A2 }
+.tier.main .label { background: var(--pop); border-color: var(--pop); color: #fff }
+.tier.main .label:before { background: #fff }
+.places { margin: 0 0 1rem; font-size: .85rem; color: var(--ink-soft) }
+.places-top { display: flex; align-items: center; gap: .45rem; margin-bottom: .45rem }
+.places .ticket { width: 1.05rem; height: 1.05rem; color: var(--pop) }
+.places b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums }
+.places-bar { display: block; height: 6px; border-radius: 999px; background: var(--pop-soft); overflow: hidden }
+.places-bar i { display: block; height: 100%; border-radius: inherit; background: var(--pop); transition: width 1.2s var(--ease) }
+.places.gone .places-top span:after { content: " \00b7  now by subscription"; color: var(--ink-quiet) }
+.tier.main .places { color: #B9B7CC }
+.tier.main .places b { color: #fff }
+.tier.main .places-bar { background: rgba(255,255,255,.12) }
+/* the reservation form opens in the card */
+.reserve > summary { list-style: none; width: 100%; justify-content: center; cursor: pointer }
+.reserve > summary::-webkit-details-marker { display: none }
+.reserve[open] > summary { opacity: .55 }
+.reserve-form { display: grid; gap: .7rem; margin-top: 1rem; text-align: left; animation: rise .4s var(--ease) }
+.reserve-form label { display: grid; gap: .3rem; font-size: .82rem; font-weight: 500; color: inherit }
+.reserve-form label span { font-weight: 400; opacity: .7 }
+.reserve-form input:not([type=checkbox]) { font: inherit; font-size: .92rem; padding: .6rem .75rem; border-radius: 10px; border: 1px solid var(--line-strong); background: #fff; color: var(--ink) }
+.reserve-form input:focus { outline: 2px solid var(--accent); outline-offset: 1px }
+.reserve-form .check { display: flex; gap: .5rem; align-items: flex-start; font-weight: 400 }
+.reserve-form .check span { opacity: 1 }
+.reserve-form .hp { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden }
+.reserve-form button { justify-content: center; border: 0; cursor: pointer }
+.reserve-form .form-note { font-size: .78rem; margin: 0; opacity: .75; color: inherit }
+.btn-light { background: #fff; color: var(--ink) }
+.btn-light:hover { background: #EEEDFB; color: var(--ink) }
+.tier.main .reserve-form input:not([type=checkbox]) { border-color: rgba(255,255,255,.2) }
+@media (max-width: 960px) { .tier.main { transform: none } .tiers { align-items: stretch } }

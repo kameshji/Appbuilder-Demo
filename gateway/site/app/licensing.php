@@ -307,6 +307,8 @@ function gl_admin(GwDb $db, array $config, array $req, int $now, array &$seen): 
                 'installs' => $db->all('SELECT install_id, first_seen, last_seen, version, released FROM lic_installs WHERE licence_id = ? ORDER BY first_seen', [$l['licence_id']]),
                 'checks' => $db->all('SELECT at, install_id, version, outcome FROM lic_checkins WHERE licence_id = ? ORDER BY at DESC LIMIT 20', [$l['licence_id']]),
             ]];
+        case 'reservations':
+            return [200, ['places' => gp_counts($db, $config), 'reservations' => $db->all('SELECT id, edition, place, name, email, note, created_at, confirmed_at FROM lic_reservations WHERE confirmed_at IS NOT NULL ORDER BY edition, place')]];
         case 'list':
             $limit = is_int($b['limit'] ?? null) ? max(1, min(500, $b['limit'])) : 50;
             return [200, ['licences' => array_map('gl_view', $db->all('SELECT * FROM lic_licences ORDER BY created_at DESC LIMIT ' . $limit))]];

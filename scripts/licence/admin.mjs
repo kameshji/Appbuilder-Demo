@@ -13,6 +13,7 @@
  *   node scripts/licence/admin.mjs release <licence id> <install id>
  *   node scripts/licence/admin.mjs delete <licence id>                         the licence and all kept for it (also its sign-up address)
  *   node scripts/licence/admin.mjs show <licence id> | list [--limit n]
+ *   node scripts/licence/admin.mjs reservations                                 founding places: counts and who holds them
  *
  * Options: --url <https://...> (default: the address in gateway/deploy.local.json), --admin-key <file>.
  * A licence file holds an install key: give it only to the person it is for.
@@ -58,6 +59,7 @@ switch (cmd) {
   case 'revoke': body = { cmd, licenceId: need(a1, 'licence'), keyId: flags.key }; break
   case 'release': body = { cmd, licenceId: need(a1, 'licence'), installId: need(a2, 'install id') }; break
   case 'list': body = { cmd, limit: flags.limit ? Number(flags.limit) : undefined }; break
+  case 'reservations': body = { cmd }; break
   default: die(`Unknown command "${cmd}".`)
 }
 

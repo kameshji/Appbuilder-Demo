@@ -94,12 +94,15 @@ function gs_route(GwDb $db, array $config, array $req, int $now, array &$seen): 
     $form = [];
     if ($m === 'POST') parse_str($req['body'], $form);
 
-    if ($path === '/signup' && $m === 'GET') return gs_form($config);
+    $full = static fn () => gs_page(410, 'All free places are taken', '<p>All ' . gp_caps($config)['free'] . ' founding Free places are taken. From March 2027 PA Studio is sold by monthly subscription.</p>');
+    if ($path === '/signup' && $m === 'GET') return gp_taken($db, 'free') >= gp_caps($config)['free'] ? $full() : gs_form($config);
     if ($path === '/signup' && $m === 'POST') {
         $sent = gs_page(200, 'Check your e-mail', '<p>If the address can be used, a link is on its way to it. It works once, for 24 hours.</p><p class="small">Nothing there after a few minutes? Look in the spam folder, then try again.</p>');
         if (($form['website'] ?? '') !== '') return $sent; // filled in by a robot
         $email = gs_email((string) ($form['email'] ?? ''));
         if ($email === null || ($form['agree'] ?? '') !== '1') return gs_form($config, 'Please enter a valid e-mail address and agree to the terms.');
+        // a new address when every Free place is given out (an address that has its licence may still get a new file)
+        if (gp_taken($db, 'free') >= gp_caps($config)['free'] && !$db->one('SELECT email FROM lic_signups WHERE email = ?', [$email])) return $full();
         if (gw_over_limit($db, 'su:' . $req['address'], (int) ($config['signup_rate_address'] ?? 5), $now, true, 3600000)) {
             return gs_page(429, 'Please wait', '<p>Too many sign-ups from here. Try again in an hour.</p>');
         }
@@ -137,7 +140,7 @@ function gs_route(GwDb $db, array $config, array $req, int $now, array &$seen): 
     if ($path === '/signup/confirm' && $m === 'POST') {
         $k = gl_key($config);
         if ($k === null) return gs_page(503, 'Not ready', '<p>Licences cannot be issued at the moment. Please try again later.</p>');
-        $file = $db->transaction(function () use ($db, $k, $token, $link, $now) {
+        $file = $db->transaction(function () use ($db, $config, $k, $token, $link, $now) {
             $used = $db->run('UPDATE lic_signup_links SET used_at = ? WHERE token_hash = ? AND used_at IS NULL', [$now, hash('sha256', $token)])->rowCount();
             if ($used !== 1) return null;
             $known = $db->one('SELECT licence_id FROM lic_signups WHERE email = ?' . $db->forUpdate(), [$link['email']]);
@@ -147,6 +150,9 @@ function gs_route(GwDb $db, array $config, array $req, int $now, array &$seen): 
                 $db->run('UPDATE lic_keys SET revoked_at = ? WHERE licence_id = ? AND revoked_at IS NULL', [$now, $l['licence_id']]);
                 $db->run('UPDATE lic_signups SET last_issued_at = ? WHERE email = ?', [$now, $link['email']]);
             } else {
+                // the cap, inside the transaction that gives the licence: the 301st new address gets none
+                gp_lock($db, 'free');
+                if (gp_taken($db, 'free') >= gp_caps($config)['free']) return 'full';
                 $l = gl_create_licence($db, 'personal-free', $now, 'sign-up');
                 if ($known) $db->run('UPDATE lic_signups SET licence_id = ?, last_issued_at = ? WHERE email = ?', [$l['licence_id'], $now, $link['email']]);
                 else $db->run('INSERT INTO lic_signups (email, licence_id, created_at, last_issued_at) VALUES (?, ?, ?, ?)', [$link['email'], $l['licence_id'], $now, $now]);
@@ -154,6 +160,7 @@ function gs_route(GwDb $db, array $config, array $req, int $now, array &$seen): 
             return gl_issue_stamp($db, $k, $l, $now)['file'];
         });
         if ($file === null) return gs_page(410, 'This link cannot be used', '<p>The link was already used.</p>');
+        if ($file === 'full') return $full();
         $seen['licence'] = null;
         return [200, new GwRaw('application/json; charset=utf-8', json_encode($file, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n", [
             'Content-Disposition: attachment; filename="personal-licence.json"', 'Referrer-Policy: no-referrer',
