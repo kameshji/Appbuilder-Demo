@@ -48,13 +48,13 @@ function shared(base, current) {
       '<meta charset="utf-8">', '<meta name="viewport" content="width=device-width, initial-scale=1">',
       `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; base-uri 'none'; form-action 'none'">`,
       '<meta name="referrer" content="no-referrer">', '<meta name="theme-color" content="#F6F1E7">',
-      `<link rel="preload" href="${base}assets/fonts/Fraunces-var.woff2" as="font" type="font/woff2" crossorigin>`,
+      `<link rel="preload" href="${base}assets/fonts/Inter-var.woff2" as="font" type="font/woff2" crossorigin>`,
       `<link rel="stylesheet" href="${base}assets/${cssName}">`, `<link rel="icon" href="${base}assets/icon.svg" type="image/svg+xml">`,
       `<meta property="og:title" content="${esc(cfg.name)}">`, `<meta property="og:description" content="${esc(cfg.tagline)}">`, `<meta property="og:image" content="${esc(cfg.url)}/assets/home.png">`,
     ].join('\n'),
     header: `<header class="top"><div class="shell">
   <a class="brand" href="${base || './'}"><b>PA Studio</b><span>by Pothipath</span></a>
-  <nav aria-label="Site">${link('#outcomes', 'The product')}${link('#editions', 'Editions')}${link('security/', 'Security', 'security')}${link('docs/', 'Docs', 'docs')}</nav>
+  <nav aria-label="Site">${link('#gallery', 'The product')}${link('#editions', 'Editions')}${link('security/', 'Security', 'security')}${link('docs/', 'Docs', 'docs')}</nav>
   <a class="btn btn-primary" href="${esc(cfg.signupUrl)}">Get it free</a>
 </div></header>`,
     footer: `<footer><div class="shell"><div>&copy; ${new Date().getFullYear()} Pothipath Studio &middot; ${esc(cfg.name)} ${esc(cfg.version)}</div><div>${footerLinks}</div></div></footer>`,

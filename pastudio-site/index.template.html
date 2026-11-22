@@ -10,138 +10,114 @@
 {{header}}
 <main>
 
-<section class="hero"><div class="shell hero-grid">
-  <div>
-    <span class="label">A Pothipath Studio product</span>
-    <h1 class="display">Build the software your work needs.</h1>
+<section class="hero">
+  <div class="grid-bg" aria-hidden="true"></div>
+  <div class="shell">
+    <div class="formula" aria-hidden="true"><b>A1</b><i>fx</i>Build the software your work needs.</div>
+    <div><div class="cell"><h1>Build the software<br><em>your work needs.</em></h1><span class="tag" aria-hidden="true">On your computer</span></div></div>
     <p class="lead">Turn a spreadsheet into an app, let automations do the routine steps, and use it on your phone. {{short}} runs on your own Windows computer: no code, no server, nobody else&rsquo;s cloud.</p>
-    <div class="actions"><a class="btn btn-primary" href="{{signupUrl}}">Get the free edition</a><a class="btn btn-text" href="#editions">Editions from {{heroPrice}} once &rarr;</a></div>
-    <div class="facts"><span><b>Free</b> to start</span><span><b>Pay once</b>, no subscription</span><span><b>Windows</b> + <b>Android</b></span><span><b>Works offline</b></span></div>
+    <div class="actions"><a class="btn btn-primary" href="{{signupUrl}}">Get the free edition &rarr;</a><a class="btn btn-outline" href="#editions">Editions from {{heroPrice}} once</a></div>
+    <div class="stats">
+      <div><b>Free</b><span>to start, no card needed</span></div>
+      <div><b>{{heroPrice}}</b><span>once for Hero, no subscription</span></div>
+      <div><b>Offline</b><span>your data stays on your computer</span></div>
+    </div>
   </div>
-  <div class="stage">
-    <div class="plate desk"><img src="assets/home.png" width="1064" height="524" alt="{{short}} on the computer: the home page with three ways to start an app"></div>
-    <div class="plate pocket shot"><img src="assets/phone-offline.png" width="420" height="694" alt="The same work on the phone: a Production log form, saved on the phone while offline"><div class="callout above" style="left:2%;top:91%;width:96%;height:7.5%"><span>Saved offline</span></div></div>
+</section>
+
+<section class="band" style="padding-top:0"><div class="shell">
+  <div class="showcase">
+    <div class="frame"><div class="bar"><i></i><i></i><i></i></div><img src="assets/home.png" width="1064" height="524" alt="{{short}} on the computer: the home page with three ways to start an app"></div>
+    <div class="frame pocket"><img src="assets/phone-offline.png" width="420" height="694" alt="The same work on the phone: a form, saved on the phone while offline"></div>
   </div>
 </div></section>
 
-<section class="folio" id="outcomes"><div class="shell">
-  <div class="folio-head"><span class="label">01 &nbsp;What it is for</span><h2>Three things people build in their first week.</h2></div>
-  <div class="outcomes">
-    <div class="outcome">
-      <div class="plate tall"><img src="assets/phone-offline.png" width="420" height="694" alt="A form on the phone, saved while offline"></div>
-      <span class="label">An afternoon</span>
-      <h3>A spreadsheet becomes a phone app</h3>
-      <p>Bring in the CSV or Excel file you already keep. Each sheet becomes a table, and each table a list and a form you can fill in on your phone, even without a signal.</p>
+<section class="band" id="gallery"><div class="shell">
+  <div class="band-head"><span class="chip">Made in {{short}}</span><h2>See what you can build. <span class="dim">Each of these began as a spreadsheet.</span></h2></div>
+  <div class="tabs">
+    <input type="radio" name="app" id="t1" checked><input type="radio" name="app" id="t2"><input type="radio" name="app" id="t3"><input type="radio" name="app" id="t4">
+    <div class="tab-list">
+      <label for="t1"><b>Client follow-ups</b><span>Every client, the next step and when to follow up. Ask the assistant for a reminder; it waits for your yes.</span></label>
+      <label for="t2"><b>Stock and reorder</b><span>What is on the shelf, when to reorder and from whom. An automation tells you when stock runs low.</span></label>
+      <label for="t3"><b>Field service log</b><span>Today&rsquo;s visits for each technician, filled in on the phone at the door, even without a signal.</span></label>
+      <label for="t4"><b>Production board</b><span>Every order, its stage and its due date, for the whole floor. Print the order sheet from your own data.</span></label>
     </div>
-    <div class="outcome">
-      <div class="plate"><img src="assets/home.png" width="1064" height="524" alt="Starting an app from a table"></div>
-      <span class="label">A day</span>
-      <h3>Orders, stock and invoices, without another subscription</h3>
-      <p>Link customers to orders and orders to stock. Print an order or an invoice from your own data, and let an automation remind you when stock runs low.</p>
-    </div>
-    <div class="outcome">
-      <div class="plate shot"><img src="assets/assistant.png" width="540" height="300" alt="The assistant proposing a task and waiting for approval"><div class="callout above" style="left:4%;top:83%;width:39%;height:14%"><span>Your yes first</span></div></div>
-      <span class="label">A week</span>
-      <h3>A follow-up system that fits how you work</h3>
-      <p>Clients, calls and next steps in your own tables. Ask the assistant to set a reminder; it shows you exactly what it will create and waits for your yes.</p>
+    <div class="tab-panes">
+      <figure class="p1"><div class="frame"><img src="assets/gallery-clients.png" width="960" height="307" alt="Client follow-ups: clients, next step, follow-up date, status and deal value"></div></figure>
+      <figure class="p2"><div class="frame"><img src="assets/gallery-stock.png" width="960" height="307" alt="Stock and reorder: items, stock on hand, reorder level, supplier and unit cost" loading="lazy"></div></figure>
+      <figure class="p3"><div class="frame"><img src="assets/gallery-service.png" width="960" height="307" alt="Field service log: customer, address, job, visit date, technician and status" loading="lazy"></div></figure>
+      <figure class="p4"><div class="frame"><img src="assets/gallery-production.png" width="960" height="307" alt="Production board: orders, product, stage, line, quantity and due date" loading="lazy"></div></figure>
+      <p class="small" style="margin-top:1rem">Real screens of {{short}}: each table came from a CSV file and became an app with Home &rsaquo; Start with data. The names and numbers are made up.</p>
     </div>
   </div>
 </div></section>
 
-<section class="folio" id="gallery"><div class="shell">
-  <div class="folio-head"><span class="label">Made in {{short}}</span><h2>Four apps, each made in two clicks from a spreadsheet.</h2></div>
-  <div class="gallery">
-    <figure><div class="plate"><img src="assets/gallery-clients.png" width="960" height="307" alt="Client follow-ups: clients, next step, follow-up date, status and deal value"></div>
-      <h3>Client follow-ups</h3><p>Every client, the next step and when to follow up, sorted the way you work.</p></figure>
-    <figure><div class="plate"><img src="assets/gallery-stock.png" width="960" height="307" alt="Stock and reorder: items, stock on hand, reorder level, supplier and unit cost"></div>
-      <h3>Stock and reorder</h3><p>What is on the shelf, when to reorder, and from whom.</p></figure>
-    <figure><div class="plate"><img src="assets/gallery-service.png" width="960" height="307" alt="Field service log: customer, address, job, visit date, technician and status"></div>
-      <h3>Field service log</h3><p>Today&rsquo;s visits for each technician, filled in on the phone at the door.</p></figure>
-    <figure><div class="plate"><img src="assets/gallery-production.png" width="960" height="307" alt="Production board: orders, product, stage, line, quantity and due date"></div>
-      <h3>Production board</h3><p>Every order, its stage and its due date, for the whole floor.</p></figure>
-  </div>
-  <p class="small" style="margin-top:1.2rem">Real screens of {{short}}: each table came from a CSV file and became an app with Home &rsaquo; Start with data. The names and numbers are made up.</p>
-</div></section>
-
-<section class="folio paper" id="product"><div class="shell">
-  <div class="folio-head"><span class="label">02 &nbsp;What you can build</span><h2>Everything a small app needs, in one program.</h2></div>
-  <p class="lead" style="margin-bottom:2.5rem">For work that has outgrown a spreadsheet but does not need a software company.</p>
-  <div class="groups">
-    <div><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 4v16"/></svg></span>
+<section class="band" id="product" style="padding-top:0"><div class="shell">
+  <div class="band-head"><span class="chip">What is inside</span><h2>Everything a small app needs. <span class="dim">In one program, for work that has outgrown a spreadsheet.</span></h2></div>
+  <div class="bento">
+    <div class="card w2"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 4v16"/></svg></span>
       <h3>Build</h3><ul><li><b>Tables</b> with real columns and links between them</li><li><b>Apps</b> with lists, forms and buttons on a canvas</li><li><b>CSV and Excel</b> come in as tables</li></ul></div>
-    <div><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg></span>
+    <div class="card w2"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg></span>
       <h3>Automate</h3><ul><li><b>When a row changes</b>, make a reminder, update a table, add a record</li><li><b>Dashboards</b> for the numbers that matter</li><li><b>Print templates</b> for orders and invoices</li></ul></div>
-    <div><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg></span>
-      <h3>Use anywhere</h3><ul><li><b>Your phone</b> runs the apps you built</li><li><b>Offline entries</b> wait and are sent later</li><li><b>Away from home</b> through our cloud, sealed (Hero)</li></ul></div>
-    <div><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6l-8-3z"/></svg></span>
-      <h3>Keep private</h3><ul><li><b>Everything on your computer</b>, works offline</li><li><b>Your own AI key</b> or Ollama</li><li><b>The assistant asks</b> before it changes anything</li></ul></div>
+    <div class="card w2"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6l-8-3z"/></svg></span>
+      <h3>Keep private</h3><ul><li><b>Everything on your computer</b>, works offline</li><li><b>Your own AI key</b> or Ollama</li><li><b>Backups</b>, checked right after they are written</li></ul></div>
+    <div class="card w3"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/></svg></span>
+      <h3>An assistant that asks first</h3><p>Ask it to set a reminder or add a record. It shows you exactly what it will create and waits for your yes.</p>
+      <div class="art"><img src="assets/assistant.png" width="540" height="300" alt="The assistant proposing a task and waiting for approval" loading="lazy"></div></div>
+    <div class="card w3" id="phone"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg></span>
+      <h3>Your apps in your pocket</h3><p>Pair your Android phone once. At home it talks to your computer over Wi-Fi; without a signal entries wait; away from home they pass through our cloud, sealed (Hero).</p>
+      <div class="art"><img src="assets/phone.png" width="432" height="460" alt="The phone app listing your apps" loading="lazy" style="max-width:240px;margin:0 auto"></div></div>
   </div>
 </div></section>
 
-<section class="folio" id="data"><div class="shell">
-  <div class="folio-head"><span class="label">03 &nbsp;Local first</span><h2>Your data lives on your computer, not on ours.</h2></div>
-  <div class="split">
-    <div>
+<section class="band night" id="data"><div class="shell">
+  <div class="band-head row"><div><span class="chip">Local first</span><h2 style="margin-top:1.2rem">Your data lives on your computer. <span class="dim">Not on ours.</span></h2></div><a class="btn btn-outline" href="security/">Security and privacy &rarr;</a></div>
+  <div class="bento">
+    <div class="card w3">
       <svg class="flow" viewBox="0 0 520 300" role="img" aria-label="Your data stays on your computer. Only your questions go to the AI provider you chose, with your key. Pothipath receives a weekly licence check. Your phone reaches the computer over your Wi-Fi, or sealed through our cloud.">
-        <rect x="150" y="105" width="220" height="90" rx="8" fill="#FCFAF5" stroke="#141A2E"/>
-        <text x="260" y="140" text-anchor="middle" font-family="Fraunces, Georgia, serif" font-size="20" fill="#141A2E">Your computer</text>
-        <text x="260" y="165" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="12" fill="#3A415A">tables, apps, files, automations</text>
-        <text x="260" y="182" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="12" fill="#3A415A">and the work they do</text>
-        <rect x="10" y="10" width="170" height="62" rx="8" fill="none" stroke="#CFC8B9"/>
-        <text x="95" y="36" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="13" font-weight="600" fill="#141A2E">Your AI provider</text>
-        <text x="95" y="55" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="11.5" fill="#6A6F80">or Ollama on your computer</text>
-        <rect x="340" y="10" width="170" height="62" rx="8" fill="none" stroke="#CFC8B9"/>
-        <text x="425" y="36" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="13" font-weight="600" fill="#141A2E">Pothipath</text>
-        <text x="425" y="55" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="11.5" fill="#6A6F80">licence and updates</text>
-        <rect x="175" y="238" width="170" height="52" rx="8" fill="none" stroke="#CFC8B9"/>
-        <text x="260" y="268" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="13" font-weight="600" fill="#141A2E">Your phone</text>
-        <path d="M190 105 L120 74" stroke="#4F46E5" stroke-width="1.5" fill="none"/>
-        <text x="12" y="96" font-family="Inter, Arial, sans-serif" font-size="12" fill="#4F46E5">only what you ask,</text><text x="12" y="111" font-family="Inter, Arial, sans-serif" font-size="12" fill="#4F46E5">with your key</text>
-        <path d="M330 105 L400 74" stroke="#4F46E5" stroke-width="1.5" stroke-dasharray="4 4" fill="none"/>
-        <text x="410" y="96" font-family="Inter, Arial, sans-serif" font-size="12" fill="#4F46E5">weekly</text><text x="410" y="111" font-family="Inter, Arial, sans-serif" font-size="12" fill="#4F46E5">licence check</text>
-        <path d="M260 195 L260 238" stroke="#4F46E5" stroke-width="1.5" fill="none"/>
-        <text x="270" y="222" font-family="Inter, Arial, sans-serif" font-size="12" fill="#4F46E5">your Wi-Fi, or sealed via our cloud</text>
+        <rect x="150" y="105" width="220" height="90" rx="12" fill="#1C1B2B" stroke="#7C74FF"/>
+        <text x="260" y="140" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="17" font-weight="600" fill="#F4F3FA">Your computer</text>
+        <text x="260" y="163" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="12" fill="#A9A8B8">tables, apps, files, automations</text>
+        <text x="260" y="180" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="12" fill="#A9A8B8">and the work they do</text>
+        <rect x="10" y="10" width="170" height="62" rx="10" fill="none" stroke="#33324A"/>
+        <text x="95" y="36" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="13" font-weight="600" fill="#F4F3FA">Your AI provider</text>
+        <text x="95" y="55" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="11.5" fill="#8A8995">or Ollama on your computer</text>
+        <rect x="340" y="10" width="170" height="62" rx="10" fill="none" stroke="#33324A"/>
+        <text x="425" y="36" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="13" font-weight="600" fill="#F4F3FA">Pothipath</text>
+        <text x="425" y="55" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="11.5" fill="#8A8995">licence and updates</text>
+        <rect x="175" y="238" width="170" height="52" rx="10" fill="none" stroke="#33324A"/>
+        <text x="260" y="268" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="13" font-weight="600" fill="#F4F3FA">Your phone</text>
+        <path d="M190 105 L120 74" stroke="#A8A2FF" stroke-width="1.5" fill="none"/>
+        <text x="12" y="96" font-family="Inter, Arial, sans-serif" font-size="12" fill="#A8A2FF">only what you ask,</text><text x="12" y="111" font-family="Inter, Arial, sans-serif" font-size="12" fill="#A8A2FF">with your key</text>
+        <path d="M330 105 L400 74" stroke="#A8A2FF" stroke-width="1.5" stroke-dasharray="4 4" fill="none"/>
+        <text x="410" y="96" font-family="Inter, Arial, sans-serif" font-size="12" fill="#A8A2FF">weekly</text><text x="410" y="111" font-family="Inter, Arial, sans-serif" font-size="12" fill="#A8A2FF">licence check</text>
+        <path d="M260 195 L260 238" stroke="#A8A2FF" stroke-width="1.5" fill="none"/>
+        <text x="270" y="222" font-family="Inter, Arial, sans-serif" font-size="12" fill="#A8A2FF">your Wi-Fi, or sealed via our cloud</text>
       </svg>
     </div>
-    <ul class="trust-list">
-      <li><b>On your computer.</b> Tables, files, apps and automations are stored and run there. It works offline; the licence is checked online once a week.</li>
-      <li><b>Your own AI.</b> The assistant uses your key with the provider you choose, or Ollama on your computer. We never see what you ask.</li>
-      <li><b>Your browser sign-ins stay yours.</b> Accounts you open in the built-in browser are never stored by {{short}}, and the assistant is refused any tab of a social profile.</li>
-      <li><b>Away from home</b> (Hero and Super Hero), phone entries pass through our cloud sealed; only your devices can open them.</li>
-      <li><b>Backups</b> of everything, checked right after they are written.</li>
-    </ul>
-  </div>
-  <p style="margin-top:2rem"><a href="security/">Security and privacy in detail &rarr;</a></p>
-</div></section>
-
-<section class="folio paper" id="phone"><div class="shell">
-  <div class="folio-head"><span class="label">04 &nbsp;On your phone</span><h2>The apps you build, in your pocket.</h2></div>
-  <div class="split flip">
-    <div>
-      <p class="lead">Pair your Android phone once. Run your apps, tick off tasks and add entries; building stays on the computer, so nothing changes by a stray tap.</p>
-      <ul class="list">
-        <li><span class="n">i</span><div><b>At home</b><span>Straight to your computer over your Wi-Fi. Every edition.</span></div></li>
-        <li><span class="n">ii</span><div><b>Without a signal</b><span>Entries are saved on the phone and sent when it can.</span></div></li>
-        <li><span class="n">iii</span><div><b>Away from home</b><span>Entries reach your computer through our cloud, sealed. Hero and Super Hero.</span></div></li>
+    <div class="card w3">
+      <ul style="margin:0">
+        <li style="border-top:0"><b>On your computer.</b> Tables, files, apps and automations are stored and run there. It works offline; the licence is checked online once a week.</li>
+        <li><b>Your own AI.</b> The assistant uses your key with the provider you choose, or Ollama on your computer. We never see what you ask.</li>
+        <li><b>Your sign-ins stay yours.</b> Accounts you open in the built-in browser are never stored by {{short}}, and the assistant is refused any tab of a social profile.</li>
+        <li><b>Away from home</b> (Hero and Super Hero), phone entries pass through our cloud sealed; only your devices can open them.</li>
       </ul>
     </div>
-    <figure><div class="plate" style="max-width:300px;margin-left:auto"><img src="assets/phone.png" width="432" height="460" alt="The phone app listing your apps"></div>
-      <figcaption style="max-width:300px;margin-left:auto"><span class="no">On the phone</span>Your apps, ready to open.</figcaption></figure>
   </div>
 </div></section>
 
-<section class="folio" id="start"><div class="shell">
-  <div class="folio-head"><span class="label">05 &nbsp;Your first fifteen minutes</span><h2>Useful the day you install it.</h2></div>
-  <div class="first15">
-    <div><span class="min">Minute 1</span><h3>Install</h3><p>Unpack the download and start <kbd>PA Studio.exe</kbd>. It installs itself; no administrator rights.</p></div>
-    <div><span class="min">Minute 4</span><h3>Start from your data</h3><p>Bring in a spreadsheet, or start from a template or an empty table.</p></div>
-    <div><span class="min">Minute 8</span><h3>Make it an app</h3><p>One click gives you a list and a form; arrange the screen the way you work.</p></div>
-    <div><span class="min">Minute 15</span><h3>Use it on your phone</h3><p>Pair the phone once and add your first entry from your pocket.</p></div>
+<section class="band" id="start"><div class="shell">
+  <div class="band-head"><span class="chip">Your first fifteen minutes</span><h2>Useful the day you install it.</h2></div>
+  <div class="steps">
+    <div class="card"><span class="min">Minute 1</span><h3>Install</h3><p>Unpack the download and start <kbd>PA Studio.exe</kbd>. It installs itself; no administrator rights.</p></div>
+    <div class="card"><span class="min">Minute 4</span><h3>Start from your data</h3><p>Bring in a spreadsheet, or start from a template or an empty table.</p></div>
+    <div class="card"><span class="min">Minute 8</span><h3>Make it an app</h3><p>One click gives you a list and a form; arrange the screen the way you work.</p></div>
+    <div class="card"><span class="min">Minute 15</span><h3>Use it on your phone</h3><p>Pair the phone once and add your first entry from your pocket.</p></div>
   </div>
 </div></section>
 
-<section class="folio paper" id="editions"><div class="shell">
-  <div class="folio-head"><span class="label">06 &nbsp;Editions</span><h2>Pay once. Keep it for good.</h2></div>
+<section class="band" id="editions" style="padding-top:0"><div class="shell">
+  <div class="band-head center"><span class="chip">Editions</span><h2>Pay once. <span class="dim">Keep it for good.</span></h2></div>
   <div class="tiers">
     <div class="tier">
       <span class="label">To try it</span><h3>Free</h3><div class="amount">{{currency}}0</div>
@@ -150,7 +126,7 @@
       <a class="btn btn-outline" href="{{signupUrl}}">Get it free</a>
     </div>
     <div class="tier main">
-      <span class="label">For your work</span><h3>Hero</h3><div class="amount">{{heroPrice}} <small>once</small></div>
+      <span class="label">Recommended</span><h3>Hero</h3><div class="amount">{{heroPrice}} <small>once</small></div>
       <p>One serious workspace with no limits, and your phone wherever you are.</p>
       <ul><li>No limit on tables, automations, whiteboards</li><li>Phone entries away from home</li><li>Updates for 2 years; your version keeps working</li></ul>
       <a class="btn btn-primary" href="{{heroBuy}}">{{heroBuyLabel}}</a>
@@ -162,9 +138,10 @@
       <a class="btn btn-outline" href="{{superheroBuy}}">{{superheroBuyLabel}}</a>
     </div>
   </div>
-  <p class="small" style="margin-top:1.2rem">Prices in US dollars. Buying today: write to <a href="mailto:{{salesEmail}}">{{salesEmail}}</a> from the address you signed up with; we reply with how to pay and send your licence file. Your data stays as it is.</p>
+  <p class="small" style="margin:1.2rem auto 0;text-align:center">Prices in US dollars. Buying today: write to <a href="mailto:{{salesEmail}}">{{salesEmail}}</a> from the address you signed up with; we reply with how to pay and send your licence file. Your data stays as it is.</p>
+  <div style="text-align:center">
   <details class="compare"><summary>Compare every feature</summary>
-  <div class="editions-wrap">
+  <div class="editions-wrap" style="text-align:left">
   <table class="editions">
     <thead><tr><th></th><th><span class="name">Free</span></th><th class="col-hero"><span class="name">Hero</span></th><th><span class="name">Super Hero</span></th></tr></thead>
     <tbody>
@@ -180,41 +157,41 @@
       <tr><th>Security fixes</th><td>Always</td><td class="col-hero">Always</td><td>Always</td></tr>
     </tbody>
   </table>
+  <p class="small" style="margin:1rem 0 .5rem">One licence is for one person on one computer. Features marked "coming" reach Hero and Super Hero as free updates.</p>
   </div>
-  <p class="small">One licence is for one person on one computer. Features marked "coming" reach Hero and Super Hero as free updates.</p>
   </details>
+  </div>
 </div></section>
 
-<section class="folio" id="questions"><div class="shell">
-  <div class="folio-head"><span class="label">07 &nbsp;Questions</span><h2>Asked before buying.</h2></div>
+<section class="band" id="questions" style="border-top:1px solid var(--line)"><div class="shell qa-grid">
+  <div class="band-head" style="margin:0"><span class="chip">Questions</span><h2>Questions, <span class="dim">answered.</span></h2></div>
   <div class="faq">
-    <details><summary>Is it for me?</summary><p>If you want apps and automations shaped to your own work, yes. If you only want a private assistant for notes, money and plans, <a href="https://pothipath.com/">Life OS</a> is the simpler choice.</p></details>
+    <details open><summary>Is it for me?</summary><p>If you want apps and automations shaped to your own work, yes. If you only want a private assistant for notes, money and plans, <a href="https://pothipath.com/">Life OS</a> is the simpler choice.</p></details>
     <details><summary>Do I need the internet?</summary><p>To activate it, for a licence check at least once a week, and for updates. Everything else works offline.</p></details>
     <details><summary>Which AI does the assistant use?</summary><p>The one you choose: your own key from an AI provider, or a model on your own computer with Ollama.</p></details>
     <details><summary>Mac or iPhone?</summary><p>Not yet. Windows 10 and 11 for the program, Android 10 and newer for the phone app.</p></details>
-    <details><summary>What happens after Hero's two years?</summary><p>Your version keeps working with all your data, and security fixes still reach it.</p></details>
+    <details><summary>What happens after Hero&rsquo;s two years?</summary><p>Your version keeps working with all your data, and security fixes still reach it.</p></details>
     <details><summary>Will Windows warn me?</summary><p>Yes, once: {{short}} is new and not code-signed yet, so Windows shows "Windows protected your PC". Choose More info, then Run anyway. <a href="docs/#install">The install guide</a> shows each step.</p></details>
-  
   </div>
 </div></section>
 
-<section class="folio paper" id="why"><div class="shell">
-  <div class="folio-head"><span class="label">08 &nbsp;Why we made it</span><h2>A note from the studio.</h2></div>
-  <div class="split">
-    <p class="quote">We wanted the tools a small team gets, without handing our notes and numbers to somebody else&rsquo;s server.</p>
-    <div>
-      <p>{{short}} started as the program we wanted for our own work at Pothipath: our own small apps, kept on our own computer, and on the phone when we are out.</p>
-      <p>We sell it the way we would want to buy it. You pay once, it keeps working, and your data never depends on us staying in business.</p>
-      <p class="sign"><b>Pothipath Studio</b>, Bhopal</p>
-    </div>
+<section class="band" id="why" style="border-top:1px solid var(--line)"><div class="shell note">
+  <div><span class="chip">Why we made it</span><p class="quote" style="margin-top:1.2rem">We wanted the tools a small team gets, without handing our notes and numbers to somebody else&rsquo;s server.</p></div>
+  <div>
+    <p>{{short}} started as the program we wanted for our own work at Pothipath: our own small apps, kept on our own computer, and on the phone when we are out.</p>
+    <p>We sell it the way we would want to buy it. You pay once, it keeps working, and your data never depends on us staying in business.</p>
+    <p class="sign"><b>Pothipath Studio</b>, Bhopal</p>
   </div>
 </div></section>
 
-<section class="closing"><div class="shell">
-  <span class="label">Start today</span>
-  <h2 style="margin:1.2rem 0 1.4rem">Build your first app with the free edition.</h2>
-  <div class="actions"><a class="btn btn-primary" href="{{signupUrl}}">Get the free edition</a><a class="btn btn-text" href="docs/">Read the docs &rarr;</a></div>
-</div></section>
+<section class="closing">
+  <div class="grid-bg" aria-hidden="true"></div>
+  <div class="shell">
+    <span class="chip">Start today</span>
+    <h2>Build your first app. <span class="dim">Start with one table.</span></h2>
+    <div class="actions"><a class="btn btn-primary" href="{{signupUrl}}">Get the free edition &rarr;</a><a class="btn btn-outline" href="docs/">Read the docs</a></div>
+  </div>
+</section>
 </main>
 {{footer}}
 </body>
