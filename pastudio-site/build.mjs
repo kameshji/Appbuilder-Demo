@@ -14,7 +14,7 @@ const dist = path.join(here, 'dist')
 const unset = (v) => !v || /_TO_BE_SET$/.test(String(v))
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
 const warnings = new Set()
-const money = (n) => `${cfg.currency ?? ''}${Number(n).toLocaleString('en-IN')}`
+const money = (n) => `${cfg.currency ?? ''}${Number(n).toLocaleString('en-US', { minimumFractionDigits: String(n).includes('.') ? 2 : 0, maximumFractionDigits: 2 })}`
 
 const price = (key, label) => {
   if (unset(cfg.prices?.[key])) { warnings.add(`prices.${key}: the ${label} price`); return 'Soon' }
