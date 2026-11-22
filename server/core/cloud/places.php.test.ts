@@ -163,4 +163,21 @@ describe.skipIf(!havePhp)('founding places (PHP)', () => {
     expect(body.places.hero.taken).toBe(1)
     expect(body.reservations.map((x: { edition: string; place: number; email: string }) => `${x.edition} ${x.place} ${x.email}`)).toEqual(['hero 1 first@example.com', 'superhero 1 ' + body.reservations[1].email])
   })
+
+  it('the owner gives a place back: it is free again for the next person; an unknown id is refused', async () => {
+    const admin1 = async (b: object) => {
+      const text = JSON.stringify(b)
+      const headers = { ...signRequest(admin, { audience: gw.audience, method: 'POST', uri: '/v1/admin', body: text }), 'X-Ab-Device': 'adm_' + createHash('sha256').update(admin.publicKey, 'utf8').digest('hex').slice(0, 24) }
+      const r = await fetch(gw.base + '/v1/admin', { method: 'POST', headers, body: text })
+      return { status: r.status, body: await r.json() }
+    }
+    const held = (await admin1({ cmd: 'reservations' })).body.reservations.find((x: { edition: string }) => x.edition === 'superhero')
+    expect((await places()).superhero.left).toBe(0)
+    const r = await admin1({ cmd: 'unreserve', reservationId: held.id })
+    expect([r.status, r.body.removed, r.body.places.superhero.left]).toEqual([200, held.id, 1])
+    expect((await admin1({ cmd: 'unreserve', reservationId: held.id })).status).toBe(404)
+    // the freed place can be taken
+    expect((await hold(await reserve('superhero', 'next@example.com'))).status).toBe(200)
+    expect((await places()).superhero.left).toBe(0)
+  })
 })

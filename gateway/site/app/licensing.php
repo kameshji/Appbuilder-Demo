@@ -307,6 +307,13 @@ function gl_admin(GwDb $db, array $config, array $req, int $now, array &$seen): 
                 'installs' => $db->all('SELECT install_id, first_seen, last_seen, version, released FROM lic_installs WHERE licence_id = ? ORDER BY first_seen', [$l['licence_id']]),
                 'checks' => $db->all('SELECT at, install_id, version, outcome FROM lic_checkins WHERE licence_id = ? ORDER BY at DESC LIMIT 20', [$l['licence_id']]),
             ]];
+        case 'unreserve':
+            // a held founding place given back (a refund, a mistake, a test): the place is free for the next person
+            $id = is_string($b['reservationId'] ?? null) ? $b['reservationId'] : '';
+            $r = $id !== '' ? $db->one('SELECT id, edition, place, email FROM lic_reservations WHERE id = ?', [$id]) : null;
+            if (!$r) throw new GwError(404, 'not_found', 'There is no such reservation.');
+            $db->run('DELETE FROM lic_reservations WHERE id = ?', [$id]);
+            return $out('unreserve', null, ['reservation' => $id, 'edition' => $r['edition'], 'place' => $r['place'], 'email' => $r['email']], ['removed' => $id, 'places' => gp_counts($db, $config)]);
         case 'reservations':
             return [200, ['places' => gp_counts($db, $config), 'reservations' => $db->all('SELECT id, edition, place, name, email, note, created_at, confirmed_at FROM lic_reservations WHERE confirmed_at IS NOT NULL ORDER BY edition, place')]];
         case 'list':
