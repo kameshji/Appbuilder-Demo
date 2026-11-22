@@ -32,6 +32,8 @@
  *   GET  /api/v1/personal                        the signed-in person: activation, edition, entitlements, consent
  *   POST /api/v1/personal/activate               administrators: { licenceId, installKey }; works while not activated;
  *                                                refused in a stamped copy (stamp.ts: the licence is part of the copy)
+ *   POST /api/v1/personal/licence-file           administrators: { file }: the licence file from the sign-up (or a new one after
+ *                                                an upgrade); checked with the licence service, then kept (D90)
  *   POST /api/v1/personal/check                  administrators: ask the licence service now; works while not activated
  *   PUT  /api/v1/personal/cloud-consent          administrators: { feature, granted }; refused in Free
  *   GET  /api/v1/personal/cloud/<feature>/status the first cloud routes (each behind the gate)
@@ -48,7 +50,7 @@ import type { LicenceView } from '../licence/client.ts'
 import { errText, log } from '../util.ts'
 import { licenceKeys } from '../licence/keys.ts'
 import { personalMode } from './mode.ts'
-import { STAMP_PROBLEM_TEXT, readStamp, type StampResult } from './stamp.ts'
+import { STAMP_FILE_NAME, STAMP_PROBLEM_TEXT, readStamp, verifyStamp, type StampProblem, type StampResult } from './stamp.ts'
 
 export type Edition = 'free' | 'hero' | 'superhero'
 export const EDITIONS: readonly Edition[] = ['free', 'hero', 'superhero']
@@ -197,7 +199,11 @@ export function personalLicenceEnv(services: CoreServices, env: NodeJS.ProcessEn
 
 /* ------------------------------------------------------------------ the state of one server */
 
-interface Running { env: NodeJS.ProcessEnv; workspaceDir: string; consent: Record<CloudFeature, ConsentRecord | null>; stamp: StampResult | null; licence?: Pick<StartLicenceOptions, 'clock' | 'transport'> }
+interface Running {
+  env: NodeJS.ProcessEnv; workspaceDir: string; consent: Record<CloudFeature, ConsentRecord | null>; stamp: StampResult | null; licence?: Pick<StartLicenceOptions, 'clock' | 'transport'>
+  /** where a licence file chosen by the person is kept (the shell names one next to the user's data, so updates keep it) */
+  licenceFile: string
+}
 const running = new WeakMap<object, Running>()
 
 export interface StartPersonalOptions {
@@ -214,16 +220,19 @@ export function startPersonal(services: CoreServices, o: StartPersonalOptions = 
     return
   }
   const workspaceDir = services.config.workspaceDir
-  // APPBUILDER_PERSONAL_LICENCE_FILE: the licence stamped into this copy (the desktop shell names the file it ships)
-  const stamp = readStamp(env.APPBUILDER_PERSONAL_LICENCE_FILE?.trim(), licenceKeys(env).keys)
-  running.set(services, { env, workspaceDir, consent: readConsent(workspaceDir), stamp, licence: o.licence })
+  // APPBUILDER_PERSONAL_LICENCE_FILE: the licence file of this copy (the desktop shell names one next to the user's
+  // data). One download for everybody (D90): until the person has chosen their file it is simply not there yet, which
+  // is not a damaged licence; the activation screen asks for it.
+  const named = env.APPBUILDER_PERSONAL_LICENCE_FILE?.trim() || null
+  const stamp = named && fs.existsSync(named) ? readStamp(named, licenceKeys(env).keys) : null
+  running.set(services, { env, workspaceDir, consent: readConsent(workspaceDir), stamp, licence: o.licence, licenceFile: named ?? path.join(workspaceDir, STAMP_FILE_NAME) })
   // the Free edition's limits on tables and flows, enforced where they are stored (limits.ts)
   services.setCreationLimits(() => {
     const s = personalFor(services)
     // one person, always; tables and flows by the edition once activated (before that nothing can be created anyway)
     return { tables: s.activated ? s.entitlements.tables : null, flows: s.activated ? s.entitlements.flows : null, people: 1 }
   })
-  log('info', `Appbuilder Personal: ${stamp ? (stamp.ok ? `this copy carries the licence ${stamp.stamp.licenceId} (${EDITION_LABEL[stamp.stamp.edition]})` : STAMP_PROBLEM_TEXT[stamp.problem]) : 'no licence in this copy (development): activation by hand'}.`)
+  log('info', `Appbuilder Personal: ${stamp ? (stamp.ok ? `this copy has the licence ${stamp.stamp.licenceId} (${EDITION_LABEL[stamp.stamp.edition]})` : STAMP_PROBLEM_TEXT[stamp.problem]) : 'no licence file yet: the activation screen asks for it'}.`)
 }
 
 function stateOf(r: Running, view: LicenceView | null): PersonalState {
@@ -258,7 +267,7 @@ export function allowedBeforeActivation(method: string, segments: readonly strin
   const first = segments[0]
   if (first === 'status' || first === 'setup' || first === 'auth') return true
   const key = `${method} /${segments.join('/')}`
-  return key === 'GET /personal' || key === 'POST /personal/activate' || key === 'POST /personal/check'
+  return key === 'GET /personal' || key === 'POST /personal/activate' || key === 'POST /personal/licence-file' || key === 'POST /personal/check'
 }
 
 const consentListeners = new WeakMap<object, ((feature: CloudFeature, granted: boolean) => void | Promise<void>)[]>()
@@ -356,6 +365,16 @@ export function personalView(state: PersonalState, admin: boolean, licence: Lice
 
 const notPersonal = () => new HttpError(404, 'not-found', 'Unknown API route.')
 
+/** what is wrong with a licence file the person chose */
+const LICENCE_FILE_PROBLEM: Record<StampProblem, string> = {
+  unreadable: 'That file cannot be read.',
+  malformed: 'That is not a licence file of Appbuilder Personal (personal-licence.json).',
+  'untrusted-key': 'That licence file was not issued for this version. Get a new one from the sign-up page.',
+  'bad-signature': 'That licence file was changed after it was issued. Download it again from the sign-up page.',
+  'bad-payload': 'That licence file is of a kind this version does not understand. Download it again from the sign-up page.',
+  'other-product': 'That licence file is for another product.',
+}
+
 async function audit(services: CoreServices, userId: string, action: string, details: unknown): Promise<void> {
   try {
     await services.install.audit({ userId, action, environmentId: null, details })
@@ -402,6 +421,39 @@ export function personalRoutes(router: Router, services: CoreServices): void {
       }
       writeActivation(services, { licenceId, installKey })
       await audit(services, ctx.user!.user.id, 'personal.activated', { licenceId, edition })
+      return view(true)
+    } finally {
+      activating = false
+    }
+  }, { auth: 'admin', noEnvironment: true })
+
+  /**
+   * The licence file from the sign-up page, or a new one after an upgrade (D90). Its signature is checked here, then
+   * the licence service is asked; only a valid Personal licence is kept, and the licence in use before stays otherwise.
+   */
+  router.add('POST', '/personal/licence-file', async (ctx) => {
+    const r = running.get(services)
+    if (!r) throw notPersonal()
+    const v = verifyStamp((ctx.body as { file?: unknown } | null)?.file, licenceKeys(r.env).keys)
+    if (!v.ok) throw new HttpError(400, 'invalid', LICENCE_FILE_PROBLEM[v.problem], 'file')
+    if (!r.env.APPBUILDER_LICENCE_URL?.trim()) throw new HttpError(503, 'unavailable', 'This build has no licence service address, so it cannot be activated.')
+    if (activating) throw new HttpError(409, 'conflict', 'An activation is already running.')
+    activating = true
+    try {
+      const before = personalLicenceEnv(services, r.env)
+      const a = { licenceId: v.stamp.licenceId, installKey: v.stamp.installKey }
+      const client = startLicence(services, { ...r.licence, env: withActivation(r.env, a) })
+      const checked = await client.check()
+      const edition = checked.licence && checked.licence.licenceId === a.licenceId ? editionOfPlan(checked.licence.plan) : null
+      if (!edition || (checked.lastCheck && !checked.lastCheck.ok)) {
+        startLicence(services, { ...r.licence, env: before })
+        await audit(services, ctx.user!.user.id, 'personal.activation_failed', { licenceId: a.licenceId, by: 'licence file' })
+        throw new HttpError(400, 'invalid', checked.lastCheck && !checked.lastCheck.ok ? `The licence could not be verified: ${checked.lastCheck.error ?? 'no answer'}.` : 'This licence is not an Appbuilder Personal licence.')
+      }
+      fs.mkdirSync(path.dirname(r.licenceFile), { recursive: true })
+      writeAtomic(r.licenceFile, JSON.stringify((ctx.body as { file: unknown }).file, null, 2) + '\n')
+      r.stamp = v
+      await audit(services, ctx.user!.user.id, 'personal.activated', { licenceId: a.licenceId, edition, by: 'licence file' })
       return view(true)
     } finally {
       activating = false

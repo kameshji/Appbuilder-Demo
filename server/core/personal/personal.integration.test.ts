@@ -463,7 +463,7 @@ describe.skipIf(!PG_URL)('Appbuilder Personal: a copy that carries its licence (
     expect((await h.q<{ n: number }>(`SELECT count(*)::int AS n FROM ab.environments`))[0]!.n).toBe(1)
   })
 
-  it('a stamp that was edited, replaced or removed locks the copy; the original opens it again', async () => {
+  it('a licence file that was edited or replaced locks the copy; the original opens it again', async () => {
     const good = fs.readFileSync(stampFile, 'utf8')
     const f = JSON.parse(good)
     const p = JSON.parse(Buffer.from(f.payload, 'base64').toString('utf8'))
@@ -472,7 +472,6 @@ describe.skipIf(!PG_URL)('Appbuilder Personal: a copy that carries its licence (
       ['signed with another key', JSON.stringify(signStamp(p, loadSigningKey(generateLicenceKey(PASS).privatePem, PASS))), /not issued for this version/],
       ['not a stamp', '{"hello":"world"}', /damaged/],
       ['not JSON', 'x', /damaged/],
-      ['removed', null, /cannot be read/],
     ]
     for (const [name, text, msg] of cases) {
       if (text === null) fs.rmSync(stampFile)
@@ -488,5 +487,52 @@ describe.skipIf(!PG_URL)('Appbuilder Personal: a copy that carries its licence (
     fs.writeFileSync(stampFile, good)
     await restart()
     expect(await personal()).toMatchObject({ activated: true, edition: 'hero', problem: null })
+  }, 60_000)
+
+  it('no licence file yet (one download for everybody, D90): the person chooses it, it is checked, kept and survives a restart', async () => {
+    const good = fs.readFileSync(stampFile, 'utf8')
+    fs.rmSync(stampFile)
+    await restart()
+    // not a damaged licence: simply none yet, and nothing else opens
+    expect(personalFor(h.app.services)).toMatchObject({ activated: false, stamped: false, problem: null })
+    expect((await h.admin.get('/workspace')).status).toBe(403)
+    // a file that is not a licence, and one that was edited, are refused with the reason; nothing is written
+    const f = JSON.parse(good)
+    const p = JSON.parse(Buffer.from(f.payload, 'base64').toString('utf8'))
+    const bad = await h.admin.post('/personal/licence-file', { file: { hello: 'world' } })
+    expect([bad.status, bad.data.error.message]).toEqual([400, expect.stringMatching(/not a licence file/)])
+    const edited = await h.admin.post('/personal/licence-file', { file: { ...f, payload: Buffer.from(JSON.stringify({ ...p, edition: 'superhero' })).toString('base64') } })
+    expect([edited.status, edited.data.error.message]).toEqual([400, expect.stringMatching(/changed after it was issued/)])
+    expect(fs.existsSync(stampFile)).toBe(false)
+    // the right file: checked with the licence service, kept where the shell named it
+    const ok = await h.admin.post('/personal/licence-file', { file: f })
+    expect([ok.status, ok.data.activated, ok.data.edition, ok.data.licenceId]).toEqual([200, true, 'hero', licId])
+    expect(JSON.parse(fs.readFileSync(stampFile, 'utf8'))).toEqual(f)
+    expect((await h.admin.get('/workspace')).status).toBe(200)
+    await restart()
+    expect(await personal()).toMatchObject({ activated: true, stamped: true, edition: 'hero', licenceId: licId })
+  }, 60_000)
+
+  it('an upgrade is a new licence file: it replaces the old one; a file the licence service refuses changes nothing', async () => {
+    const before = fs.readFileSync(stampFile, 'utf8')
+    const upFile = path.join(keyDir, 'upgrade.json')
+    await cli('plan', 'set', licId, 'personal-superhero')
+    await cli('key', 'stamp', licId, '--out', upFile)
+    // the new file says Super Hero (the old one said Hero, so the copy stayed at Hero)
+    const up = await h.admin.post('/personal/licence-file', { file: JSON.parse(fs.readFileSync(upFile, 'utf8')) })
+    expect([up.status, up.data.edition]).toEqual([200, 'superhero'])
+    // a file whose install key was revoked: refused by the service, the Super Hero licence stays in use
+    const other = /licence id (lic_[a-z0-9]+)/.exec(await cli('org', 'create', '--name', 'Revoked one', '--kind', 'lifetime', '--full', '1', '--operator', '0', '--plan', 'personal-free'))![1]!
+    const revokedFile = path.join(keyDir, 'revoked.json')
+    await cli('key', 'stamp', other, '--out', revokedFile)
+    await cli('key', 'revoke', other)
+    const refused = await h.admin.post('/personal/licence-file', { file: JSON.parse(fs.readFileSync(revokedFile, 'utf8')) })
+    expect(refused.status).toBe(400)
+    expect(await personal()).toMatchObject({ activated: true, edition: 'superhero', licenceId: licId })
+    expect(JSON.parse(fs.readFileSync(stampFile, 'utf8')).signature).toBe(JSON.parse(fs.readFileSync(upFile, 'utf8')).signature)
+    // back to the state the other tests expect
+    await cli('plan', 'set', licId, 'personal-hero')
+    fs.writeFileSync(stampFile, before)
+    await restart()
   }, 60_000)
 })

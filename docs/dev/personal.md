@@ -170,7 +170,13 @@ Checked:
 
 Checked: `server/core/cloud/signup.php.test.ts` (7 tests; mail written to files): the form and its content policy, closed sign-up, link to licence file to an active check, a used or old link refused, the same address again, robots and wrong input, the limits, deletion. Deployed: `/signup` answers 404 on the host (closed). **Not checked: a real e-mail from the host** (the owner's first sign-up is that check), the texts of the terms and privacy notice (placeholders until a lawyer writes them: `privacy_url`, `terms_url`).
 
-Not done: the owner's own keys (his step), the app taking the licence file, payments.
+### The app takes the licence file (one download for everybody)
+
+The download is the same for everybody (D90). At first start the activation screen asks for the licence file ("Choose your licence file"); the licence id and install key can still be typed instead. The server checks the file's signature, asks the licence service, and keeps the file only when the answer is a valid Personal licence (`POST /personal/licence-file`). The shell keeps it in `<user data>/licence/personal-licence.json`, so an update keeps it; a copy made for one person (the file inside the program folder) hands it over there once. An upgrade is a new licence file: Settings > Edition > "New licence file". A missing file is "no licence yet", not a damaged one.
+
+Checked: `server/core/personal/personal.integration.test.ts` (no file yet, wrong and edited files refused with the reason and nothing written, the right file activates and survives a restart, an upgrade file replaces the old one, a file the licence service refuses changes nothing); P1 exit check in Electron 9 of 9 with the licence typed by hand. **Not yet driven in a real window: the file chooser itself** (the install and update check does that).
+
+Not done: the owner's own keys (his step), payments.
 
 ## Cloud sync in the phone app (plan part G3)
 

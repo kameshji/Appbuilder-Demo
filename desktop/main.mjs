@@ -14,7 +14,8 @@
  *
  * Files of a copy (next to this file):
  *   vendor/pgsql/bin                 the PostgreSQL programs (scripts/personal/prepare-postgres.mjs puts them there)
- *   licence/personal-licence.json    the licence stamped into this copy (server/core/personal/stamp.ts)
+ *   licence/personal-licence.json    only in a copy made for one person: handed over to <user data>/licence/ at first start
+ *                                    (D90: the licence file is chosen at first start and kept there)
  *   licence/service.json             { "url": "https://..." }: the licence service of this build
  *
  * Settings (development and tests):
@@ -221,9 +222,17 @@ async function startBundledDatabase() {
 /** the licence of this copy: the stamp file and the licence service address that ship with it */
 function licenceSettings() {
   const out = {}
-  const stamp = path.join(here, 'licence', 'personal-licence.json')
-  // a packaged copy must carry its licence: a missing file locks it instead of opening manual activation
-  if (app.isPackaged || fs.existsSync(stamp)) out.APPBUILDER_PERSONAL_LICENCE_FILE = stamp
+  const shipped = path.join(here, 'licence', 'personal-licence.json')
+  // one download for everybody (D90): the licence file the person chooses at first start is kept next to their data,
+  // so an update (a new program folder) keeps it. A copy made for one person (with the file inside) hands it over once.
+  const kept = path.join(app.getPath('userData'), 'licence', 'personal-licence.json')
+  if (app.isPackaged) {
+    if (!fs.existsSync(kept) && fs.existsSync(shipped)) {
+      fs.mkdirSync(path.dirname(kept), { recursive: true })
+      fs.copyFileSync(shipped, kept)
+    }
+    out.APPBUILDER_PERSONAL_LICENCE_FILE = kept
+  } else if (fs.existsSync(shipped)) out.APPBUILDER_PERSONAL_LICENCE_FILE = shipped
   else if (!process.env.APPBUILDER_PERSONAL_LICENCE_FILE) out.APPBUILDER_PERSONAL_LICENCE_FILE = null
   try {
     const url = JSON.parse(fs.readFileSync(path.join(here, 'licence', 'service.json'), 'utf8')).url

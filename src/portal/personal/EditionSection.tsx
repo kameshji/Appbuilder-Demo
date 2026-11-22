@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { errMsg, useToast } from '../kit'
 import { useCaps } from '../security'
+import { LicenceFileButton } from './LicenceFileButton'
 import { CLOUD_STORES, checkLicenceNow, fetchPersonal, limitText, setCloudConsent, updatesText, type CloudFeature, type PersonalView } from './api'
 
 function Card({ title, children, testId }: { title: string; children: ReactNode; testId?: string }) {
@@ -95,6 +96,10 @@ export function EditionSection() {
               </div>
             </div>
             <Button variant="outline" size="sm" disabled={busy} onClick={() => void check()} data-testid="edition-check">Check now</Button>
+            <LicenceFileButton variant="outline" size="sm" testId="edition-licence-file" onError={(m) => toast(m, 'error')}
+              onDone={(v) => { toast('The new licence file is in use.', 'success'); if (v.edition !== view.edition) window.location.reload(); else setView(v) }}>
+              New licence file
+            </LicenceFileButton>
           </div>
         )}
       </Card>

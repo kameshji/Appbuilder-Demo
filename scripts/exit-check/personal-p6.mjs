@@ -210,6 +210,8 @@ try {
   for (const [m, p] of [['GET', '/workspace'], ['POST', '/query'], ['POST', '/tables'], ['GET', '/personal/cloud/sync/status'], ['POST', '/backups']]) { const r = await inPage(m, p, m === 'GET' ? undefined : {}); lockedApi.push(`${r.status} ${r.data?.error?.code ?? ''}`.trim()) }
   await page.screenshot({ path: path.join(OUT, 'personal-activation.png') })
   // a company licence of the suite is not a Personal licence
+  // the licence id and key by hand (the screen offers the licence file first, D90)
+  await click('[data-testid="activation-by-hand"]')
   await fill('[data-testid="activation-licence"]', LIC.company.id)
   await fill('[data-testid="activation-key"]', LIC.company.key)
   await click('[data-testid="activation-submit"]')

@@ -1,7 +1,7 @@
 /**
- * Appbuilder Personal, not activated: the only screen there is (Auth.tsx shows it after sign-in). The person enters the
- * licence id and install key that came with the licence; the server checks them with the licence service and lets
- * nobody in until that worked (403 activation_required on every other route).
+ * Appbuilder Personal, not activated: the only screen there is (Auth.tsx shows it after sign-in). The person chooses the
+ * licence file from the sign-up page (D90), or types the licence id and install key; the server checks them with the
+ * licence service and lets nobody in until that worked (403 activation_required on every other route).
  */
 import { useEffect, useState, type FormEvent } from 'react'
 import { KeyRound, Shapes } from 'lucide-react'
@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { errMsg } from '../kit'
 import { activate, checkPersonalNow, fetchPersonal } from './api'
+import { LicenceFileButton } from './LicenceFileButton'
 
 export function ActivationScreen() {
   const [licenceId, setLicenceId] = useState('')
@@ -19,6 +20,9 @@ export function ActivationScreen() {
   const [problem, setProblem] = useState('')
   // null: not known yet; true: this copy carries its licence (nothing to type)
   const [stamped, setStamped] = useState<boolean | null>(null)
+  // the licence id and key by hand: for a licence that came without a file
+  const [byHand, setByHand] = useState(false)
+  const chosen = () => window.location.reload()
 
   useEffect(() => {
     // why it is not activated, when the server knows (a licence entered before that could not be verified)
@@ -71,6 +75,7 @@ export function ActivationScreen() {
           <Button className="w-full" disabled={busy} onClick={() => void checkAgain()} data-testid="activation-check">
             <KeyRound /> {busy ? 'Checking the licence...' : 'Check again'}
           </Button>
+          <LicenceFileButton variant="outline" className="mt-2 w-full" onDone={chosen} onError={setError}>Choose another licence file</LicenceFileButton>
           <p className="mt-4 text-xs leading-relaxed text-muted-foreground">
             Only the licence is checked online, now and at least once a week. Your tables, files, automations and their processing stay on this device.
           </p>
@@ -87,10 +92,21 @@ export function ActivationScreen() {
           <span className="grid size-10 place-items-center rounded-xl bg-primary text-primary-foreground"><Shapes className="size-5" /></span>
           <div>
             <h1 className="text-lg font-semibold tracking-tight">Activate Appbuilder Personal</h1>
-            <p className="text-xs text-muted-foreground">Enter the licence you received. This needs an internet connection.</p>
+            <p className="text-xs text-muted-foreground">Your licence is checked online once now. This needs an internet connection.</p>
           </div>
         </div>
         {problem && <p className="mb-4 rounded-md border border-border bg-muted px-3 py-2 text-xs text-muted-foreground" data-testid="activation-problem">{problem}</p>}
+        {!byHand && (
+          <>
+            <p className="mb-3 text-sm text-muted-foreground">Choose the licence file you downloaded after signing up (personal-licence.json, usually in your Downloads folder).</p>
+            {error && <p className="mb-3 text-sm text-destructive" role="alert" data-testid="activation-error">{error}</p>}
+            <LicenceFileButton className="w-full" onDone={chosen} onError={setError} />
+            <button type="button" className="mt-3 block text-xs text-muted-foreground underline-offset-2 hover:underline" data-testid="activation-by-hand" onClick={() => { setByHand(true); setError('') }}>
+              Enter the licence id and install key instead
+            </button>
+          </>
+        )}
+        {byHand && (<>
         <label className="mb-1 block text-sm font-medium" htmlFor="act-licence">Licence id</label>
         <Input id="act-licence" data-testid="activation-licence" value={licenceId} onChange={(e) => setLicenceId(e.target.value)} placeholder="lic_..." autoComplete="off" spellCheck={false} required />
         <label className="mb-1 mt-4 block text-sm font-medium" htmlFor="act-key">Install key</label>
@@ -99,6 +115,7 @@ export function ActivationScreen() {
         <Button type="submit" className="mt-5 w-full" disabled={busy || !licenceId.trim() || !installKey.trim()} data-testid="activation-submit">
           <KeyRound /> {busy ? 'Checking the licence...' : 'Activate'}
         </Button>
+        </>)}
         <p className="mt-4 text-xs leading-relaxed text-muted-foreground">
           Only the licence is checked online, now and at least once a week. Your tables, files, automations and their processing stay on this device.
         </p>
