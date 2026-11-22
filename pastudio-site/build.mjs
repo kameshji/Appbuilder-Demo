@@ -6,6 +6,7 @@
  * lists every value that is still a placeholder.
  */
 import { createHash } from 'node:crypto'
+import { sketches } from './sketch.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 
@@ -71,6 +72,7 @@ const values = {
   heroPrice: price('hero', 'Hero'), superheroPrice: price('superhero', 'Super Hero'), priceNote: 'One-time price, no subscription',
   heroBuy: esc(hero.href), heroBuyLabel: esc(hero.label), superheroBuy: esc(superhero.href), superheroBuyLabel: esc(superhero.label),
   salesEmail: esc(cfg.salesEmail),
+  sketches: sketches(),
   helpLine: unset(cfg.salesEmail) ? 'Write to us at the address in your sign-up e-mail.' : `Write to us at <a href="mailto:${esc(cfg.salesEmail)}">${esc(cfg.salesEmail)}</a>.`,
 }
 function render(template, out, base, current) {

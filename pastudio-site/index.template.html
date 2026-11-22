@@ -10,11 +10,17 @@
 {{header}}
 <main>
 
-<section class="hero">
-  <div class="grid-bg" aria-hidden="true"><i class="sw" style="--x:2;--y:3;--d:0s"></i><i class="sw" style="--x:9;--y:5;--d:1.6s"></i><i class="sw" style="--x:4;--y:11;--d:3.1s"></i><i class="sw" style="--x:12;--y:9;--d:4.4s"></i><i class="sw" style="--x:7;--y:14;--d:2.3s"></i><i class="sw" style="--x:14;--y:2;--d:5.2s"></i></div>
+<section class="hero wb">
+  <div class="wb-board" aria-hidden="true">
+      {{sketches}}
+  </div>
   <div class="shell">
-    <div class="formula" aria-hidden="true"><b>A1</b><i>fx</i><span class="typed">Build the software your work needs.</span></div>
-    <div><div class="cell"><h1>Build the software<br><em>your work needs.</em></h1><span class="tag" aria-hidden="true">On your computer</span></div></div>
+    <div class="wb-sel">
+      <h1>Build the software <em>your work needs.</em></h1>
+      <span class="wb-marquee" aria-hidden="true"></span>
+      <span class="wb-box" aria-hidden="true"><i class="h tl"></i><i class="h tr"></i><i class="h bl"></i><i class="h br"></i><i class="h tm"></i><i class="h bm"></i><i class="h ml"></i><i class="h mr"></i><i class="rot"></i></span>
+      <span class="wb-cursor" aria-hidden="true"><b>You</b></span>
+    </div>
     <p class="lead">Turn a spreadsheet into an app, let automations do the routine steps, and use it on your phone. {{short}} runs on your own Windows computer: no code, no server, nobody else&rsquo;s cloud.</p>
     <div class="actions"><a class="btn btn-primary" href="{{signupUrl}}">Get the free edition &rarr;</a><a class="btn btn-outline" href="#editions">Editions from {{heroPrice}} once</a></div>
   </div>
