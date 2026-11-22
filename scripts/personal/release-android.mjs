@@ -70,7 +70,10 @@ const sdk = process.env.ANDROID_HOME || process.env.ANDROID_SDK_ROOT || path.joi
 const tools = fs.existsSync(path.join(sdk, 'build-tools')) ? fs.readdirSync(path.join(sdk, 'build-tools')).sort().reverse() : []
 const apksigner = tools.map((v) => path.join(sdk, 'build-tools', v, process.platform === 'win32' ? 'apksigner.bat' : 'apksigner')).find((f) => fs.existsSync(f))
 if (apksigner) {
-  const v = spawnSync(apksigner, ['verify', '--print-certs', built], { encoding: 'utf8', shell: process.platform === 'win32' })
+  // apksigner.bat runs through cmd: quote the whole line ourselves, the project path has spaces
+  const v = process.platform === 'win32'
+    ? spawnSync('cmd.exe', ['/d', '/s', '/c', `""${apksigner}" verify --print-certs "${built}""`], { encoding: 'utf8', windowsVerbatimArguments: true })
+    : spawnSync(apksigner, ['verify', '--print-certs', built], { encoding: 'utf8' })
   if (v.status !== 0) die(`apksigner does not accept the APK: ${v.stdout}${v.stderr}`)
   if (/CN=Android Debug/.test(v.stdout)) die('The APK is signed with the debug key, not your app signing key.')
   console.log((v.stdout.split('\n').find((l) => /SHA-256 digest/.test(l)) ?? '').trim())
