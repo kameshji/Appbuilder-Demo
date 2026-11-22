@@ -26,6 +26,7 @@ import { personalMode } from './core/personal/mode.ts'
 import { phoneAccess } from './core/devices/index.ts'
 import { createPhoneListener } from './core/devices/listener.ts'
 import { startCloudSync } from './core/cloud/index.ts'
+import { startUpdates } from './core/personal/updates.ts'
 import { log } from './core/util.ts'
 import { startFileLogging } from './core/diagnostics/logger.ts'
 import { loadConfig } from './core/config.ts'
@@ -195,6 +196,8 @@ function listening(): void {
   log('info', `Workspace folder: ${workspaceDir}`)
   // Appbuilder Personal, cloud sync: entries a phone sent through the cloud are applied through this server's own API
   if (!hosting.socket) startCloudSync(app.services, { localOrigin: `http://127.0.0.1:${port}` })
+  // Appbuilder Personal on the desktop: the check for a newer version (personal/updates.ts)
+  startUpdates(app.services)
   const st = app.services.state
   log('info', app.services.ready()
     ? `Database: ${st.location}`

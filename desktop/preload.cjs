@@ -13,6 +13,10 @@ contextBridge.exposeInMainWorld('appbuilderDesktop', {
     /** puts text or an image on the system clipboard: { ok, problem? } */
     write: (item) => ipcRenderer.invoke('ab:clipboard:write', item),
   },
+  update: {
+    /** quit and install the update the server has checked (desktop/install.mjs swaps the program folders): { ok, problem? } */
+    restart: () => ipcRenderer.invoke('ab:update:restart'),
+  },
   browser: {
     /** a command of the Browser page (desktop/browser.mjs commands): { ok, problem?, state } */
     call: (name, arg) => ipcRenderer.invoke('ab:browser', String(name), arg),

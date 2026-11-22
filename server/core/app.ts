@@ -52,6 +52,7 @@ import { clipboardRoutes } from './clipboard/index.ts'
 import { assistantRoutes } from './assistant/index.ts'
 import { deviceRoutes, withDevices } from './devices/index.ts'
 import { cloudSyncRoutes } from './cloud/index.ts'
+import { personalUpdateRoutes } from './personal/updates.ts'
 
 export interface AppServer {
   services: CoreServices
@@ -174,6 +175,7 @@ export async function createApp(opts: CreateAppOptions = {}): Promise<AppServer>
   deviceRoutes(router, services)
   // Appbuilder Personal, cloud sync: the computer's side of the gateway's mailbox (behind the cloud gate; 404 outside Personal)
   cloudSyncRoutes(router, services)
+  personalUpdateRoutes(router, services)
   if (opts.boot !== false) {
     await services.boot()
     if (services.ready()) {

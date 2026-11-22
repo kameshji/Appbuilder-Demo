@@ -32,7 +32,9 @@
  *                                  system clipboard, so a test never reads or changes what the person has copied
  */
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, safeStorage, session, shell, WebContentsView } from 'electron'
+import { spawn } from 'node:child_process'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
@@ -42,10 +44,15 @@ import {
 import { DB_NAME, DB_USER, binariesProblem, newPassword } from './postgres.mjs'
 import { fileClipboard, readClips, writeClip } from './clipboard.mjs'
 import { createBrowser } from './browser.mjs'
+import { EXE_NAME, PRODUCT_NAME, UNINSTALL_KEY, copyIntoPlace, folderVersion, installRoot, runsInstalled, swapScript, uninstallEntry, uninstallScript, updatesDir } from './install.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const root = path.resolve(here, '..')
 const TEST = process.env.APPBUILDER_DESKTOP_TEST === '1'
+// the program folder (where the exe is) and the place of the installed copy (desktop/install.mjs, D91)
+const exeDir = path.dirname(process.execPath)
+const ROOT = installRoot()
+const INSTALLED = app.isPackaged && process.platform === 'win32' && runsInstalled(exeDir, ROOT)
 
 app.setName('Appbuilder Personal')
 if (TEST) {
@@ -54,6 +61,8 @@ if (TEST) {
   app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion')
   app.commandLine.appendSwitch('disable-renderer-backgrounding')
   app.commandLine.appendSwitch('disable-backgrounding-occluded-windows')
+  // the install and update check drives copies that the program itself starts (no arguments): the port comes this way
+  if (/^\d{1,5}$/.test(process.env.APPBUILDER_DESKTOP_TEST_DEBUG_PORT ?? '')) app.commandLine.appendSwitch('remote-debugging-port', process.env.APPBUILDER_DESKTOP_TEST_DEBUG_PORT)
 }
 // before anything reads it: the single-instance lock and every profile file live under the user-data folder
 if (process.env.APPBUILDER_DESKTOP_USER_DATA) app.setPath('userData', path.resolve(process.env.APPBUILDER_DESKTOP_USER_DATA))
@@ -235,12 +244,121 @@ function licenceSettings() {
   } else if (fs.existsSync(shipped)) out.APPBUILDER_PERSONAL_LICENCE_FILE = shipped
   else if (!process.env.APPBUILDER_PERSONAL_LICENCE_FILE) out.APPBUILDER_PERSONAL_LICENCE_FILE = null
   try {
-    const url = JSON.parse(fs.readFileSync(path.join(here, 'licence', 'service.json'), 'utf8')).url
-    if (typeof url === 'string' && url && (app.isPackaged || !process.env.APPBUILDER_LICENCE_URL)) out.APPBUILDER_LICENCE_URL = url
+    const service = JSON.parse(fs.readFileSync(path.join(here, 'licence', 'service.json'), 'utf8'))
+    if (typeof service.url === 'string' && service.url && (app.isPackaged || !process.env.APPBUILDER_LICENCE_URL)) out.APPBUILDER_LICENCE_URL = service.url
+    // updates (D91): only the installed copy updates itself; its program folder and the folder for downloads
+    if (typeof service.updates === 'string' && service.updates && INSTALLED) out.APPBUILDER_UPDATE_URL = service.updates
   } catch {
     // no address in this copy: the environment's (development), or activation says so
   }
+  if (INSTALLED) {
+    out.APPBUILDER_PROGRAM_DIR = exeDir
+    out.APPBUILDER_UPDATES_DIR = updatesDir(ROOT)
+  }
   return out
+}
+
+/* ------------------------------------------------------------------ install, update, uninstall (D91) */
+
+const hiddenPowerShell = (script) => {
+  const file = path.join(os.tmpdir(), `appbuilder-personal-${Date.now()}-${process.pid}.ps1`)
+  fs.writeFileSync(file, script)
+  // started in the temp folder: a process whose working folder is inside the program folder keeps it from being moved.
+  // Through "cmd /c start": PowerShell started directly without a console (detached) ends at once without running the
+  // script (seen on Windows 11), and one started attached ends with this program; "start" gives it a life of its own
+  const ps = ['powershell.exe', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', file].map((a) => `"${a}"`).join(' ')
+  const child = spawn(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', `start "" /min ${ps}`], { detached: true, stdio: 'ignore', windowsHide: true, windowsVerbatimArguments: true, cwd: os.tmpdir() })
+  child.unref()
+}
+
+/** shortcuts: the Start menu and the desktop (tests: one folder of their own) */
+function shortcutFiles() {
+  const testDir = TEST && process.env.APPBUILDER_SHORTCUT_DIR
+  if (testDir) return [path.join(testDir, `${PRODUCT_NAME}.lnk`)]
+  return [
+    path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs', `${PRODUCT_NAME}.lnk`),
+    path.join(app.getPath('desktop'), `${PRODUCT_NAME}.lnk`),
+  ]
+}
+
+function registerUninstall(version) {
+  // Windows' list of installed programs, for this user only (no administrator rights); tests leave the registry alone
+  if (TEST) return
+  for (const [name, value] of Object.entries(uninstallEntry({ root: ROOT, version }))) {
+    const type = typeof value === 'number' ? 'REG_DWORD' : 'REG_SZ'
+    try { spawn('reg.exe', ['add', UNINSTALL_KEY, '/v', name, '/t', type, '/d', String(value), '/f'], { stdio: 'ignore', windowsHide: true }) } catch { /* the list entry is a convenience */ }
+  }
+}
+
+/** first start of a downloaded copy: install it for this Windows user (asks first), then start the installed one */
+async function offerInstall() {
+  const answer = TEST
+    ? (process.env.APPBUILDER_DESKTOP_TEST_INSTALL === 'yes' ? 0 : 1)
+    : dialog.showMessageBoxSync({
+      type: 'question', buttons: ['Install', 'Run without installing'], defaultId: 0, cancelId: 1, noLink: true, title: PRODUCT_NAME,
+      message: `Install ${PRODUCT_NAME} for this Windows user?`,
+      detail: `The program is copied to ${ROOT}, with an entry in the Start menu and on the desktop. No administrator rights are needed. Only the installed program updates itself. Your data is kept apart from the program and stays when it is updated or removed.`,
+    })
+  if (answer !== 0) return false
+  const win = createWindow()
+  await win.loadURL(page('Installing...', `<p>${PRODUCT_NAME} is being copied to ${escapeHtml(ROOT)}. This takes a minute.</p>`))
+  try {
+    const exe = await copyIntoPlace(exeDir, ROOT)
+    for (const lnk of shortcutFiles()) {
+      fs.mkdirSync(path.dirname(lnk), { recursive: true })
+      shell.writeShortcutLink(lnk, 'create', { target: exe, cwd: path.dirname(exe), description: PRODUCT_NAME, icon: exe, iconIndex: 0 })
+    }
+    registerUninstall(folderVersion(path.dirname(exe)))
+    writeState({ installed: exe })
+    // the installed program takes over: it must be able to take the single-instance lock
+    app.releaseSingleInstanceLock()
+    spawn(exe, [], { detached: true, stdio: 'ignore', env: process.env, cwd: path.dirname(exe) }).unref()
+    quitting = true
+    app.quit()
+    return true
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e)
+    writeState({ error: `install: ${msg}` })
+    if (!TEST) dialog.showMessageBoxSync({ type: 'error', title: PRODUCT_NAME, message: 'The program could not be installed.', detail: `${msg}
+
+If ${PRODUCT_NAME} is open, close it and try again. This time it runs without installing.` })
+    win.close()
+    return false
+  }
+}
+
+/** the entry in Windows' list of installed programs runs this: remove the program (asks first), keep the data */
+function uninstall() {
+  const answer = TEST
+    ? (process.env.APPBUILDER_DESKTOP_TEST_UNINSTALL === 'yes' ? 0 : 1)
+    : dialog.showMessageBoxSync({
+      type: 'warning', buttons: ['Remove', 'Cancel'], defaultId: 1, cancelId: 1, noLink: true, title: PRODUCT_NAME,
+      message: `Remove ${PRODUCT_NAME} from this computer?`,
+      detail: `The program in ${ROOT} is removed. Your data stays in ${app.getPath('userData')}; delete that folder yourself if you want it gone.`,
+    })
+  if (answer === 0) {
+    for (const lnk of shortcutFiles()) fs.rmSync(lnk, { force: true })
+    if (!TEST) { try { spawn('reg.exe', ['delete', UNINSTALL_KEY, '/f'], { stdio: 'ignore', windowsHide: true }) } catch { /* not there */ } }
+    hiddenPowerShell(uninstallScript({ root: ROOT, pid: process.pid }))
+  }
+  quitting = true
+  app.quit()
+}
+
+/** the page's "Restart and update": the server has checked updates\staged; swap the folders once this program ended */
+function updateBridge() {
+  ipcMain.handle('ab:update:restart', (event) => {
+    if (!own(event)) return { ok: false, problem: 'Not available on this page.' }
+    if (!INSTALLED) return { ok: false, problem: 'Only the installed program updates itself.' }
+    let ready = null
+    try { ready = JSON.parse(fs.readFileSync(path.join(updatesDir(ROOT), 'ready.json'), 'utf8')) } catch { /* none */ }
+    const staged = path.join(updatesDir(ROOT), 'staged')
+    if (!ready || path.resolve(ready.dir ?? '') !== path.resolve(staged) || !fs.existsSync(path.join(staged, EXE_NAME))) return { ok: false, problem: 'No checked update is ready.' }
+    hiddenPowerShell(swapScript({ root: ROOT, staged, pid: process.pid, log: path.join(updatesDir(ROOT), 'update.log') }))
+    writeState({ updating: ready.version })
+    setTimeout(() => app.quit(), 300)
+    return { ok: true }
+  })
 }
 
 async function start() {
@@ -308,8 +426,12 @@ if (!app.requestSingleInstanceLock()) {
     // downloads from the portal (exports, PDFs) ask where to save; nothing is opened automatically
     clipboardBridge()
     browserBridge()
+    updateBridge()
     ses.on('will-download', (_event, item) => { if (!TEST) item.setSaveDialogOptions({ title: 'Save' }) })
-    void start()
+    if (process.argv.includes('--uninstall')) return uninstall()
+    // a downloaded copy that is not the installed one: offer to install it (D91); "no" runs it where it is
+    const offer = app.isPackaged && process.platform === 'win32' && !INSTALLED && !process.argv.includes('--no-install') ? offerInstall() : Promise.resolve(false)
+    void offer.then((installed) => { if (!installed) void start() })
   })
   app.on('window-all-closed', () => app.quit())
   app.on('before-quit', (event) => {

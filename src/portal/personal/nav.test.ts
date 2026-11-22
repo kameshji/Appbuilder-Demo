@@ -146,13 +146,16 @@ describe('Appbuilder Personal navigation', () => {
     expect([atLimit(2, 3), atLimit(3, 3), atLimit(9, 3), atLimit(99, null)]).toEqual([false, true, true, false])
     expect(boardAddress('wb_a b&c')).toBe('/whiteboard/?id=wb_a%20b%26c')
   })
-  it('Settings: the Edition section only in Personal, and no Chat section there', () => {
+  it('Settings: the Edition and Updates sections only in Personal (Updates for administrators), and no Chat section there', () => {
     const admin = { isAdmin: true, isMaker: true }
     expect(settingsSections(admin)).not.toContain('edition')
     expect(settingsSections(admin)).toContain('chat')
     expect(settingsSections(admin, true)).toContain('edition')
     expect(settingsSections(admin, true)).not.toContain('chat')
-    expect(settingsSections(admin, true).filter((s) => s !== 'edition')).toEqual(settingsSections(admin).filter((s) => s !== 'chat'))
+    expect(settingsSections(admin)).not.toContain('updates')
+    expect(settingsSections(admin, true)).toContain('updates')
+    expect(settingsSections({ isAdmin: false, isMaker: true }, true)).not.toContain('updates')
+    expect(settingsSections(admin, true).filter((s) => s !== 'edition' && s !== 'updates')).toEqual(settingsSections(admin).filter((s) => s !== 'chat'))
   })
   it('what the Edition page says about limits and updates', () => {
     expect(limitText(5, 'tables')).toBe('5 tables')

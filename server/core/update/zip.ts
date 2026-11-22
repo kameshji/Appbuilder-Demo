@@ -106,6 +106,11 @@ export class ZipError extends Error {}
 
 /** reads every file entry (directories are skipped); checks CRC-32 and sizes */
 export function readZip(buf: Buffer, limits: { maxEntries?: number; maxTotalBytes?: number } = {}): ZipEntry[] {
+  return Array.from(zipEntries(buf, limits))
+}
+
+/** the file entries one at a time (only one unpacked entry is in memory at a time); the same checks as readZip */
+export function* zipEntries(buf: Buffer, limits: { maxEntries?: number; maxTotalBytes?: number } = {}): Generator<ZipEntry> {
   const maxEntries = limits.maxEntries ?? 100_000
   const maxTotal = limits.maxTotalBytes ?? 4 * 1024 * 1024 * 1024
   let eocd = -1
@@ -119,7 +124,6 @@ export function readZip(buf: Buffer, limits: { maxEntries?: number; maxTotalByte
   if (count === 0xffff || p === 0xffffffff) throw new ZipError('ZIP64 archives are not supported.')
   if (count > maxEntries) throw new ZipError(`Too many entries in the ZIP file (${count}).`)
   if (p + cenSize > buf.length) throw new ZipError('The ZIP file is truncated.')
-  const out: ZipEntry[] = []
   let total = 0
   for (let n = 0; n < count; n++) {
     if (buf.readUInt32LE(p) !== 0x02014b50) throw new ZipError('Damaged ZIP central directory.')
@@ -151,18 +155,16 @@ export function readZip(buf: Buffer, limits: { maxEntries?: number; maxTotalByte
     else if (method === 8) data = zlib.inflateRawSync(raw, { maxOutputLength: Math.max(usize, 1) })
     else throw new ZipError(`Unsupported compression method ${method} (${name}).`)
     if (data.length !== usize || crc32(data) !== crc) throw new ZipError(`The ZIP entry ${name} is damaged (checksum mismatch).`)
-    out.push({ name, data, mode: unixMode & 0o7777 })
+    yield { name, data, mode: unixMode & 0o7777 }
   }
-  return out
 }
 
 /** unpacks into dir (created; must be empty or missing); returns the relative file names */
-export function extractZip(buf: Buffer, dir: string): string[] {
-  const entries = readZip(buf)
+export function extractZip(buf: Buffer, dir: string, limits: { maxEntries?: number; maxTotalBytes?: number } = {}): string[] {
   fs.mkdirSync(dir, { recursive: true })
   const root = path.resolve(dir)
   const names: string[] = []
-  for (const e of entries) {
+  for (const e of zipEntries(buf, limits)) {
     const safe = safeEntryName(e.name)
     if (!safe) throw new ZipError(`Unsafe path in the ZIP file: ${e.name}`)
     const target = path.resolve(root, ...safe.split('/'))

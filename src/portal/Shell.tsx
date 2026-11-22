@@ -14,6 +14,7 @@ import { EnvironmentPicker, EnvironmentStripe } from './EnvironmentPicker'
 import { RestoreNotice } from './RestoreNotice'
 import { ReadOnlyBanner } from './ReadOnlyBanner'
 import { LicenceBanner } from './LicenceBanner'
+import { UpdateBanner } from './personal/updates'
 import { useCaps } from './security'
 import { useTheme } from './theme'
 import { modulesFor, moduleRoute, type ModuleEntry, type ShellMode } from './modules'
@@ -268,6 +269,7 @@ export function Shell({ route, mode, canSwitch, onModeChange, activeTab, hidden,
       <RestoreNotice />
       <ReadOnlyBanner />
       <LicenceBanner />
+      {personal && <UpdateBanner />}
       {user && <TabStrip activeId={activeTab} />}
       <div className="flex min-h-0 flex-1">
         {!appTab && (

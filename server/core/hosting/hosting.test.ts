@@ -239,6 +239,7 @@ describe('outbound policy of a hosted install: APPBUILDER_OUTBOUND_PRIVATE=deny 
       // Appbuilder Personal: the address is a build setting read only by cloudEndpoint() (personal/edition.ts), never typed in the product
       'server/core/cloud/gateway-client.ts': 'the cloud gateway of Appbuilder Personal at the address from cloudEndpoint() (https only, checked again in the client, no redirects)',
       'server/core/cloud/gateway-testkit.ts': 'tests only',
+      'server/core/personal/updates.ts': 'Appbuilder Personal desktop updates: the owner update address (APPBUILDER_UPDATE_URL, https), latest.json and the release ZIP; trusted only when signed with a key of the installed copy',
       'server/core/cloud/index.ts': 'this server\'s own API on 127.0.0.1 (the address server/main.ts listens on), to apply what a paired phone sent through the cloud; the gateway itself is reached through gateway-client.ts',
       'server/core/kernel-testkit.ts': 'tests only', 'server/core/testdb.ts': 'tests only', 'server/core/print/print-testkit.ts': 'tests only',
     }

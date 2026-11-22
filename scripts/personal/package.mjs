@@ -12,8 +12,10 @@
  * download: `licence-service key stamp <licence> --out ...`) and service.json (the licence service address). Without
  * a stamp the copy starts and stays locked, saying its licence cannot be read.
  *
- * NOT done here (needs the owner): an installer, the program's icon and version details, code signing. An unsigned
- * copy shows a Windows warning. The licence public key of the build is server/core/licence/licence-keys.json, which
+ * Then scripts/personal/release.mjs signs it and makes the ZIP that people download and copies update to (D91). The
+ * copy installs itself for the Windows user at its first start and updates itself (desktop/install.mjs).
+ * NOT done here: the program's icon and version details, code signing (the owner decided: not before there are
+ * enough sales; an unsigned copy shows a Windows warning, see docs/install/windows.md). The licence public key of the build is server/core/licence/licence-keys.json, which
  * is empty in the repository until the vendor makes the key.
  */
 import { execFileSync } from 'node:child_process'
@@ -58,7 +60,7 @@ copyDir(path.join(root, 'server'), path.join(appDir, 'server'), notTest)
 copyDir(path.join(root, 'src'), path.join(appDir, 'src'), notTest)
 copyDir(path.join(root, 'dist'), path.join(appDir, 'dist'))
 fs.mkdirSync(path.join(appDir, 'desktop', 'licence'), { recursive: true })
-for (const f of ['main.mjs', 'lib.mjs', 'postgres.mjs', 'pg-supervisor.mjs', 'clipboard.mjs', 'browser.mjs', 'preload.cjs']) fs.copyFileSync(path.join(root, 'desktop', f), path.join(appDir, 'desktop', f))
+for (const f of ['main.mjs', 'lib.mjs', 'install.mjs', 'postgres.mjs', 'pg-supervisor.mjs', 'clipboard.mjs', 'browser.mjs', 'preload.cjs']) fs.copyFileSync(path.join(root, 'desktop', f), path.join(appDir, 'desktop', f))
 fs.copyFileSync(path.join(root, 'THIRD-PARTY-NOTICES.md'), path.join(appDir, 'THIRD-PARTY-NOTICES.md'))
 const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'))
 fs.writeFileSync(path.join(appDir, 'package.json'), JSON.stringify({
@@ -84,8 +86,11 @@ const stamp = opt('stamp')
 if (stamp) fs.copyFileSync(path.resolve(stamp), path.join(appDir, 'desktop', 'licence', 'personal-licence.json'))
 const url = opt('licence-url')
 if (url) {
-  if (!/^https:\/\//.test(url)) die('--licence-url must start with https://')
-  fs.writeFileSync(path.join(appDir, 'desktop', 'licence', 'service.json'), JSON.stringify({ url }) + '\n')
+  if (!/^https:\/\/[^/]+$/.test(url)) die('--licence-url must be https://host without a path')
+  // updates (D91): latest.json and the ZIPs lie on the same host unless --update-url names another place
+  const updates = opt('update-url') ?? `${url}/updates/personal`
+  if (!/^https:\/\//.test(updates)) die('--update-url must start with https://')
+  fs.writeFileSync(path.join(appDir, 'desktop', 'licence', 'service.json'), JSON.stringify({ url, updates }) + '\n')
 }
 
 say('[6/6] done')
@@ -94,4 +99,4 @@ const mb = (n) => `${Math.round(n / 1048576)} MB`
 say(`  ${path.join(stage, 'Appbuilder Personal.exe')}`)
 say(`  size: ${mb(size(stage))} (Electron ${mb(size(stage) - size(path.join(stage, 'resources')))}, PostgreSQL ${mb(size(pgOut))}, dependencies ${mb(size(path.join(appDir, 'node_modules')))})`)
 say(`  licence stamp: ${stamp ? 'included' : 'NONE (the copy stays locked until one is put in resources/app/desktop/licence/)'}; licence service: ${url ?? 'not set'}`)
-say('  not signed, no installer: see docs/dev/personal.md')
+say('  not code-signed: Windows warns at the first start (docs/install/windows.md); next: scripts/personal/release.mjs')

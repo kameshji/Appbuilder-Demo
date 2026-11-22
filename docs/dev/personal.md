@@ -147,6 +147,33 @@ Not verified, or not built:
 - macOS and Linux: not run. The packaging script is Windows only.
 - The licence key list of the build is empty in the repository; the packaged-copy check writes the test key into the copy it tests.
 
+## Installing and updating on Windows (decision D91)
+
+Built on 22 Nov 2026. For the people who use it: `docs/install/windows.md` (also what Windows SmartScreen shows, since the program is not code-signed).
+
+**Making a release (the owner):**
+
+1. Once: `npm run release:keygen -- --out <folder outside the project>`, put the printed entry into `scripts/release/release-keys.json`, commit it. Every copy built after that trusts this key for its updates.
+2. `npm run build`, then `node scripts/personal/package.mjs --pg <PostgreSQL 16 folder> --licence-url https://<the host>`. The update address is `<licence url>/updates/personal` unless `--update-url` names another.
+3. `node scripts/personal/release.mjs --version 1.0.0 --key <release key> --notes notes.txt --publish`. This writes `release.json`, the keys, `SHA256SUMS` and its signature into the program folder, makes the ZIP and the signed `latest.json`, and uploads both by FTP to `<remoteDir>/updates/personal/` (the ZIP first). The ZIP is also the download for new people. `--security` marks a security fix (everybody at once); `--free-after-days` sets when Free gets it (default 7).
+
+**In the program:**
+
+- `desktop/install.mjs`: install for one Windows user (`%LOCALAPPDATA%\Programs\Appbuilder Personal\app`, shortcuts, the entry in Windows' list of installed programs), the folder swap, uninstall.
+- `server/core/personal/updates.ts`: the check (3 minutes after start, then every 12 hours, or "Check now"), who gets what, the download with its checks. `server/core/personal/release-build.ts` is the release code the script and the tests share.
+- `src/portal/personal/updates.tsx`: the strip under the top bar and Settings > Updates (notes, download, "Restart and update").
+- The swap script runs hidden, started through `cmd /c start` from the temp folder. It waits for the program and every process started from its folder (server, PostgreSQL). Two things seen while building it: PowerShell started directly without a console ends without running the script; and a process whose working folder is inside the program folder keeps that folder from being moved.
+
+**Checked:**
+
+| What | Where | Result |
+|---|---|---|
+| Signed manifest (owner's key only, a changed manifest refused); who gets a version; found, downloaded, checked and unpacked; refused: another key's manifest, a ZIP that is not the published one, a release inside signed by another key; a copy that is not installed says why | `server/core/personal/updates.test.ts` | 6 of 6 |
+| Install folder, copy into place, the real PowerShell swap (waits, swaps, keeps the version before), a failed swap puts the old version back, uninstall | `desktop/install.test.ts` | 5 of 5 |
+| The real packaged program (280 MB ZIP, 28,347 files) and the PHP licence service: the ZIP is whole and signed; first start installs it and the installed copy starts; the licence file is chosen in the real file chooser and activates; the update is found with notes, Free is told its date, after an upgrade file it is downloaded and checked; "Restart and update" swaps and starts 9.9.1 with data, licence and sign-in kept and 9.9.0 kept; another key's update refused; uninstall keeps the data | `scripts/exit-check/personal-u1.mjs` | 7 of 7 (22 Nov 2026) |
+
+Not verified: Windows 10; a user profile on another drive or roaming; a computer behind a proxy; an antivirus program holding the files during the swap (the script retries for 10 seconds, then puts the old version back); SmartScreen on a downloaded file (the check starts the unpacked folder directly); a release on the real host (needs the owner's release key).
+
 ## The licence service on the host (decision D90)
 
 Built on 22 Nov 2026. `gateway/site/app/licensing.php`, on the same host and database as the gateway.

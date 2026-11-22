@@ -11,7 +11,7 @@ import { beforeSignOut, wipeDeviceData } from '@/phone/offline'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import {
   ArrowLeft, BadgeCheck, Bell, Check, Database, Download, ExternalLink, FileText, Info, KeyRound, Languages, LogOut, MessagesSquare, Monitor, Moon,
-  Palette, PenTool, ShieldHalf, Sun, Trash2, UserRound, X, type LucideIcon,
+  ArrowUpCircle, Palette, PenTool, ShieldHalf, Sun, Trash2, UserRound, X, type LucideIcon,
 } from 'lucide-react'
 import { platform, usePlatform } from '@/platform'
 import type { StatusServerInfo } from '@/platform/http'
@@ -36,6 +36,7 @@ import type { NotificationSettings } from '@/platform/live-api'
 import { fetchServerInfo } from './serverApi'
 import type { ShellMode } from './modules'
 import { EditionSection } from './personal/EditionSection'
+import { UpdatesSection } from './personal/updates'
 import { Badge } from '@/components/ui/badge'
 import {
   ChangeEmailDialog, CodeInput, RecoveryCodesDialog, SessionList, SignInHistoryDialog, TotpEnrolDialog, isCancelled, useReauth,
@@ -45,11 +46,12 @@ import {
   startEmailCodes, type SecurityState, type SessionEntry,
 } from './identityApi'
 
-export type SettingsSection = 'profile' | 'edition' | 'appearance' | 'region' | 'notifications' | 'chat' | 'studio' | 'data' | 'admin' | 'about'
+export type SettingsSection = 'profile' | 'edition' | 'updates' | 'appearance' | 'region' | 'notifications' | 'chat' | 'studio' | 'data' | 'admin' | 'about'
 interface SectionDef { key: SettingsSection; label: string; icon: LucideIcon; need?: 'maker' | 'admin'; personal?: true }
 const SECTIONS: SectionDef[] = [
   { key: 'profile', label: 'Profile', icon: UserRound },
   { key: 'edition', label: 'Edition', icon: BadgeCheck, personal: true },
+  { key: 'updates', label: 'Updates', icon: ArrowUpCircle, personal: true, need: 'admin' },
   { key: 'appearance', label: 'Appearance', icon: Palette },
   { key: 'region', label: 'Language and region', icon: Languages },
   { key: 'notifications', label: 'Notifications', icon: Bell },
@@ -157,6 +159,7 @@ export function SettingsPage({ section, mode }: { section?: string; mode: ShellM
             <h2 className="mb-5 text-xl font-semibold tracking-tight">{SECTIONS.find((s) => s.key === current)!.label}</h2>
             {current === 'profile' && <ProfileSection />}
             {current === 'edition' && <EditionSection />}
+            {current === 'updates' && <UpdatesSection />}
             {current === 'appearance' && <AppearanceSection />}
             {current === 'region' && <RegionSection />}
             {current === 'notifications' && <NotificationsSection />}

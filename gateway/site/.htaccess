@@ -4,6 +4,8 @@ Options -Indexes
 RewriteEngine On
 # the licence check sends its install key as "Authorization: Bearer"; some hosts hand that header to PHP only this way
 RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+# releases of Appbuilder Personal (scripts/personal/release.mjs): plain files, served as they are
+RewriteRule ^updates/ - [L]
 RewriteRule ^ index.php [L]
 </IfModule>
 <FilesMatch "^(config\.php|config\.sample\.php|cron\.php)$">
