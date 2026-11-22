@@ -26,39 +26,9 @@
 </section>
 
 <section class="band demo-band" style="padding-top:0"><div class="shell">
-  <div data-reveal class="demo" role="img" aria-label="A short animation of {{short}}: a spreadsheet of service jobs comes in as a table, one click makes it an app, the phone opens the app's form, a job is filled in and saved on the phone, and it arrives in the table on the computer.">
-    <div class="win" aria-hidden="true">
-      <div class="win-bar"><i></i><i></i><i></i><span>{{short}}</span></div>
-      <div class="win-body">
-        <div class="side"><b class="logo"></b><span>Home</span><span class="on">Tables</span><span>Apps</span><span>Automations</span><span>Dashboards</span><span>Phone</span></div>
-        <div class="main">
-          <div class="main-head"><b>Field service log</b><span class="pills"><span class="pill p-import">Importing jobs.csv</span><span class="pill p-rows">5 rows imported</span></span><span class="make">Make app</span></div>
-          <div class="tbl">
-            <div class="tr th"><span>Customer</span><span>Address</span><span>Job</span><span>Technician</span><span>Status</span></div>
-            <div class="tr r" style="--i:0"><span>Kapoor Residence</span><span>12 MP Nagar</span><span>AC not cooling</span><span>Imran</span><span class="st st-scheduled">Scheduled</span></div>
-            <div class="tr r" style="--i:1"><span>Sunrise Cafe</span><span>4 New Market</span><span>Fridge service</span><span>Deepak</span><span class="st st-in-progress">In progress</span></div>
-            <div class="tr r" style="--i:2"><span>Verma Clinic</span><span>88 Arera Colony</span><span>Inverter check</span><span>Imran</span><span class="st st-scheduled">Scheduled</span></div>
-            <div class="tr r" style="--i:3"><span>Green Valley School</span><span>Kolar Road</span><span>Water purifier</span><span>Deepak</span><span class="st st-done">Done</span></div>
-            <div class="tr r" style="--i:4"><span>Lake View Hotel</span><span>VIP Road</span><span>Kitchen exhaust</span><span>Ravi</span><span class="st st-scheduled">Scheduled</span></div>
-            <div class="tr r-new"><span>Joshi Clinic</span><span>Arera Colony</span><span>UPS battery</span><span>Imran</span><span class="st st-done">Done</span></div>
-          </div>
-        </div>
-      </div>
-    </div>
-    <div class="phone" aria-hidden="true">
-      <div class="ph-notch"></div>
-      <div class="ph-head"><span class="ph-back"></span><b>Field service log</b></div>
-      <div class="ph-body">
-        <label>Customer</label><div class="fld"><span class="ty t1">Joshi Clinic</span></div>
-        <label>Job</label><div class="fld"><span class="ty t2">UPS battery</span></div>
-        <label>Status</label><div class="fld"><span class="ty t3">Done</span></div>
-        <div class="ph-save">Save</div>
-      </div>
-      <div class="toast to1">Saved on the phone</div>
-      <div class="toast to2"><i></i>Sent to your computer</div>
-    </div>
-    <div class="cursor" aria-hidden="true"></div>
-    <div class="tap" aria-hidden="true"></div>
+  <div class="showcase" data-reveal>
+    <div class="frame desk"><div class="bar"><i></i><i></i><i></i><span>{{short}}</span></div><img src="assets/shot-home.jpg" width="2000" height="1250" alt="{{short}} on the computer: Home, with three ways to start an app and the apps you made"></div>
+    <div class="device"><img src="assets/shot-phone-apps.jpg" width="564" height="1220" alt="The phone app: My apps, the apps you made on the computer"></div>
   </div>
 </div></section>
 
@@ -73,10 +43,10 @@
       <label for="t4"><i class="prog"></i><b>Production board</b><span>Every order, its stage and its due date, for the whole floor. Print the order sheet from your own data.</span></label>
     </div>
     <div class="tab-panes">
-      <figure class="p1"><div class="frame"><img src="assets/gallery-clients.png" width="960" height="307" alt="Client follow-ups: clients, next step, follow-up date, status and deal value"></div></figure>
-      <figure class="p2"><div class="frame"><img src="assets/gallery-stock.png" width="960" height="307" alt="Stock and reorder: items, stock on hand, reorder level, supplier and unit cost" loading="lazy"></div></figure>
-      <figure class="p3"><div class="frame"><img src="assets/gallery-service.png" width="960" height="307" alt="Field service log: customer, address, job, visit date, technician and status" loading="lazy"></div></figure>
-      <figure class="p4"><div class="frame"><img src="assets/gallery-production.png" width="960" height="307" alt="Production board: orders, product, stage, line, quantity and due date" loading="lazy"></div></figure>
+      <figure class="p1"><div class="frame"><img src="assets/shot-app-clients.jpg" width="1600" height="608" alt="Client follow-ups: clients, next step, follow-up date, status and deal value"></div></figure>
+      <figure class="p2"><div class="frame"><img src="assets/shot-app-stock.jpg" width="1600" height="608" alt="Stock and reorder: items, stock on hand, reorder level, supplier and unit cost" loading="lazy"></div></figure>
+      <figure class="p3"><div class="frame"><img src="assets/shot-app-service.jpg" width="1600" height="608" alt="Field service log: customer, address, job, visit date, technician and status" loading="lazy"></div></figure>
+      <figure class="p4"><div class="frame"><img src="assets/shot-app-production.jpg" width="1600" height="608" alt="Production board: orders, product, stage, line, quantity and due date" loading="lazy"></div></figure>
       <p class="small" style="margin-top:1rem">Real screens of {{short}}: each table came from a CSV file and became an app with Home &rsaquo; Start with data. The names and numbers are made up.</p>
     </div>
   </div>
@@ -97,11 +67,7 @@
       <div class="art"><img src="assets/assistant.png" width="540" height="300" alt="The assistant proposing a task and waiting for approval" loading="lazy"></div></div>
     <div data-reveal class="card w3" id="phone"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg></span>
       <h3>Your apps in your pocket</h3><p>Pair your Android phone once. At home it talks to your computer over Wi-Fi; without a signal entries wait; away from home they pass through our cloud, sealed (Hero).</p>
-      <div class="art art-phone" aria-hidden="true"><div class="mini-phone"><div class="ph-notch"></div><div class="mp-head"><b>My apps</b><span>4 apps you can use</span></div>
-        <div class="mp-app" style="--i:0"><i style="background:#E9E7FD"></i><div><b>Client follow-ups</b><span>Desktop and phone</span></div><em>Open</em></div>
-        <div class="mp-app" style="--i:1"><i style="background:#E3F4EC"></i><div><b>Stock and reorder</b><span>Desktop and phone</span></div><em>Open</em></div>
-        <div class="mp-app" style="--i:2"><i style="background:#FDEBDD"></i><div><b>Field service log</b><span>Phone</span></div><em>Open</em></div>
-        <div class="mp-app" style="--i:3"><i style="background:#E5EEFB"></i><div><b>Production board</b><span>Desktop</span></div><em>Open</em></div></div></div></div>
+      <div class="art art-phone"><div class="device small"><img src="assets/shot-phone-apps.jpg" width="564" height="1220" alt="The phone app listing your apps" loading="lazy"></div></div></div></div>
   </div>
 </div></section>
 

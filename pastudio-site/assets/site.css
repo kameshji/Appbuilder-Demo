@@ -285,87 +285,6 @@ footer a:hover { color: var(--ink) }
 @keyframes tab-progress { from { transform: scaleY(0) } to { transform: scaleY(1) } }
 #t1:checked ~ .tab-panes .p1, #t2:checked ~ .tab-panes .p2, #t3:checked ~ .tab-panes .p3, #t4:checked ~ .tab-panes .p4 { animation: rise .5s var(--ease) }
 
-/* ---------------------------------------------------------------- the product demo (16 s, loops)
- * A spreadsheet comes in as a table, a click makes it an app, the phone fills in a job and saves it offline, and the
- * job arrives in the table on the computer. Drawn with HTML, so it is sharp at every size. */
-.demo { --t: 16s; position: relative; max-width: 1000px; margin: 0 auto; aspect-ratio: 16 / 9.4; container-type: inline-size; font-size: 1.35cqw }
-.win { position: absolute; left: 0; top: 0; width: 86%; height: 92%; background: var(--card); border: 1px solid var(--line-strong); border-radius: 1em; overflow: hidden; display: flex; flex-direction: column;
-  box-shadow: 0 1px 2px rgba(22,21,28,.04), 0 2.5em 5em -1.5em rgba(22,21,28,.22) }
-.win-bar { display: flex; align-items: center; gap: .45em; padding: .7em .9em; border-bottom: 1px solid var(--line); background: #FBFAF8 }
-.win-bar i { width: .7em; height: .7em; border-radius: 50%; background: var(--line-strong) }
-.win-bar span { margin: 0 auto; font-size: .8em; color: var(--ink-quiet); transform: translateX(-1.4em) }
-.win-body { flex: 1; display: flex; min-height: 0 }
-.side { width: 21%; padding: 1em .8em; border-right: 1px solid var(--line); background: #FBFAF8; display: flex; flex-direction: column; gap: .2em; font-size: .9em }
-.side .logo { width: 1.5em; height: 1.5em; border-radius: .4em; background: linear-gradient(135deg, #6D64F2, var(--accent-deep)); margin-bottom: .9em }
-.side span { padding: .45em .6em; border-radius: .45em; color: var(--ink-soft) }
-.side span.on { background: var(--accent-soft); color: var(--accent); font-weight: 600 }
-.main { flex: 1; padding: 1.2em 1.4em; min-width: 0 }
-.main-head { display: flex; align-items: center; gap: .7em; margin-bottom: 1em; position: relative }
-.main-head b { font-size: 1.25em; font-weight: 600; letter-spacing: -.02em }
-.pill { font-size: .78em; padding: .3em .7em; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-weight: 500 }
-.p-import { animation: d-import var(--t) infinite }
-.pills { display: grid } .pills > .pill { grid-area: 1 / 1; justify-self: start }
-.p-rows { opacity: 0; animation: d-rows var(--t) infinite; background: #E9F6EF; color: #1F7A4D }
-.make { margin-left: auto; font-size: .85em; font-weight: 600; color: #fff; background: var(--accent); padding: .55em 1em; border-radius: 999px; box-shadow: 0 .4em 1em rgba(79,70,229,.3); animation: d-make var(--t) infinite }
-.tbl { border: 1px solid var(--line); border-radius: .6em; overflow: hidden; font-size: .82em }
-.tr { display: grid; grid-template-columns: 1.3fr 1.2fr 1.2fr .9fr 1fr; gap: .5em; padding: .62em .9em; border-top: 1px solid var(--line); align-items: center; white-space: nowrap }
-.tr span { overflow: hidden; text-overflow: ellipsis }
-.tr.th { border-top: 0; background: #FBFAF8; color: var(--ink-quiet); font-weight: 600; font-size: .9em }
-.tr.r { opacity: 0; animation: d-row var(--t) calc(var(--i) * .28s) infinite }
-.tr.r-new { opacity: 0; animation: d-new var(--t) infinite }
-.st { justify-self: start; font-size: .88em; padding: .15em .55em; border-radius: 999px; background: #EEF0F4; color: #4A5568 }
-.st-in-progress { background: #FFF4E0; color: #9A5B00 } .st-done { background: #E9F6EF; color: #1F7A4D } .st-scheduled { background: #ECEBFE; color: #4F46E5 }
-
-.phone { position: absolute; right: 0; bottom: 0; width: 27%; aspect-ratio: 9 / 18.5; background: #fff; border: .5em solid #16151C; border-radius: 2.2em; overflow: hidden;
-  box-shadow: 0 2em 4em -1em rgba(22,21,28,.35); animation: d-phone var(--t) infinite; font-size: .95em }
-.ph-notch { position: absolute; left: 50%; top: .45em; width: 30%; height: 1.1em; transform: translateX(-50%); background: #16151C; border-radius: 999px; z-index: 2 }
-.ph-head { display: flex; align-items: center; gap: .6em; padding: 2.4em 1em .8em; border-bottom: 1px solid var(--line); font-size: .95em }
-.ph-head b { font-weight: 600 }
-.ph-back { width: .55em; height: .55em; border-left: 2px solid var(--ink); border-bottom: 2px solid var(--ink); transform: rotate(45deg) }
-.ph-body { padding: 1em }
-.ph-body label { display: block; font-size: .78em; color: var(--ink-quiet); margin: .7em 0 .3em }
-.fld { border: 1px solid var(--line-strong); border-radius: .5em; padding: .55em .7em; font-size: .85em; min-height: 2.3em }
-.ty { display: inline-block; white-space: nowrap; clip-path: inset(0 100% 0 0) }
-.t1 { animation: d-t1 var(--t) steps(12, end) infinite } .t2 { animation: d-t2 var(--t) steps(11, end) infinite } .t3 { animation: d-t3 var(--t) steps(4, end) infinite }
-.ph-save { margin-top: 1.3em; text-align: center; font-weight: 600; font-size: .85em; color: #fff; background: var(--accent); border-radius: .6em; padding: .7em; animation: d-save var(--t) infinite }
-.toast { position: absolute; left: 8%; right: 8%; bottom: 6%; font-size: .78em; font-weight: 600; text-align: center; padding: .7em .6em; border-radius: .7em; opacity: 0; transform: translateY(.6em) }
-.to1 { background: #16151C; color: #fff; animation: d-to1 var(--t) infinite }
-.to2 { background: #E9F6EF; color: #1F7A4D; animation: d-to2 var(--t) infinite }
-.to2 i { display: inline-block; width: .9em; height: .5em; border-left: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg) translateY(-.15em); margin-right: .5em }
-.cursor { position: absolute; left: 0; top: 0; width: 1.7em; height: 1.7em; opacity: 0; z-index: 5; animation: d-cursor var(--t) infinite;
-  background: no-repeat center/contain url("cursor.svg") }
-.tap { position: absolute; left: 86.5%; top: 64%; width: 2.6em; height: 2.6em; margin: -1.3em 0 0 -1.3em; border-radius: 50%; background: rgba(79,70,229,.35); opacity: 0; z-index: 5; animation: d-tap var(--t) infinite }
-
-@keyframes d-import { 0%, 2% { opacity: 0 } 4%, 26% { opacity: 1 } 29%, 100% { opacity: 0 } }
-@keyframes d-rows { 0%, 28% { opacity: 0 } 31%, 92% { opacity: 1 } 96%, 100% { opacity: 0 } }
-@keyframes d-row { 0%, 5% { opacity: 0; transform: translateY(.5em) } 9%, 92% { opacity: 1; transform: none } 96%, 100% { opacity: 0 } }
-@keyframes d-make { 0%, 39% { transform: none; background: var(--accent) } 40.5% { transform: scale(.92); background: var(--accent-deep) } 43%, 100% { transform: none; background: var(--accent) } }
-@keyframes d-cursor { 0%, 28% { opacity: 0; transform: translate(60cqw, 45cqw) } 31% { opacity: 1; transform: translate(60cqw, 45cqw) } 38% { opacity: 1; transform: translate(var(--mx, 78cqw), var(--my, 7.4cqw)) }
-  40% { transform: translate(var(--mx, 78cqw), var(--my, 7.4cqw)) scale(.85) } 42% { opacity: 1; transform: translate(var(--mx, 78cqw), var(--my, 7.4cqw)) } 46%, 100% { opacity: 0; transform: translate(var(--mx, 78cqw), var(--my, 7.4cqw)) } }
-@keyframes d-phone { 0%, 42% { opacity: 0; transform: translateY(18%) } 47%, 89% { opacity: 1; transform: none } 94%, 100% { opacity: 0; transform: translateY(18%) } }
-@keyframes d-t1 { 0%, 49% { clip-path: inset(0 100% 0 0) } 54%, 92% { clip-path: inset(0) } 95%, 100% { clip-path: inset(0 100% 0 0) } }
-@keyframes d-t2 { 0%, 55% { clip-path: inset(0 100% 0 0) } 59%, 92% { clip-path: inset(0) } 95%, 100% { clip-path: inset(0 100% 0 0) } }
-@keyframes d-t3 { 0%, 60% { clip-path: inset(0 100% 0 0) } 62%, 92% { clip-path: inset(0) } 95%, 100% { clip-path: inset(0 100% 0 0) } }
-@keyframes d-tap { 0%, 64% { opacity: 0; transform: scale(.4) } 65% { opacity: 1; transform: scale(.6) } 68%, 100% { opacity: 0; transform: scale(1.4) } }
-@keyframes d-save { 0%, 64.5% { filter: none } 65.5% { filter: brightness(.82) } 67%, 100% { filter: none } }
-@keyframes d-to1 { 0%, 66% { opacity: 0; transform: translateY(.6em) } 68%, 74% { opacity: 1; transform: none } 76%, 100% { opacity: 0; transform: translateY(-.4em) } }
-@keyframes d-to2 { 0%, 76% { opacity: 0; transform: translateY(.6em) } 78%, 88% { opacity: 1; transform: none } 91%, 100% { opacity: 0 } }
-@keyframes d-new { 0%, 77% { opacity: 0; transform: translateY(.5em); background: transparent } 79% { opacity: 1; transform: none; background: rgba(79,70,229,.14) } 86% { background: rgba(79,70,229,.06) } 92% { opacity: 1; background: transparent } 96%, 100% { opacity: 0 } }
-
-/* the phone card: the phone app's own list, drawn */
-.art-phone { display: flex; justify-content: center; padding-top: .4rem }
-.mini-phone { position: relative; width: min(100%, 300px); background: #fff; border: 7px solid #16151C; border-bottom: 0; border-radius: 30px 30px 0 0; padding: 34px 12px 8px; font-size: 13px }
-.mini-phone .ph-notch { top: 7px; height: 14px; width: 30% }
-.mp-head b { display: block; font-size: 16px; font-weight: 600; letter-spacing: -.02em }
-.mp-head span { font-size: 11.5px; color: var(--ink-quiet) }
-.mp-app { display: flex; align-items: center; gap: 9px; margin-top: 9px; padding: 9px; border: 1px solid var(--line); border-radius: 10px; transition: opacity .6s var(--ease), transform .6s var(--ease); transition-delay: calc(.25s + var(--i) * 90ms) }
-.mp-app i { width: 30px; height: 30px; border-radius: 8px; flex: none }
-.mp-app div { flex: 1; min-width: 0; line-height: 1.25 }
-.mp-app b { display: block; font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
-.mp-app span { font-size: 10.5px; color: var(--ink-quiet) }
-.mp-app em { font-style: normal; font-size: 11px; font-weight: 600; color: #fff; background: var(--accent); padding: 5px 9px; border-radius: 999px }
-.reveal-on .card:not([data-revealed]) .mp-app { opacity: 0; transform: translateY(6px) }
-
 /* the automate card: a cell drops below its reorder level and a reminder is made */
 .rule { margin-top: 1.2rem; display: flex; flex-direction: column; gap: .5rem; font-size: .85rem }
 .ru-cell { display: flex; justify-content: space-between; align-items: center; border: 1px solid var(--line-strong); border-radius: 8px; padding: .45rem .7rem; color: var(--ink-soft) }
@@ -382,18 +301,30 @@ footer a:hover { color: var(--ink) }
 .flowline { stroke-dasharray: 5 5; animation: dash 1.2s linear infinite } .flowline.slow { animation-duration: 3s }
 @keyframes dash { to { stroke-dashoffset: -20 } }
 
-@media (max-width: 680px) {
-  .demo { aspect-ratio: 16 / 12; font-size: 2cqw; --mx: 69cqw; --my: 10cqw }
-  .side { display: none }
-  .tr { grid-template-columns: 1.4fr 1.2fr 1fr } .tr > :nth-child(2), .tr > :nth-child(4) { display: none }
-  .win { width: 78% }
-  .phone { width: 34% }
-  .tap { left: 83% }
-}
 @media (prefers-reduced-motion: reduce) {
-  .tr.r, .p-rows, .phone, .ty, .tr.r-new, .to2 { opacity: 1 !important; transform: none !important; clip-path: none !important }
-  .p-import, .to1, .cursor, .tap { display: none }
   [data-reveal] { transition: none }
 }
 
 .demo-band { padding-bottom: clamp(2.5rem, 1.5rem + 4vw, 5rem) }
+
+/* the real screens: the computer's window and the phone in front of it */
+.showcase { position: relative; max-width: 1060px; margin: 0 auto; padding: 0 8% 4% 0 }
+.frame.desk .bar { position: relative; justify-content: flex-start }
+.frame.desk .bar span { position: absolute; left: 0; right: 0; text-align: center; font-size: .78rem; color: var(--ink-quiet) }
+.device { position: relative; background: #16151C; padding: 9px; border-radius: 38px; box-shadow: 0 1px 0 rgba(255,255,255,.15) inset, 0 30px 60px -18px rgba(22,21,28,.45) }
+.device:before { content: ""; position: absolute; left: 50%; top: 17px; width: 26%; height: 15px; transform: translateX(-50%); background: #16151C; border-radius: 999px; z-index: 1 }
+.device img { border-radius: 30px; width: 100%; border-top: 26px solid #fff; background: #fff }
+.showcase .device { position: absolute; right: 0; bottom: 0; width: 23% }
+.showcase .device { transition: opacity .9s var(--ease) .35s, transform .9s var(--ease) .35s }
+.reveal-on .showcase:not([data-revealed]) .device { opacity: 0; transform: translate(10%, 6%) }
+.reveal-on .showcase:not([data-revealed]) { transform: translateY(1.25rem) }
+.art-phone { display: flex; justify-content: center; padding-top: .4rem }
+.device.small { width: min(100%, 260px); padding-bottom: 0; border-radius: 34px 34px 0 0; max-height: 330px; overflow: hidden; box-shadow: none }
+.device.small img { border-radius: 26px 26px 0 0; border-top-width: 22px }
+.device.small:before { top: 15px; height: 13px }
+@media (max-width: 680px) {
+  .showcase { padding: 0 12% 8% 0 }
+  .showcase .device { width: 30%; padding: 5px; border-radius: 22px }
+  .showcase .device img { border-radius: 18px; border-top-width: 14px }
+  .showcase .device:before { top: 9px; height: 8px }
+}

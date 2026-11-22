@@ -52,7 +52,7 @@ function shared(base, current) {
       '<meta name="referrer" content="no-referrer">', '<meta name="theme-color" content="#F7F6F2">',
       `<link rel="preload" href="${base}assets/fonts/Inter-var.woff2" as="font" type="font/woff2" crossorigin>`,
       `<link rel="stylesheet" href="${base}assets/${cssName}">`, `<script src="${base}assets/${jsName}" defer></script>`, `<link rel="icon" href="${base}assets/icon.svg" type="image/svg+xml">`,
-      `<meta property="og:title" content="${esc(cfg.name)}">`, `<meta property="og:description" content="${esc(cfg.tagline)}">`, `<meta property="og:image" content="${esc(cfg.url)}/assets/home.png">`,
+      `<meta property="og:title" content="${esc(cfg.name)}">`, `<meta property="og:description" content="${esc(cfg.tagline)}">`, `<meta property="og:image" content="${esc(cfg.url)}/assets/shot-home.jpg">`,
     ].join('\n'),
     header: `<header class="top"><div class="shell">
   <a class="brand" href="${base || './'}"><b>PA Studio</b><span>by Pothipath</span></a>

@@ -65,7 +65,7 @@ export function CommandBar() {
         <div className="grid size-6 place-items-center rounded-md bg-primary text-primary-foreground">
           <Shapes className="size-3.5" />
         </div>
-        <span className="text-sm font-semibold tracking-tight @max-[1180px]/cmd:hidden">Appbuilder</span>
+        <span className="text-sm font-semibold tracking-tight @max-[1180px]/cmd:hidden">{usePlatform((s) => s.product?.kind === 'personal') ? 'PA Studio' : 'Appbuilder'}</span>
       </div>
       <span className="h-5 w-px bg-border" />
       <input

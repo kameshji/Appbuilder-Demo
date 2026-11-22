@@ -7,7 +7,8 @@
  *   npm run build
  *   EXIT_DB_PORT=5436 PUPPETEER_CORE=... node scripts/personal/gallery-shots.mjs
  *
- * Writes pastudio-site/assets/gallery-*.png. The sample data is made up for the pictures.
+ * Writes .sandbox/gallery/site/*.png (desktop 1440x900 and phone 390x844, double density); scripts/personal/site-crops.ps1
+ * crops them into pastudio-site/assets/shot-*.jpg. The sample data is made up for the pictures.
  */
 import fs from 'node:fs'
 import net from 'node:net'
@@ -101,8 +102,39 @@ try {
     await page.goto(`${state.origin}/#run-${appId}`, { waitUntil: 'domcontentloaded' })
     await sleep(3500)
     await page.screenshot({ path: path.join(OUT, `${a.file}-full.png`) })
-    console.log(`${a.name}: app ${appId}`)
+    a.appId = appId
+    a.tableId = t.data?.id ?? t.data?.table?.id ?? t.data?.tableId ?? null
+    console.log(`${a.name}: app ${appId}, table ${a.tableId} ${a.tableId ? '' : JSON.stringify(t.data).slice(0, 300)}`)
   }
+
+  // ---- the site's stills: sharp (double pixel density), the program's own screens, desktop and phone ----
+  const SHOTS = path.join(OUT, 'site')
+  fs.mkdirSync(SHOTS, { recursive: true })
+  const svc = APPS.find((a) => a.file === 'gallery-service')
+  const shot = async (name, hash, { w = 1440, h = 900, dpr = 2, wait = 3000 } = {}) => {
+    await page.setViewport({ width: w, height: h, deviceScaleFactor: dpr })
+    await page.goto(`${state.origin}/${hash}`, { waitUntil: 'domcontentloaded' })
+    await sleep(wait)
+    await page.mouse.move(w - 5, h - 5)
+    await page.screenshot({ path: path.join(SHOTS, `${name}.png`) })
+    console.log(`shot ${name} (${hash})`)
+  }
+  await shot('d-home', '#home')
+  await shot('d-apps', '#apps')
+  await shot('d-tables', '#tables')
+  if (svc.tableId) await shot('d-table-service', `#table-${svc.tableId}`)
+  for (const a of APPS) await shot(`d-run-${a.file.replace('gallery-', '')}`, `#run-${a.appId}`, { w: 1000, h: 640 })
+  await shot('d-studio-service', `#studio-${svc.appId}`, { wait: 5000 })
+  await shot('d-datamodel', '#datamodel', { wait: 4000 })
+  await shot('d-flows', '#flows')
+  await shot('d-u', '#u')
+  await shot('d-u-service', `#u-${svc.appId}`)
+  await shot('d-assistant', '#u-assistant')
+  await shot('d-dashboards', '#u-dashboards')
+  await shot('p-u', '#u', { w: 390, h: 844, dpr: 3 })
+  await shot('p-u-service', `#u-${svc.appId}`, { w: 390, h: 844, dpr: 3 })
+  await shot('p-run-service', `#run-${svc.appId}`, { w: 390, h: 844, dpr: 3 })
+  await shot('p-run-clients', `#run-${APPS[0].appId}`, { w: 390, h: 844, dpr: 3 })
 } finally {
   try { browser?.disconnect() } catch {}
   try { shell?.kill() } catch {}

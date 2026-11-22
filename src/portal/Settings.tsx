@@ -706,7 +706,7 @@ function AboutSection() {
   return (
     <>
       <Group title="This version" testId="settings-version">
-        <Row title="Appbuilder" description="Working name; the product name is not chosen yet."><span className="font-mono text-sm" data-testid="about-version">{__APP_VERSION__}</span></Row>
+        <Row title={usePlatform((s) => s.product?.kind === 'personal') ? 'PA Studio' : 'Appbuilder'} description="The version of this program."><span className="font-mono text-sm" data-testid="about-version">{__APP_VERSION__}</span></Row>
         <Row title="Mode" description={mode === 'server' ? 'Connected to the local server: sign-in, the system database and server-enforced security.' : 'Demo mode: everything runs and is stored in this browser; security is simulated.'}>
           <span className="text-sm" data-testid="about-mode">{mode === 'server' ? 'Server' : 'Demo'}</span>
         </Row>

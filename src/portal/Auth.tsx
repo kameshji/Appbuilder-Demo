@@ -62,7 +62,7 @@ function GateFrame({ title, subtitle, children, step }: { title: string; subtitl
       <div className="w-full max-w-md">
         <div className="mb-6 flex items-center justify-center gap-2.5">
           <span className="grid size-9 place-items-center rounded-xl bg-primary text-primary-foreground shadow-xs"><Shapes className="size-5" /></span>
-          <span className="text-lg font-semibold tracking-tight">Appbuilder</span>
+          <span className="text-lg font-semibold tracking-tight">{usePlatform((s) => s.product?.kind === 'personal') ? 'PA Studio' : 'Appbuilder'}</span>
         </div>
         <div className="rounded-xl border border-border bg-card p-6 shadow-xs">
           {step}
