@@ -4,6 +4,7 @@
  * each layer by the barycentre of the neighbours (a few sweeps), unconnected tables in a grid below.
  */
 import type { Model, ModelLayout, ModelTable } from './types.ts'
+import { isSystemTable } from './types.ts'
 import { tableByName } from './ops.ts'
 
 export const CARD_W = 240
@@ -148,13 +149,29 @@ export function autoLayout(m: Model, o: CardOptions & { ids?: string[]; origin?:
   return out
 }
 
-/** positions for tables that have none yet (to the right of what is placed), keeping the others */
+/**
+ * positions for tables that have none yet, keeping the others. The maker's own tables are laid out among themselves
+ * (to the right of their placed tables), so the hidden system tables and their many links do not decide where they go;
+ * system tables get their own block below everything.
+ */
 export function placeMissing(m: Model, layout: ModelLayout, o: CardOptions = {}): ModelLayout {
-  const missing = m.tables.filter((t) => !layout.positions[t.id]).map((t) => t.id)
+  const missing = m.tables.filter((t) => !layout.positions[t.id])
   if (!missing.length) return layout
-  const placed = m.tables.filter((t) => layout.positions[t.id]).map((t) => boxOf(t, layout, o))
-  const origin = placed.length ? { x: Math.max(...placed.map((b) => b.x + b.w)) + GAP_X, y: Math.min(...placed.map((b) => b.y)) } : { x: 0, y: 0 }
-  return { ...layout, positions: { ...layout.positions, ...autoLayout(m, { ...o, ids: missing, origin }) } }
+  const positions = { ...layout.positions }
+  const boxes = (ts: ModelTable[]) => ts.filter((t) => positions[t.id]).map((t) => boxOf(t, { ...layout, positions }, o))
+  const own = missing.filter((t) => !isSystemTable(t)).map((t) => t.id)
+  if (own.length) {
+    const placed = boxes(m.tables.filter((t) => !isSystemTable(t)))
+    const origin = placed.length ? { x: Math.max(...placed.map((b) => b.x + b.w)) + GAP_X, y: Math.min(...placed.map((b) => b.y)) } : { x: 0, y: 0 }
+    Object.assign(positions, autoLayout(m, { ...o, ids: own, origin }))
+  }
+  const sys = missing.filter((t) => isSystemTable(t)).map((t) => t.id)
+  if (sys.length) {
+    const placed = boxes(m.tables)
+    const origin = placed.length ? { x: Math.min(...placed.map((b) => b.x)), y: Math.max(...placed.map((b) => b.y + b.h)) + GAP_Y * 6 } : { x: 0, y: 0 }
+    Object.assign(positions, autoLayout(m, { ...o, ids: sys, origin }))
+  }
+  return { ...layout, positions }
 }
 
 /** the box around an area's tables */

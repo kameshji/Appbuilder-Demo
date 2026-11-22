@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 import type { Model } from './types.ts'
 import {
   addColumn, addTable, applyOps, checkOps, clone, createRelationship, diffModels, removeColumn, removeRelationship, removeTable, requiredCycles,
-  tableById, updateColumn, updateRelationship, withImplicitRelationships,
+  tableById, updateColumn, updateRelationship, userRelationships, withImplicitRelationships,
 } from './ops.ts'
 import { CARD_W, GAP_X, autoLayout, autoLayoutByArea, cardHeight, placeMissing } from './layout.ts'
 import { lintModel } from './lint.ts'
@@ -141,6 +141,56 @@ describe('layout', () => {
     const out = placeMissing(m, layout)
     expect(out.positions[cust]).toEqual({ x: 0, y: 0 })
     expect(out.positions[line].x).toBeGreaterThanOrEqual(400 + CARD_W)
+  })
+  it('a first layout puts the own tables in a compact block of their own, system tables (hidden) in a block below', () => {
+    const { m, own, sys } = withSystemTables()
+    const out = placeMissing(m, { positions: {}, areas: [] })
+    const ownPos = own.map((id) => out.positions[id])
+    const sysTop = Math.min(...sys.map((id) => out.positions[id].y))
+    // six unconnected tables from sheets: side by side in rows, not one column, and none below the system block
+    expect(new Set(ownPos.map((p) => p.x)).size).toBeGreaterThanOrEqual(3)
+    expect(new Set(ownPos.map((p) => p.y)).size).toBeLessThanOrEqual(2)
+    for (const id of own) expect(out.positions[id].y + cardHeight(tableById(m, id)!)).toBeLessThan(sysTop)
+    // the own block starts at the origin, as if the system tables were not there
+    expect(Math.min(...ownPos.map((p) => p.x))).toBe(0)
+    expect(Math.min(...ownPos.map((p) => p.y))).toBe(0)
+  })
+})
+
+/** six tables made from sheets (one lookup to a system table) and a chain of system tables linked to each other */
+function withSystemTables(): { m: Model; own: string[]; sys: string[] } {
+  let m = empty()
+  const own: string[] = []
+  const sys: string[] = []
+  for (let i = 0; i < 6; i++) {
+    const r = addTable(m, { displayName: `Sheet ${i + 1}`, columns: [{ displayName: 'Name', type: 'text' }, { displayName: 'Value', type: 'decimal' }] })
+    m = r.model
+    own.push(r.table.id)
+  }
+  for (let i = 0; i < 8; i++) {
+    const r = addTable(m, { displayName: `Sys ${i + 1}` })
+    m = r.model
+    sys.push(r.table.id)
+    ;(tableById(m, r.table.id) as unknown as { system: boolean }).system = true
+  }
+  // system tables point at each other (a chain plus a few extra), as the built-in ones do
+  for (let i = 1; i < sys.length; i++) tableById(m, sys[i])!.columns.push({ name: 'Parent', displayName: 'Parent', type: 'lookup', lookupTable: tableById(m, sys[i - 1])!.name })
+  tableById(m, sys[5])!.columns.push({ name: 'Root', displayName: 'Root', type: 'lookup', lookupTable: tableById(m, sys[0])!.name })
+  // one own table points at a system table (that link is not one of the maker's relationships on the diagram)
+  tableById(m, own[2])!.columns.push({ name: 'Account', displayName: 'Account', type: 'lookup', lookupTable: tableById(m, sys[0])!.name })
+  return { m: withImplicitRelationships(m), own, sys }
+}
+
+describe('relationship count', () => {
+  it("counts only relationships between the maker's own tables, not those among or to system tables", () => {
+    const { m, own } = withSystemTables()
+    // 7 + 1 among system tables, 1 from an own table to a system table: all in the model
+    expect(m.relationships).toHaveLength(9)
+    expect(userRelationships(m)).toHaveLength(0)
+    const r = createRelationship(m, { parent: own[0], child: own[1], cardinality: 'oneToMany', onDelete: 'restrict' })
+    expect(userRelationships(r.model)).toHaveLength(1)
+    expect(userRelationships(r.model)[0]).toMatchObject({ fromTable: own[1], toTable: own[0] })
+    expect(r.model.relationships).toHaveLength(10)
   })
 })
 

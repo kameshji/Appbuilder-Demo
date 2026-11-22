@@ -25,6 +25,15 @@ export function systemColumnDefs(): ColumnDef[] {
 export const isSystemColumn = (c: ColumnDef): boolean => !!c.system || SYSTEM_COLUMN_NAMES.includes(c.name)
 export const userColumns = (t: TableDef): ColumnDef[] => t.columns.filter((c) => !isSystemColumn(c))
 
+/**
+ * Relationships the maker sees and edits on the diagram: both ends are their own tables. Links among the built-in
+ * system tables (and from them) are part of the platform, hidden with the system tables, and not counted.
+ */
+export function userRelationships(m: Model): RelationshipDef[] {
+  const own = new Set(m.tables.filter((t) => !isSystemTable(t)).map((t) => t.id))
+  return m.relationships.filter((r) => own.has(r.fromTable) && own.has(r.toTable))
+}
+
 export function tableById(m: Model, id: string): ModelTable | undefined {
   return m.tables.find((t) => t.id === id)
 }
