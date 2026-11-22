@@ -49,6 +49,7 @@ const ask = (q) => new Promise((resolve) => {
 })
 const passphrase = process.env.APPBUILDER_RELEASE_KEY_PASSPHRASE ?? await ask('Passphrase of the release key: ')
 
+console.log('Listing and signing every file, then making the ZIP: this takes a few minutes and prints nothing meanwhile ...')
 const r = buildRelease({
   folder, version, trustedKeys: trusted, privatePem: fs.readFileSync(keyFile, 'utf8'), passphrase,
   notes: fs.readFileSync(path.resolve(notesFile), 'utf8'), security: has('security'),
