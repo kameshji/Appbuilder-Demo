@@ -1,3 +1,9 @@
 {
-  "keys": []
+  "keys": [
+    {
+      "id": "ae0594af6543253a",
+      "publicKey": "MCowBQYDK2VwAyEAKe4nHFTTaw2wyctLR5L+VGxMg+ISldvEyemtAQCXO04=",
+      "comment": "Appbuilder Personal licence key, made 2026-11-22"
+    }
+  ]
 }

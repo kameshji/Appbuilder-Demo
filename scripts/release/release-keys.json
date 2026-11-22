@@ -1,3 +1,7 @@
 {
-  "keys": []
+  "keys": [{
+    "id": "39ddb5b65b3dccfb",
+    "publicKey": "MCowBQYDK2VwAyEAckLi1iKdPyRx4SH1wGszfKi80Zs8tpntNNqb6soaltM=",
+    "comment": "Appbuilder release key 2026-11-22"
+  }]
 }
