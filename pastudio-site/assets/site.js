@@ -46,9 +46,18 @@
     const card = button.closest('.tier')
     const edition = button.dataset.edition
     // the edition's own details into the form
-    fill('name').textContent = card.querySelector('h3').textContent
-    fill('label').textContent = card.querySelector('h3').textContent
+    const name = card.querySelector('h3').textContent
+    const free = edition === 'free'
+    fill('name').textContent = name
     fill('amount').innerHTML = card.querySelector('.amount').innerHTML
+    // Free goes to the sign-up (an e-mail address, a mailed link to the licence file); the paid editions reserve
+    const form = overlay.querySelector('form')
+    form.action = new URL(free ? '/signup' : '/reserve', form.action).href
+    for (const l of overlay.querySelectorAll('[data-paid]')) { l.hidden = free; l.querySelector('input').disabled = free }
+    fill('heading').textContent = free ? 'Get your free licence' : 'Hold your place'
+    fill('agree').textContent = free ? 'Keep my e-mail address to send me my licence and messages about it.' : 'Keep my name and address to hold my place and write to me about it.'
+    fill('submit').textContent = free ? 'Send me the link →' : `Hold my ${name} place →`
+    fill('note').textContent = free ? 'We mail you a link: it gives you your licence file and the download. Nothing to pay.' : 'We mail you a link to confirm your address; then we write with how to pay. Nothing is charged here.'
     fill('list').innerHTML = card.querySelector('ul').innerHTML
     const places = card.querySelector('[data-places]')
     fill('left').innerHTML = places ? places.querySelector('.places-top span').innerHTML : ''
@@ -65,7 +74,7 @@
     const reveal = () => {
       overlay.hidden = false
       overlay.animate([{ opacity: 0 }, { opacity: 1 }], { duration: still ? 0 : 380, easing: 'ease-out', fill: 'both' })
-      overlay.querySelector('input[name=name]').focus({ preventScroll: true })
+      overlay.querySelector('input:not([type=hidden]):not(:disabled):not([tabindex="-1"])').focus({ preventScroll: true })
     }
     if (grow) grow.finished.then(reveal); else reveal()
   }

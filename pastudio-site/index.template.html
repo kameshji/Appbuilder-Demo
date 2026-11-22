@@ -136,7 +136,7 @@
       <p>Build your first working app and use it on your phone at home.</p>
       <ul><li>25 tables, 10 automations, 3 whiteboards</li><li>The assistant with your own key or Ollama</li><li>New versions a week after paid editions</li></ul>
       <div class="places" data-places="free"><div class="places-top"><svg class="ticket" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8a2 2 0 0 0 2-2h14a2 2 0 0 0 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 0-2 2H5a2 2 0 0 0-2-2v-2a2 2 0 0 0 0-4z"/><path d="M14 6v2M14 11v2M14 16v2"/></svg><span><b data-left>300</b> of 300 founding places left</span></div><span class="places-bar"><i data-bar style="width:0%"></i></span></div>
-      <a class="btn btn-outline" href="{{signupUrl}}">Get it free</a>
+      <a class="btn btn-outline reserve-open" href="{{signupUrl}}" data-edition="free">Get it free</a>
     </div>
     <div data-reveal class="tier main">
       <span class="label">Recommended</span><h3>Hero</h3><div class="amount">{{heroPrice}} <small>once</small></div>
@@ -167,14 +167,14 @@
       </div>
       <form method="post" action="{{cloudUrl}}/reserve" class="rsv-form">
         <input type="hidden" name="edition" value="hero">
-        <h3>Hold your place</h3>
-        <label>Your name<input name="name" required maxlength="120" autocomplete="name"></label>
+        <h3 data-fill="heading">Hold your place</h3>
+        <label data-paid>Your name<input name="name" required maxlength="120" autocomplete="name"></label>
         <label>E-mail address<input name="email" type="email" required maxlength="254" autocomplete="email"></label>
-        <label>What will you build? <span>(optional)</span><input name="note" maxlength="500" placeholder="A stock app for my shop"></label>
+        <label data-paid>What will you build? <span>(optional)</span><input name="note" maxlength="500" placeholder="A stock app for my shop"></label>
         <label class="hp" aria-hidden="true">Leave this empty<input name="website" tabindex="-1" autocomplete="off"></label>
-        <label class="check"><input type="checkbox" name="agree" value="1" required><span>Keep my name and address to hold my place and write to me about it.</span></label>
-        <button type="submit" class="btn btn-primary">Hold my <span data-fill="label">Hero</span> place &rarr;</button>
-        <p class="form-note">We mail you a link to confirm your address; then we write with how to pay. Nothing is charged here.</p>
+        <label class="check"><input type="checkbox" name="agree" value="1" required><span data-fill="agree">Keep my name and address to hold my place and write to me about it.</span></label>
+        <button type="submit" class="btn btn-primary" data-fill="submit">Hold my Hero place &rarr;</button>
+        <p class="form-note" data-fill="note">We mail you a link to confirm your address; then we write with how to pay. Nothing is charged here.</p>
       </form>
     </div>
   </div>
