@@ -75,7 +75,9 @@ export function AppCard({ app }: { app: AppMeta }) {
 
 export function Home() {
   const apps = usePlatform((s) => s.apps)
-  const tables = usePlatform((s) => s.tables)
+  // the person's own tables (as the Tables page lists them first, and as the Free edition's limit counts them); the
+  // built-in system tables are not counted here
+  const tables = usePlatform((s) => s.tables).filter((t) => !t.system)
   const users = usePlatform((s) => s.users)
   const currentUserId = usePlatform((s) => s.currentUserId)
   const q = useSearch()

@@ -254,6 +254,14 @@ try {
     if (bad) broken.push(label)
   }
   await page.screenshot({ path: path.join(OUT, 'personal-shell.png') })
+  // Home counts the person's own tables, as the Free limit does (not the built-in system tables)
+  const ws = (await inPage('GET', '/workspace')).data
+  const ownTables = (ws?.tables ?? []).filter((t) => !t.system).length
+  const allTables = (ws?.tables ?? []).length
+  await page.evaluate(() => { [...document.querySelectorAll('[data-testid="personal-nav"] button')].find((b) => b.querySelector('span')?.textContent?.trim() === 'Home')?.click() })
+  const homeLine = await page.waitForSelector('[data-testid="page-home"] p', { timeout: 20_000 }).then((el) => el.evaluate((n) => n.textContent)).catch(() => '')
+  const homeCount = Number(/(\d+) tables?\./.exec(homeLine ?? '')?.[1] ?? -1)
+  record('4b', 'Home counts the person\'s own tables (the number the Free limit counts), not the built-in ones', homeCount === ownTables && ownTables < allTables, `Home says "${homeLine}"; own tables ${ownTables}, with the built-in ones ${allTables}`)
   record(4, 'the one-person navigation, Free edition, no mode switch / environment picker / chat button', shellInfo.product === 'personal' && shellInfo.edition === 'free' && navOk && none && !shellInfo.chat && !shellInfo.env && shellInfo.brand === 'Appbuilder Personal' && shellInfo.badge === 'Free' && broken.length === 0 && errors.length === 0,
     `nav ${navOk ? 'as specified' : JSON.stringify(shellInfo.nav)}; brand "${shellInfo.brand}", badge "${shellInfo.badge}"; broken pages: ${broken.join(', ') || 'none'}; page errors: ${errors.length}`)
 
