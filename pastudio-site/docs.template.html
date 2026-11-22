@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+{{head}}
+<title>Docs · {{name}}</title>
+<meta name="description" content="How to install, activate and use {{name}}.">
+<link rel="canonical" href="{{url}}/docs/">
+</head>
+<body>
+{{header}}
+<main class="wrap docs">
+  <aside aria-label="Docs">
+    <h4>Start here</h4>
+    <a href="#start">Getting started</a>
+    <a href="#install">Install on Windows</a>
+    <a href="#licence">Your licence</a>
+    <h4>Using it</h4>
+    <a href="#tasks">Tasks and notes</a>
+    <a href="#tables">Tables and apps</a>
+    <a href="#automations">Automations</a>
+    <a href="#assistant">The assistant</a>
+    <a href="#phone">The phone app</a>
+    <h4>Looking after it</h4>
+    <a href="#updates">Updates</a>
+    <a href="#backups">Backups and moving</a>
+    <a href="#remove">Removing it</a>
+    <a href="#help">Getting help</a>
+  </aside>
+  <article>
+    <span class="eyebrow">Docs</span>
+    <h1>{{short}} docs</h1>
+    <p>Everything you need to install {{short}} and get going. More guides are on their way; sections marked <i>coming</i> are being written.</p>
+
+    <h2 id="start">Getting started</h2>
+    <ol>
+      <li><a href="{{signupUrl}}">Sign up</a> with your e-mail address and open the link in the e-mail we send.</li>
+      <li>Download your licence file (<kbd>personal-licence.json</kbd>) and {{short}} (a ZIP file, about 280 MB).</li>
+      <li>Install it (below), create your sign-in, and choose your licence file.</li>
+    </ol>
+
+    <h2 id="install">Install on Windows</h2>
+    <p>You need Windows 10 or 11 (64-bit) and about 1.5 GB of free space.</p>
+    <ol>
+      <li>Right-click the downloaded ZIP file, choose <b>Extract All…</b>, then <b>Extract</b>.</li>
+      <li>Open the new folder and double-click <kbd>Appbuilder Personal.exe</kbd>.</li>
+      <li>Windows shows <b>"Windows protected your PC"</b>, because {{short}} is not code-signed yet. Choose <b>More info</b>, check the app name, then <b>Run anyway</b>.</li>
+      <li>Choose <b>Install</b>. {{short}} copies itself to your user folder and adds itself to the Start menu and desktop. No administrator rights are needed.</li>
+    </ol>
+    <p>Afterwards you can delete the ZIP file and the unpacked folder.</p>
+
+    <h2 id="licence">Your licence</h2>
+    <p>At the first start, {{short}} asks for your licence file. Choose <b>Choose your licence file</b> and pick <kbd>personal-licence.json</kbd>, usually in your Downloads folder. The licence is checked online once, then at least once a week.</p>
+    <p>After an upgrade you get a new licence file: open <b>Settings › Edition › New licence file</b> and choose it.</p>
+
+    <h2 id="tasks">Tasks and notes</h2>
+    <div class="soon">Coming: planning your day, reminders, finding notes.</div>
+
+    <h2 id="tables">Tables and apps</h2>
+    <div class="soon">Coming: making a table, importing a spreadsheet, turning a table into an app.</div>
+
+    <h2 id="automations">Automations</h2>
+    <div class="soon">Coming: your first automation, what it can do, seeing what ran.</div>
+
+    <h2 id="assistant">The assistant</h2>
+    <p>The assistant uses the AI you choose: your own key from an AI provider, or a model running on your computer with Ollama. Set it up on the <b>Assistant</b> page.</p>
+    <div class="soon">Coming: getting a key, using Ollama, what the assistant may do.</div>
+
+    <h2 id="phone">The phone app</h2>
+    <ol>
+      <li>Download the Android app from the link in your sign-up e-mail and install it. If Google Play Protect asks, choose <b>Scan app</b>.</li>
+      <li>On the computer open <b>Phone</b>, switch on <b>Let paired phones connect</b> and choose <b>Add a phone</b>.</li>
+      <li>On the phone, type the address and the 8 digits shown on the computer. The phone must be on the same Wi-Fi.</li>
+    </ol>
+
+    <h2 id="updates">Updates</h2>
+    <p>{{short}} checks for a new version twice a day. A strip under the top bar tells you; <b>Settings › Updates</b> shows what is new. Choose <b>Download the update</b>, then <b>Restart and update</b>. Your data is not touched, and the version before stays on your computer until the next update.</p>
+
+    <h2 id="backups">Backups and moving to a new computer</h2>
+    <div class="soon">Coming: making and restoring a backup, moving to a new computer.</div>
+
+    <h2 id="remove">Removing it</h2>
+    <p>Open <b>Settings › Apps › Installed apps</b> in Windows, find {{short}} and choose <b>Uninstall</b>. Your data stays in your user folder; delete it yourself if you want it gone.</p>
+
+    <h2 id="help">Getting help</h2>
+    <p>{{helpLine}}</p>
+  </article>
+</main>
+{{footer}}
+</body>
+</html>

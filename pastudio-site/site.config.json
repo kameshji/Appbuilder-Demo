@@ -6,10 +6,10 @@
   "url": "https://pastudio.pothipath.com",
   "signupUrl": "https://cloud.pothipath.com/signup",
   "salesEmail": "SALES_EMAIL_TO_BE_SET",
-  "currency": "",
+  "currency": "₹",
   "prices": {
-    "hero": "PRICE_TO_BE_SET",
-    "superhero": "PRICE_TO_BE_SET"
+    "hero": 2999,
+    "superhero": 6999
   },
   "version": "1.0.0",
   "privacyUrl": "",
