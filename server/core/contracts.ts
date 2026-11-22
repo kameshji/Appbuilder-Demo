@@ -31,6 +31,8 @@ export type ApiErrorCode =
   /** Appbuilder Personal (personal/edition.ts): 403 a cloud feature in the Hero edition; 403 no consent for it yet; 503
    *  the cloud endpoint is not set up in this build */
   | 'edition_required' | 'cloud_consent_required' | 'cloud_not_configured'
+  /** Appbuilder Personal: 502/503 the cloud gateway or the licence check could not be reached or refused (cloud/index.ts) */
+  | 'cloud_unavailable'
   /** Appbuilder Personal: 403 the product is not activated yet (nothing but activation works); 403 the licence's limit
    *  on what can be created (tables, flows) is reached */
   | 'activation_required' | 'limit_reached'

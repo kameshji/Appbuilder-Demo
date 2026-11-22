@@ -48,6 +48,16 @@ final class GwDb
             'CREATE INDEX gw_mail_created ON gw_mail (created_at)',
             'CREATE TABLE IF NOT EXISTS gw_mail_pairs (to_device VARCHAR(40) NOT NULL, from_device VARCHAR(40) NOT NULL, licence_id VARCHAR(40) NOT NULL, last_seq BIGINT NOT NULL, acked_seq BIGINT NOT NULL, dropped_seq BIGINT NOT NULL, PRIMARY KEY (to_device, from_device))' . $end,
             'CREATE INDEX gw_mail_pairs_from ON gw_mail_pairs (from_device)',
+            // the licence service (licensing.php): licences, install keys (SHA-256 only), installs seen, checks, the owner's commands
+            'CREATE TABLE IF NOT EXISTS lic_licences (licence_id VARCHAR(40) NOT NULL PRIMARY KEY, plan VARCHAR(40) NOT NULL, state VARCHAR(12) NOT NULL, state_since BIGINT NOT NULL, state_notice_days INT NOT NULL, state_message VARCHAR(200) NULL, maintenance_until BIGINT NULL, duplicate_since BIGINT NULL, note VARCHAR(200) NULL, created_at BIGINT NOT NULL)' . $end,
+            'CREATE INDEX lic_licences_created ON lic_licences (created_at)',
+            'CREATE TABLE IF NOT EXISTS lic_keys (key_id VARCHAR(20) NOT NULL PRIMARY KEY, licence_id VARCHAR(40) NOT NULL, key_hash VARCHAR(64) NOT NULL UNIQUE, created_at BIGINT NOT NULL, revoked_at BIGINT NULL)' . $end,
+            'CREATE INDEX lic_keys_licence ON lic_keys (licence_id)',
+            'CREATE TABLE IF NOT EXISTS lic_installs (licence_id VARCHAR(40) NOT NULL, install_id VARCHAR(48) NOT NULL, first_seen BIGINT NOT NULL, last_seen BIGINT NOT NULL, version VARCHAR(40) NOT NULL, released INT NOT NULL, PRIMARY KEY (licence_id, install_id))' . $end,
+            'CREATE TABLE IF NOT EXISTS lic_checkins (id VARCHAR(24) NOT NULL PRIMARY KEY, at BIGINT NOT NULL, licence_id VARCHAR(40) NULL, install_id VARCHAR(48) NOT NULL, version VARCHAR(40) NOT NULL, outcome VARCHAR(12) NOT NULL)' . $end,
+            'CREATE INDEX lic_checkins_licence ON lic_checkins (licence_id, at)',
+            'CREATE INDEX lic_checkins_at ON lic_checkins (at)',
+            'CREATE TABLE IF NOT EXISTS lic_audit (id VARCHAR(24) NOT NULL PRIMARY KEY, at BIGINT NOT NULL, admin VARCHAR(40) NOT NULL, command VARCHAR(20) NOT NULL, licence_id VARCHAR(40) NULL, details TEXT NULL)' . $end,
         ];
     }
 

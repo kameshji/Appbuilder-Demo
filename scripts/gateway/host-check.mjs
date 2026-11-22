@@ -11,11 +11,13 @@
  * Reads the address from gateway/deploy.local.json; never prints a password.
  */
 import { spawnSync } from 'node:child_process'
-import { generateKeyPairSync } from 'node:crypto'
+import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, randomBytes } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { keyIdOf } from '../../server/core/update/release.ts'
-import { signAnswer } from '../../server/core/licence/answer.ts'
+import { newNonce, signAnswer, trustedLicenceKey } from '../../server/core/licence/answer.ts'
+import { acceptAnswer, fetchTransport } from '../../server/core/licence/client.ts'
+import { verifyStamp } from '../../server/core/personal/stamp.ts'
 import { bindingNonce, deviceIdOf, newDeviceKey, signRequest } from '../../server/core/cloud/gateway-sign.ts'
 import { newSyncKey, openMail, sealMail } from '../../server/core/cloud/mail-seal.ts'
 
@@ -29,6 +31,12 @@ const record = (name, ok, detail) => { results.push({ name, ok }); console.log(`
 const { privateKey, publicKey } = generateKeyPairSync('ed25519')
 const licenceKey = { key: privateKey, keyId: keyIdOf(publicKey) }
 const pem = publicKey.export({ type: 'spki', format: 'pem' })
+// the licence service on the host: checked with a throw-away signing key and admin key, but only while the host has no
+// signing key of its own (afterwards the real key signs, and this check leaves the licence service alone)
+const testSeed = randomBytes(32)
+const testLicencePub = createPublicKey(createPrivateKey({ key: Buffer.concat([Buffer.from('302e020100300506032b657004220420', 'hex'), testSeed]), format: 'der', type: 'pkcs8' })).export({ type: 'spki', format: 'pem' })
+const testAdmin = newDeviceKey()
+let testLicensing = false
 
 function deploy() {
   const r = spawnSync(process.execPath, [path.join(root, 'scripts', 'gateway', 'deploy.mjs')], { encoding: 'utf8' })
@@ -48,7 +56,16 @@ function addTestKey() {
   const s = withoutTestKey(fs.readFileSync(configFile, 'utf8'))
   const re = /('licence_public_keys'\s*=>\s*\[)/
   if (!re.test(s)) throw new Error("config.local.php: the 'licence_public_keys' => [ line was not found.")
-  fs.writeFileSync(configFile, s.replace(re, `$1${MARK}${JSON.stringify(pem)},${MARK}`))
+  let out = s.replace(re, `$1${MARK}${JSON.stringify(pem)},${MARK}`)
+  testLicensing = !/^\s*'licence_signing_seed'\s*=>/m.test(out)
+  if (testLicensing) {
+    // at the END of the settings, so that these win over anything above them
+    const end = out.lastIndexOf('];')
+    if (end < 0) throw new Error('config.local.php: the closing "];" was not found.')
+    out = out.slice(0, end) + `${MARK}'licence_signing_seed' => '${testSeed.toString('base64')}', 'admin_public_keys' => ['${testAdmin.publicKey}'],${MARK}
+` + out.slice(end)
+  }
+  fs.writeFileSync(configFile, out)
 }
 function removeTestKey() {
   fs.writeFileSync(configFile, withoutTestKey(fs.readFileSync(configFile, 'utf8')))
@@ -87,6 +104,42 @@ try {
   const h = await send(null, 'GET', '/v1/health')
   const skew = Math.round((Date.parse(h.data?.time) - Date.now()) / 1000)
   record('the host answers and its clock is close to this computer\'s', h.status === 200 && Math.abs(skew) < 60, `health ${h.status}; clock difference ${skew} s; ${h.headers.get('x-powered-by') ?? 'PHP version not shown'}`)
+
+  // the licence check sends "Authorization: Bearer <install key>": some hosts drop that header before PHP sees it
+  const bearer = await fetch(AUD + '/v1/health', { headers: { Authorization: 'Bearer abl_hostcheck' }, signal: AbortSignal.timeout(30_000) }).then((r) => r.json()).catch(() => null)
+  record('an "Authorization: Bearer" header reaches PHP (licence checks carry the install key in it)', bearer?.bearerArrives === true,
+    `arrives: ${bearer?.bearerArrives === true}; this host answers licence checks: ${bearer?.licences === true ? 'yes' : 'not yet (no signing key: scripts/licence/keygen.mjs)'}`)
+
+  if (testLicensing) {
+    const admin = async (body) => {
+      const text = JSON.stringify(body)
+      const headers = { ...signRequest(testAdmin, { audience: AUD, method: 'POST', uri: '/v1/admin', body: text }), 'X-Ab-Device': 'adm_' + createHash('sha256').update(testAdmin.publicKey, 'utf8').digest('hex').slice(0, 24), 'Content-Type': 'application/json' }
+      const res = await fetch(AUD + '/v1/admin', { method: 'POST', headers, body: text, signal: AbortSignal.timeout(30_000) })
+      return { status: res.status, data: await res.json().catch(() => null) }
+    }
+    const trusted = [trustedLicenceKey(testLicencePub)]
+    const made = await admin({ cmd: 'create', plan: 'personal-hero', note: `host check ${RUN}` })
+    const stamp = made.status === 200 ? verifyStamp(made.data.licenceFile, trusted) : { ok: false, problem: `create ${made.status} ${made.data?.error?.code}` }
+    let active = 'not run', refused = 'not run', again = 'not run', gone = 'not run'
+    if (stamp.ok) {
+      const req = { v: 1, licenceId: stamp.stamp.licenceId, installId: `ins_hostcheck${RUN}`.slice(0, 44), version: '0.0.0-hostcheck', nonce: newNonce(), seats: { full: 1, operator: 0, external: 0 } }
+      const a = acceptAnswer(await fetchTransport(30_000)(AUD, req, stamp.stamp.installKey), req, trusted)
+      active = a.ok ? `${a.payload.status} ${a.payload.plan}` : a.error
+      const r2 = { ...req, nonce: newNonce() }
+      const b = acceptAnswer(await fetchTransport(30_000)(AUD, r2, 'abl_' + randomBytes(32).toString('base64url')), r2, trusted)
+      refused = b.ok ? 'accepted' : b.refused ? 'refused' : b.error
+      const r3 = { ...req, nonce: newNonce() }
+      const c = acceptAnswer(await fetchTransport(30_000)(AUD, r3, stamp.stamp.installKey), r3, trusted)
+      again = c.ok ? c.payload.status : c.error
+      const del = await admin({ cmd: 'delete', licenceId: stamp.stamp.licenceId })
+      gone = del.status === 200 && (await admin({ cmd: 'show', licenceId: stamp.stamp.licenceId })).status === 404 ? 'deleted' : `delete ${del.status}`
+    }
+    record('the licence service on the host (MariaDB): a licence made by an admin command, its licence file accepted by the product, checked active, a wrong key refused, then deleted',
+      stamp.ok && active === 'active personal-hero' && refused === 'refused' && again === 'active' && gone === 'deleted',
+      `licence file: ${stamp.ok ? 'accepted' : stamp.problem}; check: ${active}; wrong key: ${refused}; again: ${again}; test licence: ${gone}`)
+  } else {
+    console.log('SKIP  the licence service: this host signs with its own key, so this check does not make test licences there.')
+  }
 
   const refusedFree = await send(pc, 'POST', '/v1/register', { answer: answerFor(pc, { ...lic, plan: 'personal-free' }), publicKey: pc.publicKey, name: 'Host check' })
   const reg = await send(pc, 'POST', '/v1/register', { answer: answerFor(pc, { ...lic, issuedAgoMs: 60_000 }), publicKey: pc.publicKey, name: 'Host check äन\u{1F4BB}' })

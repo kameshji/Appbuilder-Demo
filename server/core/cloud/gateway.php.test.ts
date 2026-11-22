@@ -99,7 +99,12 @@ describe.skipIf(!havePhp)('the cloud gateway (PHP) and the product\'s signing co
   it('answers health without a signature and says nothing about itself', async () => {
     const h = await send(null, 'GET', '/v1/health')
     expect(h.status).toBe(200)
-    expect(Object.keys(h.data).sort()).toEqual(['app', 'ok', 'time', 'v'])
+    // only whether it answers licence checks; no version, no settings
+    expect(Object.keys(h.data).sort()).toEqual(['app', 'licences', 'ok', 'time', 'v'])
+    expect(h.data.licences).toBe(false)
+    // the host check asks whether an Authorization header reaches PHP
+    const b = await (await fetch(base + '/v1/health', { headers: { Authorization: 'Bearer abl_x' } })).json()
+    expect(b.bearerArrives).toBe(true)
   })
 
   it('a device key is whole, and its id and nonce are what the gateway computes', async () => {

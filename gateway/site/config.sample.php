@@ -11,6 +11,13 @@ return [
     'licence_public_keys' => [
         // "-----BEGIN PUBLIC KEY-----\n...\n-----END PUBLIC KEY-----\n",
     ],
+    // the licence service on this host (app/licensing.php): its signing key and the keys that may give commands.
+    // Both are written by scripts/licence/keygen.mjs on the owner's computer; leave them out to answer no licence checks.
+    // 'licence_signing_seed' => '<32 bytes, base64: SECRET>',
+    // 'admin_public_keys' => ['<base64url public key>'],
+    // licence checks a minute: per address, and per install key
+    'rate_licence_address' => 30,
+    'rate_licence_key' => 10,
     // plans that may use the gateway, with their amounts
     'plans' => [
         'personal-hero' => ['cloudFlows' => 8],

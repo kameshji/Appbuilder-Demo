@@ -147,6 +147,25 @@ Not verified, or not built:
 - macOS and Linux: not run. The packaging script is Windows only.
 - The licence key list of the build is empty in the repository; the packaged-copy check writes the test key into the copy it tests.
 
+## The licence service on the host (decision D90)
+
+Built on 22 Nov 2026. `gateway/site/app/licensing.php`, on the same host and database as the gateway.
+
+- `POST /v1/licence/check`: the same request and the same signed answer as the Node service (`server/licence-service/service.ts`), so the product needs no change. Unknown, revoked and other licences' keys get the same signed refusal. Two installs alternating for 7 days: the older one is answered `duplicate`. 30 checks a minute per address, 10 per install key. Install keys are stored only as SHA-256.
+- `POST /v1/admin`: the owner's commands, signed with his admin key (the same signature as a device's request). `node scripts/licence/admin.mjs create --plan personal-free --out licence.json` makes a licence and its licence file (`server/core/personal/stamp.ts`). Also: `stamp`, `plan` (upgrade), `updates`, `suspend`, `cancel`, `resume`, `revoke`, `release`, `delete`, `show`, `list`.
+- The keys: `node scripts/licence/keygen.mjs`, run by the owner. It writes the signing key into `gateway/config.local.php` (git-ignored), its public half into `server/core/licence/licence-keys.json` (built into every copy), and the admin key to `<home>/.appbuilder/licence-admin-key.json`. It refuses to replace a signing key that is already set. Then `node scripts/gateway/deploy.mjs`.
+- `GET /v1/health` says whether the host answers licence checks (`licences`), and whether an `Authorization` header reaches PHP; `.htaccess` passes it on for hosts that drop it.
+
+Checked:
+
+| What | Where | Result |
+|---|---|---|
+| Licence file accepted by the product's own check; answers accepted by the product's transport and acceptance; refusals the same for every wrong key; replayed answer refused; suspend, resume, upgrade, updates for life; duplicates after 7 days and release; delete; the gateway takes its own service's answer; admin key, signature and nonce; malformed and oversized requests | `server/core/cloud/licensing.php.test.ts` (9 tests, SQLite) | 9 of 9 |
+| `keygen.mjs` and `admin.mjs` on a throw-away settings file and PHP's own server: keys written, a second run refused, a licence made, its file accepted against the written public key | run by hand, 22 Nov 2026 | as described |
+| On the host (MariaDB): a licence made by an admin command with a throw-away key, checked active, a wrong key refused, then deleted; the header passes; the throw-away key is gone afterwards | `node scripts/gateway/host-check.mjs` (only while the host has no signing key of its own) | 11 of 11 |
+
+Not done: the owner's own keys (his step), the sign-up page, the app taking the licence file, payments.
+
 ## Cloud sync in the phone app (plan part G3)
 
 Built on 21 Nov 2026. With this an entry made away from home reaches the computer, and the computer's answer reaches the phone, through the gateway.

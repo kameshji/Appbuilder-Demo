@@ -19,6 +19,9 @@ function gw_trusted_keys(array $config): array
         if ($der === false || strlen($der) !== 44 || substr($der, 0, 12) !== hex2bin('302a300506032b6570032100')) continue;
         $out[substr(hash('sha256', $der), 0, 16)] = substr($der, 12);
     }
+    // the licence service on this host signs with its own key: the gateway trusts that one too
+    $own = gl_key($config);
+    if ($own !== null) $out[$own->keyId] = $own->public;
     return $out;
 }
 

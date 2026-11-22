@@ -10,6 +10,7 @@
  *   POST   /v1/devices           the computer adds a phone: { publicKey, name }
  *   DELETE /v1/devices/{id}      the computer removes a phone
  *   the mailbox (part G2): app/mail.php
+ *   the licence service (D90): app/licensing.php (/v1/licence/check, /v1/admin)
  *
  * Every call except health carries four headers: X-Ab-Device, X-Ab-Time (seconds), X-Ab-Nonce, X-Ab-Signature. The
  * signature is Ed25519, by the device's own key, over the lines
@@ -27,6 +28,7 @@ if (!defined('GW')) { http_response_code(404); exit; }
 require __DIR__ . '/db.php';
 require __DIR__ . '/licence.php';
 require __DIR__ . '/mail.php';
+require __DIR__ . '/licensing.php';
 
 const GW_TIME_WINDOW_MS = 300000;
 const GW_ANSWER_MAX_AGE_MS = 900000;
@@ -134,6 +136,7 @@ function gw_cleanup(GwDb $db, array $config, int $now): array
         // a licence whose last answer ran out 30 days ago is gone with its devices (plan, O-H5)
         'devices' => $db->run('DELETE FROM gw_devices WHERE licence_id IN (SELECT licence_id FROM gw_licences WHERE valid_until < ?)', [$now - 30 * 86400000])->rowCount(),
         'licences' => $db->run('DELETE FROM gw_licences WHERE valid_until < ?', [$now - 30 * 86400000])->rowCount(),
+        'checks' => gl_cleanup($db, $now),
     ];
 }
 
@@ -238,7 +241,15 @@ function gw_route(GwDb $db, array $config, array $req, int $now, array &$seen): 
     $m = $req['method'];
     $path = $req['path'];
 
-    if ($path === '/v1/health' && $m === 'GET') return [200, ['ok' => true, 'app' => 'appbuilder-gateway', 'v' => 1, 'time' => gmdate('Y-m-d\TH:i:s\Z', intdiv($now, 1000))]];
+    if ($path === '/v1/health' && $m === 'GET') {
+        $out = ['ok' => true, 'app' => 'appbuilder-gateway', 'v' => 1, 'time' => gmdate('Y-m-d\TH:i:s\Z', intdiv($now, 1000)), 'licences' => gl_key($config) !== null];
+        // for the host check: does an "Authorization: Bearer" header reach PHP on this host (licence checks need it)
+        if (gl_bearer() !== null) $out['bearerArrives'] = true;
+        return [200, $out];
+    }
+
+    $licensing = gl_route($db, $config, $req, $now, $seen);
+    if ($licensing !== null) return $licensing;
 
     if ($path === '/v1/register' && $m === 'POST') {
         $body = gw_json_body($req);

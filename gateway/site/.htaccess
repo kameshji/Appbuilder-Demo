@@ -2,6 +2,8 @@
 Options -Indexes
 <IfModule mod_rewrite.c>
 RewriteEngine On
+# the licence check sends its install key as "Authorization: Bearer"; some hosts hand that header to PHP only this way
+RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
 RewriteRule ^ index.php [L]
 </IfModule>
 <FilesMatch "^(config\.php|config\.sample\.php|cron\.php)$">
