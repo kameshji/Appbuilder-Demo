@@ -11,9 +11,9 @@
 <main>
 
 <section class="hero">
-  <div class="grid-bg" aria-hidden="true"></div>
+  <div class="grid-bg" aria-hidden="true"><i class="sw" style="--x:2;--y:3;--d:0s"></i><i class="sw" style="--x:9;--y:5;--d:1.6s"></i><i class="sw" style="--x:4;--y:11;--d:3.1s"></i><i class="sw" style="--x:12;--y:9;--d:4.4s"></i><i class="sw" style="--x:7;--y:14;--d:2.3s"></i><i class="sw" style="--x:14;--y:2;--d:5.2s"></i></div>
   <div class="shell">
-    <div class="formula" aria-hidden="true"><b>A1</b><i>fx</i>Build the software your work needs.</div>
+    <div class="formula" aria-hidden="true"><b>A1</b><i>fx</i><span class="typed">Build the software your work needs.</span></div>
     <div><div class="cell"><h1>Build the software<br><em>your work needs.</em></h1><span class="tag" aria-hidden="true">On your computer</span></div></div>
     <p class="lead">Turn a spreadsheet into an app, let automations do the routine steps, and use it on your phone. {{short}} runs on your own Windows computer: no code, no server, nobody else&rsquo;s cloud.</p>
     <div class="actions"><a class="btn btn-primary" href="{{signupUrl}}">Get the free edition &rarr;</a><a class="btn btn-outline" href="#editions">Editions from {{heroPrice}} once</a></div>
@@ -25,22 +25,52 @@
   </div>
 </section>
 
-<section class="band" style="padding-top:0"><div class="shell">
-  <div class="showcase">
-    <div class="frame"><div class="bar"><i></i><i></i><i></i></div><img src="assets/home.png" width="1064" height="524" alt="{{short}} on the computer: the home page with three ways to start an app"></div>
-    <div class="frame pocket"><img src="assets/phone-offline.png" width="420" height="694" alt="The same work on the phone: a form, saved on the phone while offline"></div>
+<section class="band demo-band" style="padding-top:0"><div class="shell">
+  <div data-reveal class="demo" role="img" aria-label="A short animation of {{short}}: a spreadsheet of service jobs comes in as a table, one click makes it an app, the phone opens the app's form, a job is filled in and saved on the phone, and it arrives in the table on the computer.">
+    <div class="win" aria-hidden="true">
+      <div class="win-bar"><i></i><i></i><i></i><span>{{short}}</span></div>
+      <div class="win-body">
+        <div class="side"><b class="logo"></b><span>Home</span><span class="on">Tables</span><span>Apps</span><span>Automations</span><span>Dashboards</span><span>Phone</span></div>
+        <div class="main">
+          <div class="main-head"><b>Field service log</b><span class="pills"><span class="pill p-import">Importing jobs.csv</span><span class="pill p-rows">5 rows imported</span></span><span class="make">Make app</span></div>
+          <div class="tbl">
+            <div class="tr th"><span>Customer</span><span>Address</span><span>Job</span><span>Technician</span><span>Status</span></div>
+            <div class="tr r" style="--i:0"><span>Kapoor Residence</span><span>12 MP Nagar</span><span>AC not cooling</span><span>Imran</span><span class="st st-scheduled">Scheduled</span></div>
+            <div class="tr r" style="--i:1"><span>Sunrise Cafe</span><span>4 New Market</span><span>Fridge service</span><span>Deepak</span><span class="st st-in-progress">In progress</span></div>
+            <div class="tr r" style="--i:2"><span>Verma Clinic</span><span>88 Arera Colony</span><span>Inverter check</span><span>Imran</span><span class="st st-scheduled">Scheduled</span></div>
+            <div class="tr r" style="--i:3"><span>Green Valley School</span><span>Kolar Road</span><span>Water purifier</span><span>Deepak</span><span class="st st-done">Done</span></div>
+            <div class="tr r" style="--i:4"><span>Lake View Hotel</span><span>VIP Road</span><span>Kitchen exhaust</span><span>Ravi</span><span class="st st-scheduled">Scheduled</span></div>
+            <div class="tr r-new"><span>Joshi Clinic</span><span>Arera Colony</span><span>UPS battery</span><span>Imran</span><span class="st st-done">Done</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="phone" aria-hidden="true">
+      <div class="ph-notch"></div>
+      <div class="ph-head"><span class="ph-back"></span><b>Field service log</b></div>
+      <div class="ph-body">
+        <label>Customer</label><div class="fld"><span class="ty t1">Joshi Clinic</span></div>
+        <label>Job</label><div class="fld"><span class="ty t2">UPS battery</span></div>
+        <label>Status</label><div class="fld"><span class="ty t3">Done</span></div>
+        <div class="ph-save">Save</div>
+      </div>
+      <div class="toast to1">Saved on the phone</div>
+      <div class="toast to2"><i></i>Sent to your computer</div>
+    </div>
+    <div class="cursor" aria-hidden="true"></div>
+    <div class="tap" aria-hidden="true"></div>
   </div>
 </div></section>
 
 <section class="band" id="gallery"><div class="shell">
-  <div class="band-head"><span class="chip">Made in {{short}}</span><h2>See what you can build. <span class="dim">Each of these began as a spreadsheet.</span></h2></div>
-  <div class="tabs">
+  <div data-reveal class="band-head"><span class="chip">Made in {{short}}</span><h2>See what you can build. <span class="dim">Each of these began as a spreadsheet.</span></h2></div>
+  <div class="tabs" data-reveal>
     <input type="radio" name="app" id="t1" checked><input type="radio" name="app" id="t2"><input type="radio" name="app" id="t3"><input type="radio" name="app" id="t4">
     <div class="tab-list">
-      <label for="t1"><b>Client follow-ups</b><span>Every client, the next step and when to follow up. Ask the assistant for a reminder; it waits for your yes.</span></label>
-      <label for="t2"><b>Stock and reorder</b><span>What is on the shelf, when to reorder and from whom. An automation tells you when stock runs low.</span></label>
-      <label for="t3"><b>Field service log</b><span>Today&rsquo;s visits for each technician, filled in on the phone at the door, even without a signal.</span></label>
-      <label for="t4"><b>Production board</b><span>Every order, its stage and its due date, for the whole floor. Print the order sheet from your own data.</span></label>
+      <label for="t1"><i class="prog"></i><b>Client follow-ups</b><span>Every client, the next step and when to follow up. Ask the assistant for a reminder; it waits for your yes.</span></label>
+      <label for="t2"><i class="prog"></i><b>Stock and reorder</b><span>What is on the shelf, when to reorder and from whom. An automation tells you when stock runs low.</span></label>
+      <label for="t3"><i class="prog"></i><b>Field service log</b><span>Today&rsquo;s visits for each technician, filled in on the phone at the door, even without a signal.</span></label>
+      <label for="t4"><i class="prog"></i><b>Production board</b><span>Every order, its stage and its due date, for the whole floor. Print the order sheet from your own data.</span></label>
     </div>
     <div class="tab-panes">
       <figure class="p1"><div class="frame"><img src="assets/gallery-clients.png" width="960" height="307" alt="Client follow-ups: clients, next step, follow-up date, status and deal value"></div></figure>
@@ -53,27 +83,32 @@
 </div></section>
 
 <section class="band" id="product" style="padding-top:0"><div class="shell">
-  <div class="band-head"><span class="chip">What is inside</span><h2>Everything a small app needs. <span class="dim">In one program, for work that has outgrown a spreadsheet.</span></h2></div>
+  <div data-reveal class="band-head"><span class="chip">What is inside</span><h2>Everything a small app needs. <span class="dim">In one program, for work that has outgrown a spreadsheet.</span></h2></div>
   <div class="bento">
-    <div class="card w2"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 4v16"/></svg></span>
+    <div data-reveal class="card w2"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 4v16"/></svg></span>
       <h3>Build</h3><ul><li><b>Tables</b> with real columns and links between them</li><li><b>Apps</b> with lists, forms and buttons on a canvas</li><li><b>CSV and Excel</b> come in as tables</li></ul></div>
-    <div class="card w2"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg></span>
-      <h3>Automate</h3><ul><li><b>When a row changes</b>, make a reminder, update a table, add a record</li><li><b>Dashboards</b> for the numbers that matter</li><li><b>Print templates</b> for orders and invoices</li></ul></div>
-    <div class="card w2"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6l-8-3z"/></svg></span>
+    <div data-reveal class="card w2"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg></span>
+      <h3>Automate</h3><ul><li><b>When a row changes</b>, make a reminder, update a table, add a record</li><li><b>Dashboards</b> for the numbers that matter</li><li><b>Print templates</b> for orders and invoices</li></ul>
+      <div class="rule" aria-hidden="true"><div class="ru-cell"><span>Brass buttons</span><b class="ru-n"><i>35</i></b></div><div class="ru-line"><i></i></div><div class="ru-out">Reminder: reorder from Gupta Hardware</div></div></div>
+    <div data-reveal class="card w2"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6l-8-3z"/></svg></span>
       <h3>Keep private</h3><ul><li><b>Everything on your computer</b>, works offline</li><li><b>Your own AI key</b> or Ollama</li><li><b>Backups</b>, checked right after they are written</li></ul></div>
-    <div class="card w3"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/></svg></span>
+    <div data-reveal class="card w3"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/></svg></span>
       <h3>An assistant that asks first</h3><p>Ask it to set a reminder or add a record. It shows you exactly what it will create and waits for your yes.</p>
       <div class="art"><img src="assets/assistant.png" width="540" height="300" alt="The assistant proposing a task and waiting for approval" loading="lazy"></div></div>
-    <div class="card w3" id="phone"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg></span>
+    <div data-reveal class="card w3" id="phone"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg></span>
       <h3>Your apps in your pocket</h3><p>Pair your Android phone once. At home it talks to your computer over Wi-Fi; without a signal entries wait; away from home they pass through our cloud, sealed (Hero).</p>
-      <div class="art"><img src="assets/phone.png" width="432" height="460" alt="The phone app listing your apps" loading="lazy" style="max-width:240px;margin:0 auto"></div></div>
+      <div class="art art-phone" aria-hidden="true"><div class="mini-phone"><div class="ph-notch"></div><div class="mp-head"><b>My apps</b><span>4 apps you can use</span></div>
+        <div class="mp-app" style="--i:0"><i style="background:#E9E7FD"></i><div><b>Client follow-ups</b><span>Desktop and phone</span></div><em>Open</em></div>
+        <div class="mp-app" style="--i:1"><i style="background:#E3F4EC"></i><div><b>Stock and reorder</b><span>Desktop and phone</span></div><em>Open</em></div>
+        <div class="mp-app" style="--i:2"><i style="background:#FDEBDD"></i><div><b>Field service log</b><span>Phone</span></div><em>Open</em></div>
+        <div class="mp-app" style="--i:3"><i style="background:#E5EEFB"></i><div><b>Production board</b><span>Desktop</span></div><em>Open</em></div></div></div></div>
   </div>
 </div></section>
 
 <section class="band night" id="data"><div class="shell">
-  <div class="band-head row"><div><span class="chip">Local first</span><h2 style="margin-top:1.2rem">Your data lives on your computer. <span class="dim">Not on ours.</span></h2></div><a class="btn btn-outline" href="security/">Security and privacy &rarr;</a></div>
+  <div data-reveal class="band-head row"><div><span class="chip">Local first</span><h2 style="margin-top:1.2rem">Your data lives on your computer. <span class="dim">Not on ours.</span></h2></div><a class="btn btn-outline" href="security/">Security and privacy &rarr;</a></div>
   <div class="bento">
-    <div class="card w3">
+    <div data-reveal class="card w3">
       <svg class="flow" viewBox="0 0 520 300" role="img" aria-label="Your data stays on your computer. Only your questions go to the AI provider you chose, with your key. Pothipath receives a weekly licence check. Your phone reaches the computer over your Wi-Fi, or sealed through our cloud.">
         <rect x="150" y="105" width="220" height="90" rx="12" fill="#1C1B2B" stroke="#7C74FF"/>
         <text x="260" y="140" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="17" font-weight="600" fill="#F4F3FA">Your computer</text>
@@ -87,15 +122,15 @@
         <text x="425" y="55" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="11.5" fill="#8A8995">licence and updates</text>
         <rect x="175" y="238" width="170" height="52" rx="10" fill="none" stroke="#33324A"/>
         <text x="260" y="268" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="13" font-weight="600" fill="#F4F3FA">Your phone</text>
-        <path d="M190 105 L120 74" stroke="#A8A2FF" stroke-width="1.5" fill="none"/>
+        <path class="flowline" d="M190 105 L120 74" stroke="#A8A2FF" stroke-width="1.5" fill="none"/>
         <text x="12" y="96" font-family="Inter, Arial, sans-serif" font-size="12" fill="#A8A2FF">only what you ask,</text><text x="12" y="111" font-family="Inter, Arial, sans-serif" font-size="12" fill="#A8A2FF">with your key</text>
-        <path d="M330 105 L400 74" stroke="#A8A2FF" stroke-width="1.5" stroke-dasharray="4 4" fill="none"/>
+        <path class="flowline slow" d="M330 105 L400 74" stroke="#A8A2FF" stroke-width="1.5" fill="none"/>
         <text x="410" y="96" font-family="Inter, Arial, sans-serif" font-size="12" fill="#A8A2FF">weekly</text><text x="410" y="111" font-family="Inter, Arial, sans-serif" font-size="12" fill="#A8A2FF">licence check</text>
-        <path d="M260 195 L260 238" stroke="#A8A2FF" stroke-width="1.5" fill="none"/>
+        <path class="flowline" d="M260 195 L260 238" stroke="#A8A2FF" stroke-width="1.5" fill="none"/>
         <text x="270" y="222" font-family="Inter, Arial, sans-serif" font-size="12" fill="#A8A2FF">your Wi-Fi, or sealed via our cloud</text>
       </svg>
     </div>
-    <div class="card w3">
+    <div data-reveal class="card w3">
       <ul style="margin:0">
         <li style="border-top:0"><b>On your computer.</b> Tables, files, apps and automations are stored and run there. It works offline; the licence is checked online once a week.</li>
         <li><b>Your own AI.</b> The assistant uses your key with the provider you choose, or Ollama on your computer. We never see what you ask.</li>
@@ -107,31 +142,31 @@
 </div></section>
 
 <section class="band" id="start"><div class="shell">
-  <div class="band-head"><span class="chip">Your first fifteen minutes</span><h2>Useful the day you install it.</h2></div>
+  <div data-reveal class="band-head"><span class="chip">Your first fifteen minutes</span><h2>Useful the day you install it.</h2></div>
   <div class="steps">
-    <div class="card"><span class="min">Minute 1</span><h3>Install</h3><p>Unpack the download and start <kbd>PA Studio.exe</kbd>. It installs itself; no administrator rights.</p></div>
-    <div class="card"><span class="min">Minute 4</span><h3>Start from your data</h3><p>Bring in a spreadsheet, or start from a template or an empty table.</p></div>
-    <div class="card"><span class="min">Minute 8</span><h3>Make it an app</h3><p>One click gives you a list and a form; arrange the screen the way you work.</p></div>
-    <div class="card"><span class="min">Minute 15</span><h3>Use it on your phone</h3><p>Pair the phone once and add your first entry from your pocket.</p></div>
+    <div data-reveal class="card"><span class="min">Minute 1</span><h3>Install</h3><p>Unpack the download and start <kbd>PA Studio.exe</kbd>. It installs itself; no administrator rights.</p></div>
+    <div data-reveal class="card"><span class="min">Minute 4</span><h3>Start from your data</h3><p>Bring in a spreadsheet, or start from a template or an empty table.</p></div>
+    <div data-reveal class="card"><span class="min">Minute 8</span><h3>Make it an app</h3><p>One click gives you a list and a form; arrange the screen the way you work.</p></div>
+    <div data-reveal class="card"><span class="min">Minute 15</span><h3>Use it on your phone</h3><p>Pair the phone once and add your first entry from your pocket.</p></div>
   </div>
 </div></section>
 
 <section class="band" id="editions" style="padding-top:0"><div class="shell">
-  <div class="band-head center"><span class="chip">Editions</span><h2>Pay once. <span class="dim">Keep it for good.</span></h2></div>
-  <div class="tiers">
-    <div class="tier">
+  <div data-reveal class="band-head center"><span class="chip">Editions</span><h2>Pay once. <span class="dim">Keep it for good.</span></h2></div>
+  <div data-reveal class="tiers">
+    <div data-reveal class="tier">
       <span class="label">To try it</span><h3>Free</h3><div class="amount">{{currency}}0</div>
       <p>Build your first working app and use it on your phone at home.</p>
       <ul><li>25 tables, 10 automations, 3 whiteboards</li><li>The assistant with your own key or Ollama</li><li>New versions a week after paid editions</li></ul>
       <a class="btn btn-outline" href="{{signupUrl}}">Get it free</a>
     </div>
-    <div class="tier main">
+    <div data-reveal class="tier main">
       <span class="label">Recommended</span><h3>Hero</h3><div class="amount">{{heroPrice}} <small>once</small></div>
       <p>One serious workspace with no limits, and your phone wherever you are.</p>
       <ul><li>No limit on tables, automations, whiteboards</li><li>Phone entries away from home</li><li>Updates for 2 years; your version keeps working</li></ul>
       <a class="btn btn-primary" href="{{heroBuy}}">{{heroBuyLabel}}</a>
     </div>
-    <div class="tier">
+    <div data-reveal class="tier">
       <span class="label">For good</span><h3>Super Hero</h3><div class="amount">{{superheroPrice}} <small>once</small></div>
       <p>Everything in Hero, with updates for life and new features first.</p>
       <ul><li>Updates for life</li><li>New features before anyone else</li><li>More cloud automations when they arrive</li></ul>
@@ -140,7 +175,7 @@
   </div>
   <p class="small" style="margin:1.2rem auto 0;text-align:center">Prices in US dollars. Buying today: write to <a href="mailto:{{salesEmail}}">{{salesEmail}}</a> from the address you signed up with; we reply with how to pay and send your licence file. Your data stays as it is.</p>
   <div style="text-align:center">
-  <details class="compare"><summary>Compare every feature</summary>
+  <details data-reveal class="compare"><summary>Compare every feature</summary>
   <div class="editions-wrap" style="text-align:left">
   <table class="editions">
     <thead><tr><th></th><th><span class="name">Free</span></th><th class="col-hero"><span class="name">Hero</span></th><th><span class="name">Super Hero</span></th></tr></thead>
@@ -164,19 +199,19 @@
 </div></section>
 
 <section class="band" id="questions" style="border-top:1px solid var(--line)"><div class="shell qa-grid">
-  <div class="band-head" style="margin:0"><span class="chip">Questions</span><h2>Questions, <span class="dim">answered.</span></h2></div>
+  <div data-reveal class="band-head" style="margin:0"><span class="chip">Questions</span><h2>Questions, <span class="dim">answered.</span></h2></div>
   <div class="faq">
-    <details open><summary>Is it for me?</summary><p>If you want apps and automations shaped to your own work, yes. If you only want a private assistant for notes, money and plans, <a href="https://pothipath.com/">Life OS</a> is the simpler choice.</p></details>
-    <details><summary>Do I need the internet?</summary><p>To activate it, for a licence check at least once a week, and for updates. Everything else works offline.</p></details>
-    <details><summary>Which AI does the assistant use?</summary><p>The one you choose: your own key from an AI provider, or a model on your own computer with Ollama.</p></details>
-    <details><summary>Mac or iPhone?</summary><p>Not yet. Windows 10 and 11 for the program, Android 10 and newer for the phone app.</p></details>
-    <details><summary>What happens after Hero&rsquo;s two years?</summary><p>Your version keeps working with all your data, and security fixes still reach it.</p></details>
-    <details><summary>Will Windows warn me?</summary><p>Yes, once: {{short}} is new and not code-signed yet, so Windows shows "Windows protected your PC". Choose More info, then Run anyway. <a href="docs/#install">The install guide</a> shows each step.</p></details>
+    <details data-reveal open><summary>Is it for me?</summary><p>If you want apps and automations shaped to your own work, yes. If you only want a private assistant for notes, money and plans, <a href="https://pothipath.com/">Life OS</a> is the simpler choice.</p></details>
+    <details data-reveal><summary>Do I need the internet?</summary><p>To activate it, for a licence check at least once a week, and for updates. Everything else works offline.</p></details>
+    <details data-reveal><summary>Which AI does the assistant use?</summary><p>The one you choose: your own key from an AI provider, or a model on your own computer with Ollama.</p></details>
+    <details data-reveal><summary>Mac or iPhone?</summary><p>Not yet. Windows 10 and 11 for the program, Android 10 and newer for the phone app.</p></details>
+    <details data-reveal><summary>What happens after Hero&rsquo;s two years?</summary><p>Your version keeps working with all your data, and security fixes still reach it.</p></details>
+    <details data-reveal><summary>Will Windows warn me?</summary><p>Yes, once: {{short}} is new and not code-signed yet, so Windows shows "Windows protected your PC". Choose More info, then Run anyway. <a href="docs/#install">The install guide</a> shows each step.</p></details>
   </div>
 </div></section>
 
 <section class="band" id="why" style="border-top:1px solid var(--line)"><div class="shell note">
-  <div><span class="chip">Why we made it</span><p class="quote" style="margin-top:1.2rem">We wanted the tools a small team gets, without handing our notes and numbers to somebody else&rsquo;s server.</p></div>
+  <div data-reveal><span class="chip">Why we made it</span><p class="quote" style="margin-top:1.2rem">We wanted the tools a small team gets, without handing our notes and numbers to somebody else&rsquo;s server.</p></div>
   <div>
     <p>{{short}} started as the program we wanted for our own work at Pothipath: our own small apps, kept on our own computer, and on the phone when we are out.</p>
     <p>We sell it the way we would want to buy it. You pay once, it keeps working, and your data never depends on us staying in business.</p>

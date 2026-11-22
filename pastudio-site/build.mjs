@@ -32,6 +32,8 @@ const buy = (label) => {
 // stylesheet under the old name was served stale (seen on 22 Nov 2026)
 const cssText = fs.readFileSync(path.join(here, 'assets', 'site.css'))
 const cssName = `site.${createHash('sha256').update(cssText).digest('hex').slice(0, 10)}.css`
+// the one script (scroll reveals, tabs that move on by themselves); the page works without it
+const jsName = `site.${createHash('sha256').update(fs.readFileSync(path.join(here, 'assets', 'site.js'))).digest('hex').slice(0, 10)}.js`
 
 /** the parts every page shares; `base` is the way back to the site's top from the page ("" or "../") */
 function shared(base, current) {
@@ -46,10 +48,10 @@ function shared(base, current) {
   return {
     head: [
       '<meta charset="utf-8">', '<meta name="viewport" content="width=device-width, initial-scale=1">',
-      `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; base-uri 'none'; form-action 'none'">`,
-      '<meta name="referrer" content="no-referrer">', '<meta name="theme-color" content="#F6F1E7">',
+      `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; img-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; base-uri 'none'; form-action 'none'">`,
+      '<meta name="referrer" content="no-referrer">', '<meta name="theme-color" content="#F7F6F2">',
       `<link rel="preload" href="${base}assets/fonts/Inter-var.woff2" as="font" type="font/woff2" crossorigin>`,
-      `<link rel="stylesheet" href="${base}assets/${cssName}">`, `<link rel="icon" href="${base}assets/icon.svg" type="image/svg+xml">`,
+      `<link rel="stylesheet" href="${base}assets/${cssName}">`, `<script src="${base}assets/${jsName}" defer></script>`, `<link rel="icon" href="${base}assets/icon.svg" type="image/svg+xml">`,
       `<meta property="og:title" content="${esc(cfg.name)}">`, `<meta property="og:description" content="${esc(cfg.tagline)}">`, `<meta property="og:image" content="${esc(cfg.url)}/assets/home.png">`,
     ].join('\n'),
     header: `<header class="top"><div class="shell">
@@ -85,6 +87,7 @@ fs.rmSync(dist, { recursive: true, force: true })
 fs.mkdirSync(dist, { recursive: true })
 fs.cpSync(path.join(here, 'assets'), path.join(dist, 'assets'), { recursive: true })
 fs.renameSync(path.join(dist, 'assets', 'site.css'), path.join(dist, 'assets', cssName))
+fs.renameSync(path.join(dist, 'assets', 'site.js'), path.join(dist, 'assets', jsName))
 render('index.template.html', path.join(dist, 'index.html'), '', 'home')
 render('docs.template.html', path.join(dist, 'docs', 'index.html'), '../', 'docs')
 render('security.template.html', path.join(dist, 'security', 'index.html'), '../', 'security')
