@@ -11,6 +11,7 @@
  *   node scripts/licence/admin.mjs resume <licence id>
  *   node scripts/licence/admin.mjs revoke <licence id> [--key <key id>]
  *   node scripts/licence/admin.mjs release <licence id> <install id>
+ *   node scripts/licence/admin.mjs delete <licence id>                         the licence and all kept for it (also its sign-up address)
  *   node scripts/licence/admin.mjs show <licence id> | list [--limit n]
  *
  * Options: --url <https://...> (default: the address in gateway/deploy.local.json), --admin-key <file>.
@@ -32,7 +33,7 @@ for (let i = 0; i < argv.length; i++) {
 }
 const die = (s) => { console.error(`ERROR: ${s}`); process.exit(1) }
 const [cmd, a1, a2] = pos
-if (!cmd) die('Name a command: create, stamp, plan, updates, suspend, cancel, resume, revoke, release, show, list.')
+if (!cmd) die('Name a command: create, stamp, plan, updates, suspend, cancel, resume, revoke, release, delete, show, list.')
 
 const url = (flags.url ?? (() => { try { return JSON.parse(fs.readFileSync(path.join(root, 'gateway', 'deploy.local.json'), 'utf8')).url } catch { return '' } })()).replace(/\/+$/, '')
 if (!/^https:\/\/[^/]+$/.test(url) && !/^http:\/\/127\.0\.0\.1:\d+$/.test(url)) die('Give the licence service address with --url https://... (or set "url" in gateway/deploy.local.json).')
@@ -53,7 +54,7 @@ switch (cmd) {
     break
   }
   case 'suspend': case 'cancel': body = { cmd, licenceId: need(a1, 'licence'), noticeDays: flags['notice-days'] ? Number(flags['notice-days']) : 0, message: flags.message }; break
-  case 'resume': case 'show': body = { cmd, licenceId: need(a1, 'licence') }; break
+  case 'resume': case 'show': case 'delete': body = { cmd, licenceId: need(a1, 'licence') }; break
   case 'revoke': body = { cmd, licenceId: need(a1, 'licence'), keyId: flags.key }; break
   case 'release': body = { cmd, licenceId: need(a1, 'licence'), installId: need(a2, 'install id') }; break
   case 'list': body = { cmd, limit: flags.limit ? Number(flags.limit) : undefined }; break
