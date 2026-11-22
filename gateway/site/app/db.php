@@ -57,6 +57,10 @@ final class GwDb
             'CREATE TABLE IF NOT EXISTS lic_checkins (id VARCHAR(24) NOT NULL PRIMARY KEY, at BIGINT NOT NULL, licence_id VARCHAR(40) NULL, install_id VARCHAR(48) NOT NULL, version VARCHAR(40) NOT NULL, outcome VARCHAR(12) NOT NULL)' . $end,
             'CREATE INDEX lic_checkins_licence ON lic_checkins (licence_id, at)',
             'CREATE INDEX lic_checkins_at ON lic_checkins (at)',
+            // sign-up (signup.php): one licence per address; a mailed link only as its SHA-256
+            'CREATE TABLE IF NOT EXISTS lic_signups (email VARCHAR(254) NOT NULL PRIMARY KEY, licence_id VARCHAR(40) NOT NULL, created_at BIGINT NOT NULL, last_issued_at BIGINT NOT NULL)' . $end,
+            'CREATE TABLE IF NOT EXISTS lic_signup_links (token_hash VARCHAR(64) NOT NULL PRIMARY KEY, email VARCHAR(254) NOT NULL, created_at BIGINT NOT NULL, used_at BIGINT NULL)' . $end,
+            'CREATE INDEX lic_signup_links_email ON lic_signup_links (email, created_at)',
             'CREATE TABLE IF NOT EXISTS lic_audit (id VARCHAR(24) NOT NULL PRIMARY KEY, at BIGINT NOT NULL, admin VARCHAR(40) NOT NULL, command VARCHAR(20) NOT NULL, licence_id VARCHAR(40) NULL, details TEXT NULL)' . $end,
         ];
     }

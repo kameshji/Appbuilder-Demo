@@ -18,6 +18,15 @@ return [
     // licence checks a minute: per address, and per install key
     'rate_licence_address' => 30,
     'rate_licence_key' => 10,
+    // sign-up for the Free edition (app/signup.php): off until the owner opens it
+    'signup' => false,
+    'mail_from' => 'licences@example.com',
+    'download_url' => 'https://example.com/download',
+    'privacy_url' => '',
+    'terms_url' => '',
+    'signup_rate_address' => 5,
+    'signup_rate_email' => 3,
+    'signup_daily_limit' => 500,
     // plans that may use the gateway, with their amounts
     'plans' => [
         'personal-hero' => ['cloudFlows' => 8],

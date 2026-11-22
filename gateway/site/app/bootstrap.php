@@ -10,7 +10,7 @@
  *   POST   /v1/devices           the computer adds a phone: { publicKey, name }
  *   DELETE /v1/devices/{id}      the computer removes a phone
  *   the mailbox (part G2): app/mail.php
- *   the licence service (D90): app/licensing.php (/v1/licence/check, /v1/admin)
+ *   the licence service (D90): app/licensing.php (/v1/licence/check, /v1/admin); sign-up pages: app/signup.php (/signup)
  *
  * Every call except health carries four headers: X-Ab-Device, X-Ab-Time (seconds), X-Ab-Nonce, X-Ab-Signature. The
  * signature is Ed25519, by the device's own key, over the lines
@@ -29,6 +29,7 @@ require __DIR__ . '/db.php';
 require __DIR__ . '/licence.php';
 require __DIR__ . '/mail.php';
 require __DIR__ . '/licensing.php';
+require __DIR__ . '/signup.php';
 
 const GW_TIME_WINDOW_MS = 300000;
 const GW_ANSWER_MAX_AGE_MS = 900000;
@@ -105,9 +106,10 @@ function gw_public_key($v): ?string
  * Counts one request in a bucket and says whether the bucket is over its limit this minute. Two requests at the same
  * instant may be counted as one: the limit is a brake, not an account.
  */
-function gw_over_limit(GwDb $db, string $bucket, int $limit, int $now, bool $count = true): bool
+function gw_over_limit(GwDb $db, string $bucket, int $limit, int $now, bool $count = true, int $windowMs = 60000): bool
 {
-    $window = intdiv($now, 60000);
+    // the start of the window in milliseconds (a minute unless the caller names another length)
+    $window = intdiv($now, $windowMs) * $windowMs;
     $row = $db->one('SELECT window_start, hits FROM gw_rate WHERE bucket = ?', [$bucket]);
     $hits = $row && (int) $row['window_start'] === $window ? (int) $row['hits'] : 0;
     if ($count) {
@@ -131,7 +133,7 @@ function gw_cleanup(GwDb $db, array $config, int $now): array
     return [
         'mail' => gw_mail_expire($db, $config, $now),
         'nonces' => $db->run('DELETE FROM gw_nonces WHERE seen_at < ?', [$now - 3 * GW_TIME_WINDOW_MS])->rowCount(),
-        'rate' => $db->run('DELETE FROM gw_rate WHERE window_start < ?', [intdiv($now, 60000) - 60])->rowCount(),
+        'rate' => $db->run('DELETE FROM gw_rate WHERE window_start < ?', [$now - 2 * 86400000])->rowCount(),
         'log' => $db->run('DELETE FROM gw_log WHERE at < ?', [$now - 30 * 86400000])->rowCount(),
         // a licence whose last answer ran out 30 days ago is gone with its devices (plan, O-H5)
         'devices' => $db->run('DELETE FROM gw_devices WHERE licence_id IN (SELECT licence_id FROM gw_licences WHERE valid_until < ?)', [$now - 30 * 86400000])->rowCount(),
@@ -248,7 +250,7 @@ function gw_route(GwDb $db, array $config, array $req, int $now, array &$seen): 
         return [200, $out];
     }
 
-    $licensing = gl_route($db, $config, $req, $now, $seen);
+    $licensing = gl_route($db, $config, $req, $now, $seen) ?? gs_route($db, $config, $req, $now, $seen);
     if ($licensing !== null) return $licensing;
 
     if ($path === '/v1/register' && $m === 'POST') {
@@ -409,7 +411,8 @@ function gw_serve(string $configPath): void
         $code = 'internal';
         $out = ['error' => ['code' => 'internal', 'message' => 'The gateway could not handle this request.']];
     }
-    $text = json_encode($out, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    $raw = $out instanceof GwRaw ? $out : null;
+    $text = $raw ? $raw->body : json_encode($out, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
     if ($db && $req['path'] !== '/v1/health') {
         try {
             if ($status >= 400 && $seen['licence'] === null) gw_over_limit($db, 'a:' . $req['address'], PHP_INT_MAX, $now);
@@ -421,7 +424,8 @@ function gw_serve(string $configPath): void
         }
     }
     http_response_code($status);
-    header('Content-Type: application/json; charset=utf-8');
+    header('Content-Type: ' . ($raw ? $raw->type : 'application/json; charset=utf-8'));
+    foreach ($raw ? $raw->headers : [] as $h) header($h);
     header('Cache-Control: no-store');
     header('X-Content-Type-Options: nosniff');
     echo $text;

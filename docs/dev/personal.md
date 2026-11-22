@@ -164,7 +164,13 @@ Checked:
 | `keygen.mjs` and `admin.mjs` on a throw-away settings file and PHP's own server: keys written, a second run refused, a licence made, its file accepted against the written public key | run by hand, 22 Nov 2026 | as described |
 | On the host (MariaDB): a licence made by an admin command with a throw-away key, checked active, a wrong key refused, then deleted; the header passes; the throw-away key is gone afterwards | `node scripts/gateway/host-check.mjs` (only while the host has no signing key of its own) | 11 of 11 |
 
-Not done: the owner's own keys (his step), the sign-up page, the app taking the licence file, payments.
+### Sign-up for the Free edition
+
+`gateway/site/app/signup.php`: `/signup` asks for an e-mail address and agreement, mails a link (once, 24 hours), and the link's page gives the licence file (`personal-licence.json`, Free) and the program's download link (`download_url`). One licence per address: signing up again gives a new file for the same licence and the earlier file stops working. Limits: 5 sign-ups an hour per network address, 3 links a day per e-mail address, 500 a day in all. A hidden field catches simple robots; there is no CAPTCHA. Off until the owner sets `'signup' => true` with `'mail_from'` (an address of his domain, so that mail is not marked as spam) in `gateway/config.local.php`. Deleting a licence (`admin.mjs delete`) also deletes its address.
+
+Checked: `server/core/cloud/signup.php.test.ts` (7 tests; mail written to files): the form and its content policy, closed sign-up, link to licence file to an active check, a used or old link refused, the same address again, robots and wrong input, the limits, deletion. Deployed: `/signup` answers 404 on the host (closed). **Not checked: a real e-mail from the host** (the owner's first sign-up is that check), the texts of the terms and privacy notice (placeholders until a lawyer writes them: `privacy_url`, `terms_url`).
+
+Not done: the owner's own keys (his step), the app taking the licence file, payments.
 
 ## Cloud sync in the phone app (plan part G3)
 

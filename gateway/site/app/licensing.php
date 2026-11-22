@@ -293,7 +293,10 @@ function gl_admin(GwDb $db, array $config, array $req, int $now, array &$seen): 
         case 'delete':
             $l = $need();
             $db->transaction(function () use ($db, $l) {
-                foreach (['lic_checkins', 'lic_installs', 'lic_keys', 'lic_licences'] as $t) $db->run("DELETE FROM $t WHERE licence_id = ?", [$l['licence_id']]);
+                // with the sign-up of this licence: its address and the links mailed to it
+                $email = $db->one('SELECT email FROM lic_signups WHERE licence_id = ?', [$l['licence_id']]);
+                if ($email) $db->run('DELETE FROM lic_signup_links WHERE email = ?', [$email['email']]);
+                foreach (['lic_signups', 'lic_checkins', 'lic_installs', 'lic_keys', 'lic_licences'] as $t) $db->run("DELETE FROM $t WHERE licence_id = ?", [$l['licence_id']]);
             });
             return $out('delete', $l['licence_id'], [], ['deleted' => true]);
         case 'show':
