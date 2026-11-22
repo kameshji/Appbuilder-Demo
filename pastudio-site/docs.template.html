@@ -2,34 +2,34 @@
 <html lang="en">
 <head>
 {{head}}
-<title>Docs · {{name}}</title>
-<meta name="description" content="How to install, activate and use {{name}}.">
+<title>Docs · {{short}} by Pothipath</title>
+<meta name="description" content="How to install, activate and use {{short}}.">
 <link rel="canonical" href="{{url}}/docs/">
 </head>
 <body>
 {{header}}
-<main class="wrap docs">
-  <aside aria-label="Docs">
-    <h4>Start here</h4>
+<main class="shell docs">
+  <nav aria-label="Docs">
+    <span class="label">Start here</span>
     <a href="#start">Getting started</a>
     <a href="#install">Install on Windows</a>
     <a href="#licence">Your licence</a>
-    <h4>Using it</h4>
+    <span class="label">Using it</span>
     <a href="#tasks">Tasks and notes</a>
     <a href="#tables">Tables and apps</a>
     <a href="#automations">Automations</a>
     <a href="#assistant">The assistant</a>
     <a href="#phone">The phone app</a>
-    <h4>Looking after it</h4>
+    <span class="label">Looking after it</span>
     <a href="#updates">Updates</a>
     <a href="#backups">Backups and moving</a>
     <a href="#remove">Removing it</a>
     <a href="#help">Getting help</a>
-  </aside>
+  </nav>
   <article>
-    <span class="eyebrow">Docs</span>
-    <h1>{{short}} docs</h1>
-    <p>Everything you need to install {{short}} and get going. More guides are on their way; sections marked <i>coming</i> are being written.</p>
+    <span class="label">Docs</span>
+    <h1>Using {{short}}</h1>
+    <p class="lead">How to install it and get going. More guides are being written; their sections say so.</p>
 
     <h2 id="start">Getting started</h2>
     <ol>
@@ -44,26 +44,26 @@
       <li>Right-click the downloaded ZIP file, choose <b>Extract All…</b>, then <b>Extract</b>.</li>
       <li>Open the new folder and double-click <kbd>Appbuilder Personal.exe</kbd>.</li>
       <li>Windows shows <b>"Windows protected your PC"</b>, because {{short}} is not code-signed yet. Choose <b>More info</b>, check the app name, then <b>Run anyway</b>.</li>
-      <li>Choose <b>Install</b>. {{short}} copies itself to your user folder and adds itself to the Start menu and desktop. No administrator rights are needed.</li>
+      <li>Choose <b>Install</b>. {{short}} copies itself to your user folder and adds itself to the Start menu and the desktop. No administrator rights are needed.</li>
     </ol>
     <p>Afterwards you can delete the ZIP file and the unpacked folder.</p>
 
     <h2 id="licence">Your licence</h2>
-    <p>At the first start, {{short}} asks for your licence file. Choose <b>Choose your licence file</b> and pick <kbd>personal-licence.json</kbd>, usually in your Downloads folder. The licence is checked online once, then at least once a week.</p>
+    <p>At the first start {{short}} asks for your licence file. Choose <b>Choose your licence file</b> and pick <kbd>personal-licence.json</kbd>, usually in your Downloads folder. The licence is checked online once, then at least once a week.</p>
     <p>After an upgrade you get a new licence file: open <b>Settings › Edition › New licence file</b> and choose it.</p>
 
     <h2 id="tasks">Tasks and notes</h2>
-    <div class="soon">Coming: planning your day, reminders, finding notes.</div>
+    <p class="pending">Being written: planning your day, reminders, finding notes.</p>
 
     <h2 id="tables">Tables and apps</h2>
-    <div class="soon">Coming: making a table, importing a spreadsheet, turning a table into an app.</div>
+    <p class="pending">Being written: making a table, bringing in a spreadsheet, turning a table into an app.</p>
 
     <h2 id="automations">Automations</h2>
-    <div class="soon">Coming: your first automation, what it can do, seeing what ran.</div>
+    <p class="pending">Being written: your first automation, what it can do, seeing what ran.</p>
 
     <h2 id="assistant">The assistant</h2>
     <p>The assistant uses the AI you choose: your own key from an AI provider, or a model running on your computer with Ollama. Set it up on the <b>Assistant</b> page.</p>
-    <div class="soon">Coming: getting a key, using Ollama, what the assistant may do.</div>
+    <p class="pending">Being written: getting a key, using Ollama, what the assistant may do.</p>
 
     <h2 id="phone">The phone app</h2>
     <ol>
@@ -73,13 +73,13 @@
     </ol>
 
     <h2 id="updates">Updates</h2>
-    <p>{{short}} checks for a new version twice a day. A strip under the top bar tells you; <b>Settings › Updates</b> shows what is new. Choose <b>Download the update</b>, then <b>Restart and update</b>. Your data is not touched, and the version before stays on your computer until the next update.</p>
+    <p>{{short}} checks for a new version twice a day. A strip under the top bar tells you, and <b>Settings › Updates</b> shows what is new. Choose <b>Download the update</b>, then <b>Restart and update</b>. Your data is not touched, and the version before stays on your computer until the next update.</p>
 
     <h2 id="backups">Backups and moving to a new computer</h2>
-    <div class="soon">Coming: making and restoring a backup, moving to a new computer.</div>
+    <p class="pending">Being written: making and restoring a backup, moving to a new computer.</p>
 
     <h2 id="remove">Removing it</h2>
-    <p>Open <b>Settings › Apps › Installed apps</b> in Windows, find {{short}} and choose <b>Uninstall</b>. Your data stays in your user folder; delete it yourself if you want it gone.</p>
+    <p>Open <b>Settings › Apps › Installed apps</b> in Windows, find Appbuilder Personal and choose <b>Uninstall</b>. Your data stays in your user folder; delete it yourself if you want it gone.</p>
 
     <h2 id="help">Getting help</h2>
     <p>{{helpLine}}</p>

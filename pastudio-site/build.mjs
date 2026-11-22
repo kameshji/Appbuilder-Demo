@@ -34,22 +34,24 @@ function shared(base, current) {
     link('docs/', 'Docs', 'docs'),
     cfg.privacyUrl ? `<a href="${esc(cfg.privacyUrl)}">Privacy notice</a>` : (warnings.add('privacyUrl: the privacy notice (a lawyer writes it)'), ''),
     cfg.termsUrl ? `<a href="${esc(cfg.termsUrl)}">Terms</a>` : (warnings.add('termsUrl: the terms (a lawyer writes them)'), ''),
-    unset(cfg.salesEmail) ? '' : `<a href="mailto:${esc(cfg.salesEmail)}">Contact</a>`,
+    unset(cfg.salesEmail) ? '' : `<a href="mailto:${esc(cfg.salesEmail)}">${esc(cfg.salesEmail)}</a>`,
+    '<a href="https://pothipath.com/">pothipath.com</a>',
   ].filter(Boolean).join('')
   return {
     head: [
       '<meta charset="utf-8">', '<meta name="viewport" content="width=device-width, initial-scale=1">',
-      `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">`,
-      '<meta name="referrer" content="no-referrer">', '<meta name="theme-color" content="#4f46e5">',
+      `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; base-uri 'none'; form-action 'none'">`,
+      '<meta name="referrer" content="no-referrer">', '<meta name="theme-color" content="#F6F1E7">',
+      `<link rel="preload" href="${base}assets/fonts/Fraunces-var.woff2" as="font" type="font/woff2" crossorigin>`,
       `<link rel="stylesheet" href="${base}assets/site.css">`, `<link rel="icon" href="${base}assets/icon.svg" type="image/svg+xml">`,
       `<meta property="og:title" content="${esc(cfg.name)}">`, `<meta property="og:description" content="${esc(cfg.tagline)}">`, `<meta property="og:image" content="${esc(cfg.url)}/assets/home.png">`,
     ].join('\n'),
-    header: `<header class="top"><div class="wrap">
-  <a class="logo" href="${base || './'}"><span class="mark">PA</span><span class="long">Pothipath <span class="light">PA Studio</span></span><span class="shortname">PA Studio</span></a>
-  <nav class="links" aria-label="Site">${link('#features', 'Features')}${link('#phone', 'Phone')}${link('#pricing', 'Pricing')}${link('docs/', 'Docs', 'docs')}</nav>
-  <a class="btn primary small" href="${esc(cfg.signupUrl)}">Get it free</a>
+    header: `<header class="top"><div class="shell">
+  <a class="brand" href="${base || './'}"><b>PA Studio</b><span>by Pothipath</span></a>
+  <nav aria-label="Site">${link('#product', 'The product')}${link('#editions', 'Editions')}${link('docs/', 'Docs', 'docs')}</nav>
+  <a class="btn btn-primary" href="${esc(cfg.signupUrl)}">Get it free</a>
 </div></header>`,
-    footer: `<footer><div class="wrap"><div>&copy; ${new Date().getFullYear()} Pothipath &middot; ${esc(cfg.name)}</div><div>${footerLinks}</div></div></footer>`,
+    footer: `<footer><div class="shell"><div>&copy; ${new Date().getFullYear()} Pothipath Studio &middot; ${esc(cfg.name)} ${esc(cfg.version)}</div><div>${footerLinks}</div></div></footer>`,
   }
 }
 
@@ -60,6 +62,7 @@ const values = {
   version: esc(cfg.version), currency: esc(cfg.currency ?? ''),
   heroPrice: price('hero', 'Hero'), superheroPrice: price('superhero', 'Super Hero'), priceNote: 'One-time price, no subscription',
   heroBuy: esc(hero.href), heroBuyLabel: esc(hero.label), superheroBuy: esc(superhero.href), superheroBuyLabel: esc(superhero.label),
+  salesEmail: esc(cfg.salesEmail),
   helpLine: unset(cfg.salesEmail) ? 'Write to us at the address in your sign-up e-mail.' : `Write to us at <a href="mailto:${esc(cfg.salesEmail)}">${esc(cfg.salesEmail)}</a>.`,
 }
 function render(template, out, base, current) {

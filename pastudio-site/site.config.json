@@ -2,7 +2,7 @@
   "_comment": "Everything the owner is likely to change on the Pothipath PA Studio page. Then: node pastudio-site/build.mjs (and deploy.mjs to put it online).",
   "name": "Pothipath PA Studio",
   "short": "PA Studio",
-  "tagline": "Your personal assistant and app builder, on your own computer.",
+  "tagline": "Everything you keep track of, on your own computer.",
   "url": "https://pastudio.pothipath.com",
   "signupUrl": "https://cloud.pothipath.com/signup",
   "salesEmail": "hello@pothipath.com",

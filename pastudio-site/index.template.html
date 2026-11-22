@@ -2,155 +2,136 @@
 <html lang="en">
 <head>
 {{head}}
-<title>{{name}}: your personal assistant and app builder, on your own computer</title>
-<meta name="description" content="{{name}} keeps your tasks, notes, tables and small business apps on your own computer, with an AI assistant on your own key and a phone app for when you are out. Free to start, pay once to upgrade.">
+<title>{{short}} by Pothipath: everything you keep track of, on your own computer</title>
+<meta name="description" content="{{short}} is one Windows program for the lists, notes and small apps a one-person business runs on. It keeps them on your computer, does routine steps for you, and shows them on your Android phone. Free to start; Hero is {{heroPrice}} once.">
 <link rel="canonical" href="{{url}}/">
 </head>
 <body>
 {{header}}
 <main>
-<div class="hero center">
-  <div class="wrap">
-    <span class="eyebrow"><span class="dot"></span>New: version {{version}} for Windows and Android</span>
-    <h1>Your work, your apps, <span class="hl">your computer</span></h1>
-    <p class="lead">{{short}} is a personal assistant and app builder in one. Keep tasks, notes and tables together, build the small apps your work needs, let routine steps run by themselves, and take it all on your phone. Your data stays with you.</p>
-    <div class="ctas"><a class="btn primary" href="{{signupUrl}}">Get {{short}} free</a><a class="btn ghost" href="#pricing">See the editions</a></div>
-    <div class="trust"><span>Free to start</span><span>Pay once, no subscription</span><span>Works offline</span></div>
-    <div class="stage">
-      <div class="window"><div class="bar"><i></i><i></i><i></i><b>{{short}}</b></div><img src="assets/home.png" width="1064" height="524" alt="{{short}}: the home page with apps, tables, whiteboards and the assistant"></div>
-      <div class="float f1"><span class="ico">✓</span><div>Reminder made for Mehta Traders<small>an automation just ran</small></div></div>
-      <div class="float f2"><span class="ico">AI</span><div>"Which orders are late?"<small>asked about your own tables</small></div></div>
-    </div>
-  </div>
+
+<section class="hero"><div class="shell">
+  <span class="label">A Pothipath Studio product</span>
+  <h1 class="display">Everything you keep track of, on your own computer.</h1>
+  <p class="lead">{{short}} is one program for the lists, notes and small apps a one-person business runs on. It keeps them on your Windows computer, does the routine steps for you, and shows them on your Android phone.</p>
+  <div class="actions"><a class="btn btn-primary" href="{{signupUrl}}">Get the free edition</a><a class="btn btn-text" href="#editions">See what Hero adds &rarr;</a></div>
+  <div class="facts"><span><b>Free</b> to start</span><span><b>{{heroPrice}}</b> once for Hero</span><span><b>Windows</b> 10 and 11, <b>Android</b> 10+</span><span><b>Works offline</b></span></div>
+</div></section>
+
+<div class="shell">
+  <figure class="plate"><img src="assets/home.png" width="1064" height="524" alt="The {{short}} home page: the menu on the left, three ways to start an app, and a recent app">
+  </figure>
+  <figcaption><span class="no">Plate I</span>The home page. Start an app from scratch, from one of your tables, or from a package someone shared with you.</figcaption>
 </div>
 
-<section id="features" class="tinted"><div class="wrap">
-  <div class="center"><span class="eyebrow">What it does</span><h2>One calm place for everything you keep track of</h2><p class="sub">Start with a to-do list. Grow into tables, apps and automations when you need them, without writing code.</p></div>
-  <div class="grid">
-    <div class="card"><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3 8-8"/><path d="M20 12v6a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9"/></svg></div><h3>Tasks and notes</h3><p>Plan your day, write things down, and find any note again in seconds.</p></div>
-    <div class="card"><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 4v16"/></svg></div><h3>Tables and apps</h3><p>Customers, orders, stock, expenses. Keep them in tables and turn them into simple apps with lists and forms.</p></div>
-    <div class="card"><div class="icon warm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg></div><h3>Automations</h3><p>When a row changes, make a reminder, update another table or add a record. The busywork runs by itself.</p></div>
-    <div class="card"><div class="icon warm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.8L20 10l-5 3.6L16.2 20 12 16.6 7.8 20 9 13.6 4 10l6.1-1.2z"/></svg></div><h3>An assistant that knows your work</h3><p>Ask about your own notes and tables, and let it prepare entries. It asks you before it changes anything.</p></div>
-    <div class="card"><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></div><h3>Whiteboards</h3><p>Sketch ideas, plans and diagrams on an open canvas, right next to your data.</p></div>
-    <div class="card"><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg></div><h3>Clipboard and browser</h3><p>Keep what you copy when you choose to, and browse the web inside the app with separate profiles.</p></div>
-  </div>
-</div></section>
-
-<section id="how"><div class="wrap">
-  <div class="center"><span class="eyebrow">Getting started</span><h2>Up and running in five minutes</h2><p class="sub">No server to set up, no account in somebody else's cloud. Just your computer.</p></div>
-  <div class="steps">
-    <div class="step"><h3>Sign up free</h3><p>Give your e-mail address. The link we send gives you your licence file and the download.</p></div>
-    <div class="step"><h3>Install</h3><p>Unpack the download and start it. It installs itself for you, no administrator rights needed.</p></div>
-    <div class="step"><h3>Make it yours</h3><p>Choose your licence file, then add your first task, table or app. Pair your phone when you like.</p></div>
-  </div>
-</div></section>
-
-<section id="private" class="dark"><div class="wrap two">
-  <div>
-    <span class="eyebrow">Your data</span>
-    <h2>It stays on your computer</h2>
-    <p class="sub">Your tables, files, automations and their processing run on your own computer, not on someone else's server.</p>
-    <ul class="ticks">
-      <li>Works without the internet. The licence is checked online once a week.</li>
-      <li>The assistant uses your own key from the AI provider you choose, or a model on your own computer (Ollama). We never see your prompts.</li>
-      <li>Cloud features in Hero and Super Hero stay off until you switch each one on.</li>
-      <li>Backups of everything, checked right after they are written.</li>
+<section class="folio" id="product"><div class="shell">
+  <div class="folio-head"><span class="label">01 &nbsp;What it holds</span><h2>Six things most people keep in six different places.</h2></div>
+  <div class="split">
+    <p class="lead">Small work runs on small tools: a notes app, a spreadsheet, a to-do list, a folder of screenshots, a browser full of tabs. {{short}} puts them in one place that knows about all of them.</p>
+    <ul class="list">
+      <li><span class="n">i</span><div><b>Tasks and notes</b><span>Plan the day and find any note again by searching.</span></div></li>
+      <li><span class="n">ii</span><div><b>Tables and apps</b><span>Customers, orders, stock, expenses. Each table can become a small app with a list and a form.</span></div></li>
+      <li><span class="n">iii</span><div><b>Automations</b><span>When a row changes, make a reminder, update another table or add a record.</span></div></li>
+      <li><span class="n">iv</span><div><b>An assistant</b><span>Ask about your own notes and tables; it prepares entries and asks before it changes anything.</span></div></li>
+      <li><span class="n">v</span><div><b>Whiteboards</b><span>Sketch a plan or a diagram next to the data it is about.</span></div></li>
+      <li><span class="n">vi</span><div><b>Clipboard and browser</b><span>Keep what you copy when you choose to, and browse inside the program with separate profiles.</span></div></li>
     </ul>
   </div>
-  <div class="panel">
-    <h3>What we do keep</h3>
-    <p>Your e-mail address, to send you your licence and messages about it. And a weekly licence check: your licence number, the version you use, and whether the check passed.</p>
-    <p style="margin-bottom:0">Nothing from your tables, notes or files.</p>
+</div></section>
+
+<section class="folio paper" id="phone"><div class="shell">
+  <div class="folio-head"><span class="label">02 &nbsp;On your phone</span><h2>The apps you build, in your pocket.</h2></div>
+  <div class="split flip">
+    <div>
+      <p class="lead">Pair your Android phone once. What you made on the computer opens on the phone: run your apps, tick off tasks, add entries.</p>
+      <ul class="list">
+        <li><span class="n">i</span><div><b>At home</b><span>The phone talks straight to your computer over your Wi-Fi. Every edition.</span></div></li>
+        <li><span class="n">ii</span><div><b>Away from home</b><span>Entries go sealed through our cloud and reach your computer when it is on. Only your own devices can open them. Hero and Super Hero.</span></div></li>
+        <li><span class="n">iii</span><div><b>Without a signal</b><span>Entries wait on the phone and are sent when it can.</span></div></li>
+      </ul>
+    </div>
+    <figure><div class="plate" style="max-width:300px;margin-left:auto"><img src="assets/phone.png" width="432" height="460" alt="The phone app listing your apps"></div>
+      <figcaption style="max-width:300px;margin-left:auto"><span class="no">Plate II</span>The phone app. Building stays on the computer, so nothing is changed by a stray tap.</figcaption></figure>
   </div>
 </div></section>
 
-<section id="phone" class="tinted"><div class="wrap two">
-  <div>
-    <span class="eyebrow">On your phone</span>
-    <h2>Your apps in your pocket</h2>
-    <p class="sub">Pair your Android phone once. The apps, tasks and notes you made on the computer open on the phone, wherever you are.</p>
-    <ul class="ticks">
-      <li>At home it talks straight to your computer over your Wi-Fi.</li>
-      <li>Away from home, entries travel sealed through our cloud and reach your computer when it is on. Only your devices can open them. <span class="badge">Hero and Super Hero</span></li>
-      <li>Entries made without a connection wait on the phone and are sent later.</li>
-      <li>Building stays on the computer, so nothing gets changed by accident.</li>
+<section class="folio" id="data"><div class="shell">
+  <div class="folio-head"><span class="label">03 &nbsp;Your data</span><h2>It lives on your computer, not on ours.</h2></div>
+  <div class="three">
+    <div><span class="label">On your computer</span><h3>Data and processing</h3><p>Tables, files and automations are stored and run on your own computer. It works without the internet; the licence is checked online once a week.</p></div>
+    <div><span class="label">Your own AI</span><h3>Your key, your model</h3><p>The assistant uses a key from the AI provider you choose, or a model running on your computer with Ollama. We never see what you ask it.</p></div>
+    <div><span class="label">What we keep</span><h3>Very little</h3><p>Your e-mail address, to send your licence. A weekly check of your licence number and version. Nothing from your tables, notes or files.</p></div>
+  </div>
+  <figure style="margin-top:clamp(3rem,2rem + 3vw,5rem)"><div class="plate" style="max-width:760px"><img src="assets/edition.png" width="730" height="415" alt="Settings, Edition, in the Free edition: 25 tables, 10 automations, 3 whiteboards; data stays on this device"></div>
+    <figcaption style="max-width:760px"><span class="no">Plate III</span>Settings &rsaquo; Edition in the Free edition. The limits are stated in the program itself, along with where your data is kept.</figcaption></figure>
+</div></section>
+
+<section class="folio paper" id="editions"><div class="shell">
+  <div class="folio-head"><span class="label">04 &nbsp;Editions</span><h2>Pay once. No subscription.</h2></div>
+  <div class="editions-wrap">
+  <table class="editions">
+    <thead><tr><th></th>
+      <th><span class="name">Free</span><span class="price">{{currency}}0</span></th>
+      <th class="col-hero"><span class="name">Hero</span><span class="price">{{heroPrice}} <small>once</small></span></th>
+      <th><span class="name">Super Hero</span><span class="price">{{superheroPrice}} <small>once</small></span></th></tr></thead>
+    <tbody>
+      <tr><th>Tables</th><td>25</td><td class="col-hero">No limit</td><td>No limit</td></tr>
+      <tr><th>Automations</th><td>10</td><td class="col-hero">No limit</td><td>No limit</td></tr>
+      <tr><th>Whiteboards</th><td>3</td><td class="col-hero">No limit</td><td>No limit</td></tr>
+      <tr><th>Assistant with your own key or Ollama</th><td>Yes</td><td class="col-hero">Yes</td><td>Yes</td></tr>
+      <tr><th>Phone app at home</th><td>Yes</td><td class="col-hero">Yes</td><td>Yes</td></tr>
+      <tr><th>Phone entries away from home</th><td>&mdash;</td><td class="col-hero">Yes</td><td>Yes</td></tr>
+      <tr><th>Automations that run in the cloud</th><td>&mdash;</td><td class="col-hero"><span class="soon">8, coming</span></td><td><span class="soon">40, coming</span></td></tr>
+      <tr><th>Cloud backup</th><td>&mdash;</td><td class="col-hero"><span class="soon">Coming</span></td><td><span class="soon">Coming</span></td></tr>
+      <tr><th>New versions</th><td>A week after the paid editions</td><td class="col-hero">For 2 years, then your version keeps working</td><td>For life, and new features first</td></tr>
+      <tr><th>Security fixes</th><td>Always</td><td class="col-hero">Always</td><td>Always</td></tr>
+    </tbody>
+    <tfoot><tr><td></td><td><a href="{{signupUrl}}">Get it free</a></td><td class="col-hero"><a href="{{heroBuy}}">{{heroBuyLabel}}</a></td><td><a href="{{superheroBuy}}">{{superheroBuyLabel}}</a></td></tr></tfoot>
+  </table>
+  </div>
+  <p class="buyline"><b>How buying works.</b> Write to <a href="mailto:{{salesEmail}}">{{salesEmail}}</a> from the address you signed up with and say which edition you want. We reply with how to pay, then send your new licence file. Your data stays as it is.</p>
+  <p class="small">Prices in US dollars. One licence is for one person on one computer. Features marked "coming" reach Hero and Super Hero as free updates.</p>
+</div></section>
+
+<section class="folio" id="why"><div class="shell">
+  <div class="folio-head"><span class="label">05 &nbsp;Why we made it</span><h2>A note from the studio.</h2></div>
+  <div class="split">
+    <p class="quote">We wanted the tools a small team gets, without handing our notes and numbers to somebody else's server.</p>
+    <div>
+      <p>{{short}} started as the program we wanted for our own work at Pothipath: one place for the lists, notes and small apps that keep a studio running, kept on our own computer, and on the phone when we are out.</p>
+      <p>We sell it the way we would want to buy it. You pay once, it keeps working, and your data never depends on us staying in business.</p>
+      <p class="sign"><b>Pothipath Studio</b>, Bhopal</p>
+    </div>
+  </div>
+</div></section>
+
+<section class="folio paper" id="install"><div class="shell">
+  <div class="folio-head"><span class="label">06 &nbsp;Installing</span><h2>Five minutes, and one question from Windows.</h2></div>
+  <div class="split">
+    <ul class="list">
+      <li><span class="n">i</span><div><b>Sign up</b><span>Give your e-mail address. The link we send gives you your licence file and the download (about 280 MB).</span></div></li>
+      <li><span class="n">ii</span><div><b>Install</b><span>Unpack the ZIP and start <kbd>Appbuilder Personal.exe</kbd>. It installs itself for you; no administrator rights.</span></div></li>
+      <li><span class="n">iii</span><div><b>Choose your licence file</b><span>Create your sign-in, choose the file, and you are in.</span></div></li>
     </ul>
-  </div>
-  <div class="phone"><div class="screen"><img src="assets/phone.png" width="432" height="460" alt="The phone app showing your apps"></div></div>
-</div></section>
-
-<section id="pricing"><div class="wrap">
-  <div class="center"><span class="eyebrow">Editions</span><h2>Pay once. Keep it for good.</h2><p class="sub">No subscription. Start free and upgrade when you need more. An upgrade is a new licence file; your data stays as it is.</p></div>
-  <div class="plans">
-    <div class="plan">
-      <h3>Free</h3><div class="for">To try it, and for small needs</div>
-      <div class="price">{{currency}}0</div><div class="once">Free for good</div>
-      <ul class="ticks">
-        <li>25 tables, 10 automations, 3 whiteboards</li>
-        <li>Tasks, notes, clipboard, browser</li>
-        <li>AI assistant with your own key or Ollama</li>
-        <li>Phone app at home</li>
-        <li>New versions a week after the paid editions</li>
-      </ul>
-      <a class="btn ghost" href="{{signupUrl}}">Get it free</a>
-    </div>
-    <div class="plan best">
-      <span class="ribbon">Recommended</span>
-      <h3>Hero</h3><div class="for">For your work, without limits</div>
-      <div class="price">{{heroPrice}}</div><div class="once">{{priceNote}}</div>
-      <ul class="ticks">
-        <li>No limit on tables, automations or whiteboards</li>
-        <li>Phone entries away from home, through our cloud</li>
-        <li>8 automations that run in the cloud while your computer is off <span class="badge">Coming</span></li>
-        <li>Cloud backup <span class="badge">Coming</span></li>
-        <li>Updates for 2 years; your version keeps working after that</li>
-      </ul>
-      <a class="btn primary" href="{{heroBuy}}">{{heroBuyLabel}}</a>
-    </div>
-    <div class="plan">
-      <h3>Super Hero</h3><div class="for">Everything, for life</div>
-      <div class="price">{{superheroPrice}}</div><div class="once">{{priceNote}}</div>
-      <ul class="ticks">
-        <li>Everything in Hero</li>
-        <li>40 cloud automations <span class="badge">Coming</span></li>
-        <li>10% off everything in the templates marketplace <span class="badge">Coming</span></li>
-        <li>New features first</li>
-        <li>Updates for life</li>
-      </ul>
-      <a class="btn ghost" href="{{superheroBuy}}">{{superheroBuyLabel}}</a>
-    </div>
-  </div>
-  <p class="fine">Security fixes reach every edition at once. One licence is for one person on one computer.</p>
-</div></section>
-
-<section id="install" class="tinted"><div class="wrap two">
-  <div>
-    <span class="eyebrow">Before you install</span>
-    <h2>One thing Windows will ask</h2>
-    <p class="sub">{{short}} is new and not code-signed yet, so Windows does not recognise it the first time. That is expected.</p>
-    <a class="btn ghost" href="docs/#install">Read the install guide</a>
-  </div>
-  <div class="note"><b>"Windows protected your PC"</b><br>Choose <b>More info</b>, check that the app is <b>Appbuilder Personal.exe</b>, then <b>Run anyway</b>. Windows asks only once. Download {{short}} only from the link in your sign-up e-mail.</div>
-</div></section>
-
-<section id="faq"><div class="wrap">
-  <div class="center"><span class="eyebrow">Questions</span><h2>Good to know</h2></div>
-  <div class="faq">
-    <details><summary>Do I need the internet?</summary><p>Only to activate it, for a licence check at least once a week, and for updates. Everything else works offline.</p></details>
-    <details><summary>Which AI does the assistant use?</summary><p>The one you choose. Enter your own key from an AI provider, or run a model on your own computer with Ollama. You pay the provider directly, if at all; {{short}} adds no charge.</p></details>
-    <details><summary>Is there a Mac or iPhone version?</summary><p>Not yet. {{short}} runs on Windows 10 and 11, and the phone app on Android 10 and newer.</p></details>
-    <details><summary>What happens after Hero's two years of updates?</summary><p>Your version keeps working, with all your data, and security fixes still reach it. New features need Super Hero.</p></details>
-    <details><summary>How do I move to a new computer?</summary><p>Make a backup, install {{short}} on the new computer, restore the backup and choose your licence file again. One licence is for one computer at a time.</p></details>
-    <details><summary>Why does the program say "Appbuilder Personal"?</summary><p>That is its name inside version {{version}}. An update renames it to {{short}}.</p></details>
+    <div class="warning"><span class="label">Before you start</span><p><b>Windows will say "Windows protected your PC".</b> {{short}} is new and not code-signed yet, so Windows does not recognise it. Choose <b>More info</b>, check the name is <kbd>Appbuilder Personal.exe</kbd>, then <b>Run anyway</b>. It asks only once.</p><p class="small" style="margin:0">Download {{short}} only from the link in your sign-up e-mail. The program is still called Appbuilder Personal inside version {{version}}; an update renames it. <a href="docs/#install">The full install guide</a></p></div>
   </div>
 </div></section>
 
-<section style="padding-top:0"><div class="wrap">
-  <div class="final">
-    <h2>Give your work a home of its own</h2>
-    <p>Start free today. Upgrade once, when you are ready.</p>
-    <div class="ctas"><a class="btn warm" href="{{signupUrl}}">Get {{short}} free</a><a class="btn ghost" href="docs/">Read the docs</a></div>
+<section class="folio" id="questions"><div class="shell">
+  <div class="folio-head"><span class="label">07 &nbsp;Questions</span><h2>Asked before buying.</h2></div>
+  <div class="qa">
+    <div><h3>Do I need the internet?</h3><p>To activate it, for a licence check at least once a week, and for updates. Everything else works offline.</p></div>
+    <div><h3>Which AI does the assistant use?</h3><p>The one you choose: your own key from an AI provider, or a model on your own computer with Ollama. You pay the provider directly, if at all.</p></div>
+    <div><h3>Mac or iPhone?</h3><p>Not yet. Windows 10 and 11 for the program, Android 10 and newer for the phone app.</p></div>
+    <div><h3>What happens after Hero's two years?</h3><p>Your version keeps working with all your data, and security fixes still reach it. New features need Super Hero.</p></div>
+    <div><h3>A new computer?</h3><p>Make a backup, install {{short}} on the new computer, restore the backup and choose your licence file again.</p></div>
   </div>
+</div></section>
+
+<section class="closing"><div class="shell">
+  <span class="label">Start today</span>
+  <h2 style="margin:1.2rem 0 1.4rem">Begin with the free edition. Upgrade once, when you need more.</h2>
+  <div class="actions"><a class="btn btn-primary" href="{{signupUrl}}">Get the free edition</a><a class="btn btn-text" href="docs/">Read the docs &rarr;</a></div>
 </div></section>
 </main>
 {{footer}}
