@@ -72,6 +72,20 @@ fs.copyFileSync(path.join(root, 'package-lock.json'), path.join(appDir, 'package
 say('[3/6] production dependencies (npm ci --omit=dev)')
 execFileSync('npm', ['ci', '--omit=dev', '--ignore-scripts', '--no-audit', '--no-fund', '--prefer-offline', '--loglevel=error'], { cwd: appDir, stdio: 'inherit', shell: true })
 fs.rmSync(path.join(appDir, 'package-lock.json'), { force: true })
+// npm links a package that lives in the project (the whiteboard's stub, a "file:" dependency) instead of copying it.
+// A release holds no links (every file is listed and signed, release.ts): each link becomes a copy of what it points at.
+const replaceLinks = (dir) => {
+  for (const d of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, d.name)
+    if (d.isSymbolicLink()) {
+      const target = path.resolve(dir, fs.readlinkSync(p))
+      if (!target.startsWith(appDir + path.sep)) die(`A dependency links outside the program folder: ${p} -> ${target}`)
+      fs.rmSync(p, { recursive: true, force: true })
+      fs.cpSync(target, p, { recursive: true, dereference: true })
+    } else if (d.isDirectory()) replaceLinks(p)
+  }
+}
+replaceLinks(path.join(appDir, 'node_modules'))
 
 say(`[4/6] PostgreSQL programs (${pgVersion})`)
 const pgOut = path.join(appDir, 'desktop', 'vendor', 'pgsql')
