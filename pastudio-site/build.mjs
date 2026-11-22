@@ -54,7 +54,7 @@ function shared(base, current) {
     ].join('\n'),
     header: `<header class="top"><div class="shell">
   <a class="brand" href="${base || './'}"><b>PA Studio</b><span>by Pothipath</span></a>
-  <nav aria-label="Site">${link('#product', 'The product')}${link('#editions', 'Editions')}${link('docs/', 'Docs', 'docs')}</nav>
+  <nav aria-label="Site">${link('#outcomes', 'The product')}${link('#editions', 'Editions')}${link('security/', 'Security', 'security')}${link('docs/', 'Docs', 'docs')}</nav>
   <a class="btn btn-primary" href="${esc(cfg.signupUrl)}">Get it free</a>
 </div></header>`,
     footer: `<footer><div class="shell"><div>&copy; ${new Date().getFullYear()} Pothipath Studio &middot; ${esc(cfg.name)} ${esc(cfg.version)}</div><div>${footerLinks}</div></div></footer>`,
@@ -87,7 +87,8 @@ fs.cpSync(path.join(here, 'assets'), path.join(dist, 'assets'), { recursive: tru
 fs.renameSync(path.join(dist, 'assets', 'site.css'), path.join(dist, 'assets', cssName))
 render('index.template.html', path.join(dist, 'index.html'), '', 'home')
 render('docs.template.html', path.join(dist, 'docs', 'index.html'), '../', 'docs')
+render('security.template.html', path.join(dist, 'security', 'index.html'), '../', 'security')
 fs.writeFileSync(path.join(dist, 'robots.txt'), `User-agent: *\nAllow: /\nSitemap: ${values.url}/sitemap.xml\n`)
-fs.writeFileSync(path.join(dist, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${values.url}/</loc></url><url><loc>${values.url}/docs/</loc></url></urlset>\n`)
-console.log(`Built ${dist} (index.html, docs/index.html)`)
+fs.writeFileSync(path.join(dist, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${values.url}/</loc></url><url><loc>${values.url}/docs/</loc></url><url><loc>${values.url}/security/</loc></url></urlset>\n`)
+console.log(`Built ${dist} (index.html, docs/index.html, security/index.html)`)
 for (const w of warnings) console.log(`  still to set in site.config.json: ${w}`)

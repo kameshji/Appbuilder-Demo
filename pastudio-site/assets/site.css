@@ -149,3 +149,54 @@ kbd { font: 500 .85em ui-monospace, SFMono-Regular, Consolas, monospace; backgro
   .top .btn { margin-left: auto }
   .brand span { display: none }
 }
+
+/* ---- product-first layout (v3) ---- */
+.hero-grid { display: grid; grid-template-columns: 1fr 1.05fr; gap: clamp(2rem, 1rem + 3vw, 4rem); align-items: center }
+.hero-grid h1 { font-size: clamp(2.8rem, 1.6rem + 4.2vw, 5rem); max-width: 12ch }
+.stage { position: relative; padding-bottom: 3.5rem }
+.stage .plate.desk { transform: translateX(0) }
+.stage .plate.pocket { position: absolute; right: -1rem; bottom: 0; width: 34%; min-width: 150px; padding: 6px; border-radius: 16px; box-shadow: 0 18px 40px rgba(20, 26, 46, .18) }
+.stage .plate.pocket img { border-radius: 11px }
+.outcomes { display: grid; grid-template-columns: repeat(3, 1fr); gap: clamp(1.5rem, 1rem + 2vw, 3rem) }
+.outcome .plate { margin-bottom: 1.2rem; height: 15rem; overflow: hidden; display: flex; align-items: flex-start; justify-content: center }
+.outcome .plate img { width: 100%; height: auto }
+.outcome .plate.tall img { width: 62% }
+.outcome h3 { margin: .4rem 0 .5rem }
+.outcome p { font-size: 1rem }
+.flow { width: 100%; height: auto; display: block; margin-top: .5rem }
+.first15 { display: grid; grid-template-columns: repeat(4, 1fr); border-top: 1px solid var(--ink) }
+.first15 > div { padding: 1.4rem 1.4rem 0 0 }
+.first15 > div + div { padding-left: 1.4rem; border-left: 1px solid var(--line) }
+.first15 .min { font: 600 .75rem/1 var(--text); letter-spacing: .16em; text-transform: uppercase; color: var(--accent) }
+.first15 h3 { margin: .8rem 0 .4rem; font-size: 1.25rem }
+.first15 p { font-size: .98rem; margin: 0 }
+.tiers { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.25rem; align-items: stretch }
+.tier { display: flex; flex-direction: column; background: var(--paper); border: 1px solid var(--sepia); border-radius: 10px; padding: 1.8rem }
+.tier.main { border: 2px solid var(--accent) }
+.tier .label { margin-bottom: .9rem }
+.tier h3 { font-size: 1.9rem }
+.tier .amount { font: 600 1.15rem/1.3 var(--text); color: var(--ink); margin: .35rem 0 1rem }
+.tier .amount small { font-weight: 400; color: var(--ink-quiet) }
+.tier p { font-size: 1rem }
+.tier ul { margin: 0 0 1.5rem; padding-left: 1.1rem; color: var(--ink-soft); font-size: .98rem; flex: 1 }
+.tier ul li { margin: .3rem 0 }
+.tier .btn { text-align: center }
+.tier .btn-outline { border: 1px solid var(--ink); color: var(--ink); background: transparent }
+.tier .btn-outline:hover { background: var(--ink); color: var(--paper) }
+details.compare { margin-top: 2.5rem; border-top: 1px solid var(--line); padding-top: 1.2rem }
+details.compare summary { cursor: pointer; font: 600 1rem/1.4 var(--text); color: var(--accent); list-style: none }
+details.compare summary::-webkit-details-marker { display: none }
+details.compare summary:before { content: "+ " }
+details.compare[open] summary:before { content: "\2212  " }
+details.compare .editions-wrap { margin-top: 1.5rem }
+.trust-list { list-style: none; padding: 0; margin: 0; border-top: 1px solid var(--line) }
+.trust-list li { padding: 1rem 0; border-bottom: 1px solid var(--line); color: var(--ink-soft) }
+.trust-list b { color: var(--ink) }
+@media (max-width: 960px) {
+  .hero-grid, .outcomes, .tiers { grid-template-columns: 1fr }
+  .first15 { grid-template-columns: 1fr 1fr }
+  .first15 > div:nth-child(3) { padding-left: 0; border-left: 0 }
+  .stage .plate.pocket { right: 0 }
+  .outcome .plate { height: auto }
+}
+@media (max-width: 600px) { .first15 { grid-template-columns: 1fr } .first15 > div + div { padding-left: 0; border-left: 0; border-top: 1px solid var(--line) } }

@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+{{head}}
+<title>Security and privacy · {{short}} by Pothipath</title>
+<meta name="description" content="Where your data lives in {{short}}, what reaches Pothipath, how updates and the phone are protected, and what is not done yet.">
+<link rel="canonical" href="{{url}}/security/">
+</head>
+<body>
+{{header}}
+<main class="shell docs">
+  <nav aria-label="On this page">
+    <span class="label">On this page</span>
+    <a href="#where">Where your data lives</a>
+    <a href="#reaches-us">What reaches Pothipath</a>
+    <a href="#ai">The assistant and your AI</a>
+    <a href="#browser">The built-in browser</a>
+    <a href="#phone">Your phone</a>
+    <a href="#updates">Updates</a>
+    <a href="#backups">Backups</a>
+    <a href="#not-yet">What is not done yet</a>
+    <a href="#contact">Questions and requests</a>
+  </nav>
+  <article>
+    <span class="label">Security and privacy</span>
+    <h1>What happens to your data</h1>
+    <p class="lead">{{short}} is built so that your work does not depend on our servers. This page says plainly what stays with you, what reaches us, and what we have not done yet.</p>
+
+    <h2 id="where">Where your data lives</h2>
+    <p>Your tables, files, apps, automations and their processing are stored and run on your own Windows computer, in your own user folder. The database runs on your computer and accepts connections from your computer only. Removing the program keeps your data; you delete it yourself if you want it gone.</p>
+
+    <h2 id="reaches-us">What reaches Pothipath</h2>
+    <ul>
+      <li><b>Your e-mail address</b>, when you sign up, to send you your licence file and messages about it.</li>
+      <li><b>A licence check</b> at least once a week: your licence number, an id for this installation, the version you use, and whether the check passed. Nothing from your tables, notes or files.</li>
+      <li><b>Update checks</b>: your copy asks our server whether a newer version exists.</li>
+      <li><b>Phone entries away from home</b> (Hero and Super Hero, only after you switch it on): they pass through our server sealed with a key that only your computer and your phone hold. We cannot read them.</li>
+    </ul>
+
+    <h2 id="ai">The assistant and your AI</h2>
+    <p>The assistant talks to the AI provider you choose, with your own key, or to a model on your computer with Ollama. Your questions and what the assistant reads to answer them go to that provider only, never to us. Before the assistant changes anything (a task, a row, an automation) it shows you what it will do and waits for your yes.</p>
+
+    <h2 id="browser">The built-in browser</h2>
+    <p>Each browser profile keeps its own cookies and sign-ins, separate from the others and from {{short}} itself. {{short}} does not store your passwords and does not read or automate the pages of a social profile. The assistant is refused any tab of a social profile; that rule is enforced by the program, not left to the AI's instructions.</p>
+
+    <h2 id="phone">Your phone</h2>
+    <ul>
+      <li>The phone is paired once, with a code shown on your computer. It accepts only your computer's own certificate, so another computer on the network cannot pretend to be yours.</li>
+      <li>The phone can use your apps but not change how they are built.</li>
+      <li>Remove a phone on the computer and it loses access at once. Its keys are kept in the phone's secure key store.</li>
+    </ul>
+
+    <h2 id="updates">Updates</h2>
+    <p>Every release is signed with our release key. Your copy installs an update only when the signature matches a key it already trusts and every file matches the list that was signed. The version before stays on your computer until the next update.</p>
+
+    <h2 id="backups">Backups</h2>
+    <p>{{short}} backs up your whole workspace and checks each backup right after writing it: every file against its checksum, every table counted again. A backup can be restored on the same or a new computer.</p>
+
+    <h2 id="not-yet">What is not done yet</h2>
+    <ul>
+      <li>The Windows program is <b>not code-signed</b> yet, so Windows warns about it the first time.</li>
+      <li>{{short}} has <b>not had an independent security review</b> yet. We will say so here when it has.</li>
+      <li>Our privacy notice and terms are being written by a lawyer. Until then, this page describes what the product does.</li>
+    </ul>
+
+    <h2 id="contact">Questions and requests</h2>
+    <p>To ask what we hold about you, or to have your sign-up address and licence deleted, write to <a href="mailto:{{salesEmail}}">{{salesEmail}}</a>.</p>
+  </article>
+</main>
+{{footer}}
+</body>
+</html>
