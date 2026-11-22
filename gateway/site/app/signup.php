@@ -1,6 +1,6 @@
 <?php
 /**
- * Sign-up for Appbuilder Personal Free (decision D90): a person gives an e-mail address, confirms it with the link
+ * Sign-up for PA Studio Free (decision D90): a person gives an e-mail address, confirms it with the link
  * that is mailed to them, and gets their licence file and the download link.
  *
  *   GET  /signup                 the form
@@ -36,7 +36,7 @@ function gs_h(string $s): string
 function gs_page(int $status, string $title, string $body): array
 {
     $html = '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
-        . '<meta name="robots" content="noindex"><title>' . gs_h($title) . ' · Appbuilder Personal</title><style>'
+        . '<meta name="robots" content="noindex"><title>' . gs_h($title) . ' · PA Studio</title><style>'
         . 'body{font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;margin:0;background:#f6f7f9;color:#1d232b}'
         . 'main{max-width:32rem;margin:3rem auto;padding:2rem;background:#fff;border-radius:12px;box-shadow:0 1px 3px rgba(0,0,0,.08)}'
         . 'h1{font-size:1.4rem;margin:0 0 1rem}label{display:block;font-weight:600;margin:1rem 0 .3rem}'
@@ -57,7 +57,7 @@ function gs_form(array $config, string $note = ''): array
     $links = $privacy || $terms
         ? 'I agree to the ' . ($terms ? '<a href="' . gs_h($terms) . '">terms</a>' : 'terms') . ' and have read the ' . ($privacy ? '<a href="' . gs_h($privacy) . '">privacy notice</a>' : 'privacy notice') . '.'
         : 'I agree that my e-mail address is kept to send me my licence and messages about it.';
-    return gs_page(200, 'Get Appbuilder Personal Free', ($note ? '<p>' . gs_h($note) . '</p>' : '')
+    return gs_page(200, 'Get PA Studio Free', ($note ? '<p>' . gs_h($note) . '</p>' : '')
         . '<p>Enter your e-mail address. We send you a link; it gives you your licence file and the download.</p>'
         . '<form method="post" action="/signup"><label for="email">E-mail address</label><input id="email" name="email" type="email" required maxlength="254" autocomplete="email">'
         . '<label class="hp" for="website">Leave this empty</label><input class="hp" id="website" name="website" tabindex="-1" autocomplete="off">'
@@ -80,7 +80,7 @@ function gs_send_mail(array $config, string $to, string $subject, string $text):
     }
     $from = is_string($config['mail_from'] ?? null) ? $config['mail_from'] : '';
     if (!filter_var($from, FILTER_VALIDATE_EMAIL)) return false;
-    $headers = ['From' => 'Appbuilder Personal <' . $from . '>', 'Content-Type' => 'text/plain; charset=utf-8', 'MIME-Version' => '1.0'];
+    $headers = ['From' => 'PA Studio <' . $from . '>', 'Content-Type' => 'text/plain; charset=utf-8', 'MIME-Version' => '1.0'];
     return mail($to, '=?UTF-8?B?' . base64_encode($subject) . '?=', $text, $headers, '-f' . $from);
 }
 
@@ -113,8 +113,8 @@ function gs_route(GwDb $db, array $config, array $req, int $now, array &$seen): 
         $db->run('INSERT INTO lic_signup_links (token_hash, email, created_at, used_at) VALUES (?, ?, ?, NULL)', [hash('sha256', $token), $email, $now]);
         gw_over_limit($db, 'sd:' . $day, PHP_INT_MAX, $now, true, 86400000);
         $link = rtrim($config['audience'], '/') . '/signup/confirm?t=' . $token;
-        $ok = gs_send_mail($config, $email, 'Your Appbuilder Personal link',
-            "Hello,\n\nopen this link to get your Appbuilder Personal licence file and the download:\n\n$link\n\nIt works once, for 24 hours. If you did not ask for it, ignore this e-mail: nothing happens.\n");
+        $ok = gs_send_mail($config, $email, 'Your PA Studio link',
+            "Hello,\n\nopen this link to get your PA Studio licence file and the download:\n\n$link\n\nIt works once, for 24 hours. If you did not ask for it, ignore this e-mail: nothing happens.\n");
         if (!$ok) {
             error_log('appbuilder-gateway: signup: the mail could not be handed to the mail server');
             return gs_page(503, 'Something went wrong', '<p>The e-mail could not be sent. Please try again later.</p>');
@@ -128,9 +128,10 @@ function gs_route(GwDb $db, array $config, array $req, int $now, array &$seen): 
         return gs_page(410, 'This link cannot be used', '<p>The link was already used or is older than 24 hours.</p><p><a class="button" href="/signup">Ask for a new link</a></p>');
     }
     if ($path === '/signup/confirm' && $m === 'GET') {
-        return gs_page(200, 'Your licence is ready', '<p>Download your licence file, then the program. When Appbuilder Personal starts for the first time it asks for this file.</p>'
+        return gs_page(200, 'Your licence is ready', '<p>Download your licence file, then the program. When PA Studio starts for the first time it asks for this file.</p>'
             . '<form method="post" action="/signup/confirm"><input type="hidden" name="t" value="' . gs_h($token) . '"><button type="submit">Download my licence file</button></form>'
-            . (is_string($config['download_url'] ?? null) && preg_match('#^https://#', $config['download_url']) ? '<p><a class="button" href="' . gs_h($config['download_url']) . '">Download Appbuilder Personal</a></p>' : '')
+            . (is_string($config['download_url'] ?? null) && preg_match('#^https://#', $config['download_url']) ? '<p><a class="button" href="' . gs_h($config['download_url']) . '">Download PA Studio for Windows</a></p>' : '')
+            . (is_string($config['android_download_url'] ?? null) && preg_match('#^https://#', $config['android_download_url']) ? '<p class="small">The phone app (Android): open this address on your phone: <a href="' . gs_h($config['android_download_url']) . '">' . gs_h($config['android_download_url']) . '</a></p>' : '')
             . '<p class="small">The link works once. Keep the file: you need it again on a new computer.</p>');
     }
     if ($path === '/signup/confirm' && $m === 'POST') {

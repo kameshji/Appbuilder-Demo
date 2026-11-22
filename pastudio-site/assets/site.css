@@ -37,11 +37,11 @@ p { margin: 0 0 1em; max-width: var(--measure); color: var(--ink-soft) }
 /* header */
 .top { position: sticky; top: 0; z-index: 10; background: rgba(246, 241, 231, .94); border-bottom: 1px solid var(--line); backdrop-filter: blur(6px) }
 .top .shell { display: flex; align-items: center; gap: 2rem; height: 4.5rem }
-.brand { display: flex; align-items: baseline; gap: .6rem; color: var(--ink); text-decoration: none }
+.brand { display: flex; align-items: baseline; gap: .6rem; color: var(--ink); text-decoration: none; white-space: nowrap }
 .brand b { font: 400 1.35rem/1 var(--display); font-variation-settings: "opsz" 36, "wght" 520; letter-spacing: -.01em }
 .brand span { font: 600 .68rem/1 var(--text); letter-spacing: .2em; text-transform: uppercase; color: var(--ink-quiet) }
 .top nav { margin-left: auto; display: flex; gap: 1.75rem; font-size: .95rem }
-.top nav a { color: var(--ink); text-decoration: none }
+.top nav a { color: var(--ink); text-decoration: none; white-space: nowrap }
 .top nav a:hover, .top nav a[aria-current] { color: var(--accent) }
 .btn { display: inline-block; font: 600 .95rem/1 var(--text); padding: .95rem 1.35rem; border-radius: 4px; text-decoration: none; white-space: nowrap; border: 1px solid transparent }
 .btn-primary { background: var(--accent); color: var(--paper) }
@@ -142,6 +142,7 @@ kbd { font: 500 .85em ui-monospace, SFMono-Regular, Consolas, monospace; backgro
   .three > div + div { padding-left: 0; border-left: 0; border-top: 1px solid var(--line); margin-top: 1.6rem }
   .docs { grid-template-columns: 1fr } .docs nav { position: static }
   .editions-wrap { overflow-x: auto }
+  .brand span { display: none } .top .shell { gap: 1.25rem } .top nav { gap: 1.25rem }
   table.editions { min-width: 640px }
 }
 @media (max-width: 700px) {

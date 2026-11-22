@@ -22,6 +22,7 @@ return [
     'signup' => false,
     'mail_from' => 'licences@example.com',
     'download_url' => 'https://example.com/download',
+    'android_download_url' => '',   // the phone app's APK, shown on the sign-up page when set
     'privacy_url' => '',
     'terms_url' => '',
     'signup_rate_address' => 5,
