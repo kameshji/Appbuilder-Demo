@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Appbuilder Personal on the phone. One permission: the network (the computer on the home network). -->
+<!-- Appbuilder Personal on the phone. The network (the computer on the home network, the cloud), and installing its
+     own updates (AppUpdate.java: Android asks the person, and installs only an APK signed like this app). -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <!-- allowBackup false and the two rules files: the pairing (the device token) never leaves the phone in a backup or a transfer -->
     <application
@@ -11,6 +13,7 @@
         android:icon="@drawable/icon"
         android:label="@string/app_name"
         android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar"
+        android:networkSecurityConfig="@xml/network"
         android:usesCleartextTraffic="false">
         <activity
             android:name=".MainActivity"

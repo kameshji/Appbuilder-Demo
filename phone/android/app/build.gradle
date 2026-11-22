@@ -4,6 +4,18 @@ plugins {
     id 'com.android.application'
 }
 
+// D91: the release keys the app trusts for its updates (the owner's, scripts/release/release-keys.json) and the
+// update address (-PabUpdateUrl=https://.../updates/personal/android; none: the app does not look for updates).
+// -PabReleaseKeys=<SPKI base64,...> replaces the list: only for test builds of the update check, which sign with a
+// key made for the run
+def releaseKeys = (project.findProperty('abReleaseKeys') ?: new groovy.json.JsonSlurper().parse(rootProject.file('../../scripts/release/release-keys.json')).keys.collect { it.publicKey }.join(',')).toString()
+def updateUrl = (project.findProperty('abUpdateUrl') ?: '').toString()
+// the app signing key of a release: phone/android/keystore.properties (never committed, filled in by the owner):
+//   storeFile=C:/Users/<you>/keys/appbuilder-upload.jks  storePassword=...  keyAlias=appbuilder  keyPassword=...
+def keystoreFile = rootProject.file('keystore.properties')
+def keystore = new Properties()
+if (keystoreFile.exists()) keystoreFile.withInputStream { keystore.load(it) }
+
 android {
     namespace 'com.appbuilder.personal.phone'
     compileSdk 35
@@ -13,8 +25,20 @@ android {
         // 29: the WebView hands over the server's certificate itself (SslCertificate.getX509Certificate)
         minSdk 29
         targetSdk 35
-        versionCode 1
-        versionName '0.9.0'
+        versionCode((project.findProperty('abVersionCode') ?: '1').toString().toInteger())
+        versionName((project.findProperty('abVersionName') ?: '0.9.0').toString())
+        buildConfigField 'String', 'UPDATE_URL', '"' + updateUrl.replace('"', '') + '"'
+        buildConfigField 'String', 'RELEASE_KEYS', '"' + releaseKeys + '"'
+    }
+    signingConfigs {
+        release {
+            if (keystore.getProperty('storeFile')) {
+                storeFile file(keystore.getProperty('storeFile'))
+                storePassword keystore.getProperty('storePassword')
+                keyAlias keystore.getProperty('keyAlias')
+                keyPassword keystore.getProperty('keyPassword')
+            }
+        }
     }
     buildFeatures {
         buildConfig true
@@ -22,6 +46,7 @@ android {
     buildTypes {
         release {
             minifyEnabled false
+            if (keystore.getProperty('storeFile')) signingConfig signingConfigs.release
         }
     }
     compileOptions {

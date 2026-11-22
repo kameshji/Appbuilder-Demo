@@ -65,6 +65,8 @@ public class MainActivity extends Activity {
     /** requests to the cloud gateway: on their own thread, so a slow internet never holds up the computer at home */
     private final ExecutorService cloudIo = Executors.newSingleThreadExecutor();
     private Cloud cloud;
+    /** the update notice (AppUpdate, D91) */
+    private AppUpdate updates;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private Vault vault;
     private WebView web;
@@ -80,12 +82,15 @@ public class MainActivity extends Activity {
         if (BuildConfig.DEBUG) WebView.setWebContentsDebuggingEnabled(true);
         if (vault.paired()) connect();
         else showSetup("");
+        updates = new AppUpdate(this);
+        updates.maybeCheck(BuildConfig.DEBUG && getIntent().getBooleanExtra("checkUpdates", false));
     }
 
     @Override
     protected void onDestroy() {
         io.shutdownNow();
         cloudIo.shutdownNow();
+        if (updates != null) updates.stop();
         if (web != null) web.destroy();
         super.onDestroy();
     }

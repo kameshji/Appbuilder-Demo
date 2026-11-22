@@ -174,6 +174,26 @@ Built on 22 Nov 2026. For the people who use it: `docs/install/windows.md` (also
 
 Not verified: Windows 10; a user profile on another drive or roaming; a computer behind a proxy; an antivirus program holding the files during the swap (the script retries for 10 seconds, then puts the old version back); SmartScreen on a downloaded file (the check starts the unpacked folder directly); a release on the real host (needs the owner's release key).
 
+## Updating the phone app (decision D91)
+
+Built on 22 Nov 2026. For the people who use it: `docs/install/android.md`.
+
+- `Updates.java` (the rules, no Android) and `Ed25519.verify` (new): `android/latest.json` counts only when it is signed by a release key built into the app (`BuildConfig.RELEASE_KEYS`, from `scripts/release/release-keys.json` at build time), is for this app and has a higher version code; a download counts only with its announced size and SHA-256.
+- `AppUpdate.java`: checks at most every 12 hours when the build names an update address (`-PabUpdateUrl`, https; a debug build also takes `http://127.0.0.1` for the emulator check). It shows the notes with Update and Later, asks for Android's "install unknown apps" permission when it is missing, downloads into the app's cache, and hands the APK to Android's installer (`PackageInstaller`). Android installs it only when it is signed with the same app signing key. Events go to the log, tag `AppbuilderUpdate`.
+- New permission: `REQUEST_INSTALL_PACKAGES`. A network configuration allows plain http to 127.0.0.1 in debug builds only.
+- The release (the owner): `phone/android/keystore.properties` (not committed) names his app signing key. Then `node scripts/personal/release-android.mjs --version 1.0.0 --version-code 2 --key <release key> --notes notes.txt --publish` builds the signed APK, checks it with `apksigner`, signs `latest.json` and uploads both to `<remoteDir>/updates/personal/android/`. The version code must go up with every release.
+
+**Google Play Protect** (found in the emulator check): an APK from outside the store gets "App scan recommended. Play Protect hasn't seen this app before", with "Scan app" or "Don't install app". Without a scan, Play Protect refused the update (`INSTALL_FAILED_VERIFICATION_FAILURE`). People will choose "Scan app", which sends the APK to Google. Registering as a developer in Google's Android Developer Console (the owner's step; required for apps outside the store from 2026 in some countries and everywhere in 2027) is what makes the app known to Play Protect.
+
+Checked:
+
+| What | Where | Result |
+|---|---|---|
+| Ed25519 verify against RFC 8032 vectors, changed messages and keys; a manifest signed by the computer's code accepted with its key only; a changed manifest refused; a download only with the announced size and checksum | `phone/android/.../UpdatesTest.java` | 4 of 4 (app unit tests 23 of 23) |
+| On the emulator (Android 15): version 1 shows the notice for version 2 with the notes; without the permission it explains it first; with it the APK is downloaded, checked and handed to Android's installer, which asks, and version 2 is installed; a manifest signed by another key gives no notice; the owner's manifest with another APK is refused | `scripts/exit-check/personal-u2-android.mjs` (the Play Store app, which runs Play Protect, is switched off on the emulator for the run) | 5 of 5 |
+
+Not verified: a release build signed with the owner's key (none exists yet), a real phone, Play Protect's "Scan app" path.
+
 ## The licence service on the host (decision D90)
 
 Built on 22 Nov 2026. `gateway/site/app/licensing.php`, on the same host and database as the gateway.

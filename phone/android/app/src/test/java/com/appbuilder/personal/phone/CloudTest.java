@@ -113,7 +113,8 @@ public class CloudTest {
         String a = CloudCrypto.seal(key, from, to, 3, "{\"x\":1}");
         assertEquals("{\"x\":1}", CloudCrypto.open(key, from, to, 3, a));
         assertNotEquals(a, CloudCrypto.seal(key, from, to, 3, "{\"x\":1}"));
-        assertFalse(a.contains("x"));
+        // the plain text is not in the sealed bytes (the base64url text itself may contain any letter)
+        assertFalse(new String(CloudCrypto.fromB64u(a), java.nio.charset.StandardCharsets.ISO_8859_1).contains("{\"x\":1}"));
         assertArrayEquals(new byte[] { 1, 2, 3 }, CloudCrypto.fromB64u(CloudCrypto.b64u(new byte[] { 1, 2, 3 })));
         for (String bad : new String[] { "", null, "a b", "AQI=", "AQ" + "\n" }) assertNull(String.valueOf(bad), CloudCrypto.fromB64u(bad));
     }

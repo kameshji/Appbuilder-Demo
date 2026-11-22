@@ -8,9 +8,10 @@ import java.security.MessageDigest;
  * offers Ed25519 only from version 13 and the app has no library; checked against the RFC's test vectors and against
  * signatures made by the computer's own code (Ed25519Test).
  *
- * Only what the app needs: the public key of a 32-byte seed, and signing. Verifying is the gateway's job. The
- * arithmetic uses BigInteger and is not constant-time: someone who can measure this phone's processor very closely
- * while it signs could learn about the key. The key only signs requests to the gateway; it opens no data.
+ * Only what the app needs: the public key of a 32-byte seed, signing (requests to the gateway), and verifying (the
+ * owner's signature on an update, Updates.java). The arithmetic uses BigInteger and is not constant-time: someone who
+ * can measure this phone's processor very closely while it signs could learn about the key. The key only signs
+ * requests to the gateway; it opens no data. Verifying uses no secret.
  */
 final class Ed25519 {
     private static final BigInteger P = BigInteger.ONE.shiftLeft(255).subtract(BigInteger.valueOf(19));
@@ -107,6 +108,40 @@ final class Ed25519 {
     static byte[] publicKey(byte[] seed) {
         seedOnly(seed);
         return encode(multiply(secret(sha512(seed)), BASE));
+    }
+
+    /** the point of an encoded public key or R, or null when the bytes are not a point of the curve */
+    private static BigInteger[] decode(byte[] b) {
+        if (b == null || b.length != 32) return null;
+        byte[] c = b.clone();
+        boolean odd = (c[31] & 0x80) != 0;
+        c[31] &= 0x7f;
+        BigInteger y = fromLittle(c, 0, 32);
+        if (y.compareTo(P) >= 0) return null;
+        BigInteger y2 = y.multiply(y).mod(P);
+        BigInteger x2 = y2.subtract(BigInteger.ONE).multiply(D.multiply(y2).add(BigInteger.ONE).modInverse(P)).mod(P);
+        BigInteger x = x2.modPow(P.add(BigInteger.valueOf(3)).shiftRight(3), P);
+        if (!x.multiply(x).subtract(x2).mod(P).equals(BigInteger.ZERO)) x = x.multiply(SQRT_M1).mod(P);
+        if (!x.multiply(x).subtract(x2).mod(P).equals(BigInteger.ZERO)) return null;
+        if (x.signum() == 0 && odd) return null;
+        if (x.testBit(0) != odd) x = P.subtract(x);
+        return new BigInteger[] { x, y, BigInteger.ONE, x.multiply(y).mod(P) };
+    }
+
+    /** is this the signature of this message by the owner of this 32-byte public key (RFC 8032, 5.1.7) */
+    static boolean verify(byte[] publicKey, byte[] message, byte[] signature) {
+        if (signature == null || signature.length != 64 || message == null) return false;
+        BigInteger[] a = decode(publicKey);
+        if (a == null) return false;
+        byte[] r = new byte[32];
+        System.arraycopy(signature, 0, r, 0, 32);
+        if (decode(r) == null) return false;
+        BigInteger s = fromLittle(signature, 32, 32);
+        if (s.compareTo(L) >= 0) return false;
+        BigInteger k = fromLittle(sha512(r, publicKey, message), 0, 64).mod(L);
+        BigInteger[] minusA = { P.subtract(a[0]).mod(P), a[1], a[2], P.subtract(a[3]).mod(P) };
+        // [s]B - [k]A must be R
+        return MessageDigest.isEqual(encode(add(multiply(s, BASE), multiply(k, minusA))), r);
     }
 
     /** the 64-byte signature of a message */
