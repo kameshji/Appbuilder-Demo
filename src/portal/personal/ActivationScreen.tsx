@@ -91,7 +91,7 @@ export function ActivationScreen() {
         <div className="mb-5 flex items-center gap-3">
           <span className="grid size-10 place-items-center rounded-xl bg-primary text-primary-foreground"><Shapes className="size-5" /></span>
           <div>
-            <h1 className="text-lg font-semibold tracking-tight">Activate Appbuilder Personal</h1>
+            <h1 className="text-lg font-semibold tracking-tight">Activate PA Studio</h1>
             <p className="text-xs text-muted-foreground">Your licence is checked online once now. This needs an internet connection.</p>
           </div>
         </div>

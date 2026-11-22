@@ -986,3 +986,11 @@ table rebuilds its indexes (1,000,000 rows: 17 s); deleted rows take space until
 
 **Consequences.** The release key and the app signing key are the owner's; losing either means no more updates for copies already out (a phone app signed with another key cannot update the installed one). Updates are whole ZIPs (about 175 MB), not differences. The first start is slower (the copy). Windows SmartScreen warns about the unsigned program at its first start, and some antivirus programs may too. Not verified: an update on a computer whose user folder is on another drive than the program, Windows 10, a roaming user profile, a computer behind a proxy.
 
+## D92. Appbuilder Personal is sold and shown as PA Studio (Pothipath PA Studio) (Personal, 22 Nov 2026)
+
+**Decision (owner).** The product's public name is PA Studio (full name Pothipath PA Studio, publisher Pothipath Studio), everywhere a person sees it: window, menus, messages, the program file `PA Studio.exe`, shortcuts, Windows' list of installed programs, the phone app, the assistant's description of itself, the download file names, the website. PA Studio is an app builder and automation studio; Life OS on pothipath.com is a separate product.
+
+**Kept on purpose (not seen, or seen only as a folder path):** the user-data folder and the install folder keep the name Appbuilder Personal, so no copy has its data or program moved; the phone pairing certificate keeps its name, so no phone pairs again; the product id inside signed update manifests stays `appbuilder-personal`, which installed copies check. The code and the repository keep the Appbuilder name.
+
+**Consequences.** The updater no longer assumes a program file name: it starts whichever program file the new version brings, and the installer removes shortcuts with the old name. Version 1.0.0's own updater would restart into `Appbuilder Personal.exe`; no 1.0.0 copy was activated (no licence existed on 22 Nov 2026), and only activated copies are offered updates, so no copy is stranded. The renamed program first reaches people as version 1.1.0.
+

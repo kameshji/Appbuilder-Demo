@@ -7,7 +7,7 @@
  *   node scripts/personal/package.mjs --pg <PostgreSQL 16 folder with bin, lib, share> [--out release-personal]
  *        [--stamp <personal-licence.json>] [--licence-url https://...]
  *
- * Result: <out>/Appbuilder Personal/Appbuilder Personal.exe. The copy is the same for every licence except for two
+ * Result: <out>/PA Studio/PA Studio.exe. The copy is the same for every licence except for two
  * small files in resources/app/desktop/licence/: personal-licence.json (the licence stamped into this person's
  * download: `licence-service key stamp <licence> --out ...`) and service.json (the licence service address). Without
  * a stamp the copy starts and stays locked, saying its licence cannot be read.
@@ -32,7 +32,9 @@ const say = (msg) => console.log(msg)
 if (process.platform !== 'win32') die('This script packages the Windows copy and runs on Windows.')
 const pgHome = path.resolve(opt('pg') || process.env.APPBUILDER_PG_HOME || '')
 const out = path.resolve(opt('out') || path.join(root, 'release-personal'))
-const stage = path.join(out, 'Appbuilder Personal')
+// the folder and the program file carry the product's name (PA Studio); the user-data and install folders keep their
+// first name (desktop/install.mjs ROOT_FOLDER)
+const stage = path.join(out, 'PA Studio')
 const appDir = path.join(stage, 'resources', 'app')
 const TOOLS = ['initdb', 'pg_ctl', 'postgres', 'psql', 'createdb', 'pg_isready', 'pg_dump', 'pg_restore']
 if (!fs.existsSync(path.join(root, 'dist', 'index.html'))) die('dist/index.html is missing: run npm run build first.')
@@ -50,7 +52,7 @@ say(`[1/6] Electron -> ${stage}`)
 fs.rmSync(stage, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 })
 fs.mkdirSync(stage, { recursive: true })
 copyDir(electronDist, stage)
-fs.renameSync(path.join(stage, 'electron.exe'), path.join(stage, 'Appbuilder Personal.exe'))
+fs.renameSync(path.join(stage, 'electron.exe'), path.join(stage, 'PA Studio.exe'))
 // Electron's own start page must never run in place of the product
 fs.rmSync(path.join(stage, 'resources', 'default_app.asar'), { force: true })
 
@@ -64,7 +66,7 @@ for (const f of ['main.mjs', 'lib.mjs', 'install.mjs', 'postgres.mjs', 'pg-super
 fs.copyFileSync(path.join(root, 'THIRD-PARTY-NOTICES.md'), path.join(appDir, 'THIRD-PARTY-NOTICES.md'))
 const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'))
 fs.writeFileSync(path.join(appDir, 'package.json'), JSON.stringify({
-  name: 'appbuilder-personal', productName: 'Appbuilder Personal', version: pkg.version, private: true, type: 'module', main: 'desktop/main.mjs',
+  name: 'appbuilder-personal', productName: 'PA Studio', version: pkg.version, private: true, type: 'module', main: 'desktop/main.mjs',
   dependencies: pkg.dependencies, overrides: pkg.overrides, engines: pkg.engines,
 }, null, 2) + '\n')
 fs.copyFileSync(path.join(root, 'package-lock.json'), path.join(appDir, 'package-lock.json'))
@@ -110,7 +112,7 @@ if (url) {
 say('[6/6] done')
 const size = (dir) => { let n = 0; for (const e of fs.readdirSync(dir, { withFileTypes: true, recursive: true })) if (e.isFile()) n += fs.statSync(path.join(e.parentPath ?? e.path, e.name)).size; return n }
 const mb = (n) => `${Math.round(n / 1048576)} MB`
-say(`  ${path.join(stage, 'Appbuilder Personal.exe')}`)
+say(`  ${path.join(stage, 'PA Studio.exe')}`)
 say(`  size: ${mb(size(stage))} (Electron ${mb(size(stage) - size(path.join(stage, 'resources')))}, PostgreSQL ${mb(size(pgOut))}, dependencies ${mb(size(path.join(appDir, 'node_modules')))})`)
 say(`  licence file: ${stamp ? 'included (a copy made for one person)' : 'none: the person chooses the file from the sign-up at first start'}; licence service: ${url ?? 'not set'}`)
 say('  not code-signed: Windows warns at the first start (docs/install/windows.md); next: scripts/personal/release.mjs')

@@ -8,7 +8,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
-import { EXE_NAME, appDir, copyIntoPlace, folderVersion, installRoot, previousDir, psQuote, runsInstalled, swapScript, uninstallEntry, uninstallScript } from './install.mjs'
+import { EXE_NAME, appDir, copyIntoPlace, folderVersion, installRoot, previousDir, programExe, psQuote, runsInstalled, swapScript, uninstallEntry, uninstallScript } from './install.mjs'
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ab-install-'))
 afterAll(() => fs.rmSync(tmp, { recursive: true, force: true }))
@@ -38,7 +38,7 @@ describe('installing and updating Appbuilder Personal on Windows', () => {
     expect(runsInstalled(path.join(tmp, 'APP'), tmp)).toBe(win) // the same folder in another case on Windows
     expect(runsInstalled(path.join(tmp, 'Downloads', 'Appbuilder Personal'), tmp)).toBe(false)
     expect(psQuote("C:\\it's here")).toBe("'C:\\it''s here'")
-    expect(uninstallEntry({ root: tmp, version: '1.0.0' })).toMatchObject({ DisplayName: 'Appbuilder Personal', DisplayVersion: '1.0.0', UninstallString: `"${path.join(tmp, 'app', EXE_NAME)}" --uninstall`, NoModify: 1 })
+    expect(uninstallEntry({ root: tmp, version: '1.0.0' })).toMatchObject({ DisplayName: 'Pothipath PA Studio', DisplayVersion: '1.0.0', UninstallString: `"${path.join(tmp, 'app', EXE_NAME)}" --uninstall`, NoModify: 1 })
   })
 
   it('copying into place: the first time, and again (the one before goes to app.previous)', async () => {
@@ -66,6 +66,19 @@ describe('installing and updating Appbuilder Personal on Windows', () => {
     expect(folderVersion(previousDir(root))).toBe('1.0.0')
     expect(fs.existsSync(staged)).toBe(false)
     expect(fs.readFileSync(log, 'utf8')).toMatch(/installed/)
+  }, 60_000)
+
+  it.skipIf(!win)('the swap moves from the program file name before the rename to the new one, and starts the new one', () => {
+    const root = path.join(tmp, 'root-rename')
+    folder(appDir(root), '1.0.0')
+    fs.renameSync(path.join(appDir(root), EXE_NAME), path.join(appDir(root), 'Appbuilder Personal.exe'))
+    expect(programExe(appDir(root))).toBe(path.join(appDir(root), 'Appbuilder Personal.exe'))
+    const staged = folder(path.join(root, 'updates', 'staged'), '1.1.0')
+    const log = path.join(root, 'update.log')
+    runScript(swapScript({ root, staged, pid: 999999, log }))
+    expect(programExe(appDir(root))).toBe(path.join(appDir(root), 'PA Studio.exe'))
+    expect(fs.readFileSync(log, 'utf8')).toMatch(/installed/)
+    expect(fs.readFileSync(log, 'utf8')).not.toMatch(/no program file/)
   }, 60_000)
 
   it.skipIf(!win)('a swap that cannot move the new version in puts the old one back and starts that', () => {

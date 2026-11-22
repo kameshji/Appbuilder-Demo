@@ -200,3 +200,44 @@ details.compare .editions-wrap { margin-top: 1.5rem }
   .outcome .plate { height: auto }
 }
 @media (max-width: 600px) { .first15 { grid-template-columns: 1fr } .first15 > div + div { padding-left: 0; border-left: 0; border-top: 1px solid var(--line) } }
+
+/* ---- v4: tighter hero, framed screens with depth, icon groups, folded questions ---- */
+.hero { padding: clamp(2.5rem, 1.5rem + 3.5vw, 5rem) 0 clamp(2.5rem, 1.5rem + 3vw, 4rem) }
+.hero h1 { margin: 1rem 0 1.2rem }
+.hero .lead { margin-bottom: 1.6rem }
+.hero .facts { margin-top: 1.8rem }
+.plate { box-shadow: 0 1px 2px rgba(20, 26, 46, .06), 0 22px 50px rgba(20, 26, 46, .12) }
+.stage { perspective: 1800px }
+.stage .plate.desk { transform: rotateY(-7deg) rotateX(2deg); transform-origin: left center }
+.shot { position: relative }
+.callout { position: absolute; border: 2px solid var(--accent); border-radius: 8px; box-shadow: 0 0 0 4px rgba(79, 70, 229, .14); pointer-events: none }
+.callout span { position: absolute; left: 0; top: calc(100% + 6px); white-space: nowrap; font: 600 .72rem/1 var(--text); letter-spacing: .08em; text-transform: uppercase; color: var(--paper); background: var(--accent); padding: .35rem .5rem; border-radius: 3px }
+.callout.above span { top: auto; bottom: calc(100% + 6px) }
+.groups { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; border-top: 1px solid var(--ink) }
+.groups > div { padding: 1.6rem 1.5rem 0 0 }
+.groups > div + div { padding-left: 1.5rem; border-left: 1px solid var(--line) }
+.groups .ico { width: 2.4rem; height: 2.4rem; border-radius: 8px; display: grid; place-items: center; background: rgba(79, 70, 229, .08); color: var(--accent) }
+.groups .ico svg { width: 1.3rem; height: 1.3rem }
+.groups h3 { margin: 1rem 0 .7rem }
+.groups ul { list-style: none; margin: 0; padding: 0 }
+.groups li { padding: .45rem 0; border-top: 1px solid var(--line); font-size: .97rem; color: var(--ink-soft) }
+.groups li b { color: var(--ink); font-weight: 600 }
+.faq details { border-bottom: 1px solid var(--line); padding: 1.2rem 0 }
+.faq details:first-child { border-top: 1px solid var(--line) }
+.faq summary { cursor: pointer; list-style: none; display: flex; justify-content: space-between; gap: 1rem; font: 400 1.25rem/1.3 var(--display); font-variation-settings: "opsz" 36, "wght" 460; color: var(--ink) }
+.faq summary::-webkit-details-marker { display: none }
+.faq summary:after { content: "+"; font: 400 1.4rem/1 var(--text); color: var(--accent) }
+.faq details[open] summary:after { content: "\2212" }
+.faq details p { margin: .8rem 0 0; max-width: 60ch }
+.gallery { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(300px, 1fr); gap: 1.5rem; overflow-x: auto; padding-bottom: 1rem; scroll-snap-type: x mandatory }
+.gallery figure { scroll-snap-align: start }
+.gallery .plate { padding: 8px }
+.gallery h3 { font-size: 1.25rem; margin: 1rem 0 .3rem }
+.gallery p { font-size: .97rem; margin: 0 }
+.top .btn-primary { box-shadow: 0 6px 16px rgba(79, 70, 229, .28) }
+@media (max-width: 960px) {
+  .groups { grid-template-columns: 1fr 1fr }
+  .groups > div:nth-child(3) { padding-left: 0; border-left: 0 }
+  .stage .plate.desk { transform: none }
+}
+@media (max-width: 600px) { .groups { grid-template-columns: 1fr } .groups > div + div { padding-left: 0; border-left: 0; margin-top: 1rem } }

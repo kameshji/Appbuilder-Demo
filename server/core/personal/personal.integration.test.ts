@@ -177,7 +177,7 @@ describe.skipIf(!PG_URL)('Appbuilder Personal: activation, editions, limits, the
     await bad({ licenceId: lic.free.id, installKey: 'abl_' + 'x'.repeat(43) }, /could not be verified/)
     // the hero licence's key with the free licence's id
     await bad({ licenceId: lic.free.id, installKey: lic.hero.key }, /could not be verified/)
-    await bad({ licenceId: lic.suite.id, installKey: lic.suite.key }, /not an Appbuilder Personal licence/)
+    await bad({ licenceId: lic.suite.id, installKey: lic.suite.key }, /not a PA Studio licence/)
     expect(fs.existsSync(path.join(h.tmp, ACTIVATION_FILE_NAME))).toBe(false)
     expect(await personal()).toMatchObject({ activated: false })
     expect((await h.admin.get('/workspace')).status).toBe(403)

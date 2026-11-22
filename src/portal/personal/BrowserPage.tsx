@@ -116,7 +116,7 @@ export function BrowserPage() {
   // leaving the page hides the tabs (they stay open)
   useEffect(() => () => { void shellBrowser()?.call('setBounds', null) }, [])
 
-  if (!shell) return <Empty icon={Globe} title="Browser" description="The browser is part of the Appbuilder Personal desktop app. It is not available when the portal is opened in another browser." />
+  if (!shell) return <Empty icon={Globe} title="Browser" description="The browser is part of the PA Studio desktop app. It is not available when the portal is opened in another browser." />
   if (!state) return <p className="text-sm text-muted-foreground">Loading...</p>
 
   const profileOf = (id: string) => state.profiles.find((p) => p.id === id)

@@ -15,15 +15,32 @@
 import fs from 'node:fs'
 import path from 'node:path'
 
-export const PRODUCT_NAME = 'Appbuilder Personal'
-export const EXE_NAME = 'Appbuilder Personal.exe'
+/** the name people see (window, shortcuts, dialogs) */
+export const PRODUCT_NAME = 'PA Studio'
+/** Windows' list of installed programs */
+export const DISPLAY_NAME = 'Pothipath PA Studio'
+export const PUBLISHER = 'Pothipath Studio'
+/** the program file of this version */
+export const EXE_NAME = 'PA Studio.exe'
+/**
+ * Program files of earlier versions (the product was called Appbuilder Personal up to 1.0.0). An update or an install
+ * starts whichever of these the program folder holds, so a version with another file name can follow.
+ */
+export const EXE_NAMES = [EXE_NAME, 'Appbuilder Personal.exe']
+/** shortcuts made by earlier versions, removed when this one installs */
+export const OLD_SHORTCUT_NAMES = ['Appbuilder Personal.lnk']
+/**
+ * The install folder keeps its first name on purpose: renaming it would move every installed copy. People do not see
+ * it; the shortcuts and Windows' list show PRODUCT_NAME and DISPLAY_NAME.
+ */
+export const ROOT_FOLDER = 'Appbuilder Personal'
 /** the key of the entry in Windows' list of installed programs (per user) */
 export const UNINSTALL_KEY = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\AppbuilderPersonal'
 
 export function installRoot(env = process.env) {
   if (env.APPBUILDER_INSTALL_ROOT) return path.resolve(env.APPBUILDER_INSTALL_ROOT)
   const local = env.LOCALAPPDATA || path.join(env.USERPROFILE || '', 'AppData', 'Local')
-  return path.join(local, 'Programs', PRODUCT_NAME)
+  return path.join(local, 'Programs', ROOT_FOLDER)
 }
 export const appDir = (root) => path.join(root, 'app')
 export const previousDir = (root) => path.join(root, 'app.previous')
@@ -35,6 +52,12 @@ export const runsInstalled = (exeDir, root) => same(exeDir, appDir(root))
 
 /** a PowerShell string literal */
 export const psQuote = (s) => `'${String(s).replace(/'/g, "''")}'`
+
+/** the program file in a program folder (this version's name, or an earlier one), or null */
+export function programExe(dir) {
+  for (const name of EXE_NAMES) if (fs.existsSync(path.join(dir, name))) return path.join(dir, name)
+  return null
+}
 
 /** the version of a program folder (release.json), or null */
 export function folderVersion(dir) {
@@ -61,7 +84,9 @@ export async function copyIntoPlace(from, root) {
     fs.renameSync(target, previousDir(root))
   }
   fs.renameSync(incoming, target)
-  return path.join(target, EXE_NAME)
+  const exe = programExe(target)
+  if (!exe) throw new Error(`No program file (${EXE_NAMES.join(' or ')}) in ${from}.`)
+  return exe
 }
 
 /** the update script: wait for the program, swap the folders, start the new one (or the old one when that failed) */
@@ -84,7 +109,9 @@ export function swapScript({ root, staged, pid, log }) {
     '  try { Retry { Move-Item -LiteralPath $staged -Destination $app } } catch { Say ("the new version could not be moved in: " + $_); Retry { Move-Item -LiteralPath $prev -Destination $app }; throw }',
     '  Say "installed"',
     '} catch { Say ("the update failed; the version before stays: " + $_) }',
-    `Start-Process -FilePath (Join-Path $app ${psQuote(EXE_NAME)})`,
+    // whichever program file the folder in place holds: the new version may have another name than the one before
+    `$exe = @(${EXE_NAMES.map(psQuote).join(', ')}) | ForEach-Object { Join-Path $app $_ } | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1`,
+    'if ($exe) { Start-Process -FilePath $exe } else { Say "no program file to start" }',
     '',
   ].join('\r\n')
 }
@@ -100,9 +127,9 @@ export function uninstallScript({ root, pid }) {
 
 /** the values of the entry in Windows' list of installed programs */
 export function uninstallEntry({ root, version }) {
-  const exe = path.join(appDir(root), EXE_NAME)
+  const exe = programExe(appDir(root)) ?? path.join(appDir(root), EXE_NAME)
   return {
-    DisplayName: PRODUCT_NAME, DisplayVersion: version || '', Publisher: PRODUCT_NAME, InstallLocation: root,
+    DisplayName: DISPLAY_NAME, DisplayVersion: version || '', Publisher: PUBLISHER, InstallLocation: root,
     DisplayIcon: exe, UninstallString: `"${exe}" --uninstall`, NoModify: 1, NoRepair: 1,
   }
 }

@@ -90,7 +90,7 @@ try {
 
   /* ---------------------------------------------------------------- the packaged program, two releases of it */
   // a package from an earlier run is used only when it is complete (a run that stopped half-way leaves Electron alone)
-  const pkgApp = path.join(dirs.pkg, 'Appbuilder Personal', 'resources', 'app')
+  const pkgApp = path.join(dirs.pkg, 'PA Studio', 'resources', 'app')
   const complete = fs.existsSync(path.join(pkgApp, 'desktop', 'vendor', 'pgsql', 'bin', 'postgres.exe')) && fs.existsSync(path.join(pkgApp, 'node_modules')) && fs.existsSync(path.join(pkgApp, 'dist', 'index.html'))
   if (!complete || E.REPACKAGE === '1') {
     log('Packaging (this takes a few minutes) ...')
@@ -101,7 +101,7 @@ try {
   const updates = `http://127.0.0.1:${updPort}`
   const prepare = (dir, version, marker) => {
     fs.rmSync(dir, { recursive: true, force: true })
-    fs.cpSync(path.join(dirs.pkg, 'Appbuilder Personal'), path.join(dir, 'program'), { recursive: true })
+    fs.cpSync(path.join(dirs.pkg, 'PA Studio'), path.join(dir, 'program'), { recursive: true })
     const app = path.join(dir, 'program', 'resources', 'app')
     // this run's licence service and its key, and this run's update address (what package.mjs --licence-url writes)
     fs.writeFileSync(path.join(app, 'desktop', 'licence', 'service.json'), JSON.stringify({ url: gw.base, updates }) + '\n')
@@ -109,7 +109,11 @@ try {
     if (marker) fs.writeFileSync(path.join(app, 'u1-marker.txt'), marker)
     return path.join(dir, 'program')
   }
-  const r1 = buildRelease({ folder: prepare(dirs.rel1, '9.9.0'), version: '9.9.0', trustedKeys: [release.entry], privatePem: release.pem, notes: 'first', outDir: path.join(dirs.rel1, 'out') })
+  // the first version carries the program file name from before the rename (Appbuilder Personal.exe), the second the
+  // new one (PA Studio.exe): the update must move from one to the other
+  const rel1Folder = prepare(dirs.rel1, '9.9.0')
+  fs.renameSync(path.join(rel1Folder, 'PA Studio.exe'), path.join(rel1Folder, 'Appbuilder Personal.exe'))
+  const r1 = buildRelease({ folder: rel1Folder, version: '9.9.0', trustedKeys: [release.entry], privatePem: release.pem, notes: 'first', outDir: path.join(dirs.rel1, 'out') })
   const r2 = buildRelease({ folder: prepare(dirs.rel2, '9.9.1', 'the new version'), version: '9.9.1', trustedKeys: [release.entry], privatePem: release.pem, notes: 'What is new:\n- A test marker file\n- Faster start', outDir: path.join(dirs.rel2, 'out') })
   let served = path.join(dirs.rel2, 'out')
   updServer = http.createServer((req, res) => {
@@ -122,7 +126,7 @@ try {
   await new Promise((r) => updServer.listen(updPort, '127.0.0.1', r))
 
   /* ---------------------------------------------------------------- U1. the ZIP is a whole, signed program */
-  const downloaded = path.join(dirs.downloads, 'Appbuilder Personal')
+  const downloaded = path.join(dirs.downloads, 'PA Studio')
   extractZip(fs.readFileSync(r1.zipFile), downloaded)
   const tree = verifyTree(downloaded)
   const sig = checkSignature(downloaded, readTrustedKeys(downloaded))
@@ -141,7 +145,7 @@ try {
   children.push(first)
   const firstExit = await new Promise((resolve) => { const t = setTimeout(() => resolve('still running'), 180_000); first.once('exit', (c) => { clearTimeout(t); resolve(c) }) })
   const installedExe = path.join(dirs.installRoot, 'app', 'Appbuilder Personal.exe')
-  const shortcut = path.join(dirs.shortcuts, 'Appbuilder Personal.lnk')
+  const shortcut = path.join(dirs.shortcuts, 'PA Studio.lnk')
   const running = await until(async () => { const s = readState(); return s?.origin && s.serverPid && s.pid !== first.pid && pidAlive(s.pid) ? s : null }, 180_000, 1000)
   const runningPath = running ? exePathOf(running.pid) : ''
   record('U2', 'first start offers to install; installed for this Windows user with a shortcut; the installed copy starts by itself',
@@ -226,6 +230,7 @@ try {
   browser.disconnect()
   browser = null
   const after = await until(async () => { const s = readState(); return s?.origin && s.serverPid && s.pid !== oldPid && pidAlive(s.pid) ? s : null }, 240_000, 1000)
+  const renamedRuns = after ? path.basename(exePathOf(after.pid)) : ''
   const swapped = (() => { try { return fs.readFileSync(path.join(dirs.installRoot, 'app', 'resources', 'app', 'u1-marker.txt'), 'utf8').trim() === 'the new version' } catch { return false } })()
   let p5 = null, view5 = null, tables5 = null
   if (after) {
@@ -242,8 +247,8 @@ try {
   const kept = JSON.stringify(tables5 ?? '').includes('KeptU1')
   const previous = (() => { try { return JSON.parse(fs.readFileSync(path.join(dirs.installRoot, 'app.previous', 'release.json'), 'utf8')).version } catch { return null } })()
   record('U5', '"Restart and update": the folders are swapped and the new version starts by itself; data, licence and sign-in kept; the version before kept',
-    !!after && swapped && view5?.current === '9.9.1' && p5?.activated === true && p5?.edition === 'superhero' && table.status === 200 && kept && previous === '9.9.0',
-    `new process: ${!!after}; marker: ${swapped}; version ${view5?.current}; edition ${p5?.edition}; table made: ${table.status} ${table.status === 200 ? '' : JSON.stringify(table.data).slice(0, 120)}, kept: ${kept} (${JSON.stringify(tables5 ?? '').slice(0, 80)}); app.previous ${previous}; log: ${(() => { try { return fs.readFileSync(path.join(dirs.installRoot, 'updates', 'update.log'), 'utf8').trim().split('\n').pop() } catch { return 'none' } })()}`)
+    !!after && renamedRuns === 'PA Studio.exe' && swapped && view5?.current === '9.9.1' && p5?.activated === true && p5?.edition === 'superhero' && table.status === 200 && kept && previous === '9.9.0',
+    `new process: ${!!after} (${renamedRuns}); marker: ${swapped}; version ${view5?.current}; edition ${p5?.edition}; table made: ${table.status} ${table.status === 200 ? '' : JSON.stringify(table.data).slice(0, 120)}, kept: ${kept} (${JSON.stringify(tables5 ?? '').slice(0, 80)}); app.previous ${previous}; log: ${(() => { try { return fs.readFileSync(path.join(dirs.installRoot, 'updates', 'update.log'), 'utf8').trim().split('\n').pop() } catch { return 'none' } })()}`)
 
   /* ---------------------------------------------------------------- U6. an update signed with another key */
   const evil = buildRelease({ folder: prepare(dirs.relEvil, '9.9.2', 'evil'), version: '9.9.2', trustedKeys: [stranger.entry], privatePem: stranger.pem, notes: 'evil', outDir: path.join(dirs.relEvil, 'out') })
@@ -257,7 +262,8 @@ try {
   const cur = readState()
   if (cur?.pid && pidAlive(cur.pid)) { process.kill(cur.pid); await until(async () => !pidAlive(cur.pid), 60_000, 500) }
   await sleep(3000)
-  const un = spawn(installedExe, ['--uninstall'], { env: { ...env, APPBUILDER_DESKTOP_TEST_UNINSTALL: 'yes', APPBUILDER_DESKTOP_TEST_DEBUG_PORT: '' }, stdio: 'ignore', windowsHide: true })
+  // after the update the installed program file carries the new name
+  const un = spawn(path.join(dirs.installRoot, 'app', 'PA Studio.exe'), ['--uninstall'], { env: { ...env, APPBUILDER_DESKTOP_TEST_UNINSTALL: 'yes', APPBUILDER_DESKTOP_TEST_DEBUG_PORT: '' }, stdio: 'ignore', windowsHide: true })
   await new Promise((r) => un.once('exit', r))
   const gone = await until(async () => !fs.existsSync(dirs.installRoot), 90_000, 1000)
   record('U7', 'uninstall removes the program and the shortcut; the user\'s data stays',

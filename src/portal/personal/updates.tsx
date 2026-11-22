@@ -67,7 +67,7 @@ export function UpdateBanner() {
     <div className="flex items-center gap-3 border-b border-border bg-primary/5 px-4 py-2 text-sm" data-testid="update-banner" role="status">
       <ArrowUpCircle className="size-4 shrink-0 text-primary" />
       <span className="min-w-0 flex-1">
-        {v.download.state === 'ready' ? `Version ${version} is downloaded and checked. Restart to use it.` : `Appbuilder Personal ${version} is available${v.latest?.security ? ' (a security fix)' : ''}.`}
+        {v.download.state === 'ready' ? `Version ${version} is downloaded and checked. Restart to use it.` : `PA Studio ${version} is available${v.latest?.security ? ' (a security fix)' : ''}.`}
       </span>
       <Button size="sm" variant="outline" onClick={() => go({ page: 'settings', id: 'updates' })} data-testid="update-banner-open">What is new</Button>
     </div>

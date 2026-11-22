@@ -122,7 +122,7 @@ export function PhoneConnect() {
       <div className="w-full max-w-sm rounded-2xl border border-border bg-card p-6">
         <div className="mb-4 flex items-center gap-3">
           <span className="grid size-10 place-items-center rounded-lg bg-primary/10 text-primary"><Smartphone className="size-5" /></span>
-          <div><h1 className="text-lg font-semibold">Connect this phone</h1><p className="text-xs text-muted-foreground">Appbuilder Personal on your computer</p></div>
+          <div><h1 className="text-lg font-semibold">Connect this phone</h1><p className="text-xs text-muted-foreground">PA Studio on your computer</p></div>
         </div>
         {step.at === 'opening' && <p className="text-sm text-muted-foreground">Connecting...</p>}
         {step.at === 'waiting' && (

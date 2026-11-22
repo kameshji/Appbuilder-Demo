@@ -225,7 +225,7 @@ try {
   const actFile = path.join(OUT, 'workspace', 'personal-activation.json')
   const stored = fs.existsSync(actFile) ? fs.readFileSync(actFile, 'utf8') : ''
   record(3, 'not activated: only the activation screen and refusals; a non-Personal licence is refused; a Free licence activates and the product opens',
-    actShown && !lockedUi.portal && !lockedUi.nav && lockedApi.every((x) => x === '403 activation_required') && /not an Appbuilder Personal licence/.test(refusedText ?? '') && stillLocked && opened && stored.includes(LIC.person.id) && !stored.includes(LIC.person.key),
+    actShown && !lockedUi.portal && !lockedUi.nav && lockedApi.every((x) => x === '403 activation_required') && /not a PA Studio licence/.test(refusedText ?? '') && stillLocked && opened && stored.includes(LIC.person.id) && !stored.includes(LIC.person.key),
     `screen ${actShown}; API while locked: ${[...new Set(lockedApi)].join(', ')}; company licence: "${refusedText}"; opened after the Free licence: ${opened}; install key stored sealed: ${stored.length > 0 && !stored.includes(LIC.person.key)}`)
   if (!opened) throw new Error('The product did not open after activation.')
 
@@ -262,7 +262,7 @@ try {
   const homeLine = await page.waitForSelector('[data-testid="page-home"] p', { timeout: 20_000 }).then((el) => el.evaluate((n) => n.textContent)).catch(() => '')
   const homeCount = Number(/(\d+) tables?\./.exec(homeLine ?? '')?.[1] ?? -1)
   record('4b', 'Home counts the person\'s own tables (the number the Free limit counts), not the built-in ones', homeCount === ownTables && ownTables < allTables, `Home says "${homeLine}"; own tables ${ownTables}, with the built-in ones ${allTables}`)
-  record(4, 'the one-person navigation, Free edition, no mode switch / environment picker / chat button', shellInfo.product === 'personal' && shellInfo.edition === 'free' && navOk && none && !shellInfo.chat && !shellInfo.env && shellInfo.brand === 'Appbuilder Personal' && shellInfo.badge === 'Free' && broken.length === 0 && errors.length === 0,
+  record(4, 'the one-person navigation, Free edition, no mode switch / environment picker / chat button', shellInfo.product === 'personal' && shellInfo.edition === 'free' && navOk && none && !shellInfo.chat && !shellInfo.env && shellInfo.brand === 'PA Studio' && shellInfo.badge === 'Free' && broken.length === 0 && errors.length === 0,
     `nav ${navOk ? 'as specified' : JSON.stringify(shellInfo.nav)}; brand "${shellInfo.brand}", badge "${shellInfo.badge}"; broken pages: ${broken.join(', ') || 'none'}; page errors: ${errors.length}`)
 
   /* ---------------------------------------------------------------- 5. Free: no cloud, limits */

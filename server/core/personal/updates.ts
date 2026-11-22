@@ -107,7 +107,7 @@ export interface Entitlement { edition: Edition; activated: boolean; updatesUnti
 
 /** may this licence have this version now? (the rules of the spec, 3.6, with the defaults of O-U) */
 export function entitledTo(m: UpdateManifest, e: Entitlement, now: number): { ok: true } | { ok: false; reason: string } {
-  if (!e.activated) return { ok: false, reason: 'Updates are offered once Appbuilder Personal is activated.' }
+  if (!e.activated) return { ok: false, reason: 'Updates are offered once PA Studio is activated.' }
   if (m.security) return { ok: true }
   if (e.edition === 'superhero' || e.updatesForLife) return { ok: true }
   if (e.edition === 'hero') {

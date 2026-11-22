@@ -35,7 +35,7 @@ export function LicenceFileButton({ onDone, onError, children, variant = 'defaul
     setBusy(true)
     try {
       const file = licenceFileContent(await f.text())
-      if (file === null) throw new Error('That is not a licence file of Appbuilder Personal (personal-licence.json).')
+      if (file === null) throw new Error('That is not a licence file of PA Studio (personal-licence.json).')
       onDone(await sendLicenceFile(file))
     } catch (e) {
       onError(errMsg(e))

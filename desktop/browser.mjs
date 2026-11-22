@@ -258,7 +258,7 @@ export function createBrowser(deps) {
       if (!win) return callback(false)
       deps.dialog.showMessageBox(win, {
         type: 'question', buttons: ['Allow', 'Do not allow'], defaultId: 1, cancelId: 1, noLink: true,
-        title: 'Appbuilder Personal', message: permissionQuestion(permission, site, p.name), detail: 'Your answer is kept for this site in this profile. Clear the profile to be asked again.',
+        title: 'PA Studio', message: permissionQuestion(permission, site, p.name), detail: 'Your answer is kept for this site in this profile. Clear the profile to be asked again.',
       }).then((r) => answer(r.response === 0), () => callback(false))
     })
     ses.on('will-download', (_event, item) => {

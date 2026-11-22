@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Appbuilder Personal</string>
-    <string name="update_title">Appbuilder Personal %1$s is available</string>
+    <string name="app_name">PA Studio</string>
+    <string name="update_title">PA Studio %1$s is available</string>
     <string name="update_now">Update</string>
     <string name="update_later">Later</string>
     <string name="update_security">This version fixes a security problem.</string>
     <string name="update_failed">The update did not work</string>
     <string name="update_permission_title">Allow updates</string>
-    <string name="update_permission_text">To update itself, Appbuilder Personal needs your permission to install apps. Switch on \"Allow from this source\" on the next screen, come back and choose Update again.</string>
+    <string name="update_permission_text">To update itself, PA Studio needs your permission to install apps. Switch on \"Allow from this source\" on the next screen, come back and choose Update again.</string>
     <string name="update_permission_open">Open the setting</string>
     <string name="connect_title">Connect this phone</string>
     <string name="connect_intro">On the computer open Phone, switch on \"Let paired phones connect\" and choose \"Add a phone\". Type the address and the 8 digits shown there. The phone must be on the same network as the computer.</string>

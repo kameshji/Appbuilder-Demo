@@ -1,15 +1,15 @@
-# Installing Appbuilder Personal on an Android phone
+# Installing PA Studio on an Android phone
 
-For the people who use Appbuilder Personal. The phone app works with Appbuilder Personal on your computer: it shows your computer's pages, and keeps working away from home in Hero and Super Hero.
+For the people who use PA Studio. The phone app works with PA Studio on your computer: it shows your computer's pages, and keeps working away from home in Hero and Super Hero.
 
 ## What you need
 
 - Android 10 or newer.
-- Appbuilder Personal installed and activated on your computer.
+- PA Studio installed and activated on your computer.
 
 ## 1. Download
 
-On your phone, open the download link from your sign-up e-mail and download **appbuilder-personal-<version>.apk**. The app is not in the Google Play Store.
+On your phone, open the download link from your sign-up e-mail and download **pa-studio-<version>.apk**. The app is not in the Google Play Store.
 
 ## 2. Allow the installation
 
@@ -30,10 +30,10 @@ On your computer open **Phone**, switch on **Let paired phones connect** and cho
 
 ## Updates
 
-When there is a new version of the app, it shows **Appbuilder Personal <version> is available** with what is new.
+When there is a new version of the app, it shows **PA Studio <version> is available** with what is new.
 
 1. Choose **Update**.
-2. The first time, Android asks whether Appbuilder Personal may install apps. Choose **Open the setting**, switch on **Allow from this source**, go back, and choose **Update** again.
+2. The first time, Android asks whether PA Studio may install apps. Choose **Open the setting**, switch on **Allow from this source**, go back, and choose **Update** again.
 3. Android asks **Do you want to update this app?** Choose **Update**. Play Protect may ask to scan it first (see step 3).
 
 The app checks every 12 hours. Most changes reach the phone with the update of the computer, because the pages come from your computer. The app itself changes less often.

@@ -79,7 +79,7 @@ if (apksigner) {
 }
 
 fs.mkdirSync(out, { recursive: true })
-const name = `appbuilder-personal-${version}.apk`
+const name = `pa-studio-${version}.apk`
 const apk = fs.readFileSync(built)
 fs.writeFileSync(path.join(out, name), apk)
 const manifest = {

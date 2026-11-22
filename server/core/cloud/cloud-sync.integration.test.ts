@@ -35,7 +35,9 @@ describe('an entry as a phone sends it', () => {
   })
 })
 
-describe.skipIf(!PG_URL || !havePhp)('cloud sync: a phone away from home, the gateway, and the computer', () => {
+// every test goes through PHP's web server and the database: under load (a full suite next to a packaging run) one
+// took longer than vitest's 5 seconds
+describe.skipIf(!PG_URL || !havePhp)('cloud sync: a phone away from home, the gateway, and the computer', { timeout: 30_000 }, () => {
   let p: PersonalHarness
   let h: KernelHarness
   let gw: TestGateway

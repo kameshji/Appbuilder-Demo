@@ -44,7 +44,7 @@ import {
 import { DB_NAME, DB_USER, binariesProblem, newPassword } from './postgres.mjs'
 import { fileClipboard, readClips, writeClip } from './clipboard.mjs'
 import { createBrowser } from './browser.mjs'
-import { EXE_NAME, PRODUCT_NAME, UNINSTALL_KEY, copyIntoPlace, folderVersion, installRoot, runsInstalled, swapScript, uninstallEntry, uninstallScript, updatesDir } from './install.mjs'
+import { OLD_SHORTCUT_NAMES, PRODUCT_NAME, ROOT_FOLDER, UNINSTALL_KEY, copyIntoPlace, programExe, folderVersion, installRoot, runsInstalled, swapScript, uninstallEntry, uninstallScript, updatesDir } from './install.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const root = path.resolve(here, '..')
@@ -54,7 +54,7 @@ const exeDir = path.dirname(process.execPath)
 const ROOT = installRoot()
 const INSTALLED = app.isPackaged && process.platform === 'win32' && runsInstalled(exeDir, ROOT)
 
-app.setName('Appbuilder Personal')
+app.setName(PRODUCT_NAME)
 if (TEST) {
   // the test window is off the screen: Windows would treat it as covered and stop its animation frames, and a page
   // that draws per frame (the whiteboard) would stand still
@@ -65,7 +65,10 @@ if (TEST) {
   if (/^\d{1,5}$/.test(process.env.APPBUILDER_DESKTOP_TEST_DEBUG_PORT ?? '')) app.commandLine.appendSwitch('remote-debugging-port', process.env.APPBUILDER_DESKTOP_TEST_DEBUG_PORT)
 }
 // before anything reads it: the single-instance lock and every profile file live under the user-data folder
+// the user-data folder keeps its first name (Appbuilder Personal) whatever the product is called: renaming it would
+// leave people's data, licence and database behind
 if (process.env.APPBUILDER_DESKTOP_USER_DATA) app.setPath('userData', path.resolve(process.env.APPBUILDER_DESKTOP_USER_DATA))
+else app.setPath('userData', path.join(app.getPath('appData'), ROOT_FOLDER))
 
 let mainWindow = null
 let server = null
@@ -89,7 +92,7 @@ function writeState(extra = {}) {
 }
 
 const page = (title, body) => 'data:text/html;charset=utf-8,' + encodeURIComponent(
-  `<!doctype html><meta charset="utf-8"><title>Appbuilder Personal</title><body style="font:14px system-ui,sans-serif;margin:0;display:grid;place-items:center;height:100vh;background:#f6f7f9;color:#1f2933"><div style="max-width:640px;padding:24px"><h1 style="font-size:18px;margin:0 0 8px">${title}</h1>${body}</div></body>`,
+  `<!doctype html><meta charset="utf-8"><title>PA Studio</title><body style="font:14px system-ui,sans-serif;margin:0;display:grid;place-items:center;height:100vh;background:#f6f7f9;color:#1f2933"><div style="max-width:640px;padding:24px"><h1 style="font-size:18px;margin:0 0 8px">${title}</h1>${body}</div></body>`,
 )
 const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
 const pre = (lines) => `<pre style="white-space:pre-wrap;font-size:12px;background:#fff;border:1px solid #d9dde3;border-radius:8px;padding:12px">${lines.map(escapeHtml).join('\n')}</pre>`
@@ -186,7 +189,7 @@ function browserBridge() {
 function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1360, height: 860, minWidth: 940, minHeight: 600, autoHideMenuBar: true, ...TEST_WINDOW,
-    title: 'Appbuilder Personal', backgroundColor: '#f6f7f9', webPreferences: WEB_PREFERENCES,
+    title: PRODUCT_NAME, backgroundColor: '#f6f7f9', webPreferences: WEB_PREFERENCES,
   })
   mainWindow.on('closed', () => { mainWindow = null })
   // the page that placed the tabs is going away (reload, the whiteboard page): hide them until a page asks again
@@ -304,6 +307,8 @@ async function offerInstall() {
   await win.loadURL(page('Installing...', `<p>${PRODUCT_NAME} is being copied to ${escapeHtml(ROOT)}. This takes a minute.</p>`))
   try {
     const exe = await copyIntoPlace(exeDir, ROOT)
+    // shortcuts an earlier version made under its old name point at a program file that is gone now
+    for (const lnk of shortcutFiles()) for (const old of OLD_SHORTCUT_NAMES) fs.rmSync(path.join(path.dirname(lnk), old), { force: true })
     for (const lnk of shortcutFiles()) {
       fs.mkdirSync(path.dirname(lnk), { recursive: true })
       shell.writeShortcutLink(lnk, 'create', { target: exe, cwd: path.dirname(exe), description: PRODUCT_NAME, icon: exe, iconIndex: 0 })
@@ -353,7 +358,7 @@ function updateBridge() {
     let ready = null
     try { ready = JSON.parse(fs.readFileSync(path.join(updatesDir(ROOT), 'ready.json'), 'utf8')) } catch { /* none */ }
     const staged = path.join(updatesDir(ROOT), 'staged')
-    if (!ready || path.resolve(ready.dir ?? '') !== path.resolve(staged) || !fs.existsSync(path.join(staged, EXE_NAME))) return { ok: false, problem: 'No checked update is ready.' }
+    if (!ready || path.resolve(ready.dir ?? '') !== path.resolve(staged) || !programExe(staged)) return { ok: false, problem: 'No checked update is ready.' }
     hiddenPowerShell(swapScript({ root: ROOT, staged, pid: process.pid, log: path.join(updatesDir(ROOT), 'update.log') }))
     writeState({ updating: ready.version })
     setTimeout(() => app.quit(), 300)
@@ -363,7 +368,7 @@ function updateBridge() {
 
 async function start() {
   const win = createWindow()
-  await win.loadURL(page('Starting...', '<p>Appbuilder Personal is starting on this device.</p>'))
+  await win.loadURL(page('Starting...', `<p>${PRODUCT_NAME} is starting on this device.</p>`))
   try {
     const userData = app.getPath('userData')
     const db = await startBundledDatabase()
@@ -380,7 +385,7 @@ async function start() {
     server.done.then(({ code }) => {
       if (quitting) return
       // the server ended by itself: say so instead of showing a dead page
-      mainWindow?.loadURL(page('Appbuilder Personal stopped', `<p>The server on this device ended (code ${code ?? 'none'}). Close this window and start again.</p>${pre(server.lastLines(12))}`)).catch(() => {})
+      mainWindow?.loadURL(page(`${PRODUCT_NAME} stopped`, `<p>The server on this device ended (code ${code ?? 'none'}). Close this window and start again.</p>${pre(server.lastLines(12))}`)).catch(() => {})
     })
     const status = await waitForServer(origin, { alive: server.alive })
     writeState()
@@ -390,7 +395,7 @@ async function start() {
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e)
     writeState({ error: msg })
-    await mainWindow?.loadURL(page('Appbuilder Personal could not start', `<p>${escapeHtml(msg)}</p>${pre([...(database?.lastLines(8) ?? []), ...(server?.lastLines(12) ?? [])])}`)).catch(() => {})
+    await mainWindow?.loadURL(page(`${PRODUCT_NAME} could not start`, `<p>${escapeHtml(msg)}</p>${pre([...(database?.lastLines(8) ?? []), ...(server?.lastLines(12) ?? [])])}`)).catch(() => {})
   }
 }
 
@@ -416,7 +421,7 @@ if (!app.requestSingleInstanceLock()) {
   app.on('web-contents-created', (_e, contents) => guard(contents))
   app.whenReady().then(() => {
     Menu.setApplicationMenu(app.isPackaged ? null : Menu.buildFromTemplate([
-      { label: 'Appbuilder Personal', submenu: [{ role: 'reload' }, { role: 'toggleDevTools' }, { type: 'separator' }, { role: 'quit' }] },
+      { label: PRODUCT_NAME, submenu: [{ role: 'reload' }, { role: 'toggleDevTools' }, { type: 'separator' }, { role: 'quit' }] },
       { role: 'editMenu' },
     ]))
     // permissions: only the server's own pages, only the listed ones; everything else is refused without a prompt

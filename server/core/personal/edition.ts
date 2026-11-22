@@ -232,7 +232,7 @@ export function startPersonal(services: CoreServices, o: StartPersonalOptions = 
     // one person, always; tables and flows by the edition once activated (before that nothing can be created anyway)
     return { tables: s.activated ? s.entitlements.tables : null, flows: s.activated ? s.entitlements.flows : null, people: 1 }
   })
-  log('info', `Appbuilder Personal: ${stamp ? (stamp.ok ? `this copy has the licence ${stamp.stamp.licenceId} (${EDITION_LABEL[stamp.stamp.edition]})` : STAMP_PROBLEM_TEXT[stamp.problem]) : 'no licence file yet: the activation screen asks for it'}.`)
+  log('info', `PA Studio: ${stamp ? (stamp.ok ? `this copy has the licence ${stamp.stamp.licenceId} (${EDITION_LABEL[stamp.stamp.edition]})` : STAMP_PROBLEM_TEXT[stamp.problem]) : 'no licence file yet: the activation screen asks for it'}.`)
 }
 
 function stateOf(r: Running, view: LicenceView | null): PersonalState {
@@ -242,7 +242,7 @@ function stateOf(r: Running, view: LicenceView | null): PersonalState {
   const lic = view.licence
   if (!lic) return { ...base, problem: view.lastCheck?.error ? `The licence could not be verified: ${view.lastCheck.error}.` : view.problems[0] ?? 'The licence has not been verified yet.' }
   const plan = editionOfPlan(lic.plan)
-  if (!plan) return { ...base, licenceId: lic.licenceId, problem: 'This licence is not an Appbuilder Personal licence.' }
+  if (!plan) return { ...base, licenceId: lic.licenceId, problem: 'This licence is not a PA Studio licence.' }
   // a stamped copy never runs above the edition it was made for (an upgrade is a new download), nor above the licence
   const edition = r.stamp?.ok && RANK[r.stamp.stamp.edition] < RANK[plan] ? r.stamp.stamp.edition : plan
   return {
@@ -281,7 +281,7 @@ export function personalLocked(services: object, method: string, segments: reado
   if (!running.has(services)) return null
   if (allowedBeforeActivation(method === 'HEAD' ? 'GET' : method, segments)) return null
   if (personalFor(services).activated) return null
-  return new HttpError(403, ACTIVATION_REQUIRED_CODE, 'Appbuilder Personal is not activated yet. Enter your licence to start.')
+  return new HttpError(403, ACTIVATION_REQUIRED_CODE, 'PA Studio is not activated yet. Enter your licence to start.')
 }
 
 /* ------------------------------------------------------------------ THE gate for cloud features */
@@ -289,7 +289,7 @@ export function personalLocked(services: object, method: string, segments: reado
 /** null: this cloud feature may be used now; otherwise the error to answer with */
 export function cloudRefusal(state: PersonalState, feature: CloudFeature): HttpError | null {
   if (!state.personal) return new HttpError(404, 'not-found', 'Unknown API route.')
-  if (!state.activated) return new HttpError(403, ACTIVATION_REQUIRED_CODE, 'Appbuilder Personal is not activated yet. Enter your licence to start.')
+  if (!state.activated) return new HttpError(403, ACTIVATION_REQUIRED_CODE, 'PA Studio is not activated yet. Enter your licence to start.')
   if (!state.entitlements.cloud) {
     return new HttpError(403, EDITION_REQUIRED_CODE, `${CLOUD_FEATURE_LABEL[feature]} is part of the Hero and Super Hero editions. This is the ${EDITION_LABEL[state.edition]} edition.`)
   }
@@ -368,7 +368,7 @@ const notPersonal = () => new HttpError(404, 'not-found', 'Unknown API route.')
 /** what is wrong with a licence file the person chose */
 const LICENCE_FILE_PROBLEM: Record<StampProblem, string> = {
   unreadable: 'That file cannot be read.',
-  malformed: 'That is not a licence file of Appbuilder Personal (personal-licence.json).',
+  malformed: 'That is not a licence file of PA Studio (personal-licence.json).',
   'untrusted-key': 'That licence file was not issued for this version. Get a new one from the sign-up page.',
   'bad-signature': 'That licence file was changed after it was issued. Download it again from the sign-up page.',
   'bad-payload': 'That licence file is of a kind this version does not understand. Download it again from the sign-up page.',
@@ -415,7 +415,7 @@ export function personalRoutes(router: Router, services: CoreServices): void {
       if (!edition || (v.lastCheck && !v.lastCheck.ok)) {
         // back to what was in use before this attempt
         startLicence(services, { ...r.licence, env: before })
-        const why = v.lastCheck && !v.lastCheck.ok ? `The licence could not be verified: ${v.lastCheck.error ?? 'no answer'}.` : 'This licence is not an Appbuilder Personal licence.'
+        const why = v.lastCheck && !v.lastCheck.ok ? `The licence could not be verified: ${v.lastCheck.error ?? 'no answer'}.` : 'This licence is not a PA Studio licence.'
         await audit(services, ctx.user!.user.id, 'personal.activation_failed', { licenceId })
         throw new HttpError(400, 'invalid', why)
       }
@@ -448,7 +448,7 @@ export function personalRoutes(router: Router, services: CoreServices): void {
       if (!edition || (checked.lastCheck && !checked.lastCheck.ok)) {
         startLicence(services, { ...r.licence, env: before })
         await audit(services, ctx.user!.user.id, 'personal.activation_failed', { licenceId: a.licenceId, by: 'licence file' })
-        throw new HttpError(400, 'invalid', checked.lastCheck && !checked.lastCheck.ok ? `The licence could not be verified: ${checked.lastCheck.error ?? 'no answer'}.` : 'This licence is not an Appbuilder Personal licence.')
+        throw new HttpError(400, 'invalid', checked.lastCheck && !checked.lastCheck.ok ? `The licence could not be verified: ${checked.lastCheck.error ?? 'no answer'}.` : 'This licence is not a PA Studio licence.')
       }
       fs.mkdirSync(path.dirname(r.licenceFile), { recursive: true })
       writeAtomic(r.licenceFile, JSON.stringify((ctx.body as { file: unknown }).file, null, 2) + '\n')

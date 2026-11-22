@@ -231,7 +231,7 @@ async function registered(services: CoreServices): Promise<{ client: GatewayClie
   s.file.registered = { endpoint, licenceId }
   s.file.deleteAt = null
   save(s)
-  log('info', 'Appbuilder Personal: this computer is registered for cloud sync')
+  log('info', 'PA Studio: this computer is registered for cloud sync')
   return { client, key, endpoint }
 }
 
@@ -402,7 +402,7 @@ async function pending(services: CoreServices): Promise<void> {
     }
     s.file = emptyFile()
     save(s)
-    log('info', 'Appbuilder Personal: what the cloud held for this computer is deleted')
+    log('info', 'PA Studio: what the cloud held for this computer is deleted')
     return
   }
   if (s.file.removals.length && key && s.file.registered) {

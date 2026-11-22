@@ -37,7 +37,7 @@ export function withPeopleLimit(meta: MetaStore, limit: () => number | null): Me
     const max = limit()
     if (max !== null && u.kind !== 'service') {
       const people = (await meta.users.list()).filter((x) => x.kind !== 'service').length
-      if (people >= max) throw new HttpError(403, 'limit_reached', max === 1 ? 'Appbuilder Personal is for one person: it has one sign-in.' : `This licence allows ${max} people.`)
+      if (people >= max) throw new HttpError(403, 'limit_reached', max === 1 ? 'PA Studio is for one person: it has one sign-in.' : `This licence allows ${max} people.`)
     }
     return insert(u)
   }

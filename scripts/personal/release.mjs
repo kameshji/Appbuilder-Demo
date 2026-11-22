@@ -37,7 +37,7 @@ const keyFile = path.resolve(opt('key') ?? process.env.APPBUILDER_RELEASE_KEY ??
 const inside = (f) => { const r = path.relative(root, f); return !r.startsWith('..') && !path.isAbsolute(r) }
 if (inside(keyFile) && !path.relative(root, keyFile).startsWith('.sandbox')) die('The release key must live outside the project folder.')
 const notesFile = opt('notes') ?? die('--notes <file> is required: what is new in this version, a line each (lines starting with "- " become a list).')
-const folder = path.resolve(opt('folder') ?? path.join(root, 'release-personal', 'Appbuilder Personal'))
+const folder = path.resolve(opt('folder') ?? path.join(root, 'release-personal', 'PA Studio'))
 const out = path.resolve(opt('out') ?? path.join(root, 'release-personal', 'updates'))
 const trusted = JSON.parse(fs.readFileSync(path.join(root, 'scripts', 'release', 'release-keys.json'), 'utf8')).keys ?? []
 if (!trusted.length) die('scripts/release/release-keys.json lists no release key. Make one: npm run release:keygen -- --out <folder outside the project>.')

@@ -7,7 +7,7 @@
  *   node scripts/exit-check/personal-u2-android.mjs        (OUT=.sandbox/personal-u2, ANDROID_SDK_ROOT)
  *
  *  A1  version 1 of the app, an update address and the run's release key built in; the owner's signed manifest for
- *      version 2: the app shows "Appbuilder Personal 0.9.1 is available" with the notes
+ *      version 2: the app shows "PA Studio 0.9.1 is available" with the notes
  *  A2  "Update" without the permission to install apps: the app explains it and opens nothing else by itself
  *  A3  with the permission: downloaded, checked, handed to Android's installer, which asks; after "Update" there the
  *      phone has version 2 (Android accepted it: same app signing key)
@@ -113,7 +113,7 @@ try {
 
   /* ---------------------------------------------------------------- A1 */
   start()
-  const notice = await find(/Appbuilder Personal 0\.9\.1 is available/)
+  const notice = await find(/PA Studio 0\.9\.1 is available/)
   const notesShown = !!screen().find((n) => /The update check of this run/.test(n.text))
   shot('a1-notice.png')
   record('A1', 'the owner\'s signed manifest for version 2: the app shows the notice with the notes', !!notice && notesShown && versionCode() === 1, `notice: ${!!notice}; notes: ${notesShown}; events: ${events().join(' | ')}`)

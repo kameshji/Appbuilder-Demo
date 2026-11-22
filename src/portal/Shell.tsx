@@ -214,7 +214,7 @@ export function Shell({ route, mode, canSwitch, onModeChange, activeTab, hidden,
         )}
         <button type="button" onClick={() => go(user && !personal ? { page: 'u' } : { page: 'home' })} title="Appbuilder home" className="flex shrink-0 items-center gap-2 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring/40" aria-label="Appbuilder home">
           <span className="grid size-7 place-items-center rounded-lg bg-primary text-primary-foreground shadow-xs"><Shapes className="size-4" /></span>
-          <span className="hidden text-[15px] font-semibold tracking-tight sm:inline">{personal ? 'Appbuilder Personal' : 'Appbuilder'}</span>
+          <span className="hidden text-[15px] font-semibold tracking-tight sm:inline">{personal ? 'PA Studio' : 'Appbuilder'}</span>
         </button>
         {personal && (
           <button type="button" data-testid="edition-badge" onClick={() => go({ page: 'settings', id: 'edition' })} title="Edition and cloud features" className="hidden h-6 shrink-0 items-center rounded-md border border-border bg-background px-2 text-xs font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40 sm:inline-flex">
