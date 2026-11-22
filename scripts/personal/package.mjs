@@ -98,5 +98,5 @@ const size = (dir) => { let n = 0; for (const e of fs.readdirSync(dir, { withFil
 const mb = (n) => `${Math.round(n / 1048576)} MB`
 say(`  ${path.join(stage, 'Appbuilder Personal.exe')}`)
 say(`  size: ${mb(size(stage))} (Electron ${mb(size(stage) - size(path.join(stage, 'resources')))}, PostgreSQL ${mb(size(pgOut))}, dependencies ${mb(size(path.join(appDir, 'node_modules')))})`)
-say(`  licence stamp: ${stamp ? 'included' : 'NONE (the copy stays locked until one is put in resources/app/desktop/licence/)'}; licence service: ${url ?? 'not set'}`)
+say(`  licence file: ${stamp ? 'included (a copy made for one person)' : 'none: the person chooses the file from the sign-up at first start'}; licence service: ${url ?? 'not set'}`)
 say('  not code-signed: Windows warns at the first start (docs/install/windows.md); next: scripts/personal/release.mjs')
