@@ -17,19 +17,23 @@
     <div><div class="cell"><h1>Build the software<br><em>your work needs.</em></h1><span class="tag" aria-hidden="true">On your computer</span></div></div>
     <p class="lead">Turn a spreadsheet into an app, let automations do the routine steps, and use it on your phone. {{short}} runs on your own Windows computer: no code, no server, nobody else&rsquo;s cloud.</p>
     <div class="actions"><a class="btn btn-primary" href="{{signupUrl}}">Get the free edition &rarr;</a><a class="btn btn-outline" href="#editions">Editions from {{heroPrice}} once</a></div>
-    <div class="stats">
-      <div><b>Free</b><span>to start, no card needed</span></div>
-      <div><b>{{heroPrice}}</b><span>once for Hero, no subscription</span></div>
-      <div><b>Offline</b><span>your data stays on your computer</span></div>
-    </div>
   </div>
 </section>
 
 <section class="band demo-band" style="padding-top:0"><div class="shell">
-  <div class="showcase" data-reveal>
+  <div class="showcase">
     <div class="frame desk"><div class="bar"><i></i><i></i><i></i><span>{{short}}</span></div><img src="assets/shot-home.jpg" width="2000" height="1250" alt="{{short}} on the computer: Home, with three ways to start an app and the apps you made"></div>
     <div class="device"><img src="assets/shot-phone-apps.jpg" width="564" height="1220" alt="The phone app: My apps, the apps you made on the computer"></div>
+    <div class="pin pin-a" aria-hidden="true"><span class="pin-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 4v16"/></svg></span><span><b>jobs.csv became a table</b><small>5 rows, 7 columns, one click</small></span></div>
+    <div class="pin pin-b" aria-hidden="true"><span class="pin-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg></span><span><b>Automation ran</b><small>Reminder made: reorder buttons</small></span><i class="live"></i></div>
+    <div class="pin pin-c" aria-hidden="true"><span class="pin-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg></span><span><b>Saved on the phone</b><small>Sent when it is back online</small></span></div>
   </div>
+    <div class="stats" data-reveal>
+      <div><b>Free</b><span>to start, no card needed</span></div>
+      <div><b>{{heroPrice}}</b><span>once for Hero, no subscription</span></div>
+      <div><b>Offline</b><span>your data stays on your computer</span></div>
+    </div>
+
 </div></section>
 
 <section class="band" id="gallery"><div class="shell">
@@ -43,10 +47,10 @@
       <label for="t4"><i class="prog"></i><b>Production board</b><span>Every order, its stage and its due date, for the whole floor. Print the order sheet from your own data.</span></label>
     </div>
     <div class="tab-panes">
-      <figure class="p1"><div class="frame"><img src="assets/shot-app-clients.jpg" width="1600" height="608" alt="Client follow-ups: clients, next step, follow-up date, status and deal value"></div></figure>
-      <figure class="p2"><div class="frame"><img src="assets/shot-app-stock.jpg" width="1600" height="608" alt="Stock and reorder: items, stock on hand, reorder level, supplier and unit cost" loading="lazy"></div></figure>
-      <figure class="p3"><div class="frame"><img src="assets/shot-app-service.jpg" width="1600" height="608" alt="Field service log: customer, address, job, visit date, technician and status" loading="lazy"></div></figure>
-      <figure class="p4"><div class="frame"><img src="assets/shot-app-production.jpg" width="1600" height="608" alt="Production board: orders, product, stage, line, quantity and due date" loading="lazy"></div></figure>
+      <figure class="p1"><div class="frame"><div class="bar"><i></i><i></i><i></i><span>Client follow-ups</span><em class="src">from clients.csv</em></div><img src="assets/shot-app-clients.jpg" width="1600" height="608" alt="Client follow-ups: clients, next step, follow-up date, status and deal value"></div></figure>
+      <figure class="p2"><div class="frame"><div class="bar"><i></i><i></i><i></i><span>Stock and reorder</span><em class="src">from stock.csv</em></div><img src="assets/shot-app-stock.jpg" width="1600" height="608" alt="Stock and reorder: items, stock on hand, reorder level, supplier and unit cost" loading="lazy"></div></figure>
+      <figure class="p3"><div class="frame"><div class="bar"><i></i><i></i><i></i><span>Field service log</span><em class="src">from jobs.csv</em></div><img src="assets/shot-app-service.jpg" width="1600" height="608" alt="Field service log: customer, address, job, visit date, technician and status" loading="lazy"></div></figure>
+      <figure class="p4"><div class="frame"><div class="bar"><i></i><i></i><i></i><span>Production board</span><em class="src">from orders.csv</em></div><img src="assets/shot-app-production.jpg" width="1600" height="608" alt="Production board: orders, product, stage, line, quantity and due date" loading="lazy"></div></figure>
       <p class="small" style="margin-top:1rem">Real screens of {{short}}: each table came from a CSV file and became an app with Home &rsaquo; Start with data. The names and numbers are made up.</p>
     </div>
   </div>
@@ -64,7 +68,7 @@
       <h3>Keep private</h3><ul><li><b>Everything on your computer</b>, works offline</li><li><b>Your own AI key</b> or Ollama</li><li><b>Backups</b>, checked right after they are written</li></ul></div>
     <div data-reveal class="card w3"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/></svg></span>
       <h3>An assistant that asks first</h3><p>Ask it to set a reminder or add a record. It shows you exactly what it will create and waits for your yes.</p>
-      <div class="art"><img src="assets/assistant.png" width="540" height="300" alt="The assistant proposing a task and waiting for approval" loading="lazy"></div></div>
+      <div class="art"><div class="frame"><div class="bar"><i></i><i></i><i></i><span>Assistant</span></div><img src="assets/assistant.png" width="540" height="300" alt="The assistant proposing a task and waiting for approval" loading="lazy"></div></div></div>
     <div data-reveal class="card w3" id="phone"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg></span>
       <h3>Your apps in your pocket</h3><p>Pair your Android phone once. At home it talks to your computer over Wi-Fi; without a signal entries wait; away from home they pass through our cloud, sealed (Hero).</p>
       <div class="art art-phone"><div class="device small"><img src="assets/shot-phone-apps.jpg" width="564" height="1220" alt="The phone app listing your apps" loading="lazy"></div></div></div></div>
@@ -74,7 +78,7 @@
 <section class="band night" id="data"><div class="shell">
   <div data-reveal class="band-head row"><div><span class="chip">Local first</span><h2 style="margin-top:1.2rem">Your data lives on your computer. <span class="dim">Not on ours.</span></h2></div><a class="btn btn-outline" href="security/">Security and privacy &rarr;</a></div>
   <div class="bento">
-    <div data-reveal class="card w3">
+    <div data-reveal class="card w3 frame-dark"><div class="bar"><i></i><i></i><i></i><span>Where your data goes</span></div>
       <svg class="flow" viewBox="0 0 520 300" role="img" aria-label="Your data stays on your computer. Only your questions go to the AI provider you chose, with your key. Pothipath receives a weekly licence check. Your phone reaches the computer over your Wi-Fi, or sealed through our cloud.">
         <rect x="150" y="105" width="220" height="90" rx="12" fill="#1C1B2B" stroke="#7C74FF"/>
         <text x="260" y="140" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="17" font-weight="600" fill="#F4F3FA">Your computer</text>

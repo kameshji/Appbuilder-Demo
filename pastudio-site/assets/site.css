@@ -315,9 +315,6 @@ footer a:hover { color: var(--ink) }
 .device:before { content: ""; position: absolute; left: 50%; top: 17px; width: 26%; height: 15px; transform: translateX(-50%); background: #16151C; border-radius: 999px; z-index: 1 }
 .device img { border-radius: 30px; width: 100%; border-top: 26px solid #fff; background: #fff }
 .showcase .device { position: absolute; right: 0; bottom: 0; width: 23% }
-.showcase .device { transition: opacity .9s var(--ease) .35s, transform .9s var(--ease) .35s }
-.reveal-on .showcase:not([data-revealed]) .device { opacity: 0; transform: translate(10%, 6%) }
-.reveal-on .showcase:not([data-revealed]) { transform: translateY(1.25rem) }
 .art-phone { display: flex; justify-content: center; padding-top: .4rem }
 .device.small { width: min(100%, 260px); padding-bottom: 0; border-radius: 34px 34px 0 0; max-height: 330px; overflow: hidden; box-shadow: none }
 .device.small img { border-radius: 26px 26px 0 0; border-top-width: 22px }
@@ -328,3 +325,74 @@ footer a:hover { color: var(--ink) }
   .showcase .device img { border-radius: 18px; border-top-width: 14px }
   .showcase .device:before { top: 9px; height: 8px }
 }
+
+/* ================================================================ design pass (23 Nov 2026)
+ * A second accent, coral, for highlights only: dots on labels, live markers, the selected example, step numbers and
+ * checks. Violet stays for actions and the brand. One window frame for every screen. */
+:root { --pop: #EF6A4B; --pop-soft: rgba(239, 106, 75, .12) }
+.chip { display: inline-flex; align-items: center; gap: .45rem }
+.chip:before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--pop); flex: none }
+.formula i { color: var(--pop) }
+.steps .min { color: var(--pop) }
+.tier li:before { border-color: var(--pop) }
+@keyframes recalc { 0%, 15% { background: transparent; color: var(--ink) } 25% { background: var(--pop-soft); color: #C2492C } 60%, 100% { background: transparent; color: var(--ink) } }
+
+/* hero: shorter, so the real screens start inside the first screen; the facts sit under the screens */
+.hero { padding-bottom: clamp(2.5rem, 1.5rem + 3vw, 4rem) }
+.demo-band .stats { margin-top: clamp(3rem, 2rem + 3vw, 4.5rem) }
+.stats b:before { content: ""; display: block; width: 1.4rem; height: 3px; border-radius: 2px; background: var(--pop); margin-bottom: .8rem }
+
+/* cards pinned around the screens: what PA Studio just did */
+.pin { position: absolute; z-index: 3; display: flex; align-items: center; gap: .7rem; background: var(--card); border: 1px solid var(--line-strong); border-radius: 14px; padding: .65rem .9rem .65rem .65rem;
+  box-shadow: 0 1px 2px rgba(22,21,28,.05), 0 18px 40px -14px rgba(22,21,28,.28); font-size: .8rem; line-height: 1.3; white-space: nowrap }
+.pin b { display: block; font-weight: 600; color: var(--ink) }
+.pin small { color: var(--ink-quiet); font-size: .74rem }
+.pin-ico { width: 2rem; height: 2rem; border-radius: 9px; display: grid; place-items: center; background: var(--pop-soft); color: var(--pop); flex: none }
+.pin-ico svg { width: 1rem; height: 1rem }
+.pin-a { left: -4%; top: 20% }
+.pin-b { left: -2%; bottom: 14% }
+.pin-c { right: 25%; bottom: 3% }
+.pin .live { position: absolute; right: -4px; top: -4px; width: 10px; height: 10px; border-radius: 50%; background: var(--pop); box-shadow: 0 0 0 0 rgba(239,106,75,.5); animation: ping 2.4s ease-out infinite }
+@keyframes ping { 0% { box-shadow: 0 0 0 0 rgba(239,106,75,.45) } 70%, 100% { box-shadow: 0 0 0 10px rgba(239,106,75,0) } }
+
+/* one frame for every screen */
+.frame .bar { position: relative; display: flex; align-items: center; gap: 6px; padding: 4px 6px 10px }
+.frame .bar span { position: absolute; left: 0; right: 0; text-align: center; font-size: .75rem; color: var(--ink-quiet); pointer-events: none }
+.frame .bar .src { margin-left: auto; position: relative; font-style: normal; font-size: .72rem; font-weight: 500; color: #C2492C; background: var(--pop-soft); border-radius: 999px; padding: .15rem .55rem }
+.card .art .frame { border-radius: 12px 12px 0 0; border-bottom: 0; padding-bottom: 0; box-shadow: 0 -10px 30px -12px rgba(22,21,28,.12) }
+.card .art .frame img { box-shadow: none }
+.night .frame-dark .bar { margin: -.6rem -.5rem .8rem; padding: 0 0 .8rem; border-bottom: 1px solid var(--night-line) }
+.night .frame-dark .bar i { width: 9px; height: 9px; border-radius: 50%; background: rgba(255,255,255,.16) }
+.night .frame-dark .bar span { color: #8A8995 }
+
+/* the examples: a raised card for the selected one, a coral progress line, the screen crossfades and wipes in */
+.tab-list { gap: .5rem }
+.tab-list label { border: 1px solid transparent; border-radius: 14px; padding: 1rem 1.1rem 1.1rem; transition: background .25s, border-color .25s, box-shadow .25s, color .25s }
+.tab-list label:hover { background: rgba(255,255,255,.55) }
+#t1:checked ~ .tab-list [for=t1], #t2:checked ~ .tab-list [for=t2], #t3:checked ~ .tab-list [for=t3], #t4:checked ~ .tab-list [for=t4] {
+  background: var(--card); border-color: var(--line-strong); box-shadow: 0 1px 2px rgba(22,21,28,.04), 0 14px 30px -16px rgba(22,21,28,.25) }
+.tab-list .prog { left: 1.1rem; right: 1.1rem; top: auto; bottom: .55rem; width: auto; height: 2px; border-radius: 2px; background: var(--pop); transform: scaleX(0); transform-origin: left }
+@keyframes tab-progress { from { transform: scaleX(0) } to { transform: scaleX(1) } }
+.tab-panes { display: grid }
+.tab-panes > figure { display: block !important; grid-area: 1 / 1; opacity: 0; visibility: hidden; transform: translateY(12px) scale(.985); animation: none !important;
+  transition: opacity .45s ease, transform .6s var(--ease), visibility 0s linear .45s }
+.tab-panes > p { grid-area: 2 / 1 }
+#t1:checked ~ .tab-panes .p1, #t2:checked ~ .tab-panes .p2, #t3:checked ~ .tab-panes .p3, #t4:checked ~ .tab-panes .p4 { opacity: 1; visibility: visible; transform: none; transition-delay: 0s }
+#t1:checked ~ .tab-panes .p1 img, #t2:checked ~ .tab-panes .p2 img, #t3:checked ~ .tab-panes .p3 img, #t4:checked ~ .tab-panes .p4 img { animation: wipe-down .8s var(--ease) both }
+@keyframes wipe-down { from { clip-path: inset(0 0 100% 0) } to { clip-path: inset(0) } }
+
+@media (max-width: 960px) {
+  .tab-list label { border-radius: 999px; padding: .6rem 1rem }
+  .tab-list .prog { bottom: 2px; left: 1rem; right: 1rem }
+}
+@media (max-width: 760px) { .pin { display: none } }
+@media (prefers-reduced-motion: reduce) { .pin .live { animation: none } .tab-panes > figure { transition: none } }
+
+/* the screens are part of the first screen: they arrive with the hero, then the phone, then each pinned card */
+.demo-band { margin-top: -1rem }
+.showcase { animation: hero-in .9s var(--ease) .7s both }
+.showcase .device { animation: phone-in .9s var(--ease) 1.05s both }
+.pin { animation: pin-in .7s var(--ease) both } .pin-a { animation-delay: 1.5s } .pin-b { animation-delay: 1.85s } .pin-c { animation-delay: 2.2s }
+@keyframes phone-in { from { opacity: 0; transform: translate(8%, 6%) } }
+@keyframes pin-in { from { opacity: 0; transform: translateY(12px) scale(.96) } }
+@media (max-width: 680px) { .tab-panes .frame .bar span { display: none } }
