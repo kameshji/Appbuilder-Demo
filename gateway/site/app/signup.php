@@ -35,18 +35,28 @@ function gs_h(string $s): string
 
 function gs_page(int $status, string $title, string $body): array
 {
+    // the look of the PA Studio site's reservation screen: a slowly moving gradient and a frosted card
+    $ticket = stripos($title, 'place') !== false ? '<svg class="ticket" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8a2 2 0 0 0 2-2h14a2 2 0 0 0 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 0-2 2H5a2 2 0 0 0-2-2v-2a2 2 0 0 0 0-4z"/><path d="M14 6v2M14 11v2M14 16v2"/></svg>' : '';
     $html = '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
-        . '<meta name="robots" content="noindex"><title>' . gs_h($title) . ' · PA Studio</title><style>'
-        . 'body{font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;margin:0;background:#f6f7f9;color:#1d232b}'
-        . 'main{max-width:32rem;margin:3rem auto;padding:2rem;background:#fff;border-radius:12px;box-shadow:0 1px 3px rgba(0,0,0,.08)}'
-        . 'h1{font-size:1.4rem;margin:0 0 1rem}label{display:block;font-weight:600;margin:1rem 0 .3rem}'
-        . 'input[type=email]{width:100%;box-sizing:border-box;padding:.6rem;font:inherit;border:1px solid #b8c0cc;border-radius:6px}'
-        . 'button,.button{display:inline-block;margin-top:1.2rem;padding:.65rem 1.2rem;font:inherit;font-weight:600;color:#fff;background:#2357c6;border:0;border-radius:6px;text-decoration:none;cursor:pointer}'
-        . '.small{font-size:.9rem;color:#555}.hp{position:absolute;left:-10000px}.check{display:flex;gap:.5rem;align-items:flex-start;margin-top:1rem;font-weight:400}'
-        . '</style></head><body><main><h1>' . gs_h($title) . '</h1>' . $body . '</main></body></html>';
+        . '<meta name="robots" content="noindex"><title>' . gs_h($title) . ' · PA Studio</title><style>:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:4rem 1.2rem;font:16px/1.55 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;color:#fff;background:linear-gradient(125deg,#121022 0%,#2A2470 38%,#4F46E5 68%,#EF6A4B 100%);background-size:260% 260%;animation:g 18s ease-in-out infinite alternate}@keyframes g{from{background-position:0% 30%}to{background-position:100% 70%}}@media (prefers-reduced-motion:reduce){body{animation:none}main{animation:none}}main{width:100%;max-width:30rem;padding:2.2rem;border-radius:22px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.22);backdrop-filter:blur(18px);box-shadow:0 30px 70px -30px rgba(0,0,0,.55);animation:up .6s cubic-bezier(.25,1,.5,1) both}@keyframes up{from{opacity:0;transform:translateY(14px)}}.brand{display:flex;align-items:center;gap:.5rem;font-weight:600;font-size:.95rem;margin-bottom:1.6rem;color:rgba(255,255,255,.9)}.brand i{width:1.2rem;height:1.2rem;border-radius:5px;background:linear-gradient(135deg,#8B84FF,#4F46E5)}.ticket{display:block;width:2.4rem;height:2.4rem;color:#FFB4A2;margin-bottom:1rem}h1{font-size:1.6rem;line-height:1.2;letter-spacing:-.02em;margin:0 0 .8rem}p{color:rgba(255,255,255,.88);margin:0 0 1rem}b{color:#fff}a{color:#FFD2C6}label{display:block;font-weight:600;font-size:.88rem;margin:1rem 0 .35rem}input:not([type=checkbox]){width:100%!important;padding:.8rem .95rem!important;font:inherit!important;border-radius:12px!important;border:1px solid rgba(255,255,255,.35)!important;background:rgba(255,255,255,.95)!important;color:#16151C!important}button,.button{display:inline-flex;justify-content:center;width:100%;margin-top:1.3rem;padding:.95rem 1.2rem;font:inherit;font-weight:600;color:#16151C;background:#fff;border:0;border-radius:999px;text-decoration:none;cursor:pointer;box-shadow:0 12px 30px -10px rgba(0,0,0,.4)}button:hover,.button:hover{background:#FFF1EC}.small{font-size:.86rem;color:rgba(255,255,255,.72)}.hp{position:absolute;left:-10000px}.check{display:flex;gap:.6rem;align-items:flex-start;margin-top:1rem;font-weight:400}.check input{margin-top:.25rem;accent-color:#EF6A4B}</style></head>'
+        . '<body><main><div class="brand"><i></i>PA Studio</div>' . $ticket . '<h1>' . gs_h($title) . '</h1>' . $body . '</main></body></html>';
     return [$status, new GwRaw('text/html; charset=utf-8', $html, [
         "Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
         'Referrer-Policy: no-referrer', 'X-Frame-Options: DENY',
+    ])];
+}
+
+/**
+ * The answer to a form. The PA Studio site sends its forms in the background with via=site: it gets a short JSON
+ * status it can show in place (and may read it: 'site_origin'); a browser without the site's script gets the page.
+ * $state: sent | invalid | full | wait | error.
+ */
+function gs_answer(array $config, array $form, array $page, string $state, string $message): array
+{
+    if (($form['via'] ?? '') !== 'site') return $page;
+    $origin = is_string($config['site_origin'] ?? null) ? $config['site_origin'] : 'https://pastudio.pothipath.com';
+    return [$page[0], new GwRaw('application/json; charset=utf-8', json_encode(['state' => $state, 'message' => $message], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), [
+        'Access-Control-Allow-Origin: ' . $origin, 'Vary: Origin', 'Cache-Control: no-store',
     ])];
 }
 
@@ -97,18 +107,18 @@ function gs_route(GwDb $db, array $config, array $req, int $now, array &$seen): 
     $full = static fn () => gs_page(410, 'All free places are taken', '<p>All ' . gp_caps($config)['free'] . ' founding Free places are taken. From March 2027 PA Studio is sold by monthly subscription.</p>');
     if ($path === '/signup' && $m === 'GET') return gp_taken($db, 'free') >= gp_caps($config)['free'] ? $full() : gs_form($config);
     if ($path === '/signup' && $m === 'POST') {
-        $sent = gs_page(200, 'Check your e-mail', '<p>If the address can be used, a link is on its way to it. It works once, for 24 hours.</p><p class="small">Nothing there after a few minutes? Look in the spam folder, then try again.</p>');
+        $sent = gs_answer($config, $form, gs_page(200, 'Check your e-mail', '<p>If the address can be used, a link is on its way to it. It works once, for 24 hours.</p><p class="small">Nothing there after a few minutes? Look in the spam folder, then try again.</p>'), 'sent', 'A link is on its way.');
         if (($form['website'] ?? '') !== '') return $sent; // filled in by a robot
         $email = gs_email((string) ($form['email'] ?? ''));
-        if ($email === null || ($form['agree'] ?? '') !== '1') return gs_form($config, 'Please enter a valid e-mail address and agree to the terms.');
+        if ($email === null || ($form['agree'] ?? '') !== '1') return gs_answer($config, $form, gs_form($config, 'Please enter a valid e-mail address and agree to the terms.'), 'invalid', 'Please enter a valid e-mail address and tick the box.');
         // a new address when every Free place is given out (an address that has its licence may still get a new file)
-        if (gp_taken($db, 'free') >= gp_caps($config)['free'] && !$db->one('SELECT email FROM lic_signups WHERE email = ?', [$email])) return $full();
+        if (gp_taken($db, 'free') >= gp_caps($config)['free'] && !$db->one('SELECT email FROM lic_signups WHERE email = ?', [$email])) return gs_answer($config, $form, $full(), 'full', 'All founding Free places are taken. From March 2027 PA Studio is sold by monthly subscription.');
         if (gw_over_limit($db, 'su:' . $req['address'], (int) ($config['signup_rate_address'] ?? 5), $now, true, 3600000)) {
-            return gs_page(429, 'Please wait', '<p>Too many sign-ups from here. Try again in an hour.</p>');
+            return gs_answer($config, $form, gs_page(429, 'Please wait', '<p>Too many sign-ups from here. Try again in an hour.</p>'), 'wait', 'Too many sign-ups from here. Please try again in an hour.');
         }
         $day = intdiv($now, 86400000);
         if (gw_over_limit($db, 'sd:' . $day, (int) ($config['signup_daily_limit'] ?? 500), $now, false, 86400000)) {
-            return gs_page(503, 'Please try tomorrow', '<p>Sign-up has reached its limit for today. Please try again tomorrow.</p>');
+            return gs_answer($config, $form, gs_page(503, 'Please try tomorrow', '<p>Sign-up has reached its limit for today. Please try again tomorrow.</p>'), 'wait', 'Sign-up has reached its limit for today. Please try again tomorrow.');
         }
         $sentToday = (int) ($db->one('SELECT COUNT(*) AS n FROM lic_signup_links WHERE email = ? AND created_at > ?', [$email, $now - 86400000])['n'] ?? 0);
         if ($sentToday >= (int) ($config['signup_rate_email'] ?? 3)) return $sent;
@@ -120,7 +130,7 @@ function gs_route(GwDb $db, array $config, array $req, int $now, array &$seen): 
             "Hello,\n\nopen this link to get your PA Studio licence file and the download:\n\n$link\n\nIt works once, for 24 hours. If you did not ask for it, ignore this e-mail: nothing happens.\n");
         if (!$ok) {
             error_log('appbuilder-gateway: signup: the mail could not be handed to the mail server');
-            return gs_page(503, 'Something went wrong', '<p>The e-mail could not be sent. Please try again later.</p>');
+            return gs_answer($config, $form, gs_page(503, 'Something went wrong', '<p>The e-mail could not be sent. Please try again later.</p>'), 'error', 'The e-mail could not be sent. Please try again later.');
         }
         return $sent;
     }

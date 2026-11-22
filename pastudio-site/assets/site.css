@@ -542,3 +542,29 @@ html.rsv-lock { overflow: hidden }
 @media (prefers-reduced-motion: reduce) { .rsv-bg, .rsv-bg .blob { animation: none } }
 .rsv[data-edition="free"] .rsv-bg { background-image: linear-gradient(125deg, #0F1A1E 0%, #1E3A5F 36%, #4F46E5 66%, #3FB58E 100%) }
 .rsv-form label[hidden] { display: none }
+
+/* the answer, in place: an error line in the form, or the success panel with an envelope that opens */
+.rsv-error { margin: 0; padding: .7rem .9rem; border-radius: 12px; background: rgba(255, 92, 70, .18); border: 1px solid rgba(255, 160, 140, .45); color: #fff; font-size: .88rem }
+.rsv-form button[disabled] { opacity: .7; cursor: progress }
+.rsv-done { padding: clamp(1.8rem, 1rem + 2vw, 2.6rem); border-radius: 22px; background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.22); backdrop-filter: blur(18px); text-align: center; animation: pop-in .5s var(--ease) both }
+.rsv-done h3 { color: #fff; font-size: 1.6rem; margin: .6rem 0 .6rem }
+.rsv-done p { color: rgba(255,255,255,.88); margin: 0 auto .8rem; max-width: 26rem }
+.rsv-done b { color: #fff; word-break: break-all }
+.rsv-done .btn { margin-top: .8rem; padding: .9rem 2.2rem; background: #fff; color: var(--ink); border: 0; cursor: pointer }
+.env { width: 120px; height: 96px; overflow: visible; margin: 0 auto }
+.env-back { fill: #C9C4FF }
+.env-letter rect { fill: #fff }
+.env-letter path { stroke: #C9C4FF; stroke-width: 3; stroke-linecap: round; fill: none }
+.env-letter .env-tick { stroke: #3FB58E; stroke-width: 3.5; stroke-linejoin: round; stroke-dasharray: 30; stroke-dashoffset: 30 }
+.env-front { fill: #E3DFFF }
+.env-flap { fill: #B3ACFF; transform-origin: 60px 36px; transform-box: view-box }
+.rsv-done:not([hidden]) .env-flap { animation: flap .55s var(--ease) .25s both }
+.rsv-done:not([hidden]) .env-letter { animation: letter .7s var(--ease) .6s both }
+.rsv-done:not([hidden]) .env-tick { animation: tick .45s ease-out 1.2s forwards }
+@keyframes flap { to { transform: scaleY(-1) } }
+@keyframes letter { from { transform: translateY(26px) } to { transform: translateY(-14px) } }
+@keyframes tick { to { stroke-dashoffset: 0 } }
+.rsv-done:not([hidden]) > :not(svg) { animation: rise .6s var(--ease) both }
+.rsv-done > h3 { animation-delay: .9s !important } .rsv-done > p { animation-delay: 1s !important } .rsv-done > .form-note { animation-delay: 1.08s !important } .rsv-done > .btn { animation-delay: 1.16s !important }
+@media (prefers-reduced-motion: reduce) { .env-tick { stroke-dashoffset: 0 } .env-letter { transform: translateY(-14px) } .env-flap { transform: scaleY(-1) } }
+.rsv-form[hidden], .rsv-done[hidden] { display: none }

@@ -94,7 +94,49 @@
     open = null
   }
 
-  for (const b of document.querySelectorAll('.reserve-open')) b.addEventListener('click', (e) => { e.preventDefault(); show(b) })
+  // sending: in the background, so the answer shows here; if the licence server cannot be reached this way, the form
+  // is sent the plain way and its own page answers
+  const form = overlay.querySelector('form')
+  const done = overlay.querySelector('.rsv-done')
+  const error = overlay.querySelector('.rsv-error')
+  const submit = fill('submit')
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault()
+    error.hidden = true
+    const label = submit.textContent
+    submit.disabled = true
+    submit.textContent = 'Sending…'
+    const body = new URLSearchParams(new FormData(form))
+    body.set('via', 'site')
+    let answer = null
+    try {
+      const r = await fetch(form.action, { method: 'POST', body, mode: 'cors', credentials: 'omit' })
+      answer = await r.json()
+    } catch {
+      submit.disabled = false
+      submit.textContent = label
+      HTMLFormElement.prototype.submit.call(form) // the plain way
+      return
+    }
+    submit.disabled = false
+    submit.textContent = label
+    if (answer?.state === 'sent') {
+      const free = overlay.dataset.edition === 'free'
+      fill('sentto').textContent = form.elements.email.value.trim()
+      fill('sentwhat').textContent = free ? 'It gives you your licence file and the download.' : 'Open it to hold your place.'
+      form.hidden = true
+      done.hidden = false
+      done.querySelector('.rsv-finish').focus({ preventScroll: true })
+      return
+    }
+    error.textContent = answer?.message || 'Something went wrong. Please try again.'
+    error.hidden = false
+  })
+  overlay.querySelector('.rsv-finish').addEventListener('click', () => hide())
+  // every opening starts with an empty form
+  const reset = () => { form.reset(); form.hidden = false; done.hidden = true; error.hidden = true }
+
+  for (const b of document.querySelectorAll('.reserve-open')) b.addEventListener('click', (e) => { e.preventDefault(); reset(); show(b) })
   overlay.querySelector('.rsv-close').addEventListener('click', hide)
   addEventListener('keydown', (e) => {
     if (!open) return

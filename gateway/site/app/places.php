@@ -89,21 +89,21 @@ function gp_route(GwDb $db, array $config, array $req, int $now): ?array
     }
     if ($path === '/reserve' && $m === 'POST') {
         $edition = (string) ($form['edition'] ?? '');
-        if (!isset(GP_EDITIONS[$edition])) return gs_page(400, 'Not here', '<p>There is no such edition.</p>');
-        $sent = gs_page(200, 'Check your e-mail', '<p>We sent a link to confirm your address. Your place is held when you open it (it works once, for 24 hours).</p><p class="small">Nothing there after a few minutes? Look in the spam folder.</p>');
+        if (!isset(GP_EDITIONS[$edition])) return gs_answer($config, $form, gs_page(400, 'Not here', '<p>There is no such edition.</p>'), 'invalid', 'There is no such edition.');
+        $sent = gs_answer($config, $form, gs_page(200, 'Check your e-mail', '<p>We sent a link to confirm your address. Your place is held when you open it (it works once, for 24 hours).</p><p class="small">Nothing there after a few minutes? Look in the spam folder.</p>'), 'sent', 'A link to confirm your address is on its way.');
         if (($form['website'] ?? '') !== '') return $sent; // filled in by a robot
         $email = gs_email((string) ($form['email'] ?? ''));
         $name = trim(preg_replace('/[\x00-\x1F\x7F]+/u', ' ', (string) ($form['name'] ?? '')) ?? '');
         $note = trim(preg_replace('/[\x00-\x1F\x7F]+/u', ' ', (string) ($form['note'] ?? '')) ?? '');
         if ($email === null || $name === '' || mb_strlen($name) > 120 || mb_strlen($note) > 500 || ($form['agree'] ?? '') !== '1') {
-            return gp_form($config, $edition, 'Please give your name, a valid e-mail address, and agree to the text below.');
+            return gs_answer($config, $form, gp_form($config, $edition, 'Please give your name, a valid e-mail address, and agree to the text below.'), 'invalid', 'Please give your name and a valid e-mail address, and tick the box.');
         }
         $caps = gp_caps($config);
         if (gp_taken($db, $edition) >= $caps[$edition]) {
-            return gs_page(410, 'All places are taken', '<p>All ' . $caps[$edition] . ' founding ' . GP_EDITIONS[$edition] . ' places are taken. From March 2027 PA Studio is sold by monthly subscription.</p>');
+            return gs_answer($config, $form, gs_page(410, 'All places are taken', '<p>All ' . $caps[$edition] . ' founding ' . GP_EDITIONS[$edition] . ' places are taken. From March 2027 PA Studio is sold by monthly subscription.</p>'), 'full', 'All ' . $caps[$edition] . ' founding ' . GP_EDITIONS[$edition] . ' places are taken. From March 2027 PA Studio is sold by monthly subscription.');
         }
         if (gw_over_limit($db, 'rs:' . $req['address'], (int) ($config['reserve_rate_address'] ?? 5), $now, true, 3600000)) {
-            return gs_page(429, 'Please wait', '<p>Too many reservations from here. Try again in an hour.</p>');
+            return gs_answer($config, $form, gs_page(429, 'Please wait', '<p>Too many reservations from here. Try again in an hour.</p>'), 'wait', 'Too many reservations from here. Please try again in an hour.');
         }
         $held = $db->one('SELECT place FROM lic_reservations WHERE email = ? AND edition = ? AND confirmed_at IS NOT NULL', [$email, $edition]);
         if ($held) {
@@ -122,7 +122,7 @@ function gp_route(GwDb $db, array $config, array $req, int $now): ?array
             "Hello $name,\n\nopen this link to confirm your address and hold your founding " . GP_EDITIONS[$edition] . " place:\n\n$link\n\nIt works once, for 24 hours. We then write to you with how to pay. If you did not ask for it, ignore this e-mail: nothing happens.\n");
         if (!$ok) {
             error_log('appbuilder-gateway: reserve: the mail could not be handed to the mail server');
-            return gs_page(503, 'Something went wrong', '<p>The e-mail could not be sent. Please try again later.</p>');
+            return gs_answer($config, $form, gs_page(503, 'Something went wrong', '<p>The e-mail could not be sent. Please try again later.</p>'), 'error', 'The e-mail could not be sent. Please try again later.');
         }
         return $sent;
     }

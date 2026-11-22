@@ -131,6 +131,29 @@ describe.skipIf(!havePhp)('founding places (PHP)', () => {
     expect((await form('/signup/confirm', { t: t2 })).status).toBe(410)
   })
 
+  it('the site sends in the background (via=site): a short JSON answer it may read; plain browsers still get pages', async () => {
+    const json = async (url: string, fields: Record<string, string>) => {
+      const r = await form(url, { ...fields, via: 'site' })
+      expect(r.headers.get('content-type')).toBe('application/json; charset=utf-8')
+      expect(r.headers.get('access-control-allow-origin')).toBe('https://site.example')
+      return { status: r.status, body: await r.json() }
+    }
+    const n = mails().length
+    expect(await json('/reserve', { edition: 'hero', name: 'Neha', email: 'neha@example.com', agree: '1' })).toEqual({ status: 200, body: { state: 'sent', message: expect.any(String) } })
+    expect(mails().length).toBe(n + 1)
+    expect((await json('/reserve', { edition: 'hero', name: '', email: 'x@example.com', agree: '1' })).body.state).toBe('invalid')
+    expect((await json('/reserve', { edition: 'gold', name: 'X', email: 'x@example.com', agree: '1' })).body.state).toBe('invalid')
+    const full = await json('/reserve', { edition: 'superhero', name: 'Late', email: 'late@example.com', agree: '1' })
+    expect([full.status, full.body.state]).toEqual([410, 'full'])
+    expect(full.body.message).toContain('monthly subscription')
+    expect((await json('/signup', { email: 'not an address', agree: '1' })).body.state).toBe('invalid')
+    expect((await json('/signup', { email: 'free9@example.com', agree: '1' })).body.state).toBe('full') // Free is full in this test
+    // without via=site: the page, in the new look
+    const page = await form('/reserve', { edition: 'hero', name: 'Page', email: 'page@example.com', agree: '1' })
+    expect(page.headers.get('content-type')).toBe('text/html; charset=utf-8')
+    expect(await page.text()).toContain('Check your e-mail')
+  })
+
   it("the owner's list: counts and who holds each place", async () => {
     const text = JSON.stringify({ cmd: 'reservations' })
     const headers = { ...signRequest(admin, { audience: gw.audience, method: 'POST', uri: '/v1/admin', body: text }), 'X-Ab-Device': 'adm_' + createHash('sha256').update(admin.publicKey, 'utf8').digest('hex').slice(0, 24) }
