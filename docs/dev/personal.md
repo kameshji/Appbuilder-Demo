@@ -155,7 +155,7 @@ Built on 22 Nov 2026. For the people who use it: `docs/install/windows.md` (also
 
 1. Once: `npm run release:keygen -- --out <folder outside the project>`, put the printed entry into `scripts/release/release-keys.json`, commit it. Every copy built after that trusts this key for its updates.
 2. `npm run build`, then `node scripts/personal/package.mjs --pg <PostgreSQL 16 folder> --licence-url https://<the host>`. The update address is `<licence url>/updates/personal` unless `--update-url` names another.
-3. `node scripts/personal/release.mjs --version 1.0.0 --key <release key> --notes notes.txt --publish`. This writes `release.json`, the keys, `SHA256SUMS` and its signature into the program folder, makes the ZIP and the signed `latest.json`, and uploads both by FTP to `<remoteDir>/updates/personal/` (the ZIP first). The ZIP is also the download for new people. `--security` marks a security fix (everybody at once); `--free-after-days` sets when Free gets it (default 7).
+3. `node scripts/personal/release.mjs --version 1.1.0 --key <release key> --notes release-personal/notes-1.1.0.txt --publish`. If the upload breaks off, `--publish-only` (same arguments otherwise) uploads the release already made, without signing again or the passphrase. This writes `release.json`, the keys, `SHA256SUMS` and its signature into the program folder, makes the ZIP and the signed `latest.json`, and uploads both by FTP to `<remoteDir>/updates/personal/` (the ZIP first). The ZIP is also the download for new people. `--security` marks a security fix (everybody at once); `--free-after-days` sets when Free gets it (default 7).
 
 **In the program:**
 
@@ -172,7 +172,9 @@ Built on 22 Nov 2026. For the people who use it: `docs/install/windows.md` (also
 | Install folder, copy into place, the real PowerShell swap (waits, swaps, keeps the version before), a failed swap puts the old version back, uninstall | `desktop/install.test.ts` | 5 of 5 |
 | The real packaged program (280 MB ZIP, 28,347 files) and the PHP licence service: the ZIP is whole and signed; first start installs it and the installed copy starts; the licence file is chosen in the real file chooser and activates; the update is found with notes, Free is told its date, after an upgrade file it is downloaded and checked; "Restart and update" swaps and starts 9.9.1 with data, licence and sign-in kept and 9.9.0 kept; another key's update refused; uninstall keeps the data | `scripts/exit-check/personal-u1.mjs` | 7 of 7 (22 Nov 2026) |
 
-Not verified: Windows 10; a user profile on another drive or roaming; a computer behind a proxy; an antivirus program holding the files during the swap (the script retries for 10 seconds, then puts the old version back); SmartScreen on a downloaded file (the check starts the unpacked folder directly); a release on the real host (needs the owner's release key).
+Not verified: Windows 10; a user profile on another drive or roaming; a computer behind a proxy; an antivirus program holding the files during the swap (the script retries for 10 seconds, then puts the old version back); SmartScreen on a downloaded file (the check starts the unpacked folder directly).
+
+**Releases made** (the owner ran the commands with his keys): 1.0.0 and 1.1.0 on 22 Nov 2026, on `https://cloud.pothipath.com/updates/personal/`. 1.0.0 was downloaded, checked and test-installed against the live licence service (test licence deleted afterwards). 1.1.0 is the rename to PA Studio (D92): the ZIP and `latest.json` were checked on the host (full size, signature of this release); an installed 1.0.0 updating to it on a real computer was not watched, only the same path in `personal-u1.mjs`. The download link of the sign-up (`download_url` in the host's `config.php`) names the current ZIP and must be changed with each release (`gateway/config.local.php`, then `node scripts/gateway/deploy.mjs`).
 
 ## Updating the phone app (decision D91)
 
@@ -192,7 +194,16 @@ Checked:
 | Ed25519 verify against RFC 8032 vectors, changed messages and keys; a manifest signed by the computer's code accepted with its key only; a changed manifest refused; a download only with the announced size and checksum | `phone/android/.../UpdatesTest.java` | 4 of 4 (app unit tests 23 of 23) |
 | On the emulator (Android 15): version 1 shows the notice for version 2 with the notes; without the permission it explains it first; with it the APK is downloaded, checked and handed to Android's installer, which asks, and version 2 is installed; a manifest signed by another key gives no notice; the owner's manifest with another APK is refused | `scripts/exit-check/personal-u2-android.mjs` (the Play Store app, which runs Play Protect, is switched off on the emulator for the run) | 5 of 5 |
 
-Not verified: a release build signed with the owner's key (none exists yet), a real phone, Play Protect's "Scan app" path.
+Not verified: a real phone updating itself, Play Protect's "Scan app" path. The owner's release build exists: 1.1.0 (version code 2, `pa-studio-1.1.0.apk`, 2.1 MB) was built with his app signing key, accepted by `apksigner` and published on 22 Nov 2026 to `<remoteDir>/updates/personal/android/`; the sign-up page shows its address (`android_download_url`).
+
+## The PA Studio site (`pastudio-site/`)
+
+Live at https://pastudio.pothipath.com (the subdomain's folder `public_html/pastudio`, named `pastudioDir` in `gateway/deploy.local.json`). Built 22 Nov 2026.
+
+- `node pastudio-site/build.mjs` renders `index`, `docs/` and `security/` from the templates with `site.config.json` (name, prices, sign-up and sales addresses, version) into `pastudio-site/dist`; `node pastudio-site/deploy.mjs` uploads it by FTP and checks the page answers. The stylesheet and the script carry a hash of their contents in their names, because the host caches files for a day and once served an old stylesheet with a new page. The host's PageSpeed rewrites some files; the live page was checked after each deploy.
+- Content Security Policy: no outside sources at all; `script-src 'self'` for the one script `assets/site.js` (blocks rise into view, the app tabs move on by themselves). Without it, or with reduced motion, everything is shown at once. Images only from the site itself (a `data:` image is refused, which is why the cursor picture was a file).
+- Pictures are real screens: `scripts/personal/gallery-shots.mjs` starts the real program against the sandbox database and a licence service of its own, makes four apps from CSV files through the real Home > Start with data, and photographs screens at double density, desktop (1440x900, the apps at 1000x640) and phone (390x844), into `.sandbox/gallery/site`. `scripts/personal/site-crops.ps1` crops and scales the chosen ones into `assets/shot-*.jpg` (Windows' own imaging). The names and numbers are made up.
+- Still to do by the owner: the privacy notice and the terms (a lawyer), a checkout instead of buying by e-mail, Life OS's own address for the "Is it for me?" answer. The Docs page has sections marked "Being written".
 
 ## The licence service on the host (decision D90)
 

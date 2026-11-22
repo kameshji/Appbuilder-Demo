@@ -4,6 +4,22 @@ All notable changes to Appbuilder are recorded here. The format follows [Keep a 
 
 ## [Unreleased]
 
+### Fixed (Personal, after 1.1.0; reaches people with the next release)
+- The editor's top bar, the sign-in screen and Settings > About said "Appbuilder" in the Personal edition; they say PA Studio.
+
+### Personal 1.1.0 (released 22 Nov 2026, Windows and Android)
+- **Renamed to PA Studio** (Pothipath PA Studio, publisher Pothipath Studio; decision D92): window, shortcut, uninstall entry, phone app, program file `PA Studio.exe`, release files `pa-studio-<version>-win-x64.zip` and `pa-studio-<version>.apk`. The user-data and install folders keep their first name, so 1.0.0 updates in place; checked with `personal-u1.mjs` (7 of 7), a copy named `Appbuilder Personal.exe` updating to `PA Studio.exe`.
+- Home counts only the person's own tables (it counted the system tables too, "43 tables").
+- The phone app can update itself after the person allows it once.
+- Sign-up page and e-mail say PA Studio and show the phone app's address (`android_download_url`).
+- Release scripts: `release.mjs --publish-only` uploads a release made before without signing again, and keeps the FTP connection alive during the long ZIP upload (an upload of 1.1.0 broke off with curl 56); `release-android.mjs` quotes the `apksigner` call (the project path has spaces).
+
+### Personal 1.0.0 (released 22 Nov 2026, Windows)
+- The first release, on the owner's host with the owner's keys; test-installed against the live licence service.
+
+### Added (Personal)
+- **The PA Studio site** (`pastudio-site/`, live at https://pastudio.pothipath.com): static pages built by `build.mjs` (home, docs, security and privacy), deployed by `deploy.mjs`. Real screens of the program, taken by `scripts/personal/gallery-shots.mjs` and cropped by `scripts/personal/site-crops.ps1`; one small script of its own for reveals and the tabs (the page works without it). Prices $29.99 (Hero) and $69.99 (Super Hero), once; buying by e-mail to hello@pothipath.com until a checkout exists.
+
 ### Added
 - **Appbuilder Personal, package P1** (branch `claude/personal-edition-1f0fd5`; `docs/plan/personal-spec.md`, `docs/dev/personal.md`): a desktop shell (Electron) that starts the server on the device and shows the portal; a Personal mode (`APPBUILDER_PRODUCT=personal`) with a one-person navigation; activation with a licence checked online at least once a week (nobody gets in before activation; read-only after a week without a check); the Free, Hero and Super Hero editions from the licence's plan; limits on tables and flows in Free; cloud features refused on the server in Free and, in Hero and Super Hero, until consent is given per feature. No cloud feature, gateway, purchase or licence service address exists yet. Nothing is packaged. The suite is unchanged when the mode is off.
 - Licence answers for plans named `personal-*` are valid for 7 days (suite plans: 72 hours, as before).
