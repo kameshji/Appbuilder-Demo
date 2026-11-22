@@ -5,6 +5,7 @@
  * Every page gets the same head, header and footer from here. No dependencies. `node pastudio-site/build.mjs`; it
  * lists every value that is still a placeholder.
  */
+import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 
@@ -27,6 +28,11 @@ const buy = (label) => {
   return { href: `mailto:${cfg.salesEmail}?subject=${subject}&body=${body}`, label: `Buy ${label}` }
 }
 
+// the stylesheet's name carries a hash of its contents: the host's cache keeps files for a day, and a changed
+// stylesheet under the old name was served stale (seen on 22 Nov 2026)
+const cssText = fs.readFileSync(path.join(here, 'assets', 'site.css'))
+const cssName = `site.${createHash('sha256').update(cssText).digest('hex').slice(0, 10)}.css`
+
 /** the parts every page shares; `base` is the way back to the site's top from the page ("" or "../") */
 function shared(base, current) {
   const link = (href, text, key) => `<a href="${base}${href}"${current === key ? ' aria-current="page"' : ''}>${text}</a>`
@@ -43,7 +49,7 @@ function shared(base, current) {
       `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; base-uri 'none'; form-action 'none'">`,
       '<meta name="referrer" content="no-referrer">', '<meta name="theme-color" content="#F6F1E7">',
       `<link rel="preload" href="${base}assets/fonts/Fraunces-var.woff2" as="font" type="font/woff2" crossorigin>`,
-      `<link rel="stylesheet" href="${base}assets/site.css">`, `<link rel="icon" href="${base}assets/icon.svg" type="image/svg+xml">`,
+      `<link rel="stylesheet" href="${base}assets/${cssName}">`, `<link rel="icon" href="${base}assets/icon.svg" type="image/svg+xml">`,
       `<meta property="og:title" content="${esc(cfg.name)}">`, `<meta property="og:description" content="${esc(cfg.tagline)}">`, `<meta property="og:image" content="${esc(cfg.url)}/assets/home.png">`,
     ].join('\n'),
     header: `<header class="top"><div class="shell">
@@ -78,6 +84,7 @@ function render(template, out, base, current) {
 fs.rmSync(dist, { recursive: true, force: true })
 fs.mkdirSync(dist, { recursive: true })
 fs.cpSync(path.join(here, 'assets'), path.join(dist, 'assets'), { recursive: true })
+fs.renameSync(path.join(dist, 'assets', 'site.css'), path.join(dist, 'assets', cssName))
 render('index.template.html', path.join(dist, 'index.html'), '', 'home')
 render('docs.template.html', path.join(dist, 'docs', 'index.html'), '../', 'docs')
 fs.writeFileSync(path.join(dist, 'robots.txt'), `User-agent: *\nAllow: /\nSitemap: ${values.url}/sitemap.xml\n`)
