@@ -3,7 +3,7 @@
 // founding places: the counts come from the licence server; without them each card shows its full number
 (() => {
   const cards = document.querySelectorAll('[data-places]')
-  const form = document.querySelector('form.reserve-form')
+  const form = document.querySelector('form.rsv-form')
   if (!cards.length || !form) return
   fetch(new URL('/v1/places', form.action), { mode: 'cors', credentials: 'omit' })
     .then((r) => (r.ok ? r.json() : null))
@@ -17,6 +17,86 @@
       }
     })
     .catch(() => {})
+})()
+
+// reserving a founding place: the card grows to fill the screen and becomes the form; the other cards step back.
+// Without this script the button opens the licence server's own form page.
+;(() => {
+  const overlay = document.querySelector('.rsv')
+  const tiers = document.querySelector('.tiers')
+  if (!overlay || !tiers || !overlay.animate) return
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches
+  const ease = 'cubic-bezier(.25, 1, .5, 1)'
+  const fill = (k) => overlay.querySelector(`[data-fill="${k}"]`)
+  let open = null // { card, button, ghost }
+
+  const ghostFor = (card) => {
+    const r = card.getBoundingClientRect()
+    const g = document.createElement('div')
+    g.className = 'rsv-ghost' + (card.classList.contains('main') ? ' dark' : '')
+    Object.assign(g.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` })
+    document.body.append(g)
+    return { g, r }
+  }
+  const full = () => ({ left: '0px', top: '0px', width: `${innerWidth}px`, height: `${innerHeight}px`, borderRadius: '0px' })
+  const at = (r, radius) => ({ left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px`, borderRadius: radius })
+
+  function show(button) {
+    if (open) return
+    const card = button.closest('.tier')
+    const edition = button.dataset.edition
+    // the edition's own details into the form
+    fill('name').textContent = card.querySelector('h3').textContent
+    fill('label').textContent = card.querySelector('h3').textContent
+    fill('amount').innerHTML = card.querySelector('.amount').innerHTML
+    fill('list').innerHTML = card.querySelector('ul').innerHTML
+    const places = card.querySelector('[data-places]')
+    fill('left').innerHTML = places ? places.querySelector('.places-top span').innerHTML : ''
+    fill('bar').style.width = places ? places.querySelector('[data-bar]').style.width : '0%'
+    overlay.querySelector('input[name=edition]').value = edition
+    overlay.dataset.edition = edition
+    const radius = getComputedStyle(card).borderRadius
+    tiers.classList.add('focus')
+    card.classList.add('picked')
+    document.documentElement.classList.add('rsv-lock')
+    const { g, r } = ghostFor(card)
+    open = { card, button, g, r, radius }
+    const grow = still ? null : g.animate([at(r, radius), full()], { duration: 650, easing: ease, fill: 'forwards' })
+    const reveal = () => {
+      overlay.hidden = false
+      overlay.animate([{ opacity: 0 }, { opacity: 1 }], { duration: still ? 0 : 380, easing: 'ease-out', fill: 'both' })
+      overlay.querySelector('input[name=name]').focus({ preventScroll: true })
+    }
+    if (grow) grow.finished.then(reveal); else reveal()
+  }
+
+  function hide() {
+    if (!open) return
+    const { card, button, g, radius } = open
+    const r = card.getBoundingClientRect()
+    const fade = overlay.animate([{ opacity: 1 }, { opacity: 0 }], { duration: still ? 0 : 220, easing: 'ease-in', fill: 'both' })
+    fade.finished.then(() => {
+      overlay.hidden = true
+      tiers.classList.remove('focus')
+      const back = still ? null : g.animate([full(), at(r, radius)], { duration: 520, easing: ease, fill: 'forwards' })
+      const done = () => { g.remove(); card.classList.remove('picked'); document.documentElement.classList.remove('rsv-lock'); button.focus({ preventScroll: true }) }
+      if (back) back.finished.then(done); else done()
+    })
+    open = null
+  }
+
+  for (const b of document.querySelectorAll('.reserve-open')) b.addEventListener('click', (e) => { e.preventDefault(); show(b) })
+  overlay.querySelector('.rsv-close').addEventListener('click', hide)
+  addEventListener('keydown', (e) => {
+    if (!open) return
+    if (e.key === 'Escape') hide()
+    if (e.key === 'Tab') { // keep the focus inside the form
+      const f = [...overlay.querySelectorAll('button, input:not([type=hidden]):not([tabindex="-1"])')]
+      if (e.shiftKey && document.activeElement === f[0]) { e.preventDefault(); f.at(-1).focus() }
+      else if (!e.shiftKey && document.activeElement === f.at(-1)) { e.preventDefault(); f[0].focus() }
+    }
+  })
+  addEventListener('resize', () => { if (open) Object.assign(open.g.style, { width: `${innerWidth}px`, height: `${innerHeight}px` }) })
 })()
 
 ;(() => {

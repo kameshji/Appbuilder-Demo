@@ -143,38 +143,39 @@
       <p>One serious workspace with no limits, and your phone wherever you are.</p>
       <ul><li>No limit on tables, automations, whiteboards</li><li>Phone entries away from home</li><li>Updates for 2 years; your version keeps working</li></ul>
       <div class="places" data-places="hero"><div class="places-top"><svg class="ticket" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8a2 2 0 0 0 2-2h14a2 2 0 0 0 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 0-2 2H5a2 2 0 0 0-2-2v-2a2 2 0 0 0 0-4z"/><path d="M14 6v2M14 11v2M14 16v2"/></svg><span><b data-left>200</b> of 200 founding places left</span></div><span class="places-bar"><i data-bar style="width:0%"></i></span></div>
-      <details class="reserve">
-        <summary class="btn btn-primary">Reserve a founding place</summary>
-        <form method="post" action="{{cloudUrl}}/reserve" class="reserve-form">
-          <input type="hidden" name="edition" value="hero">
-          <label>Your name<input name="name" required maxlength="120" autocomplete="name"></label>
-          <label>E-mail address<input name="email" type="email" required maxlength="254" autocomplete="email"></label>
-          <label>What will you build? <span>(optional)</span><input name="note" maxlength="500"></label>
-          <label class="hp" aria-hidden="true">Leave this empty<input name="website" tabindex="-1" autocomplete="off"></label>
-          <label class="check"><input type="checkbox" name="agree" value="1" required><span>Keep my name and address to hold my place and write to me about it.</span></label>
-          <button type="submit" class="btn btn-light">Hold my Hero place</button>
-          <p class="form-note">We mail you a link to confirm; then we write with how to pay. Nothing is charged here.</p>
-        </form>
-      </details>
+      <a class="btn btn-primary reserve-open" href="{{cloudUrl}}/reserve?edition=hero" data-edition="hero">Reserve a founding place</a>
     </div>
     <div data-reveal class="tier">
       <span class="label">For good</span><h3>Super Hero</h3><div class="amount">{{superheroPrice}} <small>once</small></div>
       <p>Everything in Hero, with updates for life and new features first.</p>
       <ul><li>Updates for life</li><li>New features before anyone else</li><li>More cloud automations when they arrive</li></ul>
       <div class="places" data-places="superhero"><div class="places-top"><svg class="ticket" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8a2 2 0 0 0 2-2h14a2 2 0 0 0 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 0-2 2H5a2 2 0 0 0-2-2v-2a2 2 0 0 0 0-4z"/><path d="M14 6v2M14 11v2M14 16v2"/></svg><span><b data-left>100</b> of 100 founding places left</span></div><span class="places-bar"><i data-bar style="width:0%"></i></span></div>
-      <details class="reserve">
-        <summary class="btn btn-outline">Reserve a founding place</summary>
-        <form method="post" action="{{cloudUrl}}/reserve" class="reserve-form">
-          <input type="hidden" name="edition" value="superhero">
-          <label>Your name<input name="name" required maxlength="120" autocomplete="name"></label>
-          <label>E-mail address<input name="email" type="email" required maxlength="254" autocomplete="email"></label>
-          <label>What will you build? <span>(optional)</span><input name="note" maxlength="500"></label>
-          <label class="hp" aria-hidden="true">Leave this empty<input name="website" tabindex="-1" autocomplete="off"></label>
-          <label class="check"><input type="checkbox" name="agree" value="1" required><span>Keep my name and address to hold my place and write to me about it.</span></label>
-          <button type="submit" class="btn btn-primary">Hold my Super Hero place</button>
-          <p class="form-note">We mail you a link to confirm; then we write with how to pay. Nothing is charged here.</p>
-        </form>
-      </details>
+      <a class="btn btn-outline reserve-open" href="{{cloudUrl}}/reserve?edition=superhero" data-edition="superhero">Reserve a founding place</a>
+    </div>
+  </div>
+
+  <div class="rsv" hidden role="dialog" aria-modal="true" aria-labelledby="rsv-title">
+    <div class="rsv-bg" aria-hidden="true"><i class="blob b1"></i><i class="blob b2"></i><i class="blob b3"></i></div>
+    <button type="button" class="rsv-close" aria-label="Close">Close <span aria-hidden="true">&times;</span></button>
+    <div class="rsv-inner">
+      <div class="rsv-side">
+        <span class="rsv-chip"><svg class="ticket" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8a2 2 0 0 0 2-2h14a2 2 0 0 0 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 0-2 2H5a2 2 0 0 0-2-2v-2a2 2 0 0 0 0-4z"/><path d="M14 6v2M14 11v2M14 16v2"/></svg> Founding place</span>
+        <h2 id="rsv-title" data-fill="name">Hero</h2>
+        <div class="rsv-price" data-fill="amount"></div>
+        <div class="rsv-left"><span data-fill="left"></span><span class="places-bar"><i data-fill="bar"></i></span></div>
+        <ul data-fill="list"></ul>
+      </div>
+      <form method="post" action="{{cloudUrl}}/reserve" class="rsv-form">
+        <input type="hidden" name="edition" value="hero">
+        <h3>Hold your place</h3>
+        <label>Your name<input name="name" required maxlength="120" autocomplete="name"></label>
+        <label>E-mail address<input name="email" type="email" required maxlength="254" autocomplete="email"></label>
+        <label>What will you build? <span>(optional)</span><input name="note" maxlength="500" placeholder="A stock app for my shop"></label>
+        <label class="hp" aria-hidden="true">Leave this empty<input name="website" tabindex="-1" autocomplete="off"></label>
+        <label class="check"><input type="checkbox" name="agree" value="1" required><span>Keep my name and address to hold my place and write to me about it.</span></label>
+        <button type="submit" class="btn btn-primary">Hold my <span data-fill="label">Hero</span> place &rarr;</button>
+        <p class="form-note">We mail you a link to confirm your address; then we write with how to pay. Nothing is charged here.</p>
+      </form>
     </div>
   </div>
   <p class="small" style="margin:1.4rem auto 0;text-align:center">Prices in US dollars, paid once. Questions before you reserve: <a href="mailto:{{salesEmail}}">{{salesEmail}}</a>.</p>
