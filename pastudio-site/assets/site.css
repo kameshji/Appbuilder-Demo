@@ -51,7 +51,7 @@ kbd { font: 500 .85em ui-monospace, SFMono-Regular, Consolas, monospace; backgro
 .top { position: sticky; top: 0; z-index: 20; background: rgba(247, 246, 242, .82); backdrop-filter: saturate(1.4) blur(10px); border-bottom: 1px solid var(--line) }
 .top .shell { display: flex; align-items: center; gap: 2rem; height: 3.75rem }
 .brand { display: flex; align-items: center; gap: .55rem; color: var(--ink); text-decoration: none; white-space: nowrap }
-.brand:before { content: ""; width: 1.4rem; height: 1.4rem; border-radius: 6px; background: linear-gradient(135deg, #6D64F2, var(--accent-deep)); box-shadow: 0 0 0 1px rgba(255,255,255,.4) inset }
+.brand:before { content: ""; width: 1.4rem; height: 1.4rem; border-radius: 6px; background: url(icon.svg) center / cover no-repeat } /* the program's own icon */
 .brand b { font-weight: 600; font-size: 1.02rem; letter-spacing: -.02em }
 .brand span { font-size: .8rem; color: var(--ink-quiet) }
 .top nav { display: flex; gap: 1.6rem; font-size: .9rem; margin: 0 auto }
