@@ -41,6 +41,7 @@ function shared(base, current) {
   const link = (href, text, key) => `<a href="${base}${href}"${current === key ? ' aria-current="page"' : ''}>${text}</a>`
   const footerLinks = [
     link('docs/', 'Docs', 'docs'),
+    link('support/', 'Help and feedback', 'support'),
     cfg.privacyUrl ? `<a href="${esc(cfg.privacyUrl)}">Privacy notice</a>` : (warnings.add('privacyUrl: the privacy notice (a lawyer writes it)'), ''),
     cfg.termsUrl ? `<a href="${esc(cfg.termsUrl)}">Terms</a>` : (warnings.add('termsUrl: the terms (a lawyer writes them)'), ''),
     unset(cfg.salesEmail) ? '' : `<a href="mailto:${esc(cfg.salesEmail)}">${esc(cfg.salesEmail)}</a>`,
@@ -57,7 +58,7 @@ function shared(base, current) {
     ].join('\n'),
     header: `<header class="top"><div class="shell">
   <a class="brand" href="${base || './'}"><b>PA Studio</b><span>by Pothipath</span></a>
-  <nav aria-label="Site">${link('#gallery', 'The product')}${link('#editions', 'Editions')}${link('security/', 'Security', 'security')}${link('docs/', 'Docs', 'docs')}</nav>
+  <nav aria-label="Site">${link('#gallery', 'The product')}${link('#editions', 'Editions')}${link('security/', 'Security', 'security')}${link('docs/', 'Docs', 'docs')}${link('support/', 'Support', 'support')}</nav>
   <a class="btn btn-primary" href="${esc(cfg.signupUrl)}">Get it free</a>
 </div></header>`,
     footer: `<footer><div class="shell"><div>&copy; ${new Date().getFullYear()} Pothipath Studio &middot; ${esc(cfg.name)} ${esc(cfg.version)}</div><div>${footerLinks}</div></div></footer>`,
@@ -95,7 +96,8 @@ fs.renameSync(path.join(dist, 'assets', 'site.js'), path.join(dist, 'assets', js
 render('index.template.html', path.join(dist, 'index.html'), '', 'home')
 render('docs.template.html', path.join(dist, 'docs', 'index.html'), '../', 'docs')
 render('security.template.html', path.join(dist, 'security', 'index.html'), '../', 'security')
+render('support.template.html', path.join(dist, 'support', 'index.html'), '../', 'support')
 fs.writeFileSync(path.join(dist, 'robots.txt'), `User-agent: *\nAllow: /\nSitemap: ${values.url}/sitemap.xml\n`)
-fs.writeFileSync(path.join(dist, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${values.url}/</loc></url><url><loc>${values.url}/docs/</loc></url><url><loc>${values.url}/security/</loc></url></urlset>\n`)
-console.log(`Built ${dist} (index.html, docs/index.html, security/index.html)`)
+fs.writeFileSync(path.join(dist, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${values.url}/</loc></url><url><loc>${values.url}/docs/</loc></url><url><loc>${values.url}/security/</loc></url><url><loc>${values.url}/support/</loc></url></urlset>\n`)
+console.log(`Built ${dist} (index.html, docs/index.html, security/index.html, support/index.html)`)
 for (const w of warnings) console.log(`  still to set in site.config.json: ${w}`)

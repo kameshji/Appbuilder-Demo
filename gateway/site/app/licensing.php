@@ -316,6 +316,9 @@ function gl_admin(GwDb $db, array $config, array $req, int $now, array &$seen): 
             return $out('unreserve', null, ['reservation' => $id, 'edition' => $r['edition'], 'place' => $r['place'], 'email' => $r['email']], ['removed' => $id, 'places' => gp_counts($db, $config)]);
         case 'reservations':
             return [200, ['places' => gp_counts($db, $config), 'reservations' => $db->all('SELECT id, edition, place, name, email, note, created_at, confirmed_at FROM lic_reservations WHERE confirmed_at IS NOT NULL ORDER BY edition, place')]];
+        case 'messages':
+            $limit = is_int($b['limit'] ?? null) ? max(1, min(500, $b['limit'])) : 50;
+            return [200, ['messages' => $db->all('SELECT id, kind, email, topic, message, meta, created_at FROM lic_messages ORDER BY created_at DESC LIMIT ' . $limit)]];
         case 'list':
             $limit = is_int($b['limit'] ?? null) ? max(1, min(500, $b['limit'])) : 50;
             return [200, ['licences' => array_map('gl_view', $db->all('SELECT * FROM lic_licences ORDER BY created_at DESC LIMIT ' . $limit))]];

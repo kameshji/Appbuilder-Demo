@@ -14,12 +14,13 @@ import { broughtItems, canCopy, clipCountText, clipDataAddress, sizeText } from 
 const keys = (e: 'free' | 'hero' | 'superhero') => personalNav(e).flatMap((g) => g.items.map((i) => i.key))
 
 describe('Appbuilder Personal navigation', () => {
-  it('is one list for one person: work, build, this device', () => {
-    expect(personalNav('free').map((g) => g.key)).toEqual(['work', 'build', 'device'])
+  it('is one list for one person: work, build, this device, help', () => {
+    expect(personalNav('free').map((g) => g.key)).toEqual(['work', 'build', 'device', 'help'])
     expect(keys('free')).toEqual([
       'home', 'tasks', 'notes', 'whiteboards', 'clipboard', 'browser', 'assistant',
       'apps', 'tables', 'datamodel', 'flows', 'dashboards', 'printtemplates', 'templates',
       'phonesync', 'backups',
+      'help',
     ])
   })
   it('Free lists no cloud entry; Hero and Super Hero do, and are otherwise the same list', () => {

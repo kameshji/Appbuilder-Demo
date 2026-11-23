@@ -9,6 +9,7 @@ import { ClipboardPage } from './personal/ClipboardPage'
 import { BrowserPage } from './personal/BrowserPage'
 import { AssistantPage } from './personal/AssistantPage'
 import { PhonePage } from './personal/PhonePage'
+import { HelpPage } from './personal/HelpPage'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { ChatDock } from '@/chat/ChatDock'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
@@ -157,7 +158,7 @@ function Frame({ route }: { route: Route }) {
 
   // built-in User mode pages of the core data model (P0-N): #u-tasks, #u-mentions (not app tabs)
   // (Approvals and Dashboards are also in the Dev menu and then show in Dev mode: modeOfRoute)
-  const builtin = route.page === 'u' && 'id' in route && (route.id === 'tasks' || route.id === 'mentions' || route.id === 'reports' || route.id === 'approvals' || route.id === 'dashboards' || route.id === 'notes' || route.id === 'accounts' || ((route.id === 'whiteboards' || route.id === 'clipboard' || route.id === 'browser' || route.id === 'assistant' || route.id === 'phonesync') && personal)) ? route.id : null
+  const builtin = route.page === 'u' && 'id' in route && (route.id === 'tasks' || route.id === 'mentions' || route.id === 'reports' || route.id === 'approvals' || route.id === 'dashboards' || route.id === 'notes' || route.id === 'accounts' || ((route.id === 'whiteboards' || route.id === 'clipboard' || route.id === 'browser' || route.id === 'assistant' || route.id === 'phonesync' || route.id === 'help') && personal)) ? route.id : null
   const activeTab = routed === 'user' && route.page === 'u' && 'id' in route && !builtin ? route.id : null
   useTabSync(activeTab)
 
@@ -182,6 +183,7 @@ function Frame({ route }: { route: Route }) {
   else if (builtin === 'browser') page = <BrowserPage />
   else if (builtin === 'assistant') page = <AssistantPage />
   else if (builtin === 'phonesync') page = <PhonePage />
+  else if (builtin === 'help') page = <HelpPage />
   else if (builtin === 'accounts') page = <AccountsPage />
   else if (builtin === 'reports') page = <ReportsPage />
   else if (builtin === 'approvals') page = <ApprovalsPage />

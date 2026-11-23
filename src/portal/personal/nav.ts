@@ -7,7 +7,7 @@
  */
 import {
   Archive, Bot, CheckSquare, ClipboardList, Cloud, Globe, Home, LayoutDashboard, LayoutGrid, LayoutTemplate, Network, PenLine, Printer,
-  Smartphone, StickyNote, Table2, Workflow, type LucideIcon,
+  LifeBuoy, Smartphone, StickyNote, Table2, Workflow, type LucideIcon,
 } from 'lucide-react'
 import type { Route } from '@/router'
 import { moduleByKey } from '../modules'
@@ -61,6 +61,11 @@ const GROUPS: PersonalNavGroup[] = [
       { key: 'phonesync', label: 'Phone', icon: Smartphone, route: { page: 'u', id: 'phonesync' }, active: 'phonesync' },
       soon('cloud', Cloud, ['hero', 'superhero']),
       { key: 'backups', label: 'Backups', icon: Archive, route: { page: 'admin', id: 'backups' }, active: 'admin' },
+    ],
+  },
+  {
+    key: 'help', label: 'Help', items: [
+      { key: 'help', label: 'Help & feedback', icon: LifeBuoy, route: { page: 'u', id: 'help' }, active: 'help' },
     ],
   },
 ]

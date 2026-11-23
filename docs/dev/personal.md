@@ -176,6 +176,17 @@ Not verified: Windows 10; a user profile on another drive or roaming; a computer
 
 **Releases made** (the owner ran the commands with his keys): 1.0.0 and 1.1.0 on 22 Nov 2026, on `https://cloud.pothipath.com/updates/personal/`. 1.0.0 was downloaded, checked and test-installed against the live licence service (test licence deleted afterwards). 1.1.0 is the rename to PA Studio (D92): the ZIP and `latest.json` were checked on the host (full size, signature of this release); an installed 1.0.0 updating to it on a real computer was not watched, only the same path in `personal-u1.mjs`. The download link of the sign-up (`download_url` in the host's `config.php`) names the current ZIP and must be changed with each release (`gateway/config.local.php`, then `node scripts/gateway/deploy.mjs`).
 
+### "Restart and update" from 1.0.0 does nothing (found 23 Nov 2026)
+
+1.0.0 accepts a staged update only when it holds `Appbuilder Personal.exe` (its own name), and its swap script starts that name afterwards. 1.1.0 is `PA Studio.exe`, so 1.0.0 answers "No checked update is ready" and the button does nothing. 1.1.0 and later accept either name (`EXE_NAMES`), so this is a one-time break for copies of 1.0.0: they install 1.1.x by hand (download, close the program, start `PA Studio.exe` from the download, choose Install). Since 1.1.1 the installed program also replaces "Appbuilder Personal" shortcuts with "PA Studio" ones at its start (`repairShortcuts` in `desktop/main.mjs`), because an update does not touch shortcuts. **Never rename the program file again without a release that still carries the old name.**
+
+## Help and feedback (23 Nov 2026)
+
+- **On the licence server** (`gateway/site/app/contact.php`): `POST /contact` with `kind` support or feedback. Kept in `lic_messages`, mailed to `support_email` (else `sales_email`) with Reply-To the person; a support request gets a receipt with its reference (`msg_...`). Feedback may come without an address and with a rating of 1 to 5. Robots: the hidden field; at most `contact_rate_address` (10) an hour from one network address. The owner lists them: `node scripts/licence/admin.mjs messages`.
+- **In the program**: Help & feedback in the menu (`src/portal/personal/HelpPage.tsx`), sent through `POST /personal/contact` (`server/core/personal/contact.ts`) to `<licence service origin>/contact`. Only what the person types, the address, the version and the edition go.
+- **On the site**: `support/` with the same two forms, sent in the background (`via=site`), the licence server's own page without the script.
+- Checked: `contact.php.test.ts` (6), `contact.test.ts` (4), `scripts/exit-check/personal-help.mjs` in the real Electron shell (3 of 3: the page, a support request with receipt, feedback with five stars), and the site's forms against a local licence server. Not checked: delivery through the host's real mail server.
+
 ## Updating the phone app (decision D91)
 
 Built on 22 Nov 2026. For the people who use it: `docs/install/android.md`.

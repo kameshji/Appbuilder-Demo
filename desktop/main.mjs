@@ -350,6 +350,30 @@ function uninstall() {
   app.quit()
 }
 
+/**
+ * An update can bring a program file with another name (1.1.0: "Appbuilder Personal.exe" became "PA Studio.exe"), and
+ * the update itself does not touch the shortcuts. At each start of the installed program: a shortcut under an old name
+ * is replaced by one under the current name, and a current one that points elsewhere is pointed at this program. A
+ * shortcut the person deleted is not made again.
+ */
+function repairShortcuts() {
+  if (TEST && !process.env.APPBUILDER_SHORTCUT_DIR) return // a test never touches the real Start menu
+  for (const lnk of shortcutFiles()) {
+    try {
+      let had = false
+      for (const old of OLD_SHORTCUT_NAMES) {
+        const p = path.join(path.dirname(lnk), old)
+        if (fs.existsSync(p)) { fs.rmSync(p, { force: true }); had = true }
+      }
+      let target = null
+      try { target = fs.existsSync(lnk) ? shell.readShortcutLink(lnk).target : null } catch { /* unreadable: made anew */ }
+      if (had || (fs.existsSync(lnk) && (!target || path.resolve(target).toLowerCase() !== path.resolve(process.execPath).toLowerCase()))) {
+        shell.writeShortcutLink(lnk, fs.existsSync(lnk) ? 'replace' : 'create', { target: process.execPath, cwd: path.dirname(process.execPath), description: PRODUCT_NAME, icon: process.execPath, iconIndex: 0 })
+      }
+    } catch { /* a shortcut is a convenience */ }
+  }
+}
+
 /** the page's "Restart and update": the server has checked updates\staged; swap the folders once this program ended */
 function updateBridge() {
   ipcMain.handle('ab:update:restart', (event) => {
@@ -434,6 +458,7 @@ if (!app.requestSingleInstanceLock()) {
     updateBridge()
     ses.on('will-download', (_event, item) => { if (!TEST) item.setSaveDialogOptions({ title: 'Save' }) })
     if (process.argv.includes('--uninstall')) return uninstall()
+    if (INSTALLED) repairShortcuts()
     // a downloaded copy that is not the installed one: offer to install it (D91); "no" runs it where it is
     const offer = app.isPackaged && process.platform === 'win32' && !INSTALLED && !process.argv.includes('--no-install') ? offerInstall() : Promise.resolve(false)
     void offer.then((installed) => { if (!installed) void start() })

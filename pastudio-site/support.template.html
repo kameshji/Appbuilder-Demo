@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+{{head}}
+<title>Help and feedback · {{short}} by Pothipath</title>
+<meta name="description" content="Ask for help with {{short}}, or tell us what you think. A real person reads every message and answers by e-mail.">
+<link rel="canonical" href="{{url}}/support/">
+</head>
+<body>
+{{header}}
+<main class="shell support">
+  <div class="support-head">
+    <span class="label">Help and feedback</span>
+    <h1>We read every message.</h1>
+    <p class="lead">Stuck, or have an idea? A real person answers by e-mail. In the program you find the same forms under <b>Help &amp; feedback</b>. Many answers are already in the <a href="../docs/">guides</a>.</p>
+  </div>
+  <div class="support-grid">
+    <form class="card contact-form" method="post" action="{{cloudUrl}}/contact" id="help">
+      <input type="hidden" name="kind" value="support"><input type="hidden" name="from" value="site">
+      <h2>Ask for help</h2>
+      <label>About
+        <select name="topic">
+          <option value="install">Installing or updating</option>
+          <option value="licence">Licence or payment</option>
+          <option value="phone">The phone app</option>
+          <option value="data">My data or backups</option>
+          <option value="other" selected>Something else</option>
+        </select>
+      </label>
+      <label>What happened?<textarea name="message" rows="6" maxlength="4000" required placeholder="What did you do, what did you expect, and what happened instead?"></textarea></label>
+      <label>E-mail address<input name="email" type="email" maxlength="254" autocomplete="email" required></label>
+      <label class="hp" aria-hidden="true">Leave this empty<input name="website" tabindex="-1" autocomplete="off"></label>
+      <p class="contact-answer" role="status" hidden></p>
+      <button class="btn btn-primary" type="submit">Send my request</button>
+      <p class="fine">We keep your message and address to answer you. You get a receipt with a reference.</p>
+    </form>
+    <form class="card contact-form" method="post" action="{{cloudUrl}}/contact" id="feedback">
+      <input type="hidden" name="kind" value="feedback"><input type="hidden" name="from" value="site">
+      <h2>Send feedback</h2>
+      <fieldset class="stars"><legend>How do you like {{short}}? <span>(optional)</span></legend>
+        <span class="row">
+        <input type="radio" name="rating" value="5" id="r5"><label for="r5" title="5 of 5">&#9733;</label>
+        <input type="radio" name="rating" value="4" id="r4"><label for="r4" title="4 of 5">&#9733;</label>
+        <input type="radio" name="rating" value="3" id="r3"><label for="r3" title="3 of 5">&#9733;</label>
+        <input type="radio" name="rating" value="2" id="r2"><label for="r2" title="2 of 5">&#9733;</label>
+        <input type="radio" name="rating" value="1" id="r1"><label for="r1" title="1 of 5">&#9733;</label>
+        </span>
+      </fieldset>
+      <label>Your feedback<textarea name="message" rows="6" maxlength="4000" required placeholder="What do you like, what is missing, what gets in your way?"></textarea></label>
+      <label>E-mail address <span>(optional, if you want an answer)</span><input name="email" type="email" maxlength="254" autocomplete="email"></label>
+      <label class="hp" aria-hidden="true">Leave this empty<input name="website" tabindex="-1" autocomplete="off"></label>
+      <p class="contact-answer" role="status" hidden></p>
+      <button class="btn btn-outline" type="submit">Send feedback</button>
+      <p class="fine">Or write to <a href="mailto:{{salesEmail}}">{{salesEmail}}</a>.</p>
+    </form>
+  </div>
+</main>
+{{footer}}
+</body>
+</html>

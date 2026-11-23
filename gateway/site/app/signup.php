@@ -53,7 +53,8 @@ function gs_page(int $status, string $title, string $body): array
  */
 function gs_answer(array $config, array $form, array $page, string $state, string $message): array
 {
-    if (($form['via'] ?? '') !== 'site') return $page;
+    // the program (its Help page, through the person's own server) sends via=app and reads the same short answer
+    if (!in_array($form['via'] ?? '', ['site', 'app'], true)) return $page;
     $origin = is_string($config['site_origin'] ?? null) ? $config['site_origin'] : 'https://pastudio.pothipath.com';
     return [$page[0], new GwRaw('application/json; charset=utf-8', json_encode(['state' => $state, 'message' => $message], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), [
         'Access-Control-Allow-Origin: ' . $origin, 'Vary: Origin', 'Cache-Control: no-store',
@@ -81,16 +82,19 @@ function gs_email(string $raw): ?string
     return strlen($e) <= 254 && filter_var($e, FILTER_VALIDATE_EMAIL) !== false && !preg_match('/[\r\n]/', $e) ? $e : null;
 }
 
-function gs_send_mail(array $config, string $to, string $subject, string $text): bool
+function gs_send_mail(array $config, string $to, string $subject, string $text, ?string $replyTo = null): bool
 {
+    // a reply goes to the person who wrote (feedback and support), never to an address with a line break in it
+    if ($replyTo !== null && (filter_var($replyTo, FILTER_VALIDATE_EMAIL) === false || preg_match('/[\r\n]/', $replyTo))) $replyTo = null;
     $transport = (string) ($config['mail_transport'] ?? 'mail');
     if (str_starts_with($transport, 'file:')) {
         $dir = substr($transport, 5);
-        return file_put_contents($dir . '/' . gw_now() . '-' . bin2hex(random_bytes(4)) . '.txt', "To: $to\nSubject: $subject\n\n$text") !== false;
+        return file_put_contents($dir . '/' . gw_now() . '-' . bin2hex(random_bytes(4)) . '.txt', "To: $to\n" . ($replyTo ? "Reply-To: $replyTo\n" : '') . "Subject: $subject\n\n$text") !== false;
     }
     $from = is_string($config['mail_from'] ?? null) ? $config['mail_from'] : '';
     if (!filter_var($from, FILTER_VALIDATE_EMAIL)) return false;
     $headers = ['From' => 'PA Studio <' . $from . '>', 'Content-Type' => 'text/plain; charset=utf-8', 'MIME-Version' => '1.0'];
+    if ($replyTo) $headers['Reply-To'] = $replyTo;
     return mail($to, '=?UTF-8?B?' . base64_encode($subject) . '?=', $text, $headers, '-f' . $from);
 }
 

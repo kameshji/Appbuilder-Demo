@@ -65,6 +65,7 @@ final class GwDb
             'CREATE INDEX lic_reservations_email ON lic_reservations (email, edition)',
             'CREATE TABLE IF NOT EXISTS lic_places (edition VARCHAR(16) NOT NULL PRIMARY KEY)' . $end,
             'CREATE INDEX lic_reservations_token ON lic_reservations (token_hash)',
+            'CREATE TABLE IF NOT EXISTS lic_messages (id VARCHAR(24) NOT NULL PRIMARY KEY, kind VARCHAR(16) NOT NULL, email VARCHAR(254) NULL, topic VARCHAR(16) NULL, message TEXT NOT NULL, meta TEXT NULL, created_at BIGINT NOT NULL)' . $end,
             'CREATE TABLE IF NOT EXISTS lic_audit (id VARCHAR(24) NOT NULL PRIMARY KEY, at BIGINT NOT NULL, admin VARCHAR(40) NOT NULL, command VARCHAR(20) NOT NULL, licence_id VARCHAR(40) NULL, details TEXT NULL)' . $end,
         ];
     }

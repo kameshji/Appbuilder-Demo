@@ -179,3 +179,35 @@
     tabs.addEventListener('click', (e) => { if (e.target.closest('label')) tabs.classList.add('held') })
   }
 })()
+
+// help and feedback (support/): sent in the background, the answer shown in place; without the script the licence
+// server's own page answers
+;(() => {
+  for (const form of document.querySelectorAll('form.contact-form')) {
+    const answer = form.querySelector('.contact-answer')
+    const button = form.querySelector('button[type=submit]')
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault()
+      const label = button.textContent
+      button.disabled = true
+      button.textContent = 'Sending…'
+      const body = new URLSearchParams(new FormData(form))
+      body.set('via', 'site')
+      let a = null
+      try {
+        a = await (await fetch(form.action, { method: 'POST', body, mode: 'cors', credentials: 'omit' })).json()
+      } catch {
+        button.disabled = false
+        button.textContent = label
+        HTMLFormElement.prototype.submit.call(form) // the plain way
+        return
+      }
+      button.disabled = false
+      button.textContent = label
+      answer.hidden = false
+      answer.textContent = a?.message || 'Something went wrong. Please try again.'
+      answer.classList.toggle('ok', a?.state === 'sent')
+      if (a?.state === 'sent') { form.reset(); form.classList.add('done') }
+    })
+  }
+})()

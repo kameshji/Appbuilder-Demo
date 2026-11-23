@@ -31,6 +31,7 @@ require __DIR__ . '/mail.php';
 require __DIR__ . '/licensing.php';
 require __DIR__ . '/signup.php';
 require __DIR__ . '/places.php';
+require __DIR__ . '/contact.php';
 
 const GW_TIME_WINDOW_MS = 300000;
 const GW_ANSWER_MAX_AGE_MS = 900000;
@@ -251,7 +252,7 @@ function gw_route(GwDb $db, array $config, array $req, int $now, array &$seen): 
         return [200, $out];
     }
 
-    $licensing = gl_route($db, $config, $req, $now, $seen) ?? gs_route($db, $config, $req, $now, $seen) ?? gp_route($db, $config, $req, $now);
+    $licensing = gl_route($db, $config, $req, $now, $seen) ?? gs_route($db, $config, $req, $now, $seen) ?? gp_route($db, $config, $req, $now) ?? gc_route($db, $config, $req, $now);
     if ($licensing !== null) return $licensing;
 
     if ($path === '/v1/register' && $m === 'POST') {
