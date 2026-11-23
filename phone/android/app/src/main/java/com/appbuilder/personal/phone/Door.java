@@ -53,6 +53,34 @@ public final class Door {
         return d;
     }
 
+    /** what the QR code on the computer's Phone page holds: where the computer is, its certificate, the code */
+    public static final class Scan {
+        public final String origin, fingerprint, code;
+        Scan(String origin, String fingerprint, String code) { this.origin = origin; this.fingerprint = fingerprint; this.code = code; }
+    }
+
+    /**
+     * The text of a scanned QR code, read as the computer writes it ({"v":1,"app":"appbuilder-personal","url","fp","code"}).
+     * Anything else is refused: another app's QR code, a web address, a code without a certificate. The certificate
+     * comes from the computer's own screen, so the app pins it at once and no comparing by eye is needed.
+     */
+    public static Scan fromQr(String text) throws Problem {
+        final String notOurs = "This is not the QR code from the computer's Phone page.";
+        if (text == null || text.length() > 1000) throw new Problem(notOurs);
+        org.json.JSONObject o;
+        try {
+            o = new org.json.JSONObject(text.trim());
+        } catch (Exception e) {
+            throw new Problem(notOurs);
+        }
+        if (o.optInt("v", 0) != 1 || !"appbuilder-personal".equals(o.optString("app"))) throw new Problem(notOurs);
+        String url = o.optString("url", "");
+        if (url.isEmpty()) throw new Problem("The computer has no address on your home network. Check its Wi-Fi or cable.");
+        String fp = o.optString("fp", "");
+        if (fp.length() != 64 || cleanFingerprint(fp).isEmpty()) throw new Problem(notOurs);
+        return new Scan(origin(url), cleanFingerprint(fp), code(o.optString("code", "")));
+    }
+
     /** a name for this phone: no control characters, single spaces, at most 40 characters, not empty */
     public static String name(String typed) throws Problem {
         String n = typed == null ? "" : typed.replaceAll("[\\p{Cntrl}]", "").trim().replaceAll("\\s+", " ");

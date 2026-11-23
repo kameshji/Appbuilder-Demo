@@ -29,6 +29,10 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import com.google.mlkit.vision.barcode.common.Barcode;
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions;
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning;
+
 import org.json.JSONObject;
 
 import java.io.File;
@@ -43,7 +47,8 @@ import java.util.concurrent.Executors;
  * computer's own pages. What the phone may do there is decided by the computer: use (apps, tasks, notes, clipboard,
  * assistant), never build.
  *
- *  1. Pairing: the person types the address and the 8-digit code from the computer's Phone page. The app reads the
+ *  1. Pairing: the person scans the QR code on the computer's Phone page (address, certificate and code; the app pins
+ *     that certificate at once), or types the address and the 8-digit code. Typed, the app reads the
  *     certificate of that address and shows its fingerprint; the person compares it with the computer's screen. From
  *     then on only that certificate is accepted (the pin). The computer asks its person to confirm; the app then
  *     collects the device token, once, and keeps it in the phone's keystore (Vault).
@@ -193,12 +198,18 @@ public class MainActivity extends Activity {
         String a = BuildConfig.DEBUG && in.getStringExtra("address") != null ? in.getStringExtra("address") : "";
         String c = BuildConfig.DEBUG && in.getStringExtra("code") != null ? in.getStringExtra("code") : "";
         String n = BuildConfig.DEBUG && in.getStringExtra("name") != null ? in.getStringExtra("name") : getString(R.string.default_name);
-        EditText address = field(box, getString(R.string.field_address), a, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
-        EditText code = field(box, getString(R.string.field_code), c, InputType.TYPE_CLASS_NUMBER);
         EditText name = field(box, getString(R.string.field_name), n, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
         TextView note = text(box, problem);
         note.setContentDescription("problem");
         note.setTextColor(0xFFB3261E);
+        // the easy way: the QR code on the computer's screen carries the address, the certificate and the code
+        Button scan = button(box, getString(R.string.scan), (v) -> scan(name, note));
+        scan.setTextSize(18);
+        scan.setContentDescription("scan");
+        TextView or = text(box, getString(R.string.or_type));
+        or.setPadding(0, dp(22), 0, dp(4));
+        EditText address = field(box, getString(R.string.field_address), a, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        EditText code = field(box, getString(R.string.field_code), c, InputType.TYPE_CLASS_NUMBER);
         button(box, getString(R.string.connect), (v) -> {
             try {
                 String origin = Door.origin(address.getText().toString());
@@ -210,6 +221,45 @@ public class MainActivity extends Activity {
             }
         });
         text(box, getString(R.string.use_only));
+    }
+
+    /** Google's scanner (Play services) in its own screen; the app receives only the text of the QR code */
+    private void scan(EditText name, TextView note) {
+        String phone;
+        try {
+            phone = Door.name(name.getText().toString());
+        } catch (Door.Problem p) {
+            note.setText(p.getMessage());
+            return;
+        }
+        // a debug build can be handed what the scanner would read (the emulator check has no camera to point)
+        String given = BuildConfig.DEBUG ? getIntent().getStringExtra("qr") : null;
+        if (given != null) {
+            scanned(given, phone, note);
+            return;
+        }
+        int at = screen;
+        try {
+            GmsBarcodeScannerOptions options = new GmsBarcodeScannerOptions.Builder()
+                    .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
+                    .enableAutoZoom()
+                    .build();
+            GmsBarcodeScanning.getClient(this, options).startScan()
+                    .addOnSuccessListener((barcode) -> { if (at == screen) scanned(barcode.getRawValue(), phone, note); })
+                    .addOnFailureListener((e) -> { if (at == screen) note.setText(getString(R.string.scan_unavailable)); });
+        } catch (Throwable e) {
+            note.setText(getString(R.string.scan_unavailable));
+        }
+    }
+
+    /** the QR code from the computer's screen names its certificate, so the app pins it at once: no comparing by eye */
+    private void scanned(String text, String phone, TextView note) {
+        try {
+            Door.Scan s = Door.fromQr(text);
+            pair(s.origin, s.fingerprint, s.code, phone);
+        } catch (Door.Problem p) {
+            note.setText(p.getMessage());
+        }
     }
 
     /** reads the certificate of the address and asks the person to compare it with the computer's screen */

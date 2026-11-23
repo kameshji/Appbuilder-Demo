@@ -150,4 +150,38 @@ public class DoorTest {
         assertEquals(null, Door.pageWithKey(page, ""));
         assertEquals(null, Door.pageWithKey(page, null));
     }
+
+    private static String qrProblem(String text) {
+        try {
+            Door.fromQr(text);
+            return "";
+        } catch (Door.Problem p) {
+            return p.getMessage();
+        }
+    }
+
+    /** the text of the computer's QR code, as server/core/devices/index.ts writes it */
+    private static String qr(int v, String app, String url, String fp, String code) throws Exception {
+        return new org.json.JSONObject().put("v", v).put("app", app).put("url", url).put("fp", fp).put("code", code).toString();
+    }
+
+    @Test
+    public void qrCodeFromTheComputer() throws Exception {
+        Door.Scan s = Door.fromQr(qr(1, "appbuilder-personal", "https://192.168.1.9:60538", "AB".repeat(32), "01234567"));
+        assertEquals("https://192.168.1.9:60538", s.origin);
+        assertEquals("ab".repeat(32), s.fingerprint);
+        assertEquals("01234567", s.code);
+    }
+
+    @Test
+    public void otherQrCodesRefused() throws Exception {
+        String fp = "ab".repeat(32);
+        String ok = "https://1.2.3.4:5";
+        for (String bad : new String[] { null, "", "https://example.com", "{}", "x".repeat(2000),
+                qr(2, "appbuilder-personal", ok, fp, "01234567"), qr(1, "other", ok, fp, "01234567"), qr(1, "appbuilder-personal", ok, "abc", "01234567") })
+            assertTrue(String.valueOf(bad), qrProblem(bad).contains("not the QR code"));
+        assertTrue(qrProblem(qr(1, "appbuilder-personal", "", fp, "01234567")).contains("no address"));
+        assertTrue(qrProblem(qr(1, "appbuilder-personal", "http://1.2.3.4:5", fp, "01234567")).contains("https://"));
+        assertTrue(qrProblem(qr(1, "appbuilder-personal", ok, fp, "123")).contains("8 digits"));
+    }
 }

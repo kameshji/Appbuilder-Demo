@@ -33,6 +33,7 @@ import type { CoreServices } from '../services.ts'
 import { createSession } from '../auth.ts'
 import { requestSession } from '../identity/index.ts'
 import { qrSvg } from '../identity/qr.ts'
+import { firewall } from './firewall.ts'
 import { personalFor } from '../personal/edition.ts'
 import { raiseOfflineEpoch } from '../offline.ts'
 
@@ -217,6 +218,10 @@ export function phoneGate(req: IncomingMessage, routeKey: string, opts: RouteOpt
 
 /* ------------------------------------------------------------------ routes */
 
+/** Windows Firewall for the phone door (firewall.ts); the tests put in one that runs no PowerShell */
+let fw = firewall()
+export function setFirewallForTests(f: ReturnType<typeof firewall>): void { fw = f }
+
 export function deviceRoutes(router: Router, services: CoreServices): void {
   const st = (): State => {
     // Personal only: in the suite these routes do not exist
@@ -260,6 +265,25 @@ export function deviceRoutes(router: Router, services: CoreServices): void {
 
   router.add('GET', '/devices', async () => view(st()), { auth: 'user', pass: 'full' })
 
+  // does Windows Firewall let phones reach the door? (read-only; 'unknown' off Windows or with the door shut)
+  const doorHost = (s: State): string => {
+    const url = s.file.phoneAccess ? s.listener?.info()?.url : undefined
+    return url ? new URL(url).hostname : ''
+  }
+  router.add('GET', '/devices/firewall', async () => {
+    const host = doorHost(st())
+    return host ? fw.check(host) : { state: 'unknown', network: '' }
+  }, { auth: 'user', pass: 'full' })
+  // on the person's click: Windows asks first (UAC); then the program may take connections on private networks
+  router.add('POST', '/devices/firewall', async (ctx) => {
+    const s = st()
+    on(s)
+    const done = await fw.allow()
+    await services.meta.audit({ userId: ctx.user!.user.id, action: done ? 'personal.firewall.allowed' : 'personal.firewall.not_allowed', details: {} }).catch(() => {})
+    const host = doorHost(s)
+    return { done, ...(host ? await fw.check(host) : { state: 'unknown', network: '' }) }
+  }, { auth: 'user', pass: 'full' })
+
   router.add('PUT', '/devices/access', async (ctx) => {
     const s = st()
     const want = body(ctx).on
@@ -292,7 +316,7 @@ export function deviceRoutes(router: Router, services: CoreServices): void {
     const l = s.listener?.info() ?? null
     // what the phone app reads from the QR code: where the computer is, which certificate to accept, the code
     const payload = JSON.stringify({ v: 1, app: 'appbuilder-personal', url: l?.url ?? '', fp: l?.fingerprint ?? '', code })
-    return { code, validUntil: new Date(s.code.expires).toISOString(), url: l?.url ?? '', fingerprint: l?.fingerprint ?? '', qrSvg: qrSvg(payload, { label: 'Pairing code for the phone app' }) }
+    return { code, validUntil: new Date(s.code.expires).toISOString(), url: l?.url ?? '', fingerprint: l?.fingerprint ?? '', qrSvg: qrSvg(payload, { label: 'Pairing code for the phone app' }), qrText: payload }
   }, { auth: 'user', pass: 'full' })
 
   router.add('POST', '/devices/pair', async (ctx) => {

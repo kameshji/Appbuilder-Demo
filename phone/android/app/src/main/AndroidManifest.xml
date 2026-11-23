@@ -15,6 +15,8 @@
         android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar"
         android:networkSecurityConfig="@xml/network"
         android:usesCleartextTraffic="false">
+        <!-- Play services fetches the QR scanner when the app is installed, so the first scan need not wait -->
+        <meta-data android:name="com.google.mlkit.vision.DEPENDENCIES" android:value="barcode_ui" />
         <activity
             android:name=".MainActivity"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|uiMode"

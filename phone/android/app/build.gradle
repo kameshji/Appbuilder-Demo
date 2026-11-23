@@ -1,5 +1,5 @@
 // The phone app is a small native shell: one screen to pair with the computer, then the computer's own pages in a
-// WebView that accepts exactly the computer's certificate. It has NO runtime dependency besides Android itself.
+// WebView that accepts exactly the computer's certificate. Its one library is Google's QR code scanner (pairing by scanning; no camera permission).
 plugins {
     id 'com.android.application'
 }
@@ -59,6 +59,10 @@ android {
 }
 
 dependencies {
+    // the QR scanner: Google's code scanner, run by Google Play services in its own screen. The app gets only the
+    // text of the code and needs no camera permission. Without Play services the person types the address and code.
+    implementation 'com.google.android.gms:play-services-code-scanner:16.1.0'
+
     // tests only; nothing here is part of the app
     testImplementation 'junit:junit:4.13.2'
     // the JSON classes Android itself has (org.json), so the tests on the PC can run code that uses them

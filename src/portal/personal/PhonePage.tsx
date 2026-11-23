@@ -12,6 +12,16 @@ import { ConfirmDialog, Empty, errMsg, useToast } from '../kit'
 
 interface DeviceInfo { id: string; name: string; createdOn: string; lastSeenOn: string | null }
 interface DevicesView { phoneAccess: boolean; listening: { url: string; fingerprint: string } | null; devices: DeviceInfo[]; pending: { id: string; name: string }[]; codeValidUntil: string | null; limit: number }
+/** what Windows Firewall does with phones (server/core/devices/firewall.ts) */
+export type FirewallState = 'ok' | 'blocked' | 'missing' | 'public' | 'unknown'
+interface Firewall { state: FirewallState; network: string; done?: boolean }
+/** the warning for a firewall state; null: nothing to say */
+export function firewallWarning(state: FirewallState): { title: string; text: string; fix: boolean } | null {
+  if (state === 'blocked') return { title: 'Windows Firewall is blocking your phone', text: 'Phones cannot reach this computer: Windows Firewall has a rule that blocks PA Studio (it is made when its question is cancelled). Let PA Studio through; Windows asks you to confirm.', fix: true }
+  if (state === 'missing') return { title: 'Windows Firewall has not allowed PA Studio yet', text: 'Until it does, phones cannot reach this computer. Let PA Studio through; Windows asks you to confirm.', fix: true }
+  if (state === 'public') return { title: 'Windows treats this network as public', text: 'Phones are not let in on public networks. If this is your home network, open Windows Settings > Network & internet, choose your network and set it to Private.', fix: false }
+  return null
+}
 interface Pairing { code: string; validUntil: string; url: string; fingerprint: string; qrSvg: string }
 
 /** "1234 5678" */
@@ -30,6 +40,8 @@ export function PhonePage() {
   const [pairing, setPairing] = useState<Pairing | null>(null)
   const [left, setLeft] = useState(0)
   const [removing, setRemoving] = useState<DeviceInfo | null>(null)
+  const [fw, setFw] = useState<Firewall | null>(null)
+  const [fixing, setFixing] = useState(false)
   const load = useCallback(() => idCall<DevicesView>('GET', '/devices').then((v) => { setView(v); setError('') }, (e) => setError(errMsg(e))), [])
   useEffect(() => { void load() }, [load])
   // while phone access is on: look again every two seconds (a code is used, a phone waits, a phone collected its token)
@@ -39,6 +51,27 @@ export function PhonePage() {
     const t = window.setInterval(() => { void load(); if (pairing) setLeft(secondsLeft(pairing.validUntil)) }, 2000)
     return () => window.clearInterval(t)
   }, [watching, pairing, load])
+  // with the door open: does Windows Firewall let phones in? (asked again when the door's address changes)
+  const doorUrl = view?.phoneAccess ? view.listening?.url ?? '' : ''
+  useEffect(() => {
+    if (!doorUrl) { setFw(null); return }
+    let live = true
+    idCall<Firewall>('GET', '/devices/firewall').then((f) => { if (live) setFw(f) }, () => {})
+    return () => { live = false }
+  }, [doorUrl])
+  const letThrough = async () => {
+    setFixing(true)
+    try {
+      const f = await idCall<Firewall>('POST', '/devices/firewall', {})
+      setFw(f)
+      toast(f.state === 'ok' ? 'Phones can now reach this computer.' : f.done ? 'Windows changed its rules, but phones are still not let in.' : 'Windows did not change its rules.', f.state === 'ok' ? undefined : 'error')
+    } catch (e) {
+      toast(errMsg(e), 'error')
+    } finally {
+      setFixing(false)
+    }
+  }
+  const warning = fw ? firewallWarning(fw.state) : null
   // the code is used (a phone sent it) or over: stop showing it
   useEffect(() => { if (pairing && view && (!view.codeValidUntil || left <= 0)) setPairing(null) }, [pairing, view, left])
 
@@ -71,7 +104,7 @@ export function PhonePage() {
     <div data-testid="phone-page">
       <div className="mb-4">
         <h1 className="text-xl font-semibold tracking-tight">Phone</h1>
-        <p className="text-sm text-muted-foreground">Use your apps, tasks, notes, clipboard and assistant from your phone while it is on the same network as this computer. A phone uses the workspace; building and settings stay here. The phone app for Android is not released yet.</p>
+        <p className="text-sm text-muted-foreground">Use your apps, tasks, notes, clipboard and assistant from your phone while it is on the same network as this computer. A phone uses the workspace; building and settings stay here. Get the Android app from the download page you reached with your licence.</p>
       </div>
 
       <section className="mb-6 rounded-xl border border-border bg-card p-4" data-testid="phone-access">
@@ -86,6 +119,14 @@ export function PhonePage() {
         )}
       </section>
 
+      {warning && (
+        <section className="mb-6 rounded-xl border border-amber-500/50 bg-amber-500/10 p-4" role="alert" data-testid="phone-firewall">
+          <p className="text-sm font-medium">{warning.title}</p>
+          <p className="mt-1 text-xs text-muted-foreground">{warning.text}</p>
+          {warning.fix && <Button size="sm" className="mt-3" onClick={() => void letThrough()} disabled={fixing} data-testid="phone-firewall-fix">{fixing ? 'Waiting for Windows...' : 'Let phones through'}</Button>}
+        </section>
+      )}
+
       {view.phoneAccess && (
         <section className="mb-6 rounded-xl border border-border bg-card p-4" data-testid="phone-pairing">
           <div className="flex items-center gap-3">
@@ -97,7 +138,7 @@ export function PhonePage() {
               {/* shown as a picture, never put into the page as markup: a picture cannot run anything */}
               <img src={qrImage(pairing.qrSvg)} alt="Pairing code for the phone app" className="size-40 rounded-lg border border-border bg-white p-2" data-testid="phone-qr" />
               <div>
-                <p className="text-xs text-muted-foreground">Type this on the phone (or scan the code with the phone app):</p>
+                <p className="text-xs text-muted-foreground">In the phone app choose <span className="font-medium text-foreground">Scan the QR code</span> and point it here. Or type the address above and this code:</p>
                 <p className="my-1 font-mono text-3xl font-semibold tracking-widest" data-testid="phone-code">{codeText(pairing.code)}</p>
                 <p className="text-xs text-muted-foreground">Valid for {left} more second{left === 1 ? '' : 's'}.</p>
               </div>
@@ -105,7 +146,7 @@ export function PhonePage() {
           )}
           {view.pending.map((p) => (
             <div key={p.id} className="mt-4 flex flex-wrap items-center gap-3 rounded-lg border border-primary/40 bg-primary/5 p-3" data-testid="phone-pending">
-              <span className="min-w-0 flex-1 text-sm">A phone called <span className="font-medium">{p.name}</span> wants to connect. Confirm only if this is your phone and you typed the code yourself.</span>
+              <span className="min-w-0 flex-1 text-sm">A phone called <span className="font-medium">{p.name}</span> wants to connect. Confirm only if this is your phone and you scanned or typed the code yourself.</span>
               <Button size="sm" onClick={() => void act(() => idCall<DevicesView>('POST', `/devices/pending/${encodeURIComponent(p.id)}`, { confirm: true }), `${p.name} is paired.`)} data-testid="phone-confirm">Confirm</Button>
               <Button size="sm" variant="outline" onClick={() => void act(() => idCall<DevicesView>('POST', `/devices/pending/${encodeURIComponent(p.id)}`, { confirm: false }))} data-testid="phone-refuse">Refuse</Button>
             </div>

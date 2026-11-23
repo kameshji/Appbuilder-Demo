@@ -13,6 +13,10 @@
  * the home network, Wi-Fi and the firewall are NOT part of this check. The app is the debug build, started with its
  * fields filled in (a debug-only way in), so typing on the phone's keyboard is not checked either.
  *
+ * SCAN=1: pairing by scanning. The app is handed the text of the computer's QR code (the debug build's stand-in for
+ * the camera; the code's own text from the pairing answer, its address pointed at the tunnel unless PHONE_LAN=1): no
+ * address or code typed and no certificate compared. Google's scanner screen itself is not part of the check.
+ *
  * After the same start as personal-p1.mjs (checks 1 and 3: the window, activation with a Free licence):
  *  N1. the app, started with an address nobody listens on, says the computer cannot be reached; with the door's
  *      address it shows the certificate's fingerprint, the same one the computer's Phone page shows;
@@ -371,18 +375,37 @@ try {
   shot('p7b-setup.png')
   tap(first.n)
   const unreachable = await onScreen((n) => n.desc === 'problem' && /cannot be reached/.test(n.text))
+  let compare = null
+  let waitingScreen = null
+  if (E.SCAN === '1') {
+    // N1 by scanning: what the QR code says, handed to the app as the scanner would
+    const p = (await inPage('POST', '/devices/pairing', {})).data
+    const qr = JSON.parse(p.qrText)
+    const qrOk = qr.v === 1 && qr.app === 'appbuilder-personal' && qr.fp === door.fingerprint && qr.code === p.code && qr.url === door.url
+    if (!LAN) qr.url = `https://127.0.0.1:${doorPort}`
+    startApp({ qr: JSON.stringify(qr), name: 'Emulated phone' })
+    const scanButton = await onScreen((n) => n.desc === 'scan' && n.text === 'Scan the QR code')
+    shot('p7b-setup-scan.png')
+    tap(scanButton.n)
+    waitingScreen = await onScreen((n) => n.text === 'Confirm on the computer')
+    const sawCompare = screen().some((n) => n.desc === 'fingerprint')
+    record('N1', 'scanning the QR code: an address nobody listens on is said to be unreachable; the QR code of the computer holds its address, certificate and code, and with it the app goes straight to "Confirm on the computer" (nothing typed, nothing to compare)',
+      filled.join('|') === `Emulated phone|${LAN ? doorHost : '127.0.0.1'}:${closedPort}|12345678` && !!unreachable && qrOk && !!scanButton && !!waitingScreen && !sawCompare,
+      `${android.model}, Android ${android.release}, WebView ${android.webview}; unreachable said: ${!!unreachable}; QR code holds address, certificate and code: ${qrOk}; waiting screen after the scan: ${!!waitingScreen}`)
+  } else {
   startApp({ address: ADDRESS, code: await newCode(), name: 'Emulated phone' })
   tap((await onScreen((n) => n.text === 'Connect')).n)
-  const compare = await onScreen((n) => n.desc === 'fingerprint')
+  compare = await onScreen((n) => n.desc === 'fingerprint')
   if (!compare) { shot('p7b-failed.png'); throw new Error(`The app did not reach the computer at ${ADDRESS}: ${JSON.stringify(screen().map((n) => n.text).filter(Boolean)).slice(0, 400)}${LAN ? ' (over the home network: is this computer\'s firewall letting the phone in?)' : ''}`) }
   shot('p7b-compare.png')
   record('N1', 'the app: an address nobody listens on is said to be unreachable; at the door\'s address it shows the certificate\'s fingerprint, the same one the computer\'s Phone page shows',
-    filled.join('|') === `${LAN ? doorHost : '127.0.0.1'}:${closedPort}|12345678|Emulated phone` && !!unreachable && !!compare && compare.n.text === short(door.fingerprint) && (pcShows ?? '').includes(short(door.fingerprint)) && compare.nodes.some((n) => n.text === 'They are the same') && compare.nodes.some((n) => n.text === 'They are different'),
+    filled.join('|') === `Emulated phone|${LAN ? doorHost : '127.0.0.1'}:${closedPort}|12345678` && !!unreachable && !!compare && compare.n.text === short(door.fingerprint) && (pcShows ?? '').includes(short(door.fingerprint)) && compare.nodes.some((n) => n.text === 'They are the same') && compare.nodes.some((n) => n.text === 'They are different'),
     `${android.model}, Android ${android.release}, WebView ${android.webview}${LAN ? `, over the home network (${phoneAddress} to ${ADDRESS})` : ''}; unreachable said: ${!!unreachable}; fingerprint on the phone "${compare?.n.text}", on the computer's page: ${(pcShows ?? '').includes(short(door.fingerprint)) ? 'the same' : 'DIFFERENT'}`)
 
   /* ---------------------------------------------------------------- N2. pairing */
   tap(compare.nodes.find((n) => n.text === 'They are the same'))
-  const waitingScreen = await onScreen((n) => n.text === 'Confirm on the computer')
+  waitingScreen = await onScreen((n) => n.text === 'Confirm on the computer')
+  }
   const pendingText = await until(() => page.evaluate(() => document.querySelector('[data-testid="phone-pending"]')?.textContent ?? null), 20_000)
   shot('p7b-waiting.png')
   await click('[data-testid="phone-confirm"]')

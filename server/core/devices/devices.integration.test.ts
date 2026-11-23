@@ -164,7 +164,7 @@ describe.skipIf(!PG_URL)('the suite has no phones', () => {
   afterAll(async () => { await h?.close() }, 60_000)
   it('every device route answers 404', async () => {
     const routes = h.app.router.routes().filter((r) => r.pattern.startsWith('/devices'))
-    expect(routes.map((r) => r.key).sort()).toEqual(['DELETE /devices/:id', 'GET /devices', 'POST /devices/claim', 'POST /devices/pair', 'POST /devices/pairing', 'POST /devices/pending/:id', 'POST /devices/session', 'PUT /devices/access'])
+    expect(routes.map((r) => r.key).sort()).toEqual(['DELETE /devices/:id', 'GET /devices', 'GET /devices/firewall', 'POST /devices/claim', 'POST /devices/firewall', 'POST /devices/pair', 'POST /devices/pairing', 'POST /devices/pending/:id', 'POST /devices/session', 'PUT /devices/access'])
     for (const r of routes) {
       const res = await h.admin.req(r.method, r.pattern.replace(':id', 'x'), r.method === 'GET' ? undefined : { on: true, code: '1', name: 'x' })
       expect([res.status, code(res)], r.key).toEqual([404, 'not-found'])
@@ -344,7 +344,7 @@ describe.skipIf(!PG_URL)('phones in Appbuilder Personal (PostgreSQL, the phone l
     const building = routes.filter((r) => r.opts.auth === 'admin' || r.opts.auth === 'maker' || r.opts.pass === 'full' || (r.opts.design && r.method !== 'GET'))
     // the list is the server's own; these are the things the owner named
     const keys = building.map((r) => r.key)
-    for (const must of ['POST /tables', 'PUT /assistant/settings', 'POST /assistant/skills', 'POST /assistant/knowledge/rebuild', 'PUT /devices/access', 'POST /devices/pairing', 'DELETE /devices/:id', 'PUT /personal/cloud-consent']) expect(keys, must).toContain(must)
+    for (const must of ['POST /tables', 'PUT /assistant/settings', 'POST /assistant/skills', 'POST /assistant/knowledge/rebuild', 'PUT /devices/access', 'POST /devices/pairing', 'DELETE /devices/:id', 'POST /devices/firewall', 'PUT /personal/cloud-consent']) expect(keys, must).toContain(must)
     expect(keys.some((k) => /^(POST|PUT|PATCH|DELETE) \/apps/.test(k)), 'apps').toBe(true)
     expect(keys.some((k) => /^(POST|PUT|PATCH|DELETE) \/flows/.test(k)), 'flows').toBe(true)
     expect(building.length).toBeGreaterThan(100)
