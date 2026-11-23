@@ -44,6 +44,7 @@ function shared(base, current) {
     link('support/', 'Help and feedback', 'support'),
     cfg.privacyUrl ? `<a href="${esc(cfg.privacyUrl)}">Privacy notice</a>` : (warnings.add('privacyUrl: the privacy notice (a lawyer writes it)'), ''),
     cfg.termsUrl ? `<a href="${esc(cfg.termsUrl)}">Terms</a>` : (warnings.add('termsUrl: the terms (a lawyer writes them)'), ''),
+    link('refunds/', 'Refunds', 'refunds'),
     unset(cfg.salesEmail) ? '' : `<a href="mailto:${esc(cfg.salesEmail)}">${esc(cfg.salesEmail)}</a>`,
     '<a href="https://pothipath.com/">pothipath.com</a>',
   ].filter(Boolean).join('')
@@ -97,7 +98,8 @@ render('index.template.html', path.join(dist, 'index.html'), '', 'home')
 render('docs.template.html', path.join(dist, 'docs', 'index.html'), '../', 'docs')
 render('security.template.html', path.join(dist, 'security', 'index.html'), '../', 'security')
 render('support.template.html', path.join(dist, 'support', 'index.html'), '../', 'support')
+for (const p of ['privacy', 'terms', 'refunds']) render(`${p}.template.html`, path.join(dist, p, 'index.html'), '../', p)
 fs.writeFileSync(path.join(dist, 'robots.txt'), `User-agent: *\nAllow: /\nSitemap: ${values.url}/sitemap.xml\n`)
-fs.writeFileSync(path.join(dist, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${values.url}/</loc></url><url><loc>${values.url}/docs/</loc></url><url><loc>${values.url}/security/</loc></url><url><loc>${values.url}/support/</loc></url></urlset>\n`)
-console.log(`Built ${dist} (index.html, docs/index.html, security/index.html, support/index.html)`)
+fs.writeFileSync(path.join(dist, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${values.url}/</loc></url><url><loc>${values.url}/docs/</loc></url><url><loc>${values.url}/security/</loc></url><url><loc>${values.url}/support/</loc></url><url><loc>${values.url}/privacy/</loc></url><url><loc>${values.url}/terms/</loc></url><url><loc>${values.url}/refunds/</loc></url></urlset>\n`)
+console.log(`Built ${dist} (index.html, docs/index.html, security/index.html, support/index.html, privacy/, terms/, refunds/)`)
 for (const w of warnings) console.log(`  still to set in site.config.json: ${w}`)

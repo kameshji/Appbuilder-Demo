@@ -623,3 +623,4 @@ html.rsv-lock { overflow: hidden }
 .stars input:checked ~ label, .stars label:hover, .stars label:hover ~ label { color: #F5B301 }
 .stars input:focus-visible + label { outline: 2px solid var(--accent); border-radius: 4px }
 @media (max-width: 820px) { .support-grid { grid-template-columns: 1fr } }
+.rsv-form .form-note a { color: #fff }
