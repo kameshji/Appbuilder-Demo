@@ -6,7 +6,7 @@
  * lists every value that is still a placeholder.
  */
 import { createHash } from 'node:crypto'
-import { sketches } from './sketch.mjs'
+import { flowSketch, sketches } from './sketch.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 
@@ -73,6 +73,7 @@ const values = {
   heroBuy: esc(hero.href), heroBuyLabel: esc(hero.label), superheroBuy: esc(superhero.href), superheroBuyLabel: esc(superhero.label),
   salesEmail: esc(cfg.salesEmail),
   sketches: sketches(),
+  flow: flowSketch(),
   cloudUrl: esc(new URL(cfg.signupUrl).origin),
   helpLine: unset(cfg.salesEmail) ? 'Write to us at the address in your sign-up e-mail.' : `Write to us at <a href="mailto:${esc(cfg.salesEmail)}">${esc(cfg.salesEmail)}</a>.`,
 }

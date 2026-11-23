@@ -42,3 +42,49 @@ export function sketches() {
     return `<div class="wb-piece" style="--x:${p.x}%;--y:${p.y}%;--r:${p.r}deg;--dx:${dx}%;--dy:${dy}%;--d:${(i * 0.07).toFixed(2)}s;--f:${(5 + (i % 4)).toFixed(1)}s">${svg(p.w, p.h, p.body(), p.name)}</div>`
   }).join('\n      ')
 }
+
+/**
+ * "Where your data goes", for the dark band: the same hand drawing in light ink, each box with a small icon that
+ * moves, the links drawn as marker arrows with dots running along them (SMIL, so no script). The strokes carry
+ * pathLength="1" so the stylesheet can draw them in when the card comes into view.
+ */
+export function flowSketch() {
+  const LIGHT = '#ECEBF5', MUTED = '#9A99AA', VIO = '#A8A2FF', CO = '#FF8A70', SUN = '#FFD43B', GRN = '#8CE99A', BG = '#1C1B2B'
+  const ink = (d) => g.toPaths(d).map((p) => `<path class="ink" pathLength="1" d="${p.d}" stroke="${p.stroke}" stroke-width="${p.strokeWidth}" fill="${p.fill ?? 'none'}" stroke-linecap="round" stroke-linejoin="round"/>`).join('')
+  const L = (m = {}) => o({ stroke: LIGHT, strokeWidth: 1.5, ...m })
+  const box = (x, y, w, h, m) => ink(g.rectangle(x, y, w, h, L(m)))
+  const t = (x, y, s, size, fill, anchor = 'middle', more = '') => `<text x="${x}" y="${y}" font-family="Excalifont, 'Comic Sans MS', cursive" font-size="${size}" fill="${fill}" text-anchor="${anchor}"${more}>${s}</text>`
+  const badge = (cx, cy, inner) => ink(g.ellipse(cx, cy, 40, 40, L({ fill: BG, fillStyle: 'solid', stroke: VIO }))) + `<g transform="translate(${cx} ${cy})">${inner}</g>`
+  const node = (k, body) => `<g class="fs-node" style="--k:${k}s">${body}</g>`
+  const arrow = (pts, m) => ink(g.curve(pts, L({ stroke: VIO, strokeWidth: 1.6, roughness: 0.8, ...m })))
+  const head = (pts) => ink(g.linearPath(pts, L({ stroke: VIO, strokeWidth: 1.6, roughness: 0.4 })))
+  const dot = (d, color, dur, begin, back = false) => `<circle class="dot" r="3.2" fill="${color}"><animateMotion dur="${dur}s" begin="${begin}s" repeatCount="indefinite" path="${d}"${back ? ' keyPoints="1;0" keyTimes="0;1" calcMode="linear"' : ''}/></circle>`
+
+  // icons, drawn around (0, 0)
+  const spark = `<g class="fs-twinkle">${ink(g.path('M0 -12 Q2 -2 12 0 Q2 2 0 12 Q-2 2 -12 0 Q-2 -2 0 -12Z', L({ stroke: SUN, fill: SUN, fillStyle: 'solid', roughness: 0.6 })))}</g>`
+    + `<g class="fs-twinkle late">${ink(g.path('M9 -13 Q10 -10 13 -9 Q10 -8 9 -5 Q8 -8 5 -9 Q8 -10 9 -13Z', L({ stroke: SUN, fill: SUN, fillStyle: 'solid', roughness: 0.4 })))}</g>`
+  const shield = ink(g.path('M0 -12 L10 -8 L10 0 Q10 8 0 13 Q-10 8 -10 0 L-10 -8 Z', L({ stroke: LIGHT, roughness: 0.6 })))
+    + `<g class="fs-check">${ink(g.linearPath([[-5, 0], [-1, 5], [6, -5]], L({ stroke: GRN, strokeWidth: 2.2, roughness: 0.3 })))}</g>`
+  const laptop = ink(g.rectangle(-17, -14, 34, 22, L({ roughness: 0.7 }))) + ink(g.linearPath([[-23, 10], [23, 10]], L({ strokeWidth: 2, roughness: 0.5 })))
+    + `<g class="fs-type">${[[-12, -9, 18, VIO], [-12, -4, 24, CO], [-12, 1, 14, GRN]].map(([x, y, w, c], i) => `<rect x="${x}" y="${y}" width="${w}" height="2.4" rx="1.2" fill="${c}" style="animation-delay:${i * 0.5}s"/>`).join('')}</g>`
+  const phone = `<g class="fs-buzz">${ink(g.rectangle(-8, -13, 16, 26, L({ roughness: 0.6 })))}${ink(g.linearPath([[-3, 9], [3, 9]], L({ roughness: 0.3 })))}</g><circle class="fs-ping" cx="8" cy="-12" r="4" fill="${CO}"/>`
+  const lock = `<g class="fs-lock">${ink(g.rectangle(-6, -2, 12, 9, L({ stroke: CO, fill: BG, fillStyle: 'solid', roughness: 0.5 })))}${ink(g.arc(0, -2, 8, 10, Math.PI, Math.PI * 2, false, L({ stroke: CO, roughness: 0.4 })))}</g>`
+
+  const AI = 'M178 116 Q148 100 112 84', LIC = 'M342 116 Q372 100 408 84', PH = 'M260 224 L260 262'
+  const body = [
+    node(0, box(140, 114, 240, 110, { stroke: VIO, strokeWidth: 2, fill: 'rgba(124,116,255,.16)', fillStyle: 'hachure', hachureGap: 7, fillWeight: 0.8 })
+      + `<g transform="translate(260 140)">${laptop}</g>` + t(260, 178, 'Your computer', 22, LIGHT)
+      + t(260, 198, 'tables, apps, files, automations', 13.5, MUTED) + t(260, 214, 'and the work they do', 13.5, MUTED)),
+    node(0.35, box(10, 16, 186, 64) + t(103, 46, 'Your AI provider', 18, LIGHT) + t(103, 66, 'or Ollama on your computer', 13, MUTED) + badge(18, 20, spark)),
+    node(0.55, box(324, 16, 186, 64) + t(417, 46, 'Pothipath', 18, LIGHT) + t(417, 66, 'licence and updates', 13, MUTED) + badge(502, 20, shield)),
+    node(0.75, box(186, 262, 148, 52) + t(280, 294, 'Your phone', 18, LIGHT) + `<g transform="translate(208 288)">${phone}</g>`),
+    node(0.9, arrow([[178, 116], [148, 100], [112, 84]]) + head([[122, 80], [112, 84], [118, 93]])
+      + t(10, 146, 'only what you ask,', 14, CO, 'start', ' transform="rotate(-4 10 146)"') + t(12, 163, 'with your key', 14, CO, 'start', ' transform="rotate(-4 12 163)"')),
+    node(1.05, arrow([[342, 116], [372, 100], [408, 84]]) + head([[398, 80], [408, 84], [402, 93]])
+      + t(392, 146, 'once a week:', 14, CO, 'start', ' transform="rotate(4 392 146)"') + t(394, 163, 'licence check', 14, CO, 'start', ' transform="rotate(4 394 163)"')),
+    node(1.2, arrow([[260, 224], [262, 243], [260, 262]], { strokeDasharray: undefined }) + `<g transform="translate(260 243)">${lock}</g>`
+      + t(276, 248, 'your Wi-Fi, or sealed via our cloud', 14, CO, 'start')),
+    dot(AI, CO, 2.6, 0) + dot(AI, VIO, 2.6, 1.3, true) + dot(LIC, GRN, 5, 0.6) + dot(PH, CO, 2.2, 0) + dot(PH, VIO, 2.2, 1.1, true),
+  ].join('')
+  return `<svg class="flow flow-sk" viewBox="0 0 520 324" role="img" aria-label="Your data stays on your computer. Only your questions go to the AI provider you chose, with your key. Pothipath receives a weekly licence check. Your phone reaches the computer over your Wi-Fi, or sealed through our cloud.">${body}</svg>`
+}
