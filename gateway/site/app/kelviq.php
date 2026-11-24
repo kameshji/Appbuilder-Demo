@@ -50,7 +50,8 @@ function gk_route(GwDb $db, array $config, array $req, int $now): ?array
     if ($req['path'] !== '/v1/kelviq/webhook') return null;
     if ($req['method'] !== 'POST') throw new GwError(405, 'method_not_allowed', 'POST only.');
     $secret = is_string($config['kelviq_webhook_secret'] ?? null) ? $config['kelviq_webhook_secret'] : '';
-    if ($secret === '') throw new GwError(503, 'unavailable', 'Kelviq is not set up on this server.');
+    // no secret yet: 401, which Kelviq's "Verify endpoint" counts as reachable (the secret is shown only after adding it)
+    if ($secret === '') throw new GwError(401, 'not_set_up', 'Kelviq is not set up on this server yet.');
     $body = $req['body'];
     $id = (string) ($_SERVER['HTTP_WEBHOOK_ID'] ?? '');
     if (!gk_verify($secret, $id, (string) ($_SERVER['HTTP_WEBHOOK_TIMESTAMP'] ?? ''), $body, (string) ($_SERVER['HTTP_WEBHOOK_SIGNATURE'] ?? ''), intdiv($now, 1000))) {
