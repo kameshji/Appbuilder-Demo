@@ -11,6 +11,11 @@
     "hero": "29.99",
     "superhero": "69.99"
   },
+  "checkout": {
+    "_comment": "Kelviq checkout links; empty: the cards offer a reservation instead",
+    "hero": "https://www.kelviq.com/buy/0e14dd09-3baa-49d5-8e2c-5d17ba7dbf47/?enabled=hero,super-hero&charge_period=ONE_TIME&success_url=https%3A%2F%2Fpastudio.pothipath.com%2Fthanks%2F&plan_identifier=hero",
+    "superhero": "https://www.kelviq.com/buy/0e14dd09-3baa-49d5-8e2c-5d17ba7dbf47/?enabled=hero,super-hero&charge_period=ONE_TIME&success_url=https%3A%2F%2Fpastudio.pothipath.com%2Fthanks%2F&plan_identifier=super-hero"
+  },
   "version": "1.1.1",
   "privacyUrl": "https://pastudio.pothipath.com/privacy/",
   "termsUrl": "https://pastudio.pothipath.com/terms/"

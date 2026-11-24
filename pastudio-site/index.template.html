@@ -124,14 +124,14 @@
       <p>One serious workspace with no limits, and your phone wherever you are.</p>
       <ul><li>No limit on tables, automations, whiteboards</li><li>Phone entries away from home</li><li>Updates for 2 years; your version keeps working</li></ul>
       <div class="places" data-places="hero"><div class="places-top"><svg class="ticket" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8a2 2 0 0 0 2-2h14a2 2 0 0 0 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 0-2 2H5a2 2 0 0 0-2-2v-2a2 2 0 0 0 0-4z"/><path d="M14 6v2M14 11v2M14 16v2"/></svg><span><b data-left>200</b> of 200 founding places left</span></div><span class="places-bar"><i data-bar style="width:0%"></i></span></div>
-      <a class="btn btn-primary reserve-open" href="{{cloudUrl}}/reserve?edition=hero" data-edition="hero">Reserve a founding place</a>
+      {{heroButton}}
     </div>
     <div data-reveal class="tier">
       <span class="label">For good</span><h3>Super Hero</h3><div class="amount">{{superheroPrice}} <small>once</small></div>
       <p>Everything in Hero, with updates for life and new features first.</p>
       <ul><li>Updates for life</li><li>New features before anyone else</li><li>More cloud automations when they arrive</li></ul>
       <div class="places" data-places="superhero"><div class="places-top"><svg class="ticket" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8a2 2 0 0 0 2-2h14a2 2 0 0 0 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 0-2 2H5a2 2 0 0 0-2-2v-2a2 2 0 0 0 0-4z"/><path d="M14 6v2M14 11v2M14 16v2"/></svg><span><b data-left>100</b> of 100 founding places left</span></div><span class="places-bar"><i data-bar style="width:0%"></i></span></div>
-      <a class="btn btn-outline reserve-open" href="{{cloudUrl}}/reserve?edition=superhero" data-edition="superhero">Reserve a founding place</a>
+      {{superheroButton}}
     </div>
   </div>
 
@@ -170,7 +170,7 @@
       </div>
     </div>
   </div>
-  <p class="small" style="margin:1.4rem auto 0;text-align:center">Prices in US dollars, paid once. Questions before you reserve: <a href="mailto:{{salesEmail}}">{{salesEmail}}</a>.</p>
+  <p class="small" style="margin:1.4rem auto 0;text-align:center">Prices in US dollars, paid once; tax is added at checkout where it applies. Paid securely through Kelviq, our reseller. Questions first: <a href="mailto:{{salesEmail}}">{{salesEmail}}</a>.</p>
   <div style="text-align:center">
   <details data-reveal class="compare"><summary>Compare every feature</summary>
   <div class="editions-wrap" style="text-align:left">

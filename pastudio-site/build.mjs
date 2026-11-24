@@ -23,6 +23,13 @@ const price = (key, label) => {
   if (unset(cfg.prices?.[key])) { warnings.add(`prices.${key}: the ${label} price`); return 'Soon' }
   return esc(money(cfg.prices[key]))
 }
+/** a paid card's button: Kelviq's checkout when its link is set, else the founding reservation (the overlay) */
+const editionButton = (key, label, primary) => {
+  const url = cfg.checkout?.[key]
+  const cls = primary ? 'btn btn-primary' : 'btn btn-outline'
+  if (typeof url === 'string' && url.startsWith('https://')) return `<a class="${cls}" href="${esc(url)}" data-edition="${key}">Buy ${label} · ${esc(money(cfg.prices[key]))}</a>`
+  return `<a class="${cls} reserve-open" href="${esc(new URL(cfg.signupUrl).origin)}/reserve?edition=${key}" data-edition="${key}">Reserve a founding place</a>`
+}
 const buy = (label) => {
   if (unset(cfg.salesEmail)) { warnings.add('salesEmail: where "Buy" goes'); return { href: '#pricing', label: `${label}: soon` } }
   const subject = encodeURIComponent(`${cfg.name}: buying ${label}`)
@@ -76,6 +83,7 @@ const superhero = buy('Super Hero')
 const values = {
   name: esc(cfg.name), short: esc(cfg.short), tagline: esc(cfg.tagline), url: esc(cfg.url.replace(/\/+$/, '')), signupUrl: esc(cfg.signupUrl),
   version: esc(cfg.version), currency: esc(cfg.currency ?? ''),
+  heroButton: editionButton('hero', 'Hero', true), superheroButton: editionButton('superhero', 'Super Hero', false),
   heroPrice: price('hero', 'Hero'), superheroPrice: price('superhero', 'Super Hero'), priceNote: 'One-time price, no subscription',
   heroBuy: esc(hero.href), heroBuyLabel: esc(hero.label), superheroBuy: esc(superhero.href), superheroBuyLabel: esc(superhero.label),
   salesEmail: esc(cfg.salesEmail),
