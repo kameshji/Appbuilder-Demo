@@ -125,11 +125,20 @@ export function uninstallScript({ root, pid }) {
   ].join('\r\n')
 }
 
+/**
+ * The PA Studio icon for a program file: resources/app/desktop/pa-studio.ico next to it (the program file itself still
+ * carries Electron's icon), or the program file when the icon is not there (an older version).
+ */
+export function iconFor(exe) {
+  const ico = path.join(path.dirname(exe), 'resources', 'app', 'desktop', 'pa-studio.ico')
+  return fs.existsSync(ico) ? ico : exe
+}
+
 /** the values of the entry in Windows' list of installed programs */
 export function uninstallEntry({ root, version }) {
   const exe = programExe(appDir(root)) ?? path.join(appDir(root), EXE_NAME)
   return {
     DisplayName: DISPLAY_NAME, DisplayVersion: version || '', Publisher: PUBLISHER, InstallLocation: root,
-    DisplayIcon: exe, UninstallString: `"${exe}" --uninstall`, NoModify: 1, NoRepair: 1,
+    DisplayIcon: iconFor(exe), UninstallString: `"${exe}" --uninstall`, NoModify: 1, NoRepair: 1,
   }
 }

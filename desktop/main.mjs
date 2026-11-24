@@ -44,7 +44,7 @@ import {
 import { DB_NAME, DB_USER, binariesProblem, newPassword } from './postgres.mjs'
 import { fileClipboard, readClips, writeClip } from './clipboard.mjs'
 import { createBrowser } from './browser.mjs'
-import { OLD_SHORTCUT_NAMES, PRODUCT_NAME, ROOT_FOLDER, UNINSTALL_KEY, copyIntoPlace, programExe, folderVersion, installRoot, runsInstalled, swapScript, uninstallEntry, uninstallScript, updatesDir } from './install.mjs'
+import { OLD_SHORTCUT_NAMES, PRODUCT_NAME, iconFor, ROOT_FOLDER, UNINSTALL_KEY, copyIntoPlace, programExe, folderVersion, installRoot, runsInstalled, swapScript, uninstallEntry, uninstallScript, updatesDir } from './install.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const root = path.resolve(here, '..')
@@ -189,7 +189,7 @@ function browserBridge() {
 function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1360, height: 860, minWidth: 940, minHeight: 600, autoHideMenuBar: true, ...TEST_WINDOW,
-    title: PRODUCT_NAME, backgroundColor: '#f6f7f9', webPreferences: WEB_PREFERENCES,
+    title: PRODUCT_NAME, icon: path.join(import.meta.dirname, 'pa-studio.ico'), backgroundColor: '#f6f7f9', webPreferences: WEB_PREFERENCES,
   })
   mainWindow.on('closed', () => { mainWindow = null })
   // the page that placed the tabs is going away (reload, the whiteboard page): hide them until a page asks again
@@ -311,7 +311,7 @@ async function offerInstall() {
     for (const lnk of shortcutFiles()) for (const old of OLD_SHORTCUT_NAMES) fs.rmSync(path.join(path.dirname(lnk), old), { force: true })
     for (const lnk of shortcutFiles()) {
       fs.mkdirSync(path.dirname(lnk), { recursive: true })
-      shell.writeShortcutLink(lnk, 'create', { target: exe, cwd: path.dirname(exe), description: PRODUCT_NAME, icon: exe, iconIndex: 0 })
+      shell.writeShortcutLink(lnk, 'create', { target: exe, cwd: path.dirname(exe), description: PRODUCT_NAME, icon: iconFor(exe), iconIndex: 0 })
     }
     registerUninstall(folderVersion(path.dirname(exe)))
     writeState({ installed: exe })
@@ -365,10 +365,13 @@ function repairShortcuts() {
         const p = path.join(path.dirname(lnk), old)
         if (fs.existsSync(p)) { fs.rmSync(p, { force: true }); had = true }
       }
-      let target = null
-      try { target = fs.existsSync(lnk) ? shell.readShortcutLink(lnk).target : null } catch { /* unreadable: made anew */ }
-      if (had || (fs.existsSync(lnk) && (!target || path.resolve(target).toLowerCase() !== path.resolve(process.execPath).toLowerCase()))) {
-        shell.writeShortcutLink(lnk, fs.existsSync(lnk) ? 'replace' : 'create', { target: process.execPath, cwd: path.dirname(process.execPath), description: PRODUCT_NAME, icon: process.execPath, iconIndex: 0 })
+      let link = null
+      try { link = fs.existsSync(lnk) ? shell.readShortcutLink(lnk) : null } catch { /* unreadable: made anew */ }
+      const same = (a, b) => !!a && path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase()
+      const icon = iconFor(process.execPath)
+      // also when only the icon is old (versions before 1.1.1 used the program file's own icon)
+      if (had || (fs.existsSync(lnk) && (!same(link?.target, process.execPath) || !same(link?.icon, icon)))) {
+        shell.writeShortcutLink(lnk, fs.existsSync(lnk) ? 'replace' : 'create', { target: process.execPath, cwd: path.dirname(process.execPath), description: PRODUCT_NAME, icon, iconIndex: 0 })
       }
     } catch { /* a shortcut is a convenience */ }
   }

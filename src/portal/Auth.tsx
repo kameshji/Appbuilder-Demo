@@ -19,6 +19,7 @@ import { useTheme } from './theme'
 import { setMinPassword } from './security'
 import { ActivationScreen } from './personal/ActivationScreen'
 import { PhoneConnect } from './personal/PhoneConnect'
+import { PaStudioIcon } from './personal/PaStudioIcon'
 import { CodeInput, RecoveryCodes, TotpEnrolment } from './Identity'
 import {
   acceptInvitation, checkInvitation, checkResetToken, confirmEmail, forgotPassword, identityInfo, linkFromHash, resetPassword, sendSignInCode,
@@ -54,6 +55,7 @@ function FormError({ message }: { message: string }) {
 
 function GateFrame({ title, subtitle, children, step }: { title: string; subtitle: string; children: ReactNode; step?: ReactNode }) {
   const { theme, toggle } = useTheme()
+  const personal = usePlatform((s) => s.product?.kind === 'personal')
   return (
     <div className="relative grid min-h-full place-items-center overflow-auto bg-canvas px-4 py-10 text-foreground">
       <Button variant="ghost" size="icon-sm" className="absolute right-4 top-4" onClick={toggle} aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}>
@@ -61,8 +63,8 @@ function GateFrame({ title, subtitle, children, step }: { title: string; subtitl
       </Button>
       <div className="w-full max-w-md">
         <div className="mb-6 flex items-center justify-center gap-2.5">
-          <span className="grid size-9 place-items-center rounded-xl bg-primary text-primary-foreground shadow-xs"><Shapes className="size-5" /></span>
-          <span className="text-lg font-semibold tracking-tight">{usePlatform((s) => s.product?.kind === 'personal') ? 'PA Studio' : 'Appbuilder'}</span>
+          {personal ? <PaStudioIcon className="size-9 rounded-xl shadow-xs" /> : <span className="grid size-9 place-items-center rounded-xl bg-primary text-primary-foreground shadow-xs"><Shapes className="size-5" /></span>}
+          <span className="text-lg font-semibold tracking-tight">{personal ? 'PA Studio' : 'Appbuilder'}</span>
         </div>
         <div className="rounded-xl border border-border bg-card p-6 shadow-xs">
           {step}

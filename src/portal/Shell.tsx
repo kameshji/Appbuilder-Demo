@@ -15,6 +15,7 @@ import { RestoreNotice } from './RestoreNotice'
 import { ReadOnlyBanner } from './ReadOnlyBanner'
 import { LicenceBanner } from './LicenceBanner'
 import { UpdateBanner } from './personal/updates'
+import { PaStudioIcon } from './personal/PaStudioIcon'
 import { useCaps } from './security'
 import { useTheme } from './theme'
 import { modulesFor, moduleRoute, type ModuleEntry, type ShellMode } from './modules'
@@ -213,7 +214,7 @@ export function Shell({ route, mode, canSwitch, onModeChange, activeTab, hidden,
           </Button>
         )}
         <button type="button" onClick={() => go(user && !personal ? { page: 'u' } : { page: 'home' })} title="Appbuilder home" className="flex shrink-0 items-center gap-2 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring/40" aria-label="Appbuilder home">
-          <span className="grid size-7 place-items-center rounded-lg bg-primary text-primary-foreground shadow-xs"><Shapes className="size-4" /></span>
+          {personal ? <PaStudioIcon className="size-7 shrink-0 rounded-lg shadow-xs" /> : <span className="grid size-7 place-items-center rounded-lg bg-primary text-primary-foreground shadow-xs"><Shapes className="size-4" /></span>}
           <span className="hidden text-[15px] font-semibold tracking-tight sm:inline">{personal ? 'PA Studio' : 'Appbuilder'}</span>
         </button>
         {personal && (
