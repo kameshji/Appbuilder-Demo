@@ -180,6 +180,19 @@ Not verified: Windows 10; a user profile on another drive or roaming; a computer
 
 1.0.0 accepts a staged update only when it holds `Appbuilder Personal.exe` (its own name), and its swap script starts that name afterwards. 1.1.0 is `PA Studio.exe`, so 1.0.0 answers "No checked update is ready" and the button does nothing. 1.1.0 and later accept either name (`EXE_NAMES`), so this is a one-time break for copies of 1.0.0: they install 1.1.x by hand (download, close the program, start `PA Studio.exe` from the download, choose Install). Since 1.1.1 the installed program also replaces "Appbuilder Personal" shortcuts with "PA Studio" ones at its start (`repairShortcuts` in `desktop/main.mjs`), because an update does not touch shortcuts. **Never rename the program file again without a release that still carries the old name.**
 
+## Selling through Kelviq (24 Nov 2026)
+
+Kelviq is the merchant of record (it sells, charges, collects tax and refunds). In the owner's Kelviq account (Live): product "PA Studio" with the plans `hero` ($29.99 once) and `super-hero` ($69.99 once); the checkout carries the PA Studio name, logo and violet. The plans stay drafts until the owner publishes them.
+
+- **The webhook** (`gateway/site/app/kelviq.php`, `POST /v1/kelviq/webhook`): Kelviq's signature checked (HMAC-SHA256 over `id.timestamp.body`, hex, `v1,`; 5 minutes), each event once (`lic_kelviq_events`).
+  - `order.created` (paid): the buyer's address gets the plan; an address with a licence (a Free sign-up, an earlier purchase) is upgraded on the same licence, never downgraded; otherwise a new licence. The founding place is the buyer's confirmed reservation, or one made for the order. The buyer is mailed the sign-up's own one-time link to the file and the download; the owner is told. Unknown plan or no address: the owner is told, nothing is issued.
+  - `order.refunded` in full: the licence goes back to the best plan still paid for (Free if none), the place the purchase used is released. Partial: the owner is told.
+  - Test events from Kelviq answer `test` and change nothing. Orders are kept in `lic_orders`; `node scripts/licence/admin.mjs orders` lists them.
+- **Free places** now count sign-up addresses whose licence is Free (a buyer holds no Free place; a Free user who buys gives the Free place back).
+- **Settings**: `kelviq_webhook_secret` (the endpoint's signing secret, pasted by the owner into `gateway/config.local.php`), `kelviq_plans` (optional map of plan identifiers). Without the secret the endpoint answers 503.
+- **After paying** Kelviq can send the buyer to `https://pastudio.pothipath.com/thanks/` (`success_url`).
+- Tested: `server/core/cloud/kelviq.php.test.ts` (6: signature, a new Hero licence with its place and link, once only, a Free user upgraded on the same licence with the reserved place, never down, full and partial refund, unknown plan and test events). Not tested: a real Kelviq delivery (the signature scheme is from Kelviq's docs; check it with "Send test event").
+
 ## Help and feedback (23 Nov 2026)
 
 - **On the licence server** (`gateway/site/app/contact.php`): `POST /contact` with `kind` support or feedback. Kept in `lic_messages`, mailed to `support_email` (else `sales_email`) with Reply-To the person; a support request gets a receipt with its reference (`msg_...`). Feedback may come without an address and with a rating of 1 to 5. Robots: the hidden field; at most `contact_rate_address` (10) an hour from one network address. The owner lists them: `node scripts/licence/admin.mjs messages`.

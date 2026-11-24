@@ -39,7 +39,8 @@ function gp_lock(GwDb $db, string $edition): void
 /** places taken: Free licences given by the sign-up; held (confirmed) reservations of the paid editions */
 function gp_taken(GwDb $db, string $edition): int
 {
-    if ($edition === 'free') return (int) ($db->one('SELECT COUNT(*) AS n FROM lic_signups')['n'] ?? 0);
+    // Free places: sign-up addresses whose licence is Free (a buyer of a paid edition holds no Free place)
+    if ($edition === 'free') return (int) ($db->one("SELECT COUNT(*) AS n FROM lic_signups s JOIN lic_licences l ON l.licence_id = s.licence_id WHERE l.plan = 'personal-free'")['n'] ?? 0);
     return (int) ($db->one('SELECT COUNT(*) AS n FROM lic_reservations WHERE edition = ? AND confirmed_at IS NOT NULL', [$edition])['n'] ?? 0);
 }
 

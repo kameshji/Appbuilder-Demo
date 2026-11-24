@@ -28,7 +28,8 @@ return [
     'reservations' => true,          // the reservation form of the Hero and Super Hero cards
     'sales_email' => '',             // the owner's address: told of every place held
     'support_email' => '',           // feedback and support requests go here (empty: to sales_email)
-    'contact_rate_address' => 10,    // feedback and support messages an hour from one network address
+    'contact_rate_address' => 10,
+    'kelviq_webhook_secret' => '',   // Kelviq > Settings > Webhooks: the endpoint's signing secret (kq_whsec_...)    // feedback and support messages an hour from one network address
     'site_origin' => 'https://pastudio.pothipath.com', // the site that may read the counts
     'privacy_url' => '',
     'terms_url' => '',
