@@ -4,8 +4,15 @@ All notable changes to Appbuilder are recorded here. The format follows [Keep a 
 
 ## [Unreleased]
 
-### Fixed (Personal, after 1.1.0; reaches people with the next release)
+### Personal 1.1.1 (prepared 24 Nov 2026, Windows and Android)
+- **The PA Studio logo** (traced from the owner's artwork into `brand/`): the program's header and sign-in, the window and taskbar, the shortcuts and the entry in Windows' list of programs (`desktop/pa-studio.ico`; shortcuts of older versions are given the new icon at the next start), and the Android launcher (adaptive icon with a themed layer).
+- **Phone pairing by QR code:** the Android app scans the code on the computer's Phone page (Google's code scanner, no camera permission) and pins the scanned certificate at once. Typing still works.
+- **Windows Firewall:** the Phone page finds a rule that blocks phones (found on the owner's computer) and offers "Let phones through" (Windows asks first; private networks and TCP only).
+- **Help & feedback** in the menu: support requests and feedback go to PA Studio's licence server, which keeps them and mails the owner.
+- **Data model:** the summary counts only the maker's own relationships; the first layout keeps the maker's tables apart from the system tables.
 - The editor's top bar, the sign-in screen and Settings > About said "Appbuilder" in the Personal edition; they say PA Studio.
+- Shortcuts named "Appbuilder Personal" are replaced by "PA Studio" ones at the start of the installed program.
+- Known: "Restart and update" in 1.0.0 cannot take 1.1.x (it looks for its own program file name); a 1.0.0 copy installs 1.1.x by hand once.
 
 ### Personal 1.1.0 (released 22 Nov 2026, Windows and Android)
 - **Renamed to PA Studio** (Pothipath PA Studio, publisher Pothipath Studio; decision D92): window, shortcut, uninstall entry, phone app, program file `PA Studio.exe`, release files `pa-studio-<version>-win-x64.zip` and `pa-studio-<version>.apk`. The user-data and install folders keep their first name, so 1.0.0 updates in place; checked with `personal-u1.mjs` (7 of 7), a copy named `Appbuilder Personal.exe` updating to `PA Studio.exe`.
