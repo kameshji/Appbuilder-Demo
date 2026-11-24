@@ -3,7 +3,7 @@
 | What | Where |
 |---|---|
 | 30 posts for Instagram and Facebook (1080x1350) | `images/post-01.jpg` to `post-30.jpg` |
-| 14 Pinterest pins (1000x1500) | `images/pin-NN.jpg` |
+| 13 Pinterest pins (1000x1500) | `images/pin-NN.jpg` |
 | Captions, hashtags, alt text, Pinterest titles and links, in posting order | [posts.md](posts.md) |
 | 50 Reddit posts, by community, with posting rules | [reddit-posts.md](reddit-posts.md) |
 | Profile picture (all platforms) | `images/profile-1080.png` |
