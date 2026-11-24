@@ -20,7 +20,7 @@ import type { Model, RelationshipDef } from '@/model/types'
 import { isSystemTable } from '@/model/types'
 import {
   addColumn, addTable, applyOps, createRelationship, diffModels, removeColumn, removeRelationship, removeTable, updateColumn,
-  updateRelationship, updateTable, type RelationshipInput,
+  updateRelationship, updateTable, userRelationships, type RelationshipInput,
 } from '@/model/ops'
 import { autoLayout, autoLayoutByArea, cardHeight } from '@/model/layout'
 import { lintModel, type ColumnStats } from '@/model/lint'
@@ -344,9 +344,10 @@ export function DataModel() {
 
 function SummaryPane({ model, live, ops }: { model: Model; live: Model; ops: number }) {
   const user = model.tables.filter((t) => !isSystemTable(t))
+  const rels = userRelationships(model).length
   return (
     <div className="grid gap-2 p-3 text-sm text-muted-foreground" data-testid="model-summary">
-      <p><b className="text-foreground">{user.length}</b> tables, <b className="text-foreground">{model.relationships.length}</b> relationships{model.tables.length - user.length ? `, ${model.tables.length - user.length} system tables` : ''}.</p>
+      <p><b className="text-foreground">{user.length}</b> table{user.length === 1 ? '' : 's'}, <b className="text-foreground">{rels}</b> relationship{rels === 1 ? '' : 's'}{model.tables.length - user.length ? `, ${model.tables.length - user.length} system tables` : ''}.</p>
       <p>{ops ? `${ops} change${ops === 1 ? '' : 's'} in your draft (${live.tables.length} tables live).` : 'Your draft has no changes.'}</p>
       <ul className="grid list-disc gap-1 pl-4 text-xs">
         <li>Drag a table by its header to move it; drag the dot on its right edge onto another table to relate them.</li>
