@@ -31,7 +31,8 @@ try {
     }
     await page.evaluate(() => document.fonts?.ready)
     fs.mkdirSync(path.dirname(path.resolve(j.out)), { recursive: true })
-    await page.screenshot({ path: j.out, omitBackground: !!j.transparent, clip: { x: 0, y: 0, width: j.width, height: j.height } })
+    const jpeg = /\.jpe?g$/i.test(j.out)
+    await page.screenshot({ path: j.out, type: jpeg ? 'jpeg' : 'png', ...(jpeg ? { quality: 92 } : { omitBackground: !!j.transparent }), clip: { x: 0, y: 0, width: j.width, height: j.height } })
   }
   console.log(`rendered ${jobs.length}`)
 } finally {

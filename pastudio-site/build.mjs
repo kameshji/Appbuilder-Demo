@@ -7,6 +7,7 @@
  */
 import { createHash } from 'node:crypto'
 import { flowSketch, sketches } from './sketch.mjs'
+import { readArticles, writeArticles } from './articles.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 
@@ -41,6 +42,7 @@ function shared(base, current) {
   const link = (href, text, key) => `<a href="${base}${href}"${current === key ? ' aria-current="page"' : ''}>${text}</a>`
   const footerLinks = [
     link('docs/', 'Docs', 'docs'),
+    link('articles/', 'Articles', 'articles'),
     link('support/', 'Help and feedback', 'support'),
     cfg.privacyUrl ? `<a href="${esc(cfg.privacyUrl)}">Privacy notice</a>` : (warnings.add('privacyUrl: the privacy notice (a lawyer writes it)'), ''),
     cfg.termsUrl ? `<a href="${esc(cfg.termsUrl)}">Terms</a>` : (warnings.add('termsUrl: the terms (a lawyer writes them)'), ''),
@@ -55,11 +57,11 @@ function shared(base, current) {
       '<meta name="referrer" content="no-referrer">', '<meta name="theme-color" content="#F7F6F2">',
       `<link rel="preload" href="${base}assets/fonts/Inter-var.woff2" as="font" type="font/woff2" crossorigin>`,
       `<link rel="stylesheet" href="${base}assets/${cssName}">`, `<script src="${base}assets/${jsName}" defer></script>`, `<link rel="icon" href="${base}assets/icon.svg" type="image/svg+xml">`, `<link rel="icon" href="${base}assets/favicon-32.png" sizes="32x32" type="image/png">`, `<link rel="apple-touch-icon" href="${base}assets/apple-touch-icon.png">`,
-      `<meta property="og:title" content="${esc(cfg.name)}">`, `<meta property="og:description" content="${esc(cfg.tagline)}">`, `<meta property="og:image" content="${esc(cfg.url)}/assets/shot-home.jpg">`,
+      `<meta property="og:title" content="${esc(cfg.name)}">`, `<meta property="og:description" content="${esc(cfg.tagline)}">`, `<meta property="og:image" content="${esc(cfg.url)}/assets/og.jpg">`, '<meta name="twitter:card" content="summary_large_image">',
     ].join('\n'),
     header: `<header class="top"><div class="shell">
   <a class="brand" href="${base || './'}"><b>PA Studio</b><span>by Pothipath</span></a>
-  <nav aria-label="Site">${link('#gallery', 'The product')}${link('#editions', 'Editions')}${link('security/', 'Security', 'security')}${link('docs/', 'Docs', 'docs')}${link('support/', 'Support', 'support')}</nav>
+  <nav aria-label="Site">${link('#gallery', 'The product')}${link('#editions', 'Editions')}${link('security/', 'Security', 'security')}${link('docs/', 'Docs', 'docs')}${link('articles/', 'Articles', 'articles')}${link('support/', 'Support', 'support')}</nav>
   <a class="btn btn-primary" href="${esc(cfg.signupUrl)}">Get it free</a>
 </div></header>`,
     footer: `<footer><div class="shell"><div>&copy; ${new Date().getFullYear()} Pothipath Studio &middot; ${esc(cfg.name)} ${esc(cfg.version)}</div><div>${footerLinks}</div></div></footer>`,
@@ -99,7 +101,8 @@ render('docs.template.html', path.join(dist, 'docs', 'index.html'), '../', 'docs
 render('security.template.html', path.join(dist, 'security', 'index.html'), '../', 'security')
 render('support.template.html', path.join(dist, 'support', 'index.html'), '../', 'support')
 for (const p of ['privacy', 'terms', 'refunds']) render(`${p}.template.html`, path.join(dist, p, 'index.html'), '../', p)
+const articlePages = writeArticles({ dist, list: readArticles(path.join(here, 'articles')), shared, url: values.url, short: cfg.short })
 fs.writeFileSync(path.join(dist, 'robots.txt'), `User-agent: *\nAllow: /\nSitemap: ${values.url}/sitemap.xml\n`)
-fs.writeFileSync(path.join(dist, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${values.url}/</loc></url><url><loc>${values.url}/docs/</loc></url><url><loc>${values.url}/security/</loc></url><url><loc>${values.url}/support/</loc></url><url><loc>${values.url}/privacy/</loc></url><url><loc>${values.url}/terms/</loc></url><url><loc>${values.url}/refunds/</loc></url></urlset>\n`)
-console.log(`Built ${dist} (index.html, docs/index.html, security/index.html, support/index.html, privacy/, terms/, refunds/)`)
+fs.writeFileSync(path.join(dist, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${values.url}/</loc></url><url><loc>${values.url}/docs/</loc></url><url><loc>${values.url}/security/</loc></url><url><loc>${values.url}/support/</loc></url><url><loc>${values.url}/privacy/</loc></url><url><loc>${values.url}/terms/</loc></url><url><loc>${values.url}/refunds/</loc></url><url><loc>${values.url}/articles/</loc></url>${articlePages.map((p) => `<url><loc>${values.url}/${p}</loc></url>`).join('')}</urlset>\n`)
+console.log(`Built ${dist} (index.html, docs/index.html, security/index.html, support/index.html, privacy/, terms/, refunds/, ${articlePages.length} articles)`)
 for (const w of warnings) console.log(`  still to set in site.config.json: ${w}`)
