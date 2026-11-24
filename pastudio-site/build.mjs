@@ -32,7 +32,10 @@ const buy = (label) => {
 
 // the stylesheet's name carries a hash of its contents: the host's cache keeps files for a day, and a changed
 // stylesheet under the old name was served stale (seen on 22 Nov 2026)
-const cssText = fs.readFileSync(path.join(here, 'assets', 'site.css'))
+// the icons too: a new logo under the old file name stayed in browsers for a day (24 Nov 2026)
+const hashed = (file) => { const dot = file.lastIndexOf("."), base = file.slice(0, dot), ext = file.slice(dot + 1); return `${base}.${createHash('sha256').update(fs.readFileSync(path.join(here, 'assets', file))).digest('hex').slice(0, 10)}.${ext}` }
+const ICONS = { 'icon.svg': hashed('icon.svg'), 'favicon-32.png': hashed('favicon-32.png'), 'apple-touch-icon.png': hashed('apple-touch-icon.png') }
+const cssText = fs.readFileSync(path.join(here, 'assets', 'site.css'), 'utf8').replace('url(icon.svg)', `url(${ICONS['icon.svg']})`)
 const cssName = `site.${createHash('sha256').update(cssText).digest('hex').slice(0, 10)}.css`
 // the one script (scroll reveals, tabs that move on by themselves); the page works without it
 const jsName = `site.${createHash('sha256').update(fs.readFileSync(path.join(here, 'assets', 'site.js'))).digest('hex').slice(0, 10)}.js`
@@ -56,7 +59,7 @@ function shared(base, current) {
       `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; img-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src ${new URL(cfg.signupUrl).origin}; base-uri 'none'; form-action ${new URL(cfg.signupUrl).origin}">`,
       '<meta name="referrer" content="no-referrer">', '<meta name="theme-color" content="#F7F6F2">',
       `<link rel="preload" href="${base}assets/fonts/Inter-var.woff2" as="font" type="font/woff2" crossorigin>`,
-      `<link rel="stylesheet" href="${base}assets/${cssName}">`, `<script src="${base}assets/${jsName}" defer></script>`, `<link rel="icon" href="${base}assets/icon.svg" type="image/svg+xml">`, `<link rel="icon" href="${base}assets/favicon-32.png" sizes="32x32" type="image/png">`, `<link rel="apple-touch-icon" href="${base}assets/apple-touch-icon.png">`,
+      `<link rel="stylesheet" href="${base}assets/${cssName}">`, `<script src="${base}assets/${jsName}" defer></script>`, `<link rel="icon" href="${base}assets/${ICONS['icon.svg']}" type="image/svg+xml">`, `<link rel="icon" href="${base}assets/${ICONS['favicon-32.png']}" sizes="32x32" type="image/png">`, `<link rel="apple-touch-icon" href="${base}assets/${ICONS['apple-touch-icon.png']}">`,
       `<meta property="og:title" content="${esc(cfg.name)}">`, `<meta property="og:description" content="${esc(cfg.tagline)}">`, `<meta property="og:image" content="${esc(cfg.url)}/assets/og.jpg">`, '<meta name="twitter:card" content="summary_large_image">',
     ].join('\n'),
     header: `<header class="top"><div class="shell">
@@ -94,7 +97,10 @@ function render(template, out, base, current) {
 fs.rmSync(dist, { recursive: true, force: true })
 fs.mkdirSync(dist, { recursive: true })
 fs.cpSync(path.join(here, 'assets'), path.join(dist, 'assets'), { recursive: true })
-fs.renameSync(path.join(dist, 'assets', 'site.css'), path.join(dist, 'assets', cssName))
+fs.rmSync(path.join(dist, 'assets', 'site.css'))
+fs.writeFileSync(path.join(dist, 'assets', cssName), cssText)
+// the icons under their hashed names; icon.svg stays too, for anything that still asks for it
+for (const [plain, name] of Object.entries(ICONS)) fs.copyFileSync(path.join(here, 'assets', plain), path.join(dist, 'assets', name))
 fs.renameSync(path.join(dist, 'assets', 'site.js'), path.join(dist, 'assets', jsName))
 render('index.template.html', path.join(dist, 'index.html'), '', 'home')
 render('docs.template.html', path.join(dist, 'docs', 'index.html'), '../', 'docs')
