@@ -180,6 +180,17 @@ Not verified: Windows 10; a user profile on another drive or roaming; a computer
 
 1.0.0 accepts a staged update only when it holds `Appbuilder Personal.exe` (its own name), and its swap script starts that name afterwards. 1.1.0 is `PA Studio.exe`, so 1.0.0 answers "No checked update is ready" and the button does nothing. 1.1.0 and later accept either name (`EXE_NAMES`), so this is a one-time break for copies of 1.0.0: they install 1.1.x by hand (download, close the program, start `PA Studio.exe` from the download, choose Install). Since 1.1.1 the installed program also replaces "Appbuilder Personal" shortcuts with "PA Studio" ones at its start (`repairShortcuts` in `desktop/main.mjs`), because an update does not touch shortcuts. **Never rename the program file again without a release that still carries the old name.**
 
+## Selling through Razorpay (27 Nov 2026)
+
+Kelviq's review took long, so the owner opened a Razorpay account (KYC done) to sell with for the time being. Razorpay is a payment gateway, not a merchant of record: Pothipath Studio is the seller (tax and invoices are the owner's).
+
+- `gateway/site/app/razorpay.php`, Razorpay Standard Checkout: `GET /buy?edition=hero|superhero` (name, address, agreement), `POST /buy` makes the order (`POST /v1/orders`, Basic auth, no SDK) and shows the page that opens Razorpay's window (`checkout.js`, allowed by that page's own CSP with a nonce; the key id is in the page, the secret never), `POST /buy/verify` checks `HMAC-SHA256(order_id|payment_id, key secret)`, asks Razorpay for the payment (captures one that is only authorized; amount and currency must be the order's) and then issues through `gk_order` (licence or upgrade, founding place, the mailed one-time link, the owner told).
+- `POST /v1/razorpay/webhook` (optional, `razorpay_webhook_secret`): `order.paid` for a buyer who never came back, `refund.processed` (in full: back to Free, the place released); each event once.
+- **Test keys sell only to `razorpay_test_allow`**: a test payment costs nothing and gives a real licence.
+- Settings in `gateway/config.local.php`: `razorpay_key_id`, `razorpay_key_secret`, `razorpay_webhook_secret`, `razorpay_test_allow`, `razorpay_prices` (default USD 29.99 and 69.99).
+- Tested: `server/core/cloud/razorpay.php.test.ts` (7, Razorpay's API played by the test); the owner's test keys made real test orders in USD and INR at Razorpay. Not tested: a payment in Razorpay's window, the webhook from Razorpay itself.
+- The host's FTP login answers 530 at times (the host locks FTP; the owner unlocks it in the hosting panel).
+
 ## Selling through Kelviq (24 Nov 2026)
 
 Kelviq is the merchant of record (it sells, charges, collects tax and refunds). In the owner's Kelviq account (Live): product "PA Studio" with the plans `hero` ($29.99 once) and `super-hero` ($69.99 once); the checkout carries the PA Studio name, logo and violet. The plans stay drafts until the owner publishes them.

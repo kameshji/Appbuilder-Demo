@@ -76,13 +76,14 @@ function gk_route(GwDb $db, array $config, array $req, int $now): ?array
 /** a paid order: licence, place, mails. Returns what was done. */
 function gk_order(GwDb $db, array $config, array $o, int $now): string
 {
+    $via = (string) ($o['via'] ?? 'Kelviq'); // who took the payment (razorpay.php passes its own orders here)
     $orderId = (string) ($o['id'] ?? '');
     if ($orderId === '' || mb_strlen($orderId) > 64) return 'no-order-id';
     if (!in_array(strtoupper((string) ($o['status'] ?? 'COMPLETE')), ['COMPLETE', 'COMPLETED', 'PAID', 'SUCCEEDED'], true)) return 'not-paid';
     $edition = gk_edition($config, (string) ($o['plan']['identifier'] ?? ''));
     $email = gs_email((string) ($o['customer']['email'] ?? ''));
     if ($edition === null || $email === null) {
-        gk_tell_owner($config, 'Kelviq order not handled: ' . $orderId, "Order $orderId could not be turned into a licence (plan: " . ($o['plan']['identifier'] ?? '?') . ', e-mail: ' . ($o['customer']['email'] ?? '?') . ").\nIssue it by hand with scripts/licence/admin.mjs.\n");
+        gk_tell_owner($config, $via . ' order not handled: ' . $orderId, "Order $orderId could not be turned into a licence (plan: " . ($o['plan']['identifier'] ?? '?') . ', e-mail: ' . ($o['customer']['email'] ?? '?') . ").\nIssue it by hand with scripts/licence/admin.mjs.\n");
         return $edition === null ? 'unknown-plan' : 'no-email';
     }
     if ($db->one('SELECT order_id FROM lic_orders WHERE order_id = ?', [$orderId])) return 'known';
@@ -90,7 +91,7 @@ function gk_order(GwDb $db, array $config, array $o, int $now): string
     $plan = GK_LICENCE_PLAN[$edition];
     $token = gw_b64u(random_bytes(32));
 
-    $done = $db->transaction(function () use ($db, $orderId, $edition, $email, $name, $plan, $token, $o, $now) {
+    $done = $db->transaction(function () use ($db, $orderId, $edition, $email, $name, $plan, $token, $o, $now, $via) {
         if ($db->one('SELECT order_id FROM lic_orders WHERE order_id = ?' . $db->forUpdate(), [$orderId])) return null;
         $known = $db->one('SELECT licence_id FROM lic_signups WHERE email = ?' . $db->forUpdate(), [$email]);
         $l = $known ? gl_licence($db, $known['licence_id']) : null;
@@ -101,7 +102,7 @@ function gk_order(GwDb $db, array $config, array $o, int $now): string
                 $db->run('UPDATE lic_licences SET plan = ?, maintenance_until = ? WHERE licence_id = ?', [$plan, $until, $l['licence_id']]);
             }
         } else {
-            $l = gl_create_licence($db, $plan, $now, 'Kelviq ' . $orderId);
+            $l = gl_create_licence($db, $plan, $now, $via . ' ' . $orderId);
             if ($known) $db->run('UPDATE lic_signups SET licence_id = ?, last_issued_at = ? WHERE email = ?', [$l['licence_id'], $now, $email]);
             else $db->run('INSERT INTO lic_signups (email, licence_id, created_at, last_issued_at) VALUES (?, ?, ?, ?)', [$email, $l['licence_id'], $now, $now]);
         }
@@ -113,7 +114,7 @@ function gk_order(GwDb $db, array $config, array $o, int $now): string
             $place = gp_taken($db, $edition) + 1;
             $rid = 'rsv_' . bin2hex(random_bytes(6));
             $db->run('INSERT INTO lic_reservations (id, edition, email, name, note, created_at, token_hash, confirmed_at, place) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-                [$rid, $edition, $email, $name !== '' ? mb_substr($name, 0, 120) : $email, 'Bought through Kelviq, order ' . $orderId, $now, hash('sha256', random_bytes(16)), $now, $place]);
+                [$rid, $edition, $email, $name !== '' ? mb_substr($name, 0, 120) : $email, 'Bought through ' . $via . ', order ' . $orderId, $now, hash('sha256', random_bytes(16)), $now, $place]);
             $r = ['id' => $rid, 'place' => $place];
             $made = true;
         }
@@ -133,7 +134,7 @@ function gk_order(GwDb $db, array $config, array $o, int $now): string
         . "It works once, for 24 hours. If you already use PA Studio Free with this address, choose Settings > Edition in the program and pick the new file: your data stays.\n\n"
         . "Need the file again later? Ask for a new link at $base/signup with this e-mail address.\n\nYour licence: {$done['licence']}\n");
     if (!$sent) error_log('appbuilder-gateway: kelviq: the licence mail could not be handed to the mail server (' . $orderId . ')');
-    gk_tell_owner($config, "Sold: $editionName to $email", "Kelviq order $orderId: $editionName, " . ($o['amount_total'] ?? '?') . ' ' . ($o['currency'] ?? '') . ".\nBuyer: " . ($name !== '' ? "$name, " : '') . "$email\nLicence: {$done['licence']}, founding place {$done['place']}.\nLicence mail " . ($sent ? 'sent' : 'NOT sent: send a link by hand') . ".\n");
+    gk_tell_owner($config, "Sold: $editionName to $email", "$via order $orderId: $editionName, " . ($o['amount_total'] ?? '?') . ' ' . ($o['currency'] ?? '') . ".\nBuyer: " . ($name !== '' ? "$name, " : '') . "$email\nLicence: {$done['licence']}, founding place {$done['place']}.\nLicence mail " . ($sent ? 'sent' : 'NOT sent: send a link by hand') . ".\n");
     return 'licensed';
 }
 
@@ -143,7 +144,7 @@ function gk_refund(GwDb $db, array $config, array $o, int $now): string
     $orderId = (string) ($o['id'] ?? '');
     $row = $orderId !== '' ? $db->one('SELECT * FROM lic_orders WHERE order_id = ?', [$orderId]) : null;
     if (!$row) {
-        gk_tell_owner($config, 'Kelviq refund for an unknown order', "Order $orderId was refunded at Kelviq, but this server has no licence for it.\n");
+        gk_tell_owner($config, 'Refund for an unknown order', "Order $orderId was refunded, but this server has no licence for it.\n");
         return 'unknown-order';
     }
     if (strtoupper((string) ($o['status'] ?? '')) !== 'REFUNDED') {
@@ -161,7 +162,7 @@ function gk_refund(GwDb $db, array $config, array $o, int $now): string
         // the place goes back (the refund policy): the reservation this purchase used
         if ($row['reservation_id']) $db->run('DELETE FROM lic_reservations WHERE id = ?', [$row['reservation_id']]);
     });
-    gk_tell_owner($config, "Refunded: {$row['email']}", "Kelviq order {$row['order_id']} was refunded in full. Licence {$row['licence_id']} is back to the plan still paid for (Free if none); the founding place is free again.\n");
+    gk_tell_owner($config, "Refunded: {$row['email']}", "Order {$row['order_id']} was refunded in full. Licence {$row['licence_id']} is back to the plan still paid for (Free if none); the founding place is free again.\n");
     return 'refunded';
 }
 

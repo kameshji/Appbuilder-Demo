@@ -29,7 +29,13 @@ return [
     'sales_email' => '',             // the owner's address: told of every place held
     'support_email' => '',           // feedback and support requests go here (empty: to sales_email)
     'contact_rate_address' => 10,
-    'kelviq_webhook_secret' => '',   // Kelviq > Settings > Webhooks: the endpoint's signing secret (kq_whsec_...)    // feedback and support messages an hour from one network address
+    'kelviq_webhook_secret' => '',
+    // Razorpay Standard Checkout (app/razorpay.php): /buy?edition=hero. Test keys (rzp_test_) sell only to razorpay_test_allow.
+    'razorpay_key_id' => '',
+    'razorpay_key_secret' => '',     // never leaves this server
+    'razorpay_webhook_secret' => '', // optional: Razorpay > Webhooks, events order.paid and refund.processed
+    'razorpay_test_allow' => [],     // e-mail addresses that may buy while the keys are test keys
+    // 'razorpay_prices' => ['hero' => ['amount' => 2999, 'currency' => 'USD'], 'superhero' => ['amount' => 6999, 'currency' => 'USD']],   // Kelviq > Settings > Webhooks: the endpoint's signing secret (kq_whsec_...)    // feedback and support messages an hour from one network address
     'site_origin' => 'https://pastudio.pothipath.com', // the site that may read the counts
     'privacy_url' => '',
     'terms_url' => '',

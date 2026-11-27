@@ -68,6 +68,8 @@ final class GwDb
             'CREATE TABLE IF NOT EXISTS lic_messages (id VARCHAR(24) NOT NULL PRIMARY KEY, kind VARCHAR(16) NOT NULL, email VARCHAR(254) NULL, topic VARCHAR(16) NULL, message TEXT NOT NULL, meta TEXT NULL, created_at BIGINT NOT NULL)' . $end,
             'CREATE TABLE IF NOT EXISTS lic_orders (order_id VARCHAR(64) NOT NULL PRIMARY KEY, email VARCHAR(254) NOT NULL, edition VARCHAR(16) NOT NULL, licence_id VARCHAR(40) NOT NULL, reservation_id VARCHAR(24) NULL, reservation_made INT NOT NULL, amount VARCHAR(20) NULL, currency VARCHAR(8) NULL, created_at BIGINT NOT NULL, refunded_at BIGINT NULL)' . $end,
             'CREATE TABLE IF NOT EXISTS lic_kelviq_events (id VARCHAR(64) NOT NULL PRIMARY KEY, type VARCHAR(40) NOT NULL, result VARCHAR(24) NOT NULL, received_at BIGINT NOT NULL)' . $end,
+            'CREATE TABLE IF NOT EXISTS lic_rzp_orders (order_id VARCHAR(64) NOT NULL PRIMARY KEY, receipt VARCHAR(40) NOT NULL, email VARCHAR(254) NOT NULL, name VARCHAR(120) NOT NULL, edition VARCHAR(16) NOT NULL, amount INT NOT NULL, currency VARCHAR(8) NOT NULL, created_at BIGINT NOT NULL, payment_id VARCHAR(64) NULL, paid_at BIGINT NULL)' . $end,
+            'CREATE INDEX lic_rzp_orders_payment ON lic_rzp_orders (payment_id)',
             'CREATE TABLE IF NOT EXISTS lic_audit (id VARCHAR(24) NOT NULL PRIMARY KEY, at BIGINT NOT NULL, admin VARCHAR(40) NOT NULL, command VARCHAR(20) NOT NULL, licence_id VARCHAR(40) NULL, details TEXT NULL)' . $end,
         ];
     }
