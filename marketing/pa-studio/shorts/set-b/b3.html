@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1080, height=1920" />
+    <title>B3: An AI assistant that asks first</title>
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+    <link rel="stylesheet" href="shared.css" />
+    <style>
+      .yn { display: flex; gap: 28px }
+      .btn { display: inline-flex; align-items: center; justify-content: center; border-radius: 999px; font-weight: 720; letter-spacing: -.02em }
+      .btn.yes { background: #FFB4A2; color: #2A0B7A }
+      .btn.no { border: 3px solid rgba(255,255,255,.55); color: #fff }
+      .yn.big .btn { width: 300px; height: 130px; font-size: 64px }
+      /* the drawn chat */
+      .user { position: absolute; right: 140px; top: 610px; width: 660px; padding: 30px 36px; border-radius: 40px 40px 10px 40px; background: #fff; color: #1C0659; font-size: 42px; line-height: 1.26; font-weight: 550; letter-spacing: -.01em; box-shadow: 0 24px 60px rgba(10,0,40,.4) }
+      .user span { display: inline-block; margin-right: .26em }
+      .dots { position: absolute; left: 72px; top: 880px; display: flex; gap: 14px; padding: 30px 34px; border-radius: 36px; background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.28) }
+      .dots i { width: 20px; height: 20px; border-radius: 50%; background: #fff }
+      .card { position: absolute; left: 72px; top: 880px; width: 760px; padding: 34px 36px 36px; border-radius: 10px 40px 40px 40px; background: rgba(30,10,90,.72); border: 1px solid rgba(255,255,255,.3); box-shadow: 0 30px 70px rgba(10,0,40,.45) }
+      .card .who { display: flex; align-items: center; gap: 14px; font-size: 30px; font-weight: 650; opacity: .85 }
+      .card .who img { width: 46px; height: 46px; border-radius: 12px }
+      .card .say { margin-top: 20px; font-size: 44px; font-weight: 600; letter-spacing: -.015em }
+      .task { margin-top: 22px; display: flex; align-items: center; gap: 20px; padding: 24px 26px; border-radius: 24px; background: #fff; color: #1C0659; font-size: 40px; font-weight: 650; letter-spacing: -.015em }
+      .task .box { flex: none; width: 40px; height: 40px; border-radius: 12px; border: 4px solid #5B21D6 }
+      .task .day { margin-left: auto; padding: 8px 20px; border-radius: 999px; background: #EFE7FF; color: #5B21D6; font-size: 30px; font-weight: 650 }
+      .ask { position: relative; margin-top: 28px; height: 96px }
+      .ask .yn { position: absolute; left: 0; top: 0 }
+      .ask .btn { width: 210px; height: 96px; font-size: 46px }
+      .ask .tap { position: absolute; left: 55px; top: -2px; width: 100px; height: 100px; border-radius: 50%; border: 6px solid #fff; background: rgba(255,255,255,.25) }
+      .ask .done { position: absolute; left: 0; top: 14px; font-size: 48px; color: #FFB4A2; font-family: Excalifont, cursive }
+      .stage { position: absolute; left: 72px; top: 452px; width: 868px }
+      /* your key, or a local model */
+      .opt { position: absolute; left: 72px; width: 868px; display: flex; align-items: center; gap: 30px; padding: 34px 36px; border-radius: 34px; background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.24) }
+      .opt .g { flex: none; display: grid; place-items: center; width: 116px; height: 116px; border-radius: 30px; background: #fff }
+      .opt .g svg { width: 68px; height: 68px }
+      .opt b { display: block; font-size: 52px; font-weight: 720; letter-spacing: -.025em }
+      .opt span { display: block; margin-top: 6px; font-size: 34px; opacity: .82 }
+      .or { position: absolute; left: 72px; width: 868px; text-align: center; font-family: Excalifont, cursive; font-size: 56px; color: #FFB4A2 }
+      /* who sees your questions */
+      .node { position: absolute; width: 350px; height: 210px; border-radius: 34px; background: #fff; color: #1C0659; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; font-size: 38px; font-weight: 700; letter-spacing: -.02em; box-shadow: 0 30px 70px rgba(10,0,40,.45) }
+      .node svg { width: 70px; height: 70px }
+      .wire { position: absolute; left: 422px; top: 898px; width: 168px; height: 14px; border-radius: 14px; background: #FFB4A2; transform-origin: 0 50% }
+      .head { position: absolute; left: 562px; top: 873px; width: 0; height: 0; border-left: 40px solid #FFB4A2; border-top: 32px solid transparent; border-bottom: 32px solid transparent }
+      .us { position: absolute; left: 286px; top: 1070px; width: 440px; height: 150px; border-radius: 34px; border: 4px dashed rgba(255,255,255,.5); display: flex; align-items: center; justify-content: center; font-size: 42px; font-weight: 650; color: rgba(255,255,255,.7) }
+      .cross { position: absolute; left: 676px; top: 1016px; width: 100px; height: 100px }
+      .nb { position: absolute; left: 72px; top: 1256px; width: 868px; text-align: center; font-family: Excalifont, cursive; font-size: 54px; color: #FFB4A2 }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="main" data-start="0" data-duration="22.8" data-width="1080" data-height="1920">
+      <div class="bg" data-layout-ignore>
+        <div class="glow g1"></div><div class="glow g2"></div><div class="grain"></div>
+        <img class="bigmark" src="assets/pa-studio-mark-white.svg" alt="" />
+      </div>
+      <div class="brand"><img src="assets/pa-studio-icon.svg" alt="" />PA Studio <span>by Pothipath</span></div>
+
+      <section id="hook" class="clip scene" data-start="0" data-duration="3.2" data-track-index="1">
+        <h1 class="abs" style="top: 380px; font-size: 108px"><span class="ln h">An AI assistant</span><span class="ln h">that asks</span></h1>
+        <div class="abs a accent" style="top: 620px; font-size: 116px">before it acts.</div>
+        <div class="abs yn big" style="top: 860px"><span class="btn yes b">Yes</span><span class="btn no b">No</span></div>
+      </section>
+
+      <!-- a drawn exchange (an illustration of how the assistant asks, not a recording) -->
+      <section id="chat" class="clip scene" data-start="3.2" data-duration="7.4" data-track-index="1">
+        <div class="abs k" style="top: 372px"><span class="kicker">The assistant · illustration</span></div>
+        <h2 class="stage s1">You ask.</h2>
+        <h2 class="stage s2">It shows the plan.</h2>
+        <h2 class="stage s3">You <em>decide.</em></h2>
+        <div class="user u"><span>Add</span><span>a</span><span>follow-up</span><span>task</span><span>for</span><span>Mehta</span><span>Traders</span><span>on</span><span>Monday</span></div>
+        <div class="dots d"><i></i><i></i><i></i></div>
+        <div class="card c">
+          <div class="who ci"><img src="assets/pa-studio-icon.svg" alt="" />Assistant</div>
+          <div class="say ci">I will add 1 task:</div>
+          <div class="task ci"><i class="box"></i>Call Mehta Traders<span class="day">Monday</span></div>
+          <div class="ask ci">
+            <div class="yn"><span class="btn yes by">Yes</span><span class="btn no bn">No</span></div>
+            <div class="tap"></div>
+            <div class="done">✓ task added</div>
+          </div>
+        </div>
+      </section>
+
+      <section id="key" class="clip scene" data-start="10.6" data-duration="4" data-track-index="1">
+        <div class="abs t" style="top: 372px"><span class="kicker">Your AI</span></div>
+        <h2 class="abs t" style="top: 452px">Your own AI key,<br />or a local model<br /><em>with Ollama.</em></h2>
+        <div class="opt o" style="top: 800px">
+          <div class="g"><svg viewBox="0 0 24 24" fill="none" stroke="#5B21D6" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4.5" /><path d="M11.2 11.8 20 3M16 7l3 3M13.5 9.5l2 2" /></svg></div>
+          <div><b>Your own AI key</b><span>The assistant uses your key.</span></div>
+        </div>
+        <div class="or o" style="top: 1020px">or</div>
+        <div class="opt o" style="top: 1110px">
+          <div class="g"><svg viewBox="0 0 24 24" fill="none" stroke="#5B21D6" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2.5" /><rect x="10" y="10" width="4" height="4" rx="1" /><path d="M9 2.5V6M15 2.5V6M9 18v3.5M15 18v3.5M2.5 9H6M2.5 15H6M18 9h3.5M18 15h3.5" /></svg></div>
+          <div><b>Ollama</b><span>A local model on your computer.</span></div>
+        </div>
+      </section>
+
+      <section id="priv" class="clip scene" data-start="14.6" data-duration="4.2" data-track-index="1">
+        <div class="abs t" style="top: 372px"><span class="kicker">Local-first</span></div>
+        <h2 class="abs t" style="top: 452px">Your questions<br />never pass<br /><em>through us.</em></h2>
+        <div class="node n1" style="left: 72px; top: 800px">
+          <svg viewBox="0 0 24 24" fill="none" stroke="#5B21D6" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2" /><path d="M8 20h8M12 16v4" /></svg>Your computer
+        </div>
+        <div class="wire"></div><div class="head"></div>
+        <div class="node n2" style="left: 610px; top: 800px; width: 330px">
+          <svg viewBox="0 0 24 24" fill="none" stroke="#5B21D6" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z" /><path d="M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z" /></svg>Your AI
+        </div>
+        <div class="us">Pothipath</div>
+        <svg class="cross" viewBox="0 0 120 120" fill="none" stroke="#EF6A4B" stroke-width="16" stroke-linecap="round"><path d="M22 22l76 76M98 22l-76 76" /></svg>
+        <div class="nb">not in between</div>
+      </section>
+
+      <section id="cta" class="clip scene" data-start="18.8" data-duration="4" data-track-index="1">
+        <div class="abs r" style="top: 380px"><span class="kicker">Free edition: 25 tables, 10 automations</span></div>
+        <h1 class="abs r" style="top: 480px; font-size: 100px">An assistant<br />that asks first.</h1>
+        <div class="abs r accent" style="top: 712px; font-size: 92px">Your AI, your key.</div>
+        <div class="abs r" style="top: 950px"><span class="cta-pill">Start free <span class="arrow">→</span></span></div>
+        <div class="abs r addr" style="top: 1130px">pastudio.pothipath.com</div>
+      </section>
+    </div>
+    <script src="shared.js"></script>
+    <script>
+      const tl = gsap.timeline({ paused: true })
+      drift(tl, 22.8)
+      // hook
+      tl.fromTo('#hook .h', { y: 26, scale: 1.04, transformOrigin: '0 50%' }, { y: 0, scale: 1, duration: 0.6, ease: EO, stagger: 0.06 }, 0)
+      rise(tl, '#hook .a', 0.3, { d: 0.6 })
+      pop(tl, '#hook .b', 0.9, { s: 0.16 })
+      tl.fromTo('#hook .yes', { scale: 1 }, { scale: 1.08, duration: 0.35, ease: 'sine.inOut', yoyo: true, repeat: 1, immediateRender: false }, 1.9)
+      leave(tl, '#hook .h, #hook .a, #hook .b', 2.84)
+      // the exchange: you ask, it shows the plan, you decide
+      rise(tl, '#chat .k', 3.25)
+      rise(tl, '#chat .s1', 3.3)
+      tl.fromTo('#chat .u', { y: 60, scale: 0.9, opacity: 0, transformOrigin: '100% 100%' }, { y: 0, scale: 1, opacity: 1, duration: 0.55, ease: EO }, 3.5)
+      tl.fromTo('#chat .u span', { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.22, ease: 'power2.out', stagger: 0.1 }, 3.7)
+      pop(tl, '#chat .d', 4.75, { d: 0.35 })
+      tl.fromTo('#chat .d i', { y: 0 }, { y: -12, duration: 0.2, ease: 'sine.inOut', yoyo: true, repeat: 1, stagger: 0.12 }, 4.95)
+      tl.fromTo('#chat .d', { opacity: 1 }, { opacity: 0, duration: 0.15, immediateRender: false }, 5.4)
+      leave(tl, '#chat .s1', 5.2, { d: 0.25 })
+      rise(tl, '#chat .s2', 5.45)
+      tl.fromTo('#chat .c', { y: 70, scale: 0.92, opacity: 0, transformOrigin: '0 0' }, { y: 0, scale: 1, opacity: 1, duration: 0.6, ease: EO }, 5.5)
+      rise(tl, '#chat .who, #chat .say, #chat .task, #chat .yn', 5.7, { y: 30, s: 0.16, d: 0.5 })
+      leave(tl, '#chat .s2', 7.75, { d: 0.25 })
+      rise(tl, '#chat .s3', 8.0)
+      tl.fromTo('#chat .by', { scale: 1 }, { scale: 1.1, duration: 0.3, ease: 'sine.inOut', yoyo: true, repeat: 1 }, 8.0)
+      tl.fromTo('#chat .tap', { scale: 0.4, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.25, ease: EO }, 8.7)
+      tl.fromTo('#chat .by', { scale: 1 }, { scale: 0.9, duration: 0.14, ease: 'power2.in', yoyo: true, repeat: 1, immediateRender: false }, 8.85)
+      tl.fromTo('#chat .tap', { scale: 1, opacity: 1 }, { scale: 1.9, opacity: 0, duration: 0.4, ease: 'power2.out', immediateRender: false }, 8.95)
+      tl.fromTo('#chat .yn', { opacity: 1, y: 0 }, { opacity: 0, y: -16, duration: 0.2, immediateRender: false }, 9.2)
+      tl.fromTo('#chat .done', { opacity: 0, x: -30 }, { opacity: 1, x: 0, duration: 0.45, ease: EO }, 9.35)
+      tl.fromTo('#chat .box', { backgroundColor: 'rgba(91,33,214,0)' }, { backgroundColor: 'rgba(91,33,214,1)', duration: 0.3 }, 9.35)
+      leave(tl, '#chat .k, #chat .s3, #chat .u, #chat .c', 10.24)
+      // your key, or Ollama
+      rise(tl, '#key .t', 10.65)
+      tl.fromTo('#key .o', { x: 300, opacity: 0 }, { x: 0, opacity: 1, duration: 0.8, ease: EO, stagger: 0.28 }, 11.0)
+      tl.fromTo('#key .g', { scale: 1 }, { scale: 1.1, duration: 0.4, ease: 'sine.inOut', yoyo: true, repeat: 1, stagger: 0.5 }, 12.6)
+      leave(tl, '#key .t, #key .o', 14.24)
+      // nothing passes through Pothipath
+      rise(tl, '#priv .t', 14.65)
+      pop(tl, '#priv .n1', 15.0)
+      tl.fromTo('#priv .wire', { scaleX: 0 }, { scaleX: 1, duration: 0.5, ease: 'power2.inOut' }, 15.4)
+      tl.fromTo('#priv .head', { opacity: 0, x: -30 }, { opacity: 1, x: 0, duration: 0.25, ease: EO }, 15.8)
+      pop(tl, '#priv .n2', 15.85)
+      rise(tl, '#priv .us', 16.3, { y: 50, d: 0.5 })
+      tl.fromTo('#priv .cross', { scale: 2.2, opacity: 0, rotation: -30 }, { scale: 1, opacity: 1, rotation: 0, duration: 0.4, ease: 'back.out(1.6)' }, 16.9)
+      rise(tl, '#priv .nb', 17.1, { y: 30, d: 0.5 })
+      leave(tl, '#priv .t, #priv .n1, #priv .n2, #priv .wire, #priv .head, #priv .us, #priv .cross, #priv .nb', 18.44, { s: 0.01 })
+      cta(tl, 18.8)
+      window.__timelines['main'] = tl
+      tl.seek(0)
+    </script>
+  </body>
+</html>

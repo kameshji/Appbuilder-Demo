@@ -1,0 +1,59 @@
+/* PA Studio shorts, set A: the look shared by the three videos (1080x1920).
+   Safe area for words: y 220 to 1500, x 70 to 940 (the apps draw their own buttons over the rest). */
+@font-face { font-family: Inter; src: url(assets/fonts/Inter-var.woff2) format('woff2'); font-weight: 100 900 }
+@font-face { font-family: Excalifont; src: url(assets/fonts/Excalifont.woff2) format('woff2') }
+* { box-sizing: border-box; margin: 0; padding: 0 }
+html, body { width: 1080px; height: 1920px; overflow: hidden; background: #0E0330 }
+#root { position: relative; width: 1080px; height: 1920px; overflow: hidden; font-family: Inter, sans-serif; color: #fff; -webkit-font-smoothing: antialiased }
+
+/* background */
+#bg { position: absolute; inset: 0; overflow: hidden;
+  background: radial-gradient(120% 80% at 0% 0%, #7A35F5 0%, rgba(122,53,245,0) 55%), radial-gradient(90% 70% at 100% 100%, #EF6A4B 0%, rgba(239,106,75,0) 45%), linear-gradient(150deg, #3A0FA8 0%, #1C0659 55%, #0E0330 100%) }
+.glow { position: absolute; border-radius: 50%; }
+#glow-a { left: -380px; top: -300px; width: 1100px; height: 1100px; background: radial-gradient(closest-side, rgba(150,90,255,.55), rgba(150,90,255,0)) }
+#glow-b { right: -420px; bottom: -380px; width: 1200px; height: 1200px; background: radial-gradient(closest-side, rgba(239,106,75,.5), rgba(239,106,75,0)) }
+.grain { position: absolute; inset: 0; opacity: .5; background-image: radial-gradient(rgba(255,255,255,.07) 1px, transparent 1px); background-size: 22px 22px }
+#bigmark { position: absolute; right: -200px; bottom: -150px; width: 820px; opacity: .13 }
+
+/* brand row */
+#brand { position: absolute; left: 70px; top: 232px; height: 68px }
+.brand-in { display: flex; align-items: center; gap: 18px; font-weight: 650; font-size: 36px; letter-spacing: -.01em; white-space: nowrap }
+.brand-in img { width: 66px; height: 66px; border-radius: 16px; box-shadow: 0 8px 24px rgba(0,0,0,.25) }
+.brand-in span { opacity: .65; font-weight: 450; font-size: 29px }
+
+/* scenes */
+.scene { position: absolute; inset: 0 }
+.in { position: absolute; left: 70px; top: 340px; width: 870px }
+.kicker { display: inline-block; padding: 12px 26px; border-radius: 999px; font-size: 30px; font-weight: 600; letter-spacing: .02em; background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.28) }
+h1 { transform-origin: 0% 50%; margin-top: 30px; font-size: 108px; line-height: 1.04; letter-spacing: -.035em; font-weight: 720 }
+h1.h96 { font-size: 96px }
+h1.h92 { font-size: 92px }
+h1.h130 { font-size: 136px }
+h1 em { font-style: normal; color: #FFB4A2 }
+.ln { display: block; white-space: nowrap }
+#cta .in { top: 380px }
+.accent.small { font-size: 66px }
+.accent { font-family: Excalifont, cursive; font-weight: 400; letter-spacing: 0; color: #FFB4A2; font-size: .9em; line-height: 1.15; padding-top: 10px }
+.sub { margin-top: 28px; font-size: 42px; line-height: 1.32; opacity: .86; font-weight: 450 }
+.chips { margin-top: 30px; display: flex; flex-direction: column; align-items: flex-start; gap: 14px }
+.chip { padding: 14px 28px; border-radius: 999px; font-size: 34px; font-weight: 600; background: rgba(255,255,255,.14); border: 1px solid rgba(255,180,162,.6); white-space: nowrap }
+
+/* a window around a real screen */
+.stage { position: absolute }
+.win { border-radius: 24px; overflow: hidden; background: #fff; box-shadow: 0 40px 90px rgba(10,0,40,.55); border: 1px solid rgba(255,255,255,.35) }
+.win .bar { height: 50px; background: #EFEDF6; display: flex; align-items: center; gap: 11px; padding: 0 20px }
+.win .bar i { width: 15px; height: 15px; border-radius: 50%; background: #D9D5E6 }
+.win .bar i:first-child { background: #FF8A70 }
+.win img { display: block; width: 100%; height: auto }
+.tilt-l { transform: rotate(-1.4deg) }
+.tilt-r { transform: rotate(3deg) }
+.phone { width: 420px; padding: 14px; border-radius: 58px; background: #0B0A12; box-shadow: 0 40px 90px rgba(10,0,40,.6) }
+.phone img { display: block; width: 100%; border-radius: 46px }
+.note { display: flex; align-items: center; gap: 14px; font-family: Excalifont, cursive; font-size: 50px; color: #FFB4A2; white-space: nowrap }
+.note svg { width: 96px; height: 64px; flex: none }
+
+/* last scene */
+.cta-row { margin-top: 54px; display: flex }
+.cta-pill { transform-origin: 0% 50%; display: inline-block; padding: 26px 54px; border-radius: 999px; background: #fff; color: #2A0B7A; font-weight: 720; font-size: 68px; letter-spacing: -.02em; box-shadow: 0 24px 60px rgba(10,0,40,.45); white-space: nowrap }
+  .url { margin-top: 46px; font-size: 70px; font-weight: 700; letter-spacing: -.025em; white-space: nowrap }
+.fine { margin-top: 30px; font-size: 36px; line-height: 1.35; opacity: .8 }

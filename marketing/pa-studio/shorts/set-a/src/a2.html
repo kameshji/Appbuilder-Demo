@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1080, height=1920" />
+    <title>A2 Your data, your computer</title>
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+    <link rel="stylesheet" href="shared.css" />
+    <style>
+      #data { inset: 0 }
+      .dchip { position: absolute; display: flex; align-items: center; gap: 18px; padding: 22px 32px; border-radius: 24px; background: #fff; color: #1C0659; font-size: 38px; font-weight: 650; white-space: nowrap; box-shadow: 0 26px 60px rgba(10,0,40,.5) }
+      .dchip i { width: 40px; height: 40px; border-radius: 9px; background: #6A2BEA; position: relative; flex: none }
+      .dchip i::before { content: ''; position: absolute; left: 8px; right: 8px; top: 13px; height: 3px; background: #fff; box-shadow: 0 10px 0 #fff }
+      #dc1 { left: 70px; top: 880px }
+      #dc2 { left: 200px; top: 1010px }
+      #dc3 { left: 110px; top: 1140px }
+      #qmark { left: 700px; top: 830px }
+      #qmark-in { font-family: Excalifont, cursive; font-size: 340px; line-height: 1; color: #FFB4A2 }
+      #srv { left: 250px; top: 830px; width: 500px }
+      #srv-box { height: 250px; border-radius: 30px; background: rgba(12,3,44,.82); border: 2px solid rgba(255,255,255,.3); box-shadow: 0 40px 90px rgba(10,0,40,.55); padding: 30px 34px; display: grid; gap: 18px }
+      .rack { border-radius: 14px; background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.18); display: flex; align-items: center; gap: 14px; padding: 0 22px }
+      .rack u { width: 14px; height: 14px; border-radius: 50%; background: #FFB4A2 }
+      .rack u + u { background: #9B6BFF }
+      .rack s { flex: 1; height: 6px; border-radius: 3px; background: rgba(255,255,255,.22); margin-left: 12px }
+      #win { left: 70px; top: 870px; width: 1040px }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="main" data-start="0" data-duration="23.6" data-width="1080" data-height="1920" data-fps="30">
+      <div id="bg" class="clip" data-start="0" data-duration="23.6" data-track-index="0" data-layout-ignore>
+        <div id="glow-a" class="glow"></div>
+        <div id="glow-b" class="glow"></div>
+        <div class="grain"></div>
+        <img id="bigmark" src="assets/pa-studio-mark-white.svg" alt="" />
+      </div>
+      <div id="brand" class="clip" data-start="0" data-duration="23.6" data-track-index="1">
+        <div class="brand-in"><img src="assets/pa-studio-icon.svg" alt="" />PA Studio <span>by Pothipath</span></div>
+      </div>
+
+      <!-- 1. the hook -->
+      <section id="s1" class="clip scene" data-start="0" data-duration="3.5" data-track-index="2">
+        <div class="in">
+          <span class="kicker r0">A fair question</span>
+          <h1 id="s1-h"><span class="ln">Where does</span><span class="ln">your business</span><span class="ln">data <em>live?</em></span></h1>
+        </div>
+      </section>
+      <div id="qmark" class="clip stage" data-start="0" data-duration="3.6" data-track-index="6">
+        <div id="qmark-in">?</div>
+      </div>
+
+      <!-- the data (scenes 1 and 2) -->
+      <div id="data" class="clip stage" data-start="0" data-duration="7.0" data-track-index="5" data-layout-allow-overflow>
+        <div class="dchip" id="dc1"><i></i>Client follow-ups</div>
+        <div class="dchip" id="dc2"><i></i>Stock and reorder</div>
+        <div class="dchip" id="dc3"><i></i>Field service log</div>
+      </div>
+
+      <!-- 2. on their servers -->
+      <section id="s2" class="clip scene" data-start="3.4" data-duration="4.5" data-track-index="3">
+        <div class="in">
+          <span class="kicker r">The usual way</span>
+          <h1><span class="ln r">Most app</span><span class="ln r">builders:</span><span class="ln accent r">on their servers.</span></h1>
+        </div>
+      </section>
+      <div id="srv" class="clip stage" data-start="3.4" data-duration="4.6" data-track-index="4">
+        <div id="srv-mv">
+          <div id="srv-box">
+            <div class="rack"><u></u><u></u><s></s></div>
+            <div class="rack"><u></u><u></u><s></s></div>
+            <div class="rack"><u></u><u></u><s></s></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3. on your computer -->
+      <section id="s3" class="clip scene" data-start="7.8" data-duration="5.5" data-track-index="2">
+        <div class="in">
+          <span class="kicker r">PA Studio</span>
+          <h1><span class="ln r">On <em>your</em></span><span class="ln r">computer.</span><span class="ln accent r">Works offline.</span></h1>
+        </div>
+      </section>
+      <div id="win" class="clip stage" data-start="7.8" data-duration="10.4" data-track-index="5" data-layout-allow-overflow>
+        <div id="win-mv">
+          <div class="tilt-l">
+            <div id="win-pan">
+              <div class="win"><div class="bar"><i></i><i></i><i></i></div><img src="assets/shots/shot-home.jpg" alt="PA Studio, the home screen" /></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 4. your key, your backups -->
+      <section id="s4" class="clip scene" data-start="13.2" data-duration="4.8" data-track-index="3">
+        <div class="in">
+          <span class="kicker r">Yours, all of it</span>
+          <h1><span class="ln r">Your AI key.</span><span class="ln r">Your backups.</span></h1>
+          <div class="chips">
+            <span class="chip r">Your own AI key, or Ollama</span>
+            <span class="chip r">It asks before it changes anything</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. start free -->
+      <section id="cta" class="clip scene" data-start="17.6" data-duration="6.0" data-track-index="2">
+        <div class="in">
+          <span class="kicker r">Local first</span>
+          <h1 class="h96"><span class="ln r">Your data lives</span><span class="ln r">on your computer.</span><span class="ln accent r">Not on ours.</span></h1>
+          <div class="cta-row r"><span class="cta-pill">Start free →</span></div>
+          <div class="url r">pastudio.pothipath.com</div>
+          <p class="fine r">Free edition: 25 tables, 10 automations, 3 whiteboards.</p>
+        </div>
+      </section>
+    </div>
+    <script src="shared.js"></script>
+    <script>
+      const { E, rise, leave, slideIn, hook, ambient, cta } = window.PA;
+      const tl = gsap.timeline({ paused: true });
+      ambient(tl, 23.6);
+
+      // 1. hook: the question, the data, the question mark
+      hook(tl, '#s1-h');
+      tl.fromTo('#s1 .r0', { opacity: 0.5 }, { opacity: 1, duration: 0.5 }, 0);
+      tl.fromTo('.dchip', { x: -500, opacity: 0 }, { x: 0, opacity: 1, duration: 0.9, ease: E, stagger: 0.14 }, 0.3);
+      tl.fromTo('#qmark-in', { scale: 0.2, opacity: 0, rotation: -30 }, { scale: 1, opacity: 1, rotation: 8, duration: 0.8, ease: 'back.out(1.8)' }, 0.75);
+      tl.to('#qmark-in', { rotation: -4, duration: 1.5, ease: 'sine.inOut' }, 1.55);
+      leave(tl, '#s1 .in', 3.05);
+      tl.to('#qmark-in', { scale: 0.3, opacity: 0, duration: 0.4, ease: 'power2.in' }, 3.05);
+
+      // 2. the data goes up to somebody else's servers
+      rise(tl, '#s2 .r', 3.45);
+      tl.to('#dc1', { y: 300, duration: 0.8, ease: 'power2.inOut' }, 3.2);
+      tl.to('#dc2', { y: 280, duration: 0.8, ease: 'power2.inOut' }, 3.28);
+      tl.to('#dc3', { y: 260, duration: 0.8, ease: 'power2.inOut' }, 3.36);
+      tl.fromTo('#srv-mv', { y: -160, opacity: 0, scale: 0.85 }, { y: 0, opacity: 1, scale: 1, duration: 0.9, ease: E }, 3.6);
+      tl.to('#dc1', { x: 210, y: 35, scale: 0.2, opacity: 0, duration: 0.7, ease: 'power2.in' }, 4.9);
+      tl.to('#dc2', { x: 80, y: -95, scale: 0.2, opacity: 0, duration: 0.7, ease: 'power2.in' }, 5.35);
+      tl.to('#dc3', { x: 170, y: -225, scale: 0.2, opacity: 0, duration: 0.7, ease: 'power2.in' }, 5.8);
+      for (const t of [5.55, 6.0, 6.45]) tl.to('#srv-box', { scale: 1.07, duration: 0.13, ease: 'power1.out', yoyo: true, repeat: 1 }, t);
+      leave(tl, '#s2 .in', 7.45);
+      tl.fromTo('#srv-mv', { x: 0, opacity: 1 }, { x: -900, opacity: 0, duration: 0.5, ease: 'power2.in', immediateRender: false }, 7.45);
+
+      // 3. PA Studio: the real home screen
+      rise(tl, '#s3 .r', 7.9);
+      slideIn(tl, '#win-mv', 7.85, { x: 1000 });
+      tl.fromTo('#win-pan', { scale: 1 }, { scale: 1.035, duration: 4.0, ease: 'sine.inOut' }, 8.9);
+      leave(tl, '#s3 .in', 12.85);
+
+      // 4. key and backups; the screen moves down a little to make room
+      rise(tl, '#s4 .r', 13.3);
+      tl.to('#win-pan', { y: 70, scale: 1, duration: 0.8, ease: 'power2.inOut' }, 12.95);
+      leave(tl, '#s4 .in', 17.25);
+      tl.fromTo('#win-mv', { x: 0, opacity: 1 }, { x: -1150, opacity: 0, duration: 0.6, ease: 'power2.in', immediateRender: false }, 17.25);
+
+      // 5. start free
+      cta(tl, 17.65);
+
+      window.__timelines["main"] = tl;
+      tl.seek(0);
+    </script>
+  </body>
+</html>

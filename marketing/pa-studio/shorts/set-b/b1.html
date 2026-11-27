@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1080, height=1920" />
+    <title>B1: 4 apps you can build this weekend</title>
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+    <link rel="stylesheet" href="shared.css" />
+    <style>
+      .winpos { position: absolute; left: 72px; top: 690px; width: 1640px }
+      .chips { display: grid; gap: 18px }
+      .chip { display: flex; align-items: center; gap: 26px; padding: 22px 28px; border-radius: 26px; background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.2); font-size: 42px; font-weight: 600; letter-spacing: -.01em }
+      .chip b { flex: none; display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; background: #fff; color: #3A0FA8; font-weight: 760 }
+      .prog { position: absolute; left: 72px; top: 326px; width: 868px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px }
+      .prog div { height: 8px; border-radius: 8px; background: rgba(255,255,255,.2); overflow: hidden }
+      .prog i { display: block; height: 100%; background: #FFB4A2; border-radius: 8px; transform-origin: 0 50% }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="main" data-start="0" data-duration="24" data-width="1080" data-height="1920">
+      <div class="bg" data-layout-ignore>
+        <div class="glow g1"></div><div class="glow g2"></div><div class="grain"></div>
+        <img class="bigmark" src="assets/pa-studio-mark-white.svg" alt="" />
+      </div>
+      <div class="brand"><img src="assets/pa-studio-icon.svg" alt="" />PA Studio <span>by Pothipath</span></div>
+
+      <!-- the hook: on screen from the first frame -->
+      <section id="hook" class="clip scene" data-start="0" data-duration="3.2" data-track-index="1">
+        <h1 class="abs" style="top: 372px; font-size: 112px">
+          <span class="ln h">4 apps you can</span><span class="ln h">build this</span><span class="ln h">weekend.</span>
+        </h1>
+        <div class="abs a accent" style="top: 730px; font-size: 124px">No code.</div>
+        <div class="abs chips" style="top: 930px">
+          <div class="chip c"><b>1</b>Stock and reorder</div>
+          <div class="chip c"><b>2</b>Client follow-ups</div>
+          <div class="chip c"><b>3</b>Field service log</div>
+          <div class="chip c"><b>4</b>Production board</div>
+        </div>
+      </section>
+
+      <div id="prog" class="clip prog" data-start="3.2" data-duration="16.8" data-track-index="2"><div><i id="pg1"></i></div><div><i id="pg2"></i></div><div><i id="pg3"></i></div><div><i id="pg4"></i></div></div>
+
+      <section id="a1" class="clip scene" data-start="3.2" data-duration="4.2" data-track-index="1">
+        <div class="abs t" style="top: 372px"><span class="kicker">App 1 of 4</span></div>
+        <h2 class="abs t" style="top: 452px; font-size: 96px">Stock and reorder</h2>
+        <p class="abs t sub" style="top: 578px">What is on hand, and when to reorder.</p>
+        <div class="winpos" data-layout-allow-overflow>
+          <div class="w"><div class="p"><div class="win tilt"><div class="bar"><i></i><i></i><i></i></div><img src="assets/shots/shot-app-stock.jpg" alt="" /></div></div></div>
+        </div>
+        <div class="abs n" style="top: 1384px"><div class="note-in"><svg viewBox="0 0 90 60" fill="none" stroke="#FFB4A2" stroke-width="3" stroke-linecap="round"><path d="M8 52 C 20 30, 40 18, 70 12"/><path d="M58 6 L 71 12 L 60 22"/></svg>start by importing a CSV</div></div>
+      </section>
+
+      <section id="a2" class="clip scene" data-start="7.4" data-duration="4.2" data-track-index="1">
+        <div class="abs t" style="top: 372px"><span class="kicker">App 2 of 4</span></div>
+        <h2 class="abs t" style="top: 452px; font-size: 96px">Client follow-ups</h2>
+        <p class="abs t sub" style="top: 578px">Who to call next, and when.</p>
+        <div class="winpos" data-layout-allow-overflow>
+          <div class="w"><div class="p"><div class="win tilt"><div class="bar"><i></i><i></i><i></i></div><img src="assets/shots/shot-app-clients.jpg" alt="" /></div></div></div>
+        </div>
+        <div class="abs n" style="top: 1384px"><div class="note-in"><svg viewBox="0 0 90 60" fill="none" stroke="#FFB4A2" stroke-width="3" stroke-linecap="round"><path d="M8 52 C 20 30, 40 18, 70 12"/><path d="M58 6 L 71 12 L 60 22"/></svg>one click makes the list + form</div></div>
+      </section>
+
+      <section id="a3" class="clip scene" data-start="11.6" data-duration="4.2" data-track-index="1">
+        <div class="abs t" style="top: 372px"><span class="kicker">App 3 of 4</span></div>
+        <h2 class="abs t" style="top: 452px; font-size: 96px">Field service log</h2>
+        <p class="abs t sub" style="top: 578px">Customers, jobs, technicians, status and charges.</p>
+        <div class="winpos" data-layout-allow-overflow>
+          <div class="w"><div class="p"><div class="win tilt"><div class="bar"><i></i><i></i><i></i></div><img src="assets/shots/shot-app-service.jpg" alt="" /></div></div></div>
+        </div>
+        <div class="abs n" style="top: 1384px"><div class="note-in"><svg viewBox="0 0 90 60" fill="none" stroke="#FFB4A2" stroke-width="3" stroke-linecap="round"><path d="M8 52 C 20 30, 40 18, 70 12"/><path d="M58 6 L 71 12 L 60 22"/></svg>update jobs from your phone</div></div>
+      </section>
+
+      <section id="a4" class="clip scene" data-start="15.8" data-duration="4.2" data-track-index="1">
+        <div class="abs t" style="top: 372px"><span class="kicker">App 4 of 4</span></div>
+        <h2 class="abs t" style="top: 452px; font-size: 96px">Production board</h2>
+        <p class="abs t sub" style="top: 578px">Every order, its stage and its due date.</p>
+        <div class="winpos" data-layout-allow-overflow>
+          <div class="w"><div class="p"><div class="win tilt"><div class="bar"><i></i><i></i><i></i></div><img src="assets/shots/shot-app-production.jpg" alt="" /></div></div></div>
+        </div>
+        <div class="abs n" style="top: 1384px"><div class="note-in"><svg viewBox="0 0 90 60" fill="none" stroke="#FFB4A2" stroke-width="3" stroke-linecap="round"><path d="M8 52 C 20 30, 40 18, 70 12"/><path d="M58 6 L 71 12 L 60 22"/></svg>runs on your own computer</div></div>
+      </section>
+
+      <section id="cta" class="clip scene" data-start="20" data-duration="4" data-track-index="1">
+        <div class="abs r" style="top: 380px"><span class="kicker">Free edition: 25 tables, 10 automations</span></div>
+        <h1 class="abs r" style="top: 480px">Build yours<br />this weekend.</h1>
+        <div class="abs r accent" style="top: 712px; font-size: 116px">No code.</div>
+        <div class="abs r" style="top: 950px"><span class="cta-pill">Start free <span class="arrow">→</span></span></div>
+        <div class="abs r addr" style="top: 1130px">pastudio.pothipath.com</div>
+      </section>
+    </div>
+    <script src="shared.js"></script>
+    <script>
+      const tl = gsap.timeline({ paused: true })
+      drift(tl, 24)
+      // hook: the headline is there at frame 0 and settles; the rest follows within the first second
+      tl.fromTo('#hook .h', { y: 26, scale: 1.04, transformOrigin: '0 50%' }, { y: 0, scale: 1, duration: 0.6, ease: EO, stagger: 0.06 }, 0)
+      rise(tl, '#hook .a', 0.3, { d: 0.6 })
+      rise(tl, '#hook .c', 0.7, { s: 0.14, y: 50, d: 0.6 })
+      leave(tl, '#hook .h, #hook .a, #hook .c', 2.84)
+      tl.fromTo('#prog', { opacity: 0 }, { opacity: 1, duration: 0.4 }, 3.2)
+      tl.fromTo('#prog', { opacity: 1 }, { opacity: 0, duration: 0.3, immediateRender: false }, 19.68)
+      for (let i = 0; i < 4; i++) {
+        const s = '#a' + (i + 1), t = 3.2 + i * 4.2
+        tl.fromTo('#pg' + (i + 1), { scaleX: 0 }, { scaleX: 1, duration: 4.2, ease: 'none' }, t)
+        rise(tl, s + ' .t', t + 0.05, { s: 0.1 })
+        slideIn(tl, s + ' .w', t + 0.2)
+        tl.fromTo(s + ' .p', { x: 0 }, { x: -640, duration: 2.6, ease: 'sine.inOut' }, t + 1.15)
+        rise(tl, s + ' .n', t + 0.9, { y: 30, d: 0.5 })
+        leave(tl, s + ' .t, ' + s + ' .n', t + 4.2 - 0.36)
+        tl.fromTo(s + ' .w', { x: 0, opacity: 1 }, { x: -260, opacity: 0, duration: 0.32, ease: 'power2.in', immediateRender: false }, t + 4.2 - 0.36)
+      }
+      cta(tl, 20)
+      window.__timelines['main'] = tl
+      tl.seek(0)
+    </script>
+  </body>
+</html>

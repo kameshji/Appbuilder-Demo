@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1080, height=1920" />
+    <title>A1 Spreadsheet to app</title>
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+    <link rel="stylesheet" href="shared.css" />
+    <style>
+      /* the spreadsheet card */
+      #csv { left: 70px; top: 900px; width: 870px }
+      .sheet { border-radius: 22px; overflow: hidden; background: #fff; color: #16151C; box-shadow: 0 40px 90px rgba(10,0,40,.55); border: 1px solid rgba(255,255,255,.35); position: relative }
+      .sheet-bar { height: 72px; background: #EFEDF6; display: flex; align-items: center; gap: 16px; padding: 0 24px; font-size: 32px; font-weight: 650; color: #3B3654 }
+      .sheet-bar i { width: 34px; height: 34px; border-radius: 8px; background: #1F9D62; position: relative }
+      .sheet-bar i::after { content: ''; position: absolute; inset: 8px; border: 3px solid #fff; border-radius: 2px }
+      .grid { display: grid; grid-template-columns: 64px 1fr 190px 200px; font-size: 33px }
+      .grid div { height: 78px; display: flex; align-items: center; padding: 0 20px; border-right: 1px solid #E3E0EE; border-bottom: 1px solid #E3E0EE; white-space: nowrap }
+      .grid .n, .grid .c { background: #F5F3FA; color: #8A84A3; font-size: 26px; justify-content: center; padding: 0 }
+      .grid .c { height: 50px }
+      .grid .h { font-weight: 700 }
+      .grid .num { justify-content: flex-end }
+      #csv-scan { position: absolute; left: 64px; right: 0; top: 200px; height: 78px; background: rgba(106,43,234,.16); border-left: 6px solid #6A2BEA }
+      #csv-badge { position: absolute; right: -14px; top: -34px }
+      #csv-badge .chipw { display: inline-block; padding: 16px 30px; border-radius: 999px; background: #FFB4A2; color: #2A0B7A; font-weight: 720; font-size: 34px; box-shadow: 0 18px 40px rgba(10,0,40,.45); white-space: nowrap }
+      #win { left: 70px; top: 850px; width: 1300px }
+      #note { left: 76px; top: 1412px }
+      #phone { left: 300px; top: 660px }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="main" data-start="0" data-duration="23.3" data-width="1080" data-height="1920" data-fps="30">
+      <div id="bg" class="clip" data-start="0" data-duration="23.3" data-track-index="0" data-layout-ignore>
+        <div id="glow-a" class="glow"></div>
+        <div id="glow-b" class="glow"></div>
+        <div class="grain"></div>
+        <img id="bigmark" src="assets/pa-studio-mark-white.svg" alt="" />
+      </div>
+      <div id="brand" class="clip" data-start="0" data-duration="23.3" data-track-index="1">
+        <div class="brand-in"><img src="assets/pa-studio-icon.svg" alt="" />PA Studio <span>by Pothipath</span></div>
+      </div>
+
+      <!-- 1. the hook -->
+      <section id="s1" class="clip scene" data-start="0" data-duration="3.5" data-track-index="2">
+        <div class="in">
+          <span class="kicker r0">From sheet to app</span>
+          <h1 id="s1-h"><span class="ln">Your spreadsheet</span><span class="ln">wants to be</span><span class="ln accent">an app.</span></h1>
+        </div>
+      </section>
+
+      <!-- the spreadsheet (scenes 1 and 2) -->
+      <div id="csv" class="clip stage" data-start="0" data-duration="7.6" data-track-index="4" data-layout-allow-overflow>
+        <div id="csv-mv">
+          <div class="tilt-l">
+            <div class="sheet">
+              <div class="sheet-bar"><i></i>stock.csv</div>
+              <div class="grid">
+                <div class="c"></div><div class="c">A</div><div class="c">B</div><div class="c">C</div>
+                <div class="n">1</div><div class="h">Item</div><div class="h">SKU</div><div class="h num">On hand</div>
+                <div class="n">2</div><div>Brass buttons 15mm</div><div>BB-15</div><div class="num">35</div>
+                <div class="n">3</div><div>Label tags</div><div>LT-01</div><div class="num">800</div>
+                <div class="n">4</div><div>Canvas roll 1m</div><div>CR-1M</div><div class="num">14</div>
+                <div class="n">5</div><div>Zip 20cm</div><div>ZP-20</div><div class="num">260</div>
+              </div>
+              <div id="csv-scan"></div>
+            </div>
+            <div id="csv-badge"><span class="chipw">Now a table</span></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. import -->
+      <section id="s2" class="clip scene" data-start="3.4" data-duration="3.7" data-track-index="3">
+        <div class="in">
+          <span class="kicker r">Step 1</span>
+          <h1><span class="ln r">Import your CSV.</span><span class="ln accent r">it becomes a table</span></h1>
+        </div>
+      </section>
+
+      <!-- 3. one click: the Stock app -->
+      <section id="s3" class="clip scene" data-start="7.0" data-duration="5.6" data-track-index="2">
+        <div class="in">
+          <span class="kicker r">Step 2</span>
+          <h1 class="h92"><span class="ln r">One click:</span><span class="ln r">a list <em>and</em> a form.</span></h1>
+        </div>
+      </section>
+      <div id="win" class="clip stage" data-start="7.0" data-duration="5.9" data-track-index="5" data-layout-allow-overflow>
+        <div id="win-mv">
+          <div class="tilt-l">
+            <div id="win-pan">
+              <div class="win"><div class="bar"><i></i><i></i><i></i></div><img src="assets/shots/shot-app-stock.jpg" alt="The Stock and reorder app" /></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div id="note" class="clip stage" data-start="8.4" data-duration="4.5" data-track-index="6">
+        <div class="note" id="note-in">
+          <svg viewBox="0 0 90 60" fill="none" stroke="#FFB4A2" stroke-width="3" stroke-linecap="round"><path d="M8 52 C 20 30, 40 18, 70 12" /><path d="M58 6 L 71 12 L 60 22" /></svg>
+          made in PA Studio, no code
+        </div>
+      </div>
+
+      <!-- 4. the phone -->
+      <section id="s4" class="clip scene" data-start="12.5" data-duration="4.9" data-track-index="3">
+        <div class="in">
+          <span class="kicker r">Android phone app</span>
+          <h1 class="h92"><span class="ln r">On your phone too.</span><span class="ln accent small r">pair once: scan a QR code</span></h1>
+        </div>
+      </section>
+      <div id="phone" class="clip stage" data-start="12.6" data-duration="5.0" data-track-index="5" data-layout-allow-overflow>
+        <div id="phone-mv">
+          <div class="tilt-r">
+            <div id="phone-float" class="phone"><img src="assets/shots/shot-phone-apps.jpg" alt="My apps on the phone" /></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 5. start free -->
+      <section id="cta" class="clip scene" data-start="17.3" data-duration="6.0" data-track-index="2">
+        <div class="in">
+          <span class="kicker r">Windows program + Android app</span>
+          <h1><span class="ln r">Build your own</span><span class="ln r">business apps.</span><span class="ln accent r">without code.</span></h1>
+          <div class="cta-row r"><span class="cta-pill">Start free →</span></div>
+          <div class="url r">pastudio.pothipath.com</div>
+          <p class="fine r">Free edition: 25 tables, 10 automations, 3 whiteboards.</p>
+        </div>
+      </section>
+    </div>
+    <script src="shared.js"></script>
+    <script>
+      const { E, rise, leave, slideIn, hook, ambient, cta } = window.PA;
+      const tl = gsap.timeline({ paused: true });
+      ambient(tl, 23.3);
+
+      // 1. hook
+      hook(tl, '#s1-h');
+      tl.fromTo('#s1 .r0', { opacity: 0.5 }, { opacity: 1, duration: 0.5 }, 0);
+      tl.fromTo('#csv-mv', { y: 420, opacity: 0, scale: 0.92 }, { y: 0, opacity: 1, scale: 1, duration: 1.0, ease: E }, 0.25);
+      leave(tl, '#s1 .in', 3.05);
+
+      // 2. import: the rows are read one by one, then the badge
+      rise(tl, '#s2 .r', 3.45);
+      tl.fromTo('#csv-scan', { opacity: 0, y: 0 }, { opacity: 1, y: 0, duration: 0.2 }, 3.9);
+      tl.to('#csv-scan', { y: 78, duration: 0.3, ease: 'power2.inOut' }, 4.25);
+      tl.to('#csv-scan', { y: 156, duration: 0.3, ease: 'power2.inOut' }, 4.65);
+      tl.to('#csv-scan', { y: 234, duration: 0.3, ease: 'power2.inOut' }, 5.05);
+      tl.to('#csv-scan', { opacity: 0, duration: 0.25 }, 5.45);
+      tl.fromTo('#csv-badge', { scale: 0, opacity: 0, rotation: -12 }, { scale: 1, opacity: 1, rotation: 4, duration: 0.6, ease: 'back.out(2)' }, 5.45);
+      leave(tl, '#s2 .in', 6.65);
+      tl.fromTo('#csv-mv', { x: 0, opacity: 1, scale: 1 }, { x: -980, opacity: 0, scale: 0.86, duration: 0.6, ease: 'power2.in', immediateRender: false }, 6.9);
+
+      // 3. the app
+      rise(tl, '#s3 .r', 7.1);
+      slideIn(tl, '#win-mv', 7.05, { x: 1000 });
+      tl.fromTo('#win-pan', { x: 0 }, { x: -400, duration: 2.7, ease: 'sine.inOut' }, 9.4);
+      rise(tl, '#note-in', 8.45, { y: 40 });
+      leave(tl, '#s3 .in', 12.15);
+      leave(tl, '#note-in', 12.15, { y: 60 });
+      tl.fromTo('#win-mv', { x: 0, opacity: 1 }, { x: -1100, opacity: 0, duration: 0.6, ease: 'power2.in', immediateRender: false }, 12.2);
+
+      // 4. the phone
+      rise(tl, '#s4 .r', 12.6);
+      tl.fromTo('#phone-mv', { y: 900, opacity: 0, scale: 0.9 }, { y: 0, opacity: 1, scale: 1, duration: 1.1, ease: E }, 12.7);
+      tl.fromTo('#phone-float', { y: 0 }, { y: -26, duration: 3.0, ease: 'sine.inOut' }, 13.8);
+      leave(tl, '#s4 .in', 16.95);
+      tl.fromTo('#phone-mv', { y: 0, opacity: 1 }, { y: 500, opacity: 0, duration: 0.5, ease: 'power2.in', immediateRender: false }, 17.0);
+
+      // 5. start free
+      cta(tl, 17.35);
+
+      window.__timelines["main"] = tl;
+      tl.seek(0);
+    </script>
+  </body>
+</html>

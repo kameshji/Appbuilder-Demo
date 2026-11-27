@@ -1,0 +1,49 @@
+/* PA Studio shorts, set B: the shared look (1080x1920). Same palette and type as marketing/pa-studio/build-creatives.mjs.
+   Safe area for words: top 220, bottom 420, right 140 are left to the platform's own buttons. */
+@font-face { font-family: Inter; src: url(assets/fonts/Inter-var.woff2) format('woff2'); font-weight: 100 900 }
+@font-face { font-family: Excalifont; src: url(assets/fonts/Excalifont.woff2) format('woff2') }
+* { box-sizing: border-box; margin: 0; padding: 0 }
+html, body { width: 1080px; height: 1920px; overflow: hidden; background: #0E0330 }
+#root { position: relative; width: 1080px; height: 1920px; overflow: hidden; font-family: Inter, sans-serif; color: #fff; -webkit-font-smoothing: antialiased }
+
+/* background: violet gradient, a violet glow top-left, a coral glow bottom-right, fine dots, the mark */
+.bg { position: absolute; inset: 0; overflow: hidden; background: linear-gradient(150deg, #3A0FA8 0%, #1C0659 55%, #0E0330 100%) }
+.glow { position: absolute; border-radius: 50% }
+.g1 { left: -700px; top: -800px; width: 1700px; height: 1700px; background: radial-gradient(closest-side, #7A35F5 0%, rgba(122,53,245,0) 100%) }
+.g2 { left: 380px; top: 1150px; width: 1500px; height: 1500px; background: radial-gradient(closest-side, rgba(239,106,75,.95) 0%, rgba(239,106,75,0) 100%) }
+.grain { position: absolute; inset: 0; opacity: .5; background-image: radial-gradient(rgba(255,255,255,.07) 1px, transparent 1px); background-size: 22px 22px }
+.bigmark { position: absolute; right: -200px; bottom: -160px; width: 820px; opacity: .13 }
+
+.brand { position: absolute; left: 72px; top: 232px; display: flex; align-items: center; gap: 16px; font-weight: 650; font-size: 32px; letter-spacing: -.01em }
+.brand img { width: 60px; height: 60px; border-radius: 14px; box-shadow: 0 8px 24px rgba(0,0,0,.25) }
+.brand span { opacity: .65; font-weight: 450; font-size: .9em }
+
+.scene { position: absolute; inset: 0 }
+.abs { position: absolute; left: 72px; width: 868px }
+.kicker { display: inline-block; padding: 12px 26px; border-radius: 999px; font-size: 30px; font-weight: 600; letter-spacing: .02em; background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.28) }
+h1 { font-size: 104px; line-height: 1.03; letter-spacing: -.035em; font-weight: 720 }
+h1 .ln, h2 .ln { display: block }
+h1 em, h2 em { font-style: normal; color: #FFB4A2 }
+h2 { font-size: 88px; line-height: 1.04; letter-spacing: -.035em; font-weight: 720 }
+.accent { font-family: Excalifont, cursive; font-weight: 400; letter-spacing: 0; color: #FFB4A2; line-height: 1.05 }
+.sub { font-size: 40px; line-height: 1.32; opacity: .86; font-weight: 450 }
+
+/* a window around a real screen */
+.win { border-radius: 24px; overflow: hidden; background: #fff; box-shadow: 0 40px 90px rgba(10,0,40,.55); border: 1px solid rgba(255,255,255,.35) }
+.win .bar { height: 46px; background: #EFEDF6; display: flex; align-items: center; gap: 10px; padding: 0 18px }
+.win .bar i { width: 14px; height: 14px; border-radius: 50%; background: #D9D5E6 }
+.win .bar i:first-child { background: #FF8A70 }
+.win img { display: block; width: 100% }
+.tilt { transform: rotate(-1.2deg) }
+.tilt2 { transform: rotate(-2deg) }
+
+.note-in { display: flex; align-items: center; gap: 14px; font-family: Excalifont, cursive; font-size: 50px; color: #FFB4A2; transform: rotate(-2deg) }
+.note-in svg { width: 90px; height: 60px; flex: none }
+
+.phone { width: 470px; padding: 14px; border-radius: 60px; background: #0B0A12; box-shadow: 0 40px 90px rgba(10,0,40,.6), inset 0 0 0 2px rgba(255,255,255,.12) }
+.phone .screen { border-radius: 46px; overflow: hidden; background: #fff }
+.phone img { display: block; width: 100% }
+
+/* the last scene */
+.cta-pill { display: inline-flex; align-items: center; gap: 18px; padding: 30px 58px; border-radius: 999px; background: #fff; color: #2A0B7A; font-weight: 720; font-size: 58px; letter-spacing: -.02em; box-shadow: 0 30px 70px rgba(10,0,40,.45) }
+.addr { font-size: 50px; font-weight: 680; letter-spacing: -.02em }

@@ -1,0 +1,2 @@
+Inter (Rasmus Andersson) and Excalifont (the Excalidraw project) are licensed under the SIL Open Font License, Version 1.1: https://openfontlicense.org
+The hero drawings are made at build time with rough.js (MIT), the library Excalidraw uses.

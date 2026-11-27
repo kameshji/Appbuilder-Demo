@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1080, height=1920" />
+    <title>A3 Pay once</title>
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+    <link rel="stylesheet" href="shared.css" />
+    <style>
+      #bills { inset: 0 }
+      .bill { position: absolute; padding: 26px 38px; border-radius: 22px; background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.3); font-size: 48px; font-weight: 650; white-space: nowrap; box-shadow: 0 24px 50px rgba(10,0,40,.35) }
+      #b1 { left: 80px; top: 880px } #b2 { left: 470px; top: 910px }
+      #b3 { left: 130px; top: 1040px } #b4 { left: 500px; top: 1070px }
+      #b5 { left: 70px; top: 1200px } #b6 { left: 450px; top: 1230px }
+      #scribble { left: 60px; top: 860px; width: 860px; height: 520px }
+      #scribble svg { width: 100%; height: 100% }
+      .prows { margin-top: 44px; display: grid; gap: 22px }
+      .prow { position: relative; padding: 28px 36px 30px; border-radius: 28px; background: rgba(255,255,255,.14); border: 1px solid rgba(255,180,162,.6) }
+      .prow.dim { background: rgba(255,255,255,.07); border-color: rgba(255,255,255,.18) }
+      .prow .lbl { display: block; font-size: 36px; font-weight: 550; opacity: .85 }
+      .prow .val { display: block; margin-top: 6px; font-size: 96px; line-height: 1.05; font-weight: 760; letter-spacing: -.04em; white-space: nowrap; transform-origin: 0% 60% }
+      .prow .val em { font-style: normal; font-size: 56px; color: #FFB4A2; letter-spacing: -.02em; margin-left: 10px }
+      .prow.dim .val { font-size: 62px; opacity: .7; letter-spacing: -.03em; line-height: 1.2 }
+      .prow .strike { position: absolute; left: 30px; right: 60px; top: 118px; height: 7px; border-radius: 4px; background: #FFB4A2; transform-origin: 0% 50% }
+      .ticket { margin-top: 44px; display: grid; grid-template-columns: repeat(3, 1fr); border-radius: 32px; background: #fff; color: #1C0659; overflow: hidden; box-shadow: 0 40px 90px rgba(10,0,40,.5) }
+      .ticket div { padding: 46px 10px 42px; text-align: center; border-left: 4px dashed #E2D6FF }
+      .ticket div:first-child { border-left: 0 }
+      .ticket b { display: block; font-size: 108px; line-height: 1; letter-spacing: -.04em; font-weight: 760; color: #5B21D6 }
+      .ticket span { display: block; margin-top: 10px; font-size: 34px; font-weight: 650; opacity: .75; white-space: nowrap }
+      .then { margin-top: 44px }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="main" data-start="0" data-duration="22.3" data-width="1080" data-height="1920" data-fps="30">
+      <div id="bg" class="clip" data-start="0" data-duration="22.3" data-track-index="0" data-layout-ignore>
+        <div id="glow-a" class="glow"></div>
+        <div id="glow-b" class="glow"></div>
+        <div class="grain"></div>
+        <img id="bigmark" src="assets/pa-studio-mark-white.svg" alt="" />
+      </div>
+      <div id="brand" class="clip" data-start="0" data-duration="22.3" data-track-index="1">
+        <div class="brand-in"><img src="assets/pa-studio-icon.svg" alt="" />PA Studio <span>by Pothipath</span></div>
+      </div>
+
+      <!-- 1. the hook -->
+      <section id="s1" class="clip scene" data-start="0" data-duration="3.5" data-track-index="2">
+        <div class="in">
+          <span class="kicker r0">Software bills</span>
+          <h1 id="s1-h"><span class="ln">Tired of</span><span class="ln">per-user,</span><span class="ln"><em>per-month?</em></span></h1>
+        </div>
+      </section>
+      <div id="bills" class="clip stage" data-start="0" data-duration="3.7" data-track-index="4" data-layout-allow-overflow>
+        <div class="bill" id="b1">+ per user</div>
+        <div class="bill" id="b2">+ per month</div>
+        <div class="bill" id="b3">+ per user</div>
+        <div class="bill" id="b4">+ per month</div>
+        <div class="bill" id="b5">+ per user</div>
+        <div class="bill" id="b6">+ per month</div>
+      </div>
+      <div id="scribble" class="clip stage" data-start="1.9" data-duration="1.8" data-track-index="5" data-layout-ignore>
+        <svg id="scribble-in" viewBox="0 0 860 520" fill="none"><path id="scribble-path" d="M30 60 L 820 150 L 60 250 L 810 340 L 50 450" stroke="#FFB4A2" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="3300" stroke-dashoffset="3300" /></svg>
+      </div>
+
+      <!-- 2. the comparison -->
+      <section id="s2" class="clip scene" data-start="3.4" data-duration="7.8" data-track-index="3">
+        <div class="in">
+          <span class="kicker r">Founding offer</span>
+          <h1 class="h130"><span class="ln r">Pay <em>once.</em></span></h1>
+          <div class="prows">
+            <div class="prow dim" id="row1"><span class="lbl">Typical platforms</span><b class="val">per user, every month</b><i class="strike" id="row1-strike"></i></div>
+            <div class="prow" id="row2"><span class="lbl">PA Studio Hero</span><b class="val" id="row2-val">$29.99<em>once</em></b></div>
+            <div class="prow" id="row3"><span class="lbl">PA Studio Super Hero</span><b class="val" id="row3-val">$69.99<em>once</em></b></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. the founding places -->
+      <section id="s3" class="clip scene" data-start="11.1" data-duration="5.3" data-track-index="2">
+        <div class="in">
+          <span class="kicker r">Founding members</span>
+          <h1><span class="ln r">600 founding</span><span class="ln r">places.</span></h1>
+          <div class="ticket r">
+            <div><b id="n1">300</b><span>Free</span></div>
+            <div><b id="n2">200</b><span>Hero</span></div>
+            <div><b id="n3">100</b><span>Super Hero</span></div>
+          </div>
+          <h1 class="h92 then"><span class="ln accent" id="then">Then monthly</span><span class="ln accent" id="then2">from March 2027.</span></h1>
+        </div>
+      </section>
+
+      <!-- 4. start free -->
+      <section id="cta" class="clip scene" data-start="16.3" data-duration="6.0" data-track-index="3">
+        <div class="in">
+          <span class="kicker r">Founding offer</span>
+          <h1 class="h96"><span class="ln r">Founding members</span><span class="ln r">pay <em>once.</em></span></h1>
+          <p class="sub r">Hero $29.99 · Super Hero $69.99</p>
+          <div class="cta-row r"><span class="cta-pill">Start free →</span></div>
+          <div class="url r">pastudio.pothipath.com</div>
+          <p class="fine r">Free edition: 25 tables, 10 automations, 3 whiteboards.</p>
+        </div>
+      </section>
+    </div>
+    <script src="shared.js"></script>
+    <script>
+      const { E, rise, leave, slideIn, hook, ambient, cta } = window.PA;
+      const tl = gsap.timeline({ paused: true });
+      ambient(tl, 22.3);
+
+      // 1. hook: the bills pile up, then are crossed out
+      hook(tl, '#s1-h');
+      tl.fromTo('#s1 .r0', { opacity: 0.5 }, { opacity: 1, duration: 0.5 }, 0);
+      tl.fromTo('.bill', { y: 260, opacity: 0, rotation: 0, scale: 0.8 }, { y: 0, opacity: 1, scale: 1, rotation: (i) => [-4, 3, 2, -3, -2, 4][i], duration: 0.7, ease: 'back.out(1.6)', stagger: 0.2 }, 0.3);
+      tl.fromTo('#scribble-path', { strokeDashoffset: 3300 }, { strokeDashoffset: 0, duration: 0.8, ease: 'power2.inOut' }, 2.0);
+      leave(tl, '#s1 .in', 3.05);
+      tl.to('.bill', { y: 320, opacity: 0, duration: 0.45, ease: 'power2.in', stagger: 0.03 }, 3.05);
+      tl.fromTo('#scribble-in', { opacity: 1 }, { opacity: 0, duration: 0.35, immediateRender: false }, 3.1);
+
+      // 2. the three rows, one by one
+      rise(tl, '#s2 .r', 3.45);
+      tl.fromTo('#row1', { x: 220, opacity: 0 }, { x: 0, opacity: 1, duration: 0.8, ease: E }, 4.1);
+      tl.fromTo('#row1-strike', { scaleX: 0 }, { scaleX: 1, duration: 0.5, ease: 'power2.inOut' }, 5.1);
+      tl.fromTo('#row2', { x: 220, opacity: 0 }, { x: 0, opacity: 1, duration: 0.8, ease: E }, 5.7);
+      tl.fromTo('#row2-val', { scale: 0.7 }, { scale: 1, duration: 0.7, ease: 'back.out(2.2)' }, 5.85);
+      tl.fromTo('#row3', { x: 220, opacity: 0 }, { x: 0, opacity: 1, duration: 0.8, ease: E }, 7.2);
+      tl.fromTo('#row3-val', { scale: 0.7 }, { scale: 1, duration: 0.7, ease: 'back.out(2.2)' }, 7.35);
+      leave(tl, '#s2 .in', 10.75);
+
+      // 3. 600 places; the numbers count up
+      rise(tl, '#s3 .r', 11.2);
+      tl.fromTo('#n1', { textContent: 0 }, { textContent: 300, snap: { textContent: 1 }, duration: 1.1, ease: 'power2.out' }, 11.75);
+      tl.fromTo('#n2', { textContent: 0 }, { textContent: 200, snap: { textContent: 1 }, duration: 1.1, ease: 'power2.out' }, 11.9);
+      tl.fromTo('#n3', { textContent: 0 }, { textContent: 100, snap: { textContent: 1 }, duration: 1.1, ease: 'power2.out' }, 12.05);
+      rise(tl, ['#then', '#then2'], 13.3, { y: 50 });
+      leave(tl, '#s3 .in', 15.95);
+
+      // 4. start free
+      cta(tl, 16.35);
+
+      window.__timelines["main"] = tl;
+      tl.seek(0);
+    </script>
+  </body>
+</html>
