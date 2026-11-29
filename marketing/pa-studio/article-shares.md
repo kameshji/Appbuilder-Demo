@@ -1,8 +1,10 @@
-# Article shares (Facebook, Tuesdays 12:00)
+# Article shares (Facebook and LinkedIn, Tuesdays 12:00)
 
 The second Facebook post on each Tuesday in calendar.md: two lines above the link; Facebook makes the preview.
 
-Scheduled 28 Nov: 1, 8, 15 and 22 Dec. 29 Dec waits: Facebook schedules up to 27 Dec from today; schedule it from about 30 Nov (with Pinterest pin 30).
+Facebook (Pothipath page), scheduled 28 Nov: 1, 8, 15 and 22 Dec. 29 Dec waits: Facebook schedules only about 4 weeks ahead; schedule it from about 30 Nov (with Pinterest pin 30).
+
+LinkedIn (Pothipath Studio company page), scheduled 29 Nov: all five, 1 to 29 Dec, same text.
 
 ## Tue 1 Dec: What is PA Studio?
 Most small businesses I know run on a spreadsheet made in a hurry, a notebook by the till and a WhatsApp group. I built PA Studio so you can make the tables, apps and automations your work needs yourself, on your own computer, for one payment.
