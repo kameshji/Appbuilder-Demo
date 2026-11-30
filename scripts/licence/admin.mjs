@@ -16,6 +16,7 @@
  *   node scripts/licence/admin.mjs reservations                                 founding places: counts and who holds them
  *   node scripts/licence/admin.mjs unreserve <reservation id>                   give a founding place back (rsv_...)
  *   node scripts/licence/admin.mjs orders                                       paid orders from Kelviq, newest first
+ *   node scripts/licence/admin.mjs delete-order <order id>                      an order record removed (a test payment); not its licence or place
  *   node scripts/licence/admin.mjs messages [--limit n]                         feedback and support requests, newest first
  *
  * Options: --url <https://...> (default: the address in gateway/deploy.local.json), --admin-key <file>.
@@ -66,6 +67,7 @@ switch (cmd) {
   case 'messages': body = { cmd, limit: flags.limit ? Number(flags.limit) : undefined }; break
   case 'orders': body = { cmd }; break
   case 'unreserve': body = { cmd, reservationId: need(a1, 'reservation (rsv_...)') }; break
+  case 'delete-order': body = { cmd, orderId: need(a1, 'order') }; break
   default: die(`Unknown command "${cmd}".`)
 }
 

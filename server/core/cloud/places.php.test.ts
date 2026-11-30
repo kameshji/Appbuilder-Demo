@@ -179,5 +179,11 @@ describe.skipIf(!havePhp)('founding places (PHP)', () => {
     // the freed place can be taken
     expect((await hold(await reserve('superhero', 'next@example.com'))).status).toBe(200)
     expect((await places()).superhero.left).toBe(0)
+    // a test order record removed; an unknown one is refused
+    sql(`INSERT INTO lic_orders (order_id, email, edition, licence_id, reservation_id, reservation_made, amount, currency, created_at, refunded_at) VALUES ('order_T1', 't@example.com', 'hero', 'lic_x', NULL, 0, '29.99', 'USD', 1, NULL)`)
+    expect((await admin1({ cmd: 'orders' })).body.orders.map((o: { order_id: string }) => o.order_id)).toContain('order_T1')
+    expect((await admin1({ cmd: 'delete-order', orderId: 'order_T1' })).body).toEqual({ deleted: 'order_T1' })
+    expect((await admin1({ cmd: 'orders' })).body.orders.map((o: { order_id: string }) => o.order_id)).not.toContain('order_T1')
+    expect((await admin1({ cmd: 'delete-order', orderId: 'order_T1' })).status).toBe(404)
   })
 })

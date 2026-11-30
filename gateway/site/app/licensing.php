@@ -318,6 +318,13 @@ function gl_admin(GwDb $db, array $config, array $req, int $now, array &$seen): 
             return [200, ['places' => gp_counts($db, $config), 'reservations' => $db->all('SELECT id, edition, place, name, email, note, created_at, confirmed_at FROM lic_reservations WHERE confirmed_at IS NOT NULL ORDER BY edition, place')]];
         case 'orders':
             return [200, ['orders' => $db->all('SELECT order_id, email, edition, licence_id, amount, currency, created_at, refunded_at FROM lic_orders ORDER BY created_at DESC LIMIT 500')]];
+        case 'delete-order':
+            // an order record removed (a test payment): its licence and place are not touched, free those with delete and unreserve
+            $id = is_string($b['orderId'] ?? null) ? $b['orderId'] : '';
+            $o = $id !== '' ? $db->one('SELECT order_id, email, edition, licence_id FROM lic_orders WHERE order_id = ?', [$id]) : null;
+            if (!$o) throw new GwError(404, 'not_found', 'There is no such order.');
+            $db->run('DELETE FROM lic_orders WHERE order_id = ?', [$id]);
+            return $out('delete-order', null, ['order' => $id, 'email' => $o['email'], 'edition' => $o['edition'], 'licence' => $o['licence_id']], ['deleted' => $id]);
         case 'messages':
             $limit = is_int($b['limit'] ?? null) ? max(1, min(500, $b['limit'])) : 50;
             return [200, ['messages' => $db->all('SELECT id, kind, email, topic, message, meta, created_at FROM lic_messages ORDER BY created_at DESC LIMIT ' . $limit)]];
