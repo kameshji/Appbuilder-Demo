@@ -229,16 +229,22 @@ function gl_admin(GwDb $db, array $config, array $req, int $now, array &$seen): 
     if ($key === null) throw new GwError(401, 'unknown_device', 'This key may not give commands here.');
     gl_verify_signed($db, $config, $req, $now, $key);
     $seen['device'] = $req['device'];
-    $b = gw_json_body($req);
+    return gl_command($db, $config, gw_json_body($req), $now, $req['device'], true);
+}
+
+/** the commands themselves: /v1/admin (signed, $full) and /v1/owner (an owner token: everything but managing tokens) */
+function gl_command(GwDb $db, array $config, array $b, int $now, string $actor, bool $full): array
+{
     $cmd = is_string($b['cmd'] ?? null) ? $b['cmd'] : '';
+    if (!$full && str_starts_with($cmd, 'token-')) throw new GwError(403, 'forbidden', 'Owner tokens are managed only with the signed admin key.');
     $need = function () use ($db, $b): array {
         $l = is_string($b['licenceId'] ?? null) ? gl_licence($db, $b['licenceId']) : null;
         if (!$l) throw new GwError(404, 'not_found', 'There is no such licence.');
         return $l;
     };
     $signing = fn () => gl_key($config) ?? throw new GwError(503, 'not_configured', 'This host has no licence signing key.');
-    $out = function (string $what, ?string $licence, array $details, array $answer) use ($db, $req, $now) {
-        $db->run('INSERT INTO lic_audit (id, at, admin, command, licence_id, details) VALUES (?, ?, ?, ?, ?, ?)', [bin2hex(random_bytes(12)), $now, $req['device'], $what, $licence, json_encode($details, JSON_UNESCAPED_SLASHES)]);
+    $out = function (string $what, ?string $licence, array $details, array $answer) use ($db, $actor, $now) {
+        $db->run('INSERT INTO lic_audit (id, at, admin, command, licence_id, details) VALUES (?, ?, ?, ?, ?, ?)', [bin2hex(random_bytes(12)), $now, $actor, $what, $licence, json_encode($details, JSON_UNESCAPED_SLASHES)]);
         return [200, $answer];
     };
     switch ($cmd) {
@@ -328,6 +334,60 @@ function gl_admin(GwDb $db, array $config, array $req, int $now, array &$seen): 
         case 'messages':
             $limit = is_int($b['limit'] ?? null) ? max(1, min(500, $b['limit'])) : 50;
             return [200, ['messages' => $db->all('SELECT id, kind, email, topic, message, meta, created_at FROM lic_messages ORDER BY created_at DESC LIMIT ' . $limit)]];
+        case 'stats':
+            // the dashboard: totals now, and one row per day (in the owner's time zone) for the last `days` days
+            $days = is_int($b['days'] ?? null) ? max(1, min(90, $b['days'])) : 30;
+            $tz = (is_int($b['tzOffsetMinutes'] ?? null) ? max(-720, min(840, $b['tzOffsetMinutes'])) : 330) * 60000;
+            $today = intdiv($now + $tz, GL_DAY_MS);
+            $from = ($today - $days + 1) * GL_DAY_MS - $tz;
+            $series = [];
+            for ($d = $today - $days + 1; $d <= $today; $d++) $series[$d] = ['day' => gmdate('Y-m-d', $d * GL_DAY_MS / 1000), 'signups' => 0, 'licences' => 0, 'orders' => 0, 'revenue' => 0.0, 'refunds' => 0, 'activeInstalls' => 0, 'checks' => 0, 'messages' => 0];
+            $day = fn ($at) => intdiv((int) $at + $tz, GL_DAY_MS);
+            foreach ($db->all('SELECT created_at FROM lic_signups WHERE created_at >= ?', [$from]) as $r) $series[$day($r['created_at'])]['signups']++;
+            foreach ($db->all('SELECT created_at FROM lic_licences WHERE created_at >= ?', [$from]) as $r) $series[$day($r['created_at'])]['licences']++;
+            foreach ($db->all('SELECT created_at, amount FROM lic_orders WHERE created_at >= ?', [$from]) as $r) { $s = &$series[$day($r['created_at'])]; $s['orders']++; $s['revenue'] += (float) $r['amount']; unset($s); }
+            foreach ($db->all('SELECT refunded_at FROM lic_orders WHERE refunded_at >= ?', [$from]) as $r) $series[$day($r['refunded_at'])]['refunds']++;
+            foreach ($db->all('SELECT created_at FROM lic_messages WHERE created_at >= ?', [$from]) as $r) $series[$day($r['created_at'])]['messages']++;
+            $seenOn = [];
+            foreach ($db->all('SELECT at, install_id FROM lic_checkins WHERE at >= ?', [$from]) as $r) { $d = $day($r['at']); $series[$d]['checks']++; $seenOn[$d][$r['install_id']] = true; }
+            foreach ($seenOn as $d => $ids) $series[$d]['activeInstalls'] = count($ids);
+            $count = fn (string $sql, array $p = []) => (int) ($db->one($sql, $p)['n'] ?? 0);
+            $plans = [];
+            foreach ($db->all('SELECT plan, state, COUNT(*) AS n FROM lic_licences GROUP BY plan, state') as $r) $plans[] = ['plan' => $r['plan'], 'state' => $r['state'], 'count' => (int) $r['n']];
+            $revenue = [];
+            foreach ($db->all('SELECT currency, COUNT(*) AS n, amount FROM lic_orders WHERE refunded_at IS NULL GROUP BY currency, amount') as $r) $revenue[$r['currency'] ?? ''] = ($revenue[$r['currency'] ?? ''] ?? 0) + (int) $r['n'] * (float) $r['amount'];
+            return [200, [
+                'at' => $now,
+                'places' => gp_counts($db, $config),
+                'totals' => [
+                    'licences' => $count('SELECT COUNT(*) AS n FROM lic_licences'),
+                    'signups' => $count('SELECT COUNT(*) AS n FROM lic_signups'),
+                    'orders' => $count('SELECT COUNT(*) AS n FROM lic_orders WHERE refunded_at IS NULL'),
+                    'refunded' => $count('SELECT COUNT(*) AS n FROM lic_orders WHERE refunded_at IS NOT NULL'),
+                    'installsActive7d' => $count('SELECT COUNT(DISTINCT install_id) AS n FROM lic_checkins WHERE at >= ?', [$now - 7 * GL_DAY_MS]),
+                    'installsActive30d' => $count('SELECT COUNT(DISTINCT install_id) AS n FROM lic_checkins WHERE at >= ?', [$now - 30 * GL_DAY_MS]),
+                    'messages' => $count('SELECT COUNT(*) AS n FROM lic_messages'),
+                ],
+                'revenue' => array_map(fn ($c, $v) => ['currency' => $c, 'amount' => round($v, 2)], array_keys($revenue), array_values($revenue)),
+                'plans' => $plans,
+                'daily' => array_values($series),
+            ]];
+        case 'audit':
+            $limit = is_int($b['limit'] ?? null) ? max(1, min(500, $b['limit'])) : 50;
+            return [200, ['audit' => $db->all('SELECT at, admin, command, licence_id, details FROM lic_audit ORDER BY at DESC LIMIT ' . $limit)]];
+        case 'token-new':
+            // an owner token for /v1/owner (the PA Studio connection): answered once, only its SHA-256 is kept
+            $label = is_string($b['label'] ?? null) ? mb_substr(trim($b['label']), 0, 60) : '';
+            $token = 'abo_' . gw_b64u(random_bytes(32));
+            $id = 'tok_' . bin2hex(random_bytes(6));
+            $db->run('INSERT INTO lic_owner_tokens (id, token_hash, label, created_at, last_used_at, revoked_at) VALUES (?, ?, ?, ?, NULL, NULL)', [$id, hash('sha256', $token), $label, $now]);
+            return $out('token-new', null, ['token' => $id, 'label' => $label], ['id' => $id, 'label' => $label, 'token' => $token]);
+        case 'token-list':
+            return [200, ['tokens' => $db->all('SELECT id, label, created_at, last_used_at, revoked_at FROM lic_owner_tokens ORDER BY created_at DESC')]];
+        case 'token-revoke':
+            $id = is_string($b['tokenId'] ?? null) ? $b['tokenId'] : '';
+            if ($db->run('UPDATE lic_owner_tokens SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL', [$now, $id])->rowCount() === 0) throw new GwError(404, 'not_found', 'There is no such token, or it is already revoked.');
+            return $out('token-revoke', null, ['token' => $id], ['revoked' => $id]);
         case 'list':
             $limit = is_int($b['limit'] ?? null) ? max(1, min(500, $b['limit'])) : 50;
             return [200, ['licences' => array_map('gl_view', $db->all('SELECT * FROM lic_licences ORDER BY created_at DESC LIMIT ' . $limit))]];
@@ -381,6 +441,21 @@ function gl_route(GwDb $db, array $config, array $req, int $now, array &$seen): 
     if ($req['path'] === '/v1/admin') {
         if ($req['method'] !== 'POST') throw new GwError(405, 'method', 'Use POST.');
         return gl_admin($db, $config, $req, $now, $seen);
+    }
+    if ($req['path'] === '/v1/owner') {
+        // the owner's commands with an owner token (X-Ab-Owner-Token; the PA Studio connection), made by token-new
+        if ($req['method'] !== 'POST') throw new GwError(405, 'method', 'Use POST.');
+        if (gw_over_limit($db, 'ow:' . $req['address'], 10, $now, false)) throw new GwError(429, 'rate_limited', 'Too many requests. Try again in a minute.');
+        $token = (string) ($_SERVER['HTTP_X_AB_OWNER_TOKEN'] ?? '');
+        $row = preg_match('/^abo_[A-Za-z0-9_-]{43}$/', $token) ? $db->one('SELECT id FROM lic_owner_tokens WHERE token_hash = ? AND revoked_at IS NULL', [hash('sha256', $token)]) : null;
+        if (!$row) {
+            gw_over_limit($db, 'ow:' . $req['address'], 10, $now); // ten wrong tokens a minute per address
+            throw new GwError(401, 'unknown_token', 'This token may not give commands here.');
+        }
+        if (strlen($req['body']) > 65536) throw new GwError(413, 'too_large', 'The request is too large.');
+        $db->run('UPDATE lic_owner_tokens SET last_used_at = ? WHERE id = ?', [$now, $row['id']]);
+        $seen['device'] = $row['id'];
+        return gl_command($db, $config, gw_json_body($req), $now, $row['id'], false);
     }
     return null;
 }

@@ -71,6 +71,8 @@ final class GwDb
             'CREATE TABLE IF NOT EXISTS lic_rzp_orders (order_id VARCHAR(64) NOT NULL PRIMARY KEY, receipt VARCHAR(40) NOT NULL, email VARCHAR(254) NOT NULL, name VARCHAR(120) NOT NULL, edition VARCHAR(16) NOT NULL, amount INT NOT NULL, currency VARCHAR(8) NOT NULL, created_at BIGINT NOT NULL, payment_id VARCHAR(64) NULL, paid_at BIGINT NULL)' . $end,
             'CREATE INDEX lic_rzp_orders_payment ON lic_rzp_orders (payment_id)',
             'CREATE TABLE IF NOT EXISTS lic_audit (id VARCHAR(24) NOT NULL PRIMARY KEY, at BIGINT NOT NULL, admin VARCHAR(40) NOT NULL, command VARCHAR(20) NOT NULL, licence_id VARCHAR(40) NULL, details TEXT NULL)' . $end,
+            'CREATE TABLE IF NOT EXISTS lic_owner_tokens (id VARCHAR(20) NOT NULL PRIMARY KEY, token_hash VARCHAR(64) NOT NULL, label VARCHAR(60) NOT NULL, created_at BIGINT NOT NULL, last_used_at BIGINT NULL, revoked_at BIGINT NULL)' . $end,
+            'CREATE INDEX lic_owner_tokens_hash ON lic_owner_tokens (token_hash)',
         ];
     }
 

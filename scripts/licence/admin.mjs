@@ -17,6 +17,10 @@
  *   node scripts/licence/admin.mjs unreserve <reservation id>                   give a founding place back (rsv_...)
  *   node scripts/licence/admin.mjs orders                                       paid orders from Kelviq, newest first
  *   node scripts/licence/admin.mjs delete-order <order id>                      an order record removed (a test payment); not its licence or place
+ *   node scripts/licence/admin.mjs stats [--days n]                            the dashboard numbers: totals and one row per day
+ *   node scripts/licence/admin.mjs audit [--limit n]                           the owner's commands, newest first
+ *   node scripts/licence/admin.mjs token-new --out <file> [--label text]    an owner token for POST /v1/owner, written to the file only
+ *   node scripts/licence/admin.mjs token-list | token-revoke <tok_...>
  *   node scripts/licence/admin.mjs messages [--limit n]                         feedback and support requests, newest first
  *
  * Options: --url <https://...> (default: the address in gateway/deploy.local.json), --admin-key <file>.
@@ -68,6 +72,11 @@ switch (cmd) {
   case 'orders': body = { cmd }; break
   case 'unreserve': body = { cmd, reservationId: need(a1, 'reservation (rsv_...)') }; break
   case 'delete-order': body = { cmd, orderId: need(a1, 'order') }; break
+  case 'stats': body = { cmd, days: flags.days ? Number(flags.days) : undefined }; break
+  case 'audit': body = { cmd, limit: flags.limit ? Number(flags.limit) : undefined }; break
+  case 'token-new': need(flags.out, '--out <file> (the token is written there, never printed)'); body = { cmd, label: flags.label ?? 'PA Studio' }; break
+  case 'token-list': body = { cmd }; break
+  case 'token-revoke': body = { cmd, tokenId: need(a1, 'token (tok_...)') }; break
   default: die(`Unknown command "${cmd}".`)
 }
 
@@ -83,6 +92,12 @@ if (!res.ok) die(`${res.status} ${data.error?.code ?? ''}: ${data.error?.message
 if (data.licenceFile) {
   fs.writeFileSync(path.resolve(flags.out), JSON.stringify(data.licenceFile, null, 2) + '\n', { mode: 0o600 })
   delete data.licenceFile
+  data.written = path.resolve(flags.out)
+}
+if (data.token) {
+  // the owner token: into the file only (copy it into the PA Studio connection, then delete the file)
+  fs.writeFileSync(path.resolve(flags.out), data.token + '\n', { mode: 0o600 })
+  delete data.token
   data.written = path.resolve(flags.out)
 }
 console.log(JSON.stringify(data, null, 2))
