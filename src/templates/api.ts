@@ -8,13 +8,15 @@ import { environmentHeaders } from '@/platform/environments'
 import { getJson, toError } from '@/portal/serverApi'
 import type {
   TemplateDetail, TemplateInstallRecord, TemplateInstallResult, TemplatePlanResponse, TemplateSummary, TemplateUseRequest, UninstallPlan, UpgradePlan,
+  TemplateStatus,
 } from './format'
+import type { OwnTemplate, SaveOwnTemplateRequest, UseOwnTemplateResult } from './own'
 
-async function send<T>(path: string, body: unknown): Promise<T> {
+async function send<T>(path: string, body: unknown, method = 'POST'): Promise<T> {
   let res: Response
   try {
     res = await fetch(`${API_BASE}${path}`, {
-      method: 'POST', credentials: 'same-origin',
+      method, credentials: 'same-origin',
       headers: { [CSRF_HEADER]: '1', 'Content-Type': 'application/json', ...environmentHeaders() },
       body: JSON.stringify(body ?? {}),
     })
@@ -40,3 +42,11 @@ export const upgrade = (installId: string, b: { confirm: string; choices: Record
 export const enableFlows = async (installId: string, enable: string[]): Promise<TemplateInstallRecord> => (await send<{ install: TemplateInstallRecord }>(`/templates/installed/${enc(installId)}/flows`, { enable })).install
 /** format 2: "Remove sample data" */
 export const removeSample = (installId: string): Promise<{ install: TemplateInstallRecord; removed: number; kept: { table: string; id: string; reason: string }[] }> => send(`/templates/installed/${enc(installId)}/sample/remove`, {})
+
+/* own templates and template status (docs/dev/templates.md "Own templates", "Status") */
+export const fetchOwnTemplates = async (): Promise<OwnTemplate[]> => (await getJson<{ items: OwnTemplate[] }>('/templates/own')).items
+export const saveOwnTemplate = async (req: SaveOwnTemplateRequest): Promise<OwnTemplate> => (await send<{ template: OwnTemplate }>('/templates/own', req)).template
+export const updateOwnTemplate = async (id: string, b: { name?: string; description?: string; status?: TemplateStatus }): Promise<OwnTemplate> => (await send<{ template: OwnTemplate }>(`/templates/own/${enc(id)}`, b, 'PATCH')).template
+export const deleteOwnTemplate = (id: string): Promise<{ ok: true }> => send(`/templates/own/${enc(id)}`, undefined, 'DELETE')
+export const useOwnTemplate = (id: string, name?: string): Promise<UseOwnTemplateResult> => send(`/templates/own/${enc(id)}/use`, name ? { name } : {})
+export const setBuiltinStatus = (id: string, status: TemplateStatus): Promise<{ id: string; status: TemplateStatus }> => send(`/templates/${enc(id)}/status`, { status }, 'PUT')

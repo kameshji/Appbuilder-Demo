@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { ChevronDown, ChevronRight, FileUp, HardDrive, Lock, Plus, Table2, Wand2, X } from 'lucide-react'
+import { ChevronDown, ChevronRight, FileUp, HardDrive, LayoutTemplate, Lock, Plus, Table2, Wand2, X } from 'lucide-react'
+import { useSaveAsTemplate } from '@/templates/OwnTemplateDialogs'
 import { SYSTEM_GROUP_LABELS } from '@/platform/system-tables'
 import { platform, usePlatform, type ColumnDef, type ColumnType, type TableDef } from '@/platform'
 import { go } from '@/router'
@@ -203,6 +204,7 @@ export function Tables() {
   const [dlg, setDlg] = useState<'new' | 'csv' | 'app' | null>(null)
   const close = (o: boolean) => { if (!o) setDlg(null) }
   const caps = useCaps()
+  const saveTpl = useSaveAsTemplate()
   // core data model: system tables are listed apart, grouped (they exist in every environment)
   const list = tables.filter((t) => !t.system && matches(q, t.displayName, t.name, t.description))
   const system = tables.filter((t) => t.system && matches(q, t.displayName, t.name, t.description))
@@ -236,6 +238,7 @@ export function Tables() {
                 <th className="px-4 py-2.5 text-right">Columns</th>
                 <th className="px-4 py-2.5 text-right">Rows</th>
                 <th className="px-4 py-2.5">Modified</th>
+                {saveTpl.available && caps.isMaker && <th className="w-10 px-2 py-2.5"><span className="sr-only">Actions</span></th>}
               </tr>
             </thead>
             <tbody>
@@ -262,6 +265,12 @@ export function Tables() {
                   <td className="px-4 py-2.5 text-right tabular-nums">{t.columns.filter((c) => !c.system).length}</td>
                   <td className="px-4 py-2.5 text-right tabular-nums"><RowCount t={t} /></td>
                   <td className="px-4 py-2.5 text-muted-foreground">{fmtDate(t.modifiedOn)}</td>
+                  {saveTpl.available && caps.isMaker && (
+                    <td className="px-2 py-2.5 text-right">
+                      <Button variant="ghost" size="icon-sm" aria-label={`Save ${t.displayName} as template`} title="Save as template" data-testid={`table-save-template-${t.id}`}
+                        onClick={(e) => { e.stopPropagation(); saveTpl.open('table', t.id, t.displayName) }} onKeyDown={(e) => e.stopPropagation()}><LayoutTemplate /></Button>
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
@@ -269,6 +278,7 @@ export function Tables() {
         </Panel>
       )}
       {system.length > 0 && <SystemTables tables={system} open={!!q} />}
+      {saveTpl.dialog}
       <NewTableDialog open={dlg === 'new'} onOpenChange={close} />
       <CsvNewTableDialog open={dlg === 'csv'} onOpenChange={close} />
       <AutoAppDialog open={dlg === 'app'} onOpenChange={close} multi />

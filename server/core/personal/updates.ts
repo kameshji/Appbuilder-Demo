@@ -19,6 +19,7 @@
  *   GET  /api/v1/personal/updates            administrators: what is installed, what is offered and why, the download
  *   POST /api/v1/personal/updates/check      ask the host now
  *   POST /api/v1/personal/updates/download   start the download of the offered version (the page asks GET for progress)
+ *   GET  /api/v1/personal/android-app        the download address of the phone app (its signed notice in <update address>/android)
  *
  * The user's data is not part of an update and stays where it is (<user data>/workspace, pgdata, licence).
  */
@@ -34,6 +35,7 @@ import { checkSignature, compareVersions, keyIdOf, publicKeyFromText, readTruste
 import { extractZip } from '../update/zip.ts'
 import { personalFor, type Edition } from './edition.ts'
 import { personalMode } from './mode.ts'
+import { qrSvg } from '../identity/qr.ts'
 
 export const PRODUCT = 'appbuilder-personal'
 export const PLATFORM = 'win32-x64'
@@ -321,6 +323,69 @@ export function startUpdates(services: CoreServices, o: StartUpdatesOptions = {}
   return () => { clearTimeout(first); if (r.timer) clearInterval(r.timer) }
 }
 
+/** the phone app (Android): its release notice lies next to the desktop one, in <update address>/android (release-android.mjs) */
+export const ANDROID_PRODUCT = 'appbuilder-personal-android'
+export interface AndroidAppView {
+  /** where the phone can download the newest phone app, when this copy knows it */
+  url: string | null
+  version: string | null
+  size: number | null
+  /** a QR code of the address, for the phone's camera */
+  qrSvg: string | null
+  /** why there is no address */
+  reason: string | null
+}
+
+/** the phone app's notice, when it is signed by a key of the installed copy and names an .apk; never throws */
+export function verifyAndroidManifest(raw: unknown, trusted: readonly TrustedKey[]): { ok: true; version: string; file: { name: string; size: number } } | { ok: false; error: string } {
+  const s = (raw && typeof raw === 'object' ? raw : {}) as Partial<SignedManifest>
+  if (s.alg !== 'ed25519' || typeof s.keyId !== 'string' || typeof s.manifest !== 'string' || typeof s.signature !== 'string' || s.manifest.length > MAX_MANIFEST_BYTES) return { ok: false, error: 'The phone app information is not readable.' }
+  const k = trusted.find((t) => t.id === s.keyId)
+  if (!k) return { ok: false, error: 'The phone app information is signed by a key this copy does not trust.' }
+  const bytes = Buffer.from(s.manifest, 'base64')
+  try {
+    const pub = publicKeyFromText(k.publicKey)
+    if (keyIdOf(pub) !== k.id || !verify(null, bytes, pub, Buffer.from(s.signature, 'base64'))) return { ok: false, error: 'The signature of the phone app information is not valid.' }
+    const m = JSON.parse(bytes.toString('utf8')) as Record<string, unknown>
+    const f = (m.file ?? {}) as Record<string, unknown>
+    if (m.v !== 1 || m.product !== ANDROID_PRODUCT || typeof m.version !== 'string' || !VERSION_RE.test(m.version)
+      || typeof f.name !== 'string' || !/^[A-Za-z0-9._-]{1,120}\.apk$/.test(f.name) || !Number.isInteger(f.size) || (f.size as number) <= 0) return { ok: false, error: 'The phone app information is not complete.' }
+    return { ok: true, version: m.version, file: { name: f.name, size: f.size as number } }
+  } catch {
+    return { ok: false, error: 'The phone app information is not readable.' }
+  }
+}
+
+const androidCache = new WeakMap<object, { at: number; view: AndroidAppView }>()
+const ANDROID_CACHE_MS = 3600_000
+
+/** the download address of the phone app (asked of the host at most once an hour) */
+export async function androidAppView(services: CoreServices): Promise<AndroidAppView> {
+  const r = runs.get(services)
+  const none = (reason: string): AndroidAppView => ({ url: null, version: null, size: null, qrSvg: null, reason })
+  if (!r?.settings.url || !r.settings.programDir || !installedVersion(r.settings.programDir)) return none('This copy has no address for the phone app. Use the link in your licence e-mail.')
+  const hit = androidCache.get(services)
+  if (hit && r.now() - hit.at < ANDROID_CACHE_MS && hit.view.url) return hit.view
+  const base = `${r.settings.url}/android`
+  let view: AndroidAppView
+  try {
+    const res = await r.fetch(`${base}/${MANIFEST_FILE}`, { redirect: 'error', signal: AbortSignal.timeout(15_000) })
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    const text = await res.text()
+    if (text.length > MAX_MANIFEST_BYTES * 2) throw new Error('too large')
+    const v = verifyAndroidManifest(JSON.parse(text) as unknown, readTrustedKeys(r.settings.programDir))
+    if (!v.ok) view = none(v.error)
+    else {
+      const url = `${base}/${v.file.name}`
+      view = { url, version: v.version, size: v.file.size, qrSvg: qrSvg(url, { label: 'Download address of the phone app' }), reason: null }
+    }
+  } catch (e) {
+    view = none(`The phone app information could not be fetched (${errText(e)}). Use the link in your licence e-mail.`)
+  }
+  androidCache.set(services, { at: r.now(), view })
+  return view
+}
+
 export function personalUpdateRoutes(router: Router, services: CoreServices): void {
   const opts = { auth: 'admin' as const, noEnvironment: true }
   const need = () => {
@@ -329,6 +394,7 @@ export function personalUpdateRoutes(router: Router, services: CoreServices): vo
     return r
   }
   router.add('GET', '/personal/updates', async () => { need(); return updatesView(services) }, opts)
+  router.add('GET', '/personal/android-app', async () => androidAppView(services), { auth: 'user' as const, noEnvironment: true })
   router.add('POST', '/personal/updates/check', async () => { need(); return checkForUpdate(services) }, opts)
   router.add('POST', '/personal/updates/download', async () => {
     const r = need()

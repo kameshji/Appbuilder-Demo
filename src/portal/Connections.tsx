@@ -12,12 +12,15 @@ import { Switch } from '@/components/ui/switch'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Spinner } from '@/components/ui/spinner'
 import { ConfirmDialog, Empty, Field, Panel, PageHeader, errMsg, useToast } from './kit'
-import { CONNECTOR_INFO, ConnectionFlags, connectorInfo } from './ConnectionBits'
+import { CONNECTOR_INFO, ConnectionFlags, PresetNote, PresetPicker, connectorInfo } from './ConnectionBits'
+import { findPreset, presetActionDef, presetSecretHeaders, urlFromKey, type ConnectorPreset } from './connectorPresets'
+import { actionsApi } from './actionsApi'
 import { WHATSAPP_DEFAULTS, WhatsappConnectionFields, whatsappSettingsOk } from './WhatsappConnectionFields'
 import { ConnectionDetail } from './ConnectionActions'
 import { PasswordInput } from './PasswordFields'
 import { goPortal, matches, useSearch } from './Shell'
 import { useCaps } from './security'
+import { SaveAsTemplateButton } from '@/templates/OwnTemplateDialogs'
 
 /** the connection the setup created (workspace/server.json or APPBUILDER_DB_*); the server refuses edits to it */
 const DEFAULT_CONNECTION_ID = 'conn_default'
@@ -93,11 +96,38 @@ function ConnectionDialog({ open, onOpenChange, connection, onSaved }: { open: b
   // P1-D: HTTP and Email connections (settings; secrets write-only)
   const [http, setHttp] = useState<Record<string, string>>({})
   const [hsec, setHsec] = useState<Record<string, string>>({})
+  // a new connection starts with "Start from a common service" (connectorPresets.ts); a preset only fills the form
+  const [step, setStep] = useState<'pick' | 'form'>('pick')
+  const [preset, setPreset] = useState<ConnectorPreset | null>(null)
+  const [presetKey, setPresetKey] = useState('') // a key that goes in the address or in a secret header
+  const [addActions, setAddActions] = useState(true)
   const fileRef = useRef<HTMLInputElement>(null)
   const editing = !!connection
 
+  const httpBlank = { authMode: 'none', apiKeyIn: 'header', verifyTls: 'true', allowPrivateNetwork: 'false', ...WHATSAPP_DEFAULTS }
+  const pickPreset = (p: ConnectorPreset) => {
+    setPreset(p)
+    setPresetKey('')
+    setAddActions(true)
+    setKind(p.connector)
+    setName(p.name)
+    // `preset` is kept in the settings so that editing shows the same key field again (a secret header, a key in the address)
+    setHttp({ ...httpBlank, ...p.settings, ...(p.connector === 'http' ? { preset: p.key } : {}) })
+    setHsec({})
+    setStep('form')
+  }
+  const setUrlKey = (v: string) => {
+    setPresetKey(v)
+    if (preset) setHttp((x) => ({ ...x, ...urlFromKey(preset, v) }))
+  }
+
   useEffect(() => {
     if (!open) return
+    setStep(connection ? 'form' : 'pick')
+    const was = connection?.connector === 'http' && connection.settings?.preset ? findPreset(connection.settings.preset) : undefined
+    setPreset(was && (was.secret.kind === 'header' || was.secret.kind === 'url') ? was : null)
+    setPresetKey('')
+    setAddActions(true)
     const s = connection?.settings ?? {}
     setKind(connection?.connector ?? 'postgres')
     setName(connection?.name ?? '')
@@ -153,10 +183,18 @@ function ConnectionDialog({ open, onOpenChange, connection, onSaved }: { open: b
         const settings: Record<string, string> = {}
         const keep = kind === 'whatsapp' ? ['phoneNumberId', 'businessAccountId', 'defaultCountryCode', 'apiVersion', 'sendingEnabled', 'inboundFlowId', 'perMinute', 'maxConcurrent'] : null
         for (const [k, v] of Object.entries(http)) if (typeof v === 'string' && v.trim() !== '' && (keep ? keep.includes(k) : !(k in WHATSAPP_DEFAULTS))) settings[k] = v.trim()
-        const parts = Object.fromEntries(Object.entries(hsec).filter(([, v]) => v))
+        const parts: Record<string, unknown> = Object.fromEntries(Object.entries(hsec).filter(([, v]) => v))
+        const secretHeaders = kind === 'http' ? presetSecretHeaders(preset, presetKey) : undefined
+        if (secretHeaders) parts.headers = secretHeaders
         const secret = (kind === 'http' || kind === 'whatsapp') && Object.keys(parts).length ? JSON.stringify(parts) : undefined
         if (connection) await platform.connections.update(connection.id, { name: name.trim(), settings, ...(secret ? { secret } : {}) })
         else saved = await platform.connections.create({ name: name.trim(), connector: kind, settings, ...(secret ? { secret } : {}) })
+        // the preset's ready actions (custom actions of the new HTTP connection); one that fails does not undo the connection
+        if (saved && kind === 'http' && preset?.actions?.length && addActions) {
+          const failed: string[] = []
+          for (const a of preset.actions) await actionsApi.saveCustom(saved.id, a.id, presetActionDef(a)).catch(() => failed.push(a.id))
+          if (failed.length) toast(`The connection was added, but these ready actions were not: ${failed.join(', ')}`, 'info')
+        }
       } else if (sqlKind) {
         const settings: Record<string, string> = { host: host.trim(), port: String(portNum), database: database.trim(), user: user.trim(), ssl: ssl ? 'true' : 'false' }
         if (kind === 'postgres') settings.schema = schema.trim() || 'public'
@@ -188,7 +226,12 @@ function ConnectionDialog({ open, onOpenChange, connection, onSaved }: { open: b
           <DialogDescription>Passwords and keys are write-only: they are encrypted on the server and never shown again.</DialogDescription>
         </DialogHeader>
         <form className="grid gap-4" autoComplete="off" onSubmit={(e) => { e.preventDefault(); if (valid && !busy) void run() }}>
-          {!editing && (
+          {!editing && step === 'pick' && <PresetPicker onPick={pickPreset} onBlank={() => { setPreset(null); setStep('form') }} />}
+          {!editing && step === 'form' && preset && <PresetNote preset={preset} hosts={kind === 'http' ? http.allowedHosts ?? '' : undefined} onChange={() => setStep('pick')} />}
+          {!editing && step === 'form' && !preset && (
+            <div><Button type="button" variant="ghost" size="xs" onClick={() => setStep('pick')} data-testid="preset-back">Start from a common service</Button></div>
+          )}
+          {!editing && step === 'form' && !preset && (
             <div role="radiogroup" aria-label="Connector" className="grid grid-cols-2 gap-2 sm:grid-cols-3">
               {KINDS.map((k) => {
                 const I = CONNECTOR_INFO[k.kind].icon
@@ -211,7 +254,7 @@ function ConnectionDialog({ open, onOpenChange, connection, onSaved }: { open: b
             </div>
           )}
 
-          {kind === 'files' ? (
+          {!editing && step === 'pick' ? null : kind === 'files' ? (
             <div className="grid gap-3 rounded-lg border border-border bg-muted/40 p-4 text-sm" data-testid="files-connection-info">
               <p>Data files are managed on their own page. Add a CSV, Excel or JSON file there and Appbuilder copies it into the workspace's files folder and creates one table per sheet. The original file is never changed.</p>
               <p className="text-xs text-muted-foreground">The files connection is device-only: it stays on this machine unless packaged in a solution.</p>
@@ -246,7 +289,13 @@ function ConnectionDialog({ open, onOpenChange, connection, onSaved }: { open: b
               )}
               {kind === 'http' && (
                 <div className="grid gap-3" data-testid="http-settings">
-                  <Field label="Base URL" htmlFor="http-base" hint="Paths of actions are relative to it."><Input id="http-base" value={http.baseUrl ?? ''} onChange={hs('baseUrl')} placeholder="https://api.example.com/v1" data-testid="http-base-url" /></Field>
+                  {preset?.secret.kind === 'url' && (
+                    <Field label={preset.secret.label} hint="Makes the base URL below. It is saved as a setting, not encrypted."><PasswordInput value={presetKey} onChange={setUrlKey} testId="preset-url-key" /></Field>
+                  )}
+                  {preset?.secret.kind === 'header' && (
+                    <Field label={preset.secret.label} hint={`Sent as the ${preset.secret.header} header${preset.secret.prefix.trim() ? `, after "${preset.secret.prefix.trim()}"` : ''}. Stored encrypted; never shown again.`}><PasswordInput value={presetKey} onChange={setPresetKey} testId="preset-header-key" /></Field>
+                  )}
+                  <Field label="Base URL" htmlFor="http-base" hint="Paths of actions are relative to it."><Input id="http-base" value={http.baseUrl ?? ''} onChange={hs('baseUrl')} placeholder={preset?.ownAddress ?? 'https://api.example.com/v1'} data-testid="http-base-url" /></Field>
                   <Field label="Allowed hosts" htmlFor="http-hosts" hint="Comma-separated host names (or *.example.com) this connection may call, also after redirects. Default: the host of the base URL."><Input id="http-hosts" value={http.allowedHosts ?? ''} onChange={hs('allowedHosts')} data-testid="http-allowed-hosts" /></Field>
                   <Field label="Authentication" htmlFor="http-auth"><select id="http-auth" className={selectCls} value={http.authMode ?? 'none'} onChange={hs('authMode')} data-testid="http-auth-mode">{AUTH_MODES.map((m) => <option key={m.v} value={m.v}>{m.l}</option>)}</select></Field>
                   {http.authMode === 'apiKey' && (
@@ -285,6 +334,12 @@ function ConnectionDialog({ open, onOpenChange, connection, onSaved }: { open: b
                     <span>Verify TLS certificates<span className="block text-xs text-muted-foreground">Turn off only for an internal service with a self-signed certificate.</span></span>
                     <Switch checked={http.verifyTls !== 'false'} onCheckedChange={(v) => setHttp((x) => ({ ...x, verifyTls: v ? 'true' : 'false' }))} aria-label="Verify TLS certificates" />
                   </label>
+                  {!editing && !!preset?.actions?.length && (
+                    <label className="flex items-start gap-2 text-sm">
+                      <Checkbox checked={addActions} onCheckedChange={(v) => setAddActions(v === true)} aria-label="Add ready actions" data-testid="preset-add-actions" />
+                      <span>Add ready actions<span className="block text-xs text-muted-foreground">{preset.actions.map((a) => a.title).join(', ')}. You can change or delete them later.</span></span>
+                    </label>
+                  )}
                 </div>
               )}
               {kind === 'whatsapp' && (
@@ -347,7 +402,7 @@ function ConnectionDialog({ open, onOpenChange, connection, onSaved }: { open: b
           )}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
-            {kind !== 'files' && <Button type="submit" disabled={busy || !valid} data-testid="connection-save">{busy && <Spinner />}{editing ? 'Save' : 'Add connection'}</Button>}
+            {kind !== 'files' && (editing || step === 'form') && <Button type="submit" disabled={busy || !valid} data-testid="connection-save">{busy && <Spinner />}{editing ? 'Save' : 'Add connection'}</Button>}
           </DialogFooter>
         </form>
       </DialogContent>
@@ -552,6 +607,7 @@ export function Connections() {
                           <div className="flex flex-wrap justify-end gap-1">
                             {!demo && !isFiles && <Button variant="outline" size="xs" onClick={() => void test(c)} disabled={r?.busy} data-testid={`test-${c.id}`}>{r?.busy ? <Spinner /> : <Play />} Test</Button>}
                             {!demo && !isFiles && <Button variant="outline" size="xs" onClick={() => setDetail(c)} data-testid={`details-${c.id}`}><Settings2 /> Details</Button>}
+                            {!demo && !isFiles && !c.isDefault && <SaveAsTemplateButton kind="connection" id={c.id} name={c.name} />}
                             {canBrowse && <Button variant="outline" size="xs" onClick={() => setBrowse(c)} data-testid={`browse-${c.id}`}><TableProperties /> Browse tables</Button>}
                             {canEdit && c.connector === 'postgres' && !c.isDefault && <Button variant="outline" size="xs" onClick={() => void makeDefault(c)} data-testid={`default-${c.id}`}><Star /> Set as default</Button>}
                             {isFiles && !demo && <Button variant="outline" size="xs" onClick={() => goPortal('datafiles')}><HardDrive /> Data files</Button>}

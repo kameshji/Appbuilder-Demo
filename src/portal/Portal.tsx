@@ -44,6 +44,7 @@ import { MyApps, useTabSync } from './UserMode'
 import { modeOfRoute, moduleByKey, type ShellMode } from './modules'
 import { DashboardsPage } from './dashboards/DashboardsPage'
 import { TemplatesPage } from '@/templates/TemplatesPage'
+import { MarketplacePage } from '@/templates/MarketplacePage'
 import { useCaps } from './security'
 import { readMode, useUserKey, useWorkspace, useWorkspaceKey, writeMode } from './workspace'
 
@@ -69,6 +70,7 @@ function DevPage({ route }: { route: PortalRoute }) {
     case 'printtemplates': return <PrintTemplatesPage />
     case 'printtemplate': return <PrintTemplatesPage id={route.id} />
     case 'templates': return <TemplatesPage />
+    case 'marketplace': return <MarketplacePage />
     default: return <Home />
   }
 }

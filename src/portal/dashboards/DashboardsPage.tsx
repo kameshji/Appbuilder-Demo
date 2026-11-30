@@ -10,7 +10,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from 'react'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Download, ExternalLink, Factory, GripVertical, KeyRound, LayoutDashboard, Mail, Minus, Pencil, Pin, PinOff, Plus, RefreshCw, Save, Settings2, Table2, Trash2, TriangleAlert, Users, X } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Download, ExternalLink, Factory, GripVertical, KeyRound, LayoutDashboard, LayoutTemplate, Mail, Minus, Pencil, Pin, PinOff, Plus, RefreshCw, Save, Settings2, Table2, Trash2, TriangleAlert, Users, X } from 'lucide-react'
 import { platform, usePlatform } from '@/platform'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -32,6 +32,7 @@ import type { ChartSpec, Scene, SeriesSpec } from '@/charts/geometry'
 import { VizView, exportCsv, exportPng, exportSvg, useBoxSize } from '@/controls/display/viz'
 import { ConfirmDialog, Empty, PageHeader, errMsg, useToast } from '../kit'
 import { useCaps } from '../security'
+import { useSaveAsTemplate } from '@/templates/OwnTemplateDialogs'
 import { dashboardsApi, DEFAULT_SETTINGS, MAX_PINS } from './api'
 import type { DashboardSettings, PinRef } from './api'
 import { ViewTokensSheet } from './ViewTokens'
@@ -150,6 +151,7 @@ function DashboardScreen({ id }: { id: string }) {
 function DashboardView({ info, settings, onSaved }: { info: DashboardInfo; settings: DashboardSettings; onSaved(i: DashboardInfo): void }) {
   const [def, setDef] = useState<DashboardDef>(info.def)
   const [editing, setEditing] = useState(false)
+  const saveTpl = useSaveAsTemplate()
   const [range, setRange] = useState<RangePreset>(info.def.range)
   const [filters, setFilters] = useState<Record<string, string>>({})
   const [cross, setCross] = useState<CrossFilter | null>(null)
@@ -275,6 +277,7 @@ function DashboardView({ info, settings, onSaved }: { info: DashboardInfo; setti
           {mode === 'server' && !editing && <Button variant="outline" size="sm" onClick={() => setPanel('snapshots')} aria-label="Email snapshots" title="Email this dashboard as a PDF on a schedule" data-testid="dashboard-snapshots"><Mail /><span className="hidden lg:inline"> Email</span></Button>}
           {mode === 'server' && info.canEdit && !editing && <Button variant="outline" size="sm" onClick={() => setPanel('tokens')} aria-label="TV and kiosk screens" title="View tokens: show this dashboard on a screen without signing in" data-testid="dashboard-tokens"><KeyRound /><span className="hidden lg:inline"> Screens</span></Button>}
           {info.canEdit && <Button variant="outline" size="sm" onClick={() => setShowRoles(true)} title={viewerSummary(roles, allRoles)} aria-label="Who can see this dashboard" data-testid="dashboard-viewers"><Users /><span className="hidden lg:inline"> Who can see this</span></Button>}
+          {saveTpl.available && !editing && <Button variant="outline" size="sm" onClick={() => saveTpl.open('dashboard', info.id, info.def.title || info.name)} aria-label="Save as template" title="Save as template" data-testid="dashboard-save-template"><LayoutTemplate /><span className="hidden lg:inline"> Save as template</span></Button>}
           {info.canEdit && !editing && <Button variant="outline" size="sm" onClick={() => setEditing(true)} data-testid="dashboard-edit"><Pencil /> Edit</Button>}
           {editing && <>
             <Button variant="outline" size="sm" onClick={() => setEditor({ tile: null })} data-testid="dashboard-add-tile"><Plus /> Add tile</Button>
@@ -319,6 +322,7 @@ function DashboardView({ info, settings, onSaved }: { info: DashboardInfo; setti
       {showRoles && <ViewerRolesDialog roles={allRoles} selected={roles} editing={editing} onChange={setRoles} onClose={() => setShowRoles(false)} />}
       {editor && <TileEditor def={def} tile={editor.tile} range={range} calendar={calendar} onClose={() => setEditor(null)} onApply={(d) => { setDef(d); setEditor(null) }}
         renderTile={(t, d) => <Tile tile={t} data={d} calendar={calendar} defaults={defaults} editing={false} selected={null} onEdit={() => {}} onPick={() => {}} />} />}
+      {saveTpl.dialog}
       <ConfirmDialog open={confirmDelete} onOpenChange={setConfirmDelete} title="Delete this dashboard?" description="The tiles and layout go; the data in the tables stays." confirmLabel="Delete" destructive onConfirm={remove} />
     </div>
   )

@@ -5,7 +5,8 @@
  * history with a visual diff, and who may run it.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Pause, Play, Plus, Power, PowerOff, Workflow } from 'lucide-react'
+import { LayoutTemplate, Pause, Play, Plus, Power, PowerOff, Workflow } from 'lucide-react'
+import { useSaveAsTemplate } from '@/templates/OwnTemplateDialogs'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Switch } from '@/components/ui/switch'
@@ -127,6 +128,7 @@ function FlowDetail({ flowId }: { flowId: string }) {
   const [canvasRun, setCanvasRun] = useState<string | null>(null)
   const load = useCallback(() => { flowsApi.get(flowId).then(setData).catch((e) => toast(errMsg(e), 'error')) }, [flowId, toast])
   useEffect(load, [load])
+  const saveTpl = useSaveAsTemplate()
   if (!data) return <p className="text-sm text-muted-foreground">Loading the flow...</p>
   const f = data.flow
   const open = (id: string) => { setOpenRun(id); setTab('runs') }
@@ -141,7 +143,9 @@ function FlowDetail({ flowId }: { flowId: string }) {
           {data.canEdit && (f.enabled
             ? <Button size="sm" variant="outline" onClick={() => flowsApi.enable(f.id, false).then(load).catch((e) => toast(errMsg(e), 'error'))}><PowerOff className="size-4" />Turn off</Button>
             : <Button size="sm" onClick={() => flowsApi.enable(f.id, true).then(load).catch((e) => toast(errMsg(e), 'error'))}><Power className="size-4" />Turn on</Button>)}
+          {saveTpl.available && <Button size="sm" variant="outline" onClick={() => saveTpl.open('flow', f.id, f.name)} data-testid="flow-save-template"><LayoutTemplate className="size-4" />Save as template</Button>}
         </>} />
+      {saveTpl.dialog}
       {data.canRun && f.enabled && <Panel className="mb-3 p-3"><RunNow flow={f} onStarted={open} /></Panel>}
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList>

@@ -418,6 +418,45 @@ body; OpenAPI), `bodyTemplate`, `expectStatus`, `outputPath` (return part of the
 inferred from it). `checkCustomAction` validates them (schemas with `checkSchema`, placeholders must be inputs). They
 return the response body (or the `outputPath` part), not the status envelope.
 
+### Common services (connection presets)
+
+A new connection starts with **Start from a common service**: a searchable grid by category (AI, Messaging and SMS,
+Email, Payments, Productivity, Developer, CRM and stores, Storage) and **Blank connection** (the old type picker). The list
+is `src/portal/connectorPresets.ts`: plain data with no React imports, so the server and tests read it too. Picking a
+preset only fills the form (type, name, settings); every field stays visible and editable, and the person pastes their
+own key. Pieces: `PresetPicker` and `PresetNote` (`ConnectionBits.tsx`), the dialog in `Connections.tsx`.
+
+A preset has `key`, `name`, `category`, `description`, `connector` (`http`, `email`, `whatsapp` or `gsheets`), `settings`
+(never a secret), `ownAddress` (the shape of an address the person types, e.g. a Shopify store), `secret` (what to paste),
+`keyUrl` (where the service gives the key), `docsUrl`, `note` and optional ready `actions`. `secret.kind`:
+
+| kind | goes to |
+| --- | --- |
+| `apiKey`, `token`, `basic`, `oauth2cc` | the form's own secret fields (`authMode` apiKey / bearer / basic / oauth2cc) |
+| `header` | a secret header `prefix + key` in the sealed secret's `headers` (Zoho CRM `Zoho-oauthtoken`, Trello `OAuth`) |
+| `url` | the key is part of the address: `template` with `{key}` becomes `baseUrl`, a setting that is **not encrypted** (Slack, Teams and Discord webhooks, Telegram bot token); allowed hosts are narrowed to the pasted address's host when the preset's list covers it |
+| `serviceAccount`, `whatsapp` | the Google Sheets and WhatsApp connection types' own fields |
+| `relay` | nothing: SMTP presets (Gmail, Outlook, Zoho) make an Email connection, which sends through the install's mail relay; the note lists the host and port to set in Admin console > Email |
+| `none` | Ollama on this computer |
+
+HTTP presets keep `settings.preset = <key>`, so editing such a connection shows the same header or address key field.
+When the person keeps **Add ready actions** on, the dialog saves the preset's actions after the connection
+(`PUT /connections/:id/custom-actions/:action`, `presetActionDef`); one that fails is reported and does not undo the
+connection.
+
+Rules (tests: `src/portal/connectorPresets.test.ts`, and `server/core/actions/connector-presets.test.ts`, which runs every
+HTTP preset through `checkHttpSettings` and every ready action through `checkCustomAction`):
+
+- unique keys, a known connection type and category, https key and docs links, no secret values in settings;
+- base addresses use https, except Ollama on `http://127.0.0.1:11434`;
+- no preset sets `allowPrivateNetwork`: loopback stays refused until the person turns the switch on for that
+  connection (the Ollama note says so), and `APPBUILDER_OUTBOUND_PRIVATE=deny` refuses it anyway.
+
+Gaps of the HTTP connector the presets work around: ready actions send JSON bodies only, so Stripe, Twilio and Mailgun get
+read actions and their notes point to the built-in `request` action (it can send a form body); a custom action's path is
+never empty, so webhook presets have no ready action (the built-in `request` with an empty path posts to the address);
+there is no secret part of an address and no refresh-token sign-in (Zoho CRM and Dropbox tokens are short-lived).
+
 ### Outbound policy for actions
 
 `outbound.ts`, tested in `actions.test.ts` against local servers:

@@ -18,7 +18,7 @@ describe('Appbuilder Personal navigation', () => {
     expect(personalNav('free').map((g) => g.key)).toEqual(['work', 'build', 'device', 'help'])
     expect(keys('free')).toEqual([
       'home', 'tasks', 'notes', 'whiteboards', 'clipboard', 'browser', 'assistant',
-      'apps', 'tables', 'datamodel', 'flows', 'dashboards', 'printtemplates', 'templates',
+      'apps', 'tables', 'datamodel', 'flows', 'connections', 'dashboards', 'printtemplates', 'templates', 'marketplace',
       'phonesync', 'backups',
       'help',
     ])

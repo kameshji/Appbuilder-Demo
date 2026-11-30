@@ -4,7 +4,8 @@
  * boards and decides how many the licence allows.
  */
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { PenLine, Pencil, Plus, Trash2 } from 'lucide-react'
+import { LayoutTemplate, PenLine, Pencil, Plus, Trash2 } from 'lucide-react'
+import { useSaveAsTemplate } from '@/templates/OwnTemplateDialogs'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { idCall } from '../identityApi'
@@ -35,6 +36,7 @@ export function WhiteboardsPage() {
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
   const [renaming, setRenaming] = useState<{ board: BoardSummary; name: string } | null>(null)
+  const saveTpl = useSaveAsTemplate()
   const [removing, setRemoving] = useState<BoardSummary | null>(null)
 
   const load = useCallback(() => listBoards().then((l) => { setList(l); setError('') }, (e) => setError(errMsg(e))), [])
@@ -112,11 +114,13 @@ export function WhiteboardsPage() {
                 </span>
               </button>
               <Button variant="ghost" size="icon-sm" aria-label={`Rename ${b.name}`} title="Rename" onClick={() => setRenaming({ board: b, name: b.name })} data-testid="whiteboard-rename"><Pencil /></Button>
+              {saveTpl.available && <Button variant="ghost" size="icon-sm" aria-label={`Save ${b.name} as template`} title="Save as template" onClick={() => saveTpl.open('whiteboard', b.id, b.name)} data-testid="whiteboard-save-template"><LayoutTemplate /></Button>}
               <Button variant="ghost" size="icon-sm" aria-label={`Delete ${b.name}`} title="Delete" onClick={() => setRemoving(b)} data-testid="whiteboard-delete"><Trash2 /></Button>
             </li>
           ))}
         </ul>
       )}
+      {saveTpl.dialog}
       {renaming && (
         <form onSubmit={(e) => void rename(e)} className="mt-5 flex items-center gap-2 rounded-xl border border-border bg-card p-3" data-testid="whiteboard-rename-form">
           <span className="text-sm text-muted-foreground">New name</span>

@@ -6,7 +6,7 @@
  * and the local changes of every component kind on the upgrade screen.
  */
 import { useEffect, useMemo, useState } from 'react'
-import { AppWindow, Boxes, Eraser, Package, Workflow, CheckCircle2, LayoutTemplate, Network, PanelsTopLeft, RefreshCw, Search, ShieldAlert, ShieldCheck, Trash2, type LucideIcon } from 'lucide-react'
+import { AppWindow, Boxes, Eraser, Package, Pencil, Workflow, CheckCircle2, LayoutTemplate, Network, PanelsTopLeft, RefreshCw, Search, ShieldAlert, ShieldCheck, Trash2, type LucideIcon } from 'lucide-react'
 import { platform, usePlatform } from '@/platform'
 import { go } from '@/router'
 import { cn } from '@/lib/utils'
@@ -18,17 +18,19 @@ import { Spinner } from '@/components/ui/spinner'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { BackupRefusal, PlanView, isBackupRefusal, useConfirmable, useWideningConsent } from '@/portal/SolutionPlan'
 import { Empty, PageHeader, errMsg, fmtDate, useToast } from '@/portal/kit'
-import { KIND_LABEL, LOCAL_CHANGE_LABEL, TEMPLATE_KINDS, type TemplateDetail, type TemplateInstallRecord, type TemplateKind, type TemplateSummary, type UninstallItem, type UninstallPlan, type UpgradePlan } from './format'
-import { enableFlows, fetchCatalogue, fetchInstalled, fetchTemplate, planUninstall, planUpgrade, removeSample, uninstall, upgrade } from './api'
+import { KIND_LABEL, LOCAL_CHANGE_LABEL, TEMPLATE_KINDS, type TemplateDetail, type TemplateInstallRecord, type TemplateKind, type TemplateStatus, type TemplateSummary, type UninstallItem, type UninstallPlan, type UpgradePlan } from './format'
+import { OWN_KIND_LABEL, type OwnTemplate } from './own'
+import { deleteOwnTemplate, enableFlows, fetchCatalogue, fetchInstalled, fetchOwnTemplates, fetchTemplate, planUninstall, planUpgrade, removeSample, setBuiltinStatus, uninstall, updateOwnTemplate, upgrade } from './api'
 import { UseTemplateDialog } from './UseTemplateDialog'
+import { EditOwnTemplateDialog, StatusBadge, StatusSelect, UseOwnTemplateDialog } from './OwnTemplateDialogs'
 
-const KIND_ICON: Record<TemplateKind, LucideIcon> = { component: Boxes, screen: PanelsTopLeft, app: AppWindow, dataModel: Network, solution: Package }
+export const KIND_ICON: Record<TemplateKind, LucideIcon> = { component: Boxes, screen: PanelsTopLeft, app: AppWindow, dataModel: Network, solution: Package }
 const KIND_PLURAL: Record<TemplateKind, string> = { component: 'UI components', screen: 'Screens', app: 'Apps', dataModel: 'Data models', solution: 'Solutions' }
 
 /** the hash that opens an app in the Studio with a template's use dialog */
 export const studioWithTemplate = (appId: string, templateId: string): string => `#studio-${appId}?template=${encodeURIComponent(templateId)}`
 
-function OpenInStudioDialog({ template, onClose }: { template: TemplateSummary | null; onClose(): void }) {
+export function OpenInStudioDialog({ template, onClose }: { template: TemplateSummary | null; onClose(): void }) {
   const apps = usePlatform((s) => s.apps)
   const [appId, setAppId] = useState('')
   useEffect(() => { if (template) setAppId(apps[0]?.id ?? '') }, [template, apps])
@@ -286,7 +288,7 @@ function UpgradeDialog({ rec, onClose, onDone }: { rec: TemplateInstallRecord | 
   )
 }
 
-function Detail({ summary, onUse }: { summary: TemplateSummary; onUse(): void }) {
+function Detail({ summary, onUse, onStatus }: { summary: TemplateSummary; onUse(): void; onStatus(s: TemplateStatus): void }) {
   const [d, setD] = useState<TemplateDetail | null>(null)
   useEffect(() => { setD(null); void fetchTemplate(summary.id).then(setD, () => setD(null)) }, [summary.id])
   const Icon = KIND_ICON[summary.kind]
@@ -299,7 +301,12 @@ function Detail({ summary, onUse }: { summary: TemplateSummary; onUse(): void })
           <h2 className="text-lg font-semibold">{summary.name}</h2>
           <p className="text-xs text-muted-foreground">{KIND_LABEL[summary.kind]} template · v{summary.version}{summary.publisher ? ` · ${summary.publisher}` : ''} · needs Appbuilder {summary.minPlatformVersion} or newer</p>
         </div>
-        <Button onClick={onUse} disabled={!usable} data-testid="tpl-use"><LayoutTemplate /> Use</Button>
+        <Button onClick={onUse} disabled={!usable || (summary.status ?? 'published') !== 'published'} data-testid="tpl-use"><LayoutTemplate /> Use</Button>
+      </div>
+      <div className="flex items-center gap-2 text-xs text-muted-foreground">
+        <StatusBadge status={summary.status ?? 'published'} />
+        <StatusSelect value={summary.status ?? 'published'} onChange={onStatus} testId="tpl-builtin-status" />
+        {(summary.status ?? 'published') !== 'published' && <span>Publish it to use it and to show it in the Marketplace.</span>}
       </div>
       <p className="text-sm">{summary.description}</p>
       <div className={cn('flex items-start gap-1.5 text-xs', summary.integrity === 'damaged' ? 'text-destructive' : 'text-emerald-700 dark:text-emerald-300')} data-testid="tpl-integrity">
@@ -322,9 +329,96 @@ function Detail({ summary, onUse }: { summary: TemplateSummary; onUse(): void })
   )
 }
 
+/** the person's own templates: status badge and selector, edit, delete, use (published only) */
+function MineSection({ items, onChanged }: { items: OwnTemplate[] | null; onChanged(): void }) {
+  const { toast, fail } = useToast()
+  const [q, setQ] = useState('')
+  const [edit, setEdit] = useState<OwnTemplate | null>(null)
+  const [use, setUse] = useState<OwnTemplate | null>(null)
+  const [del, setDel] = useState<OwnTemplate | null>(null)
+  const [busy, setBusy] = useState(false)
+  const shown = (items ?? []).filter((t) => !q.trim() || `${t.name} ${t.description} ${OWN_KIND_LABEL[t.kind]}`.toLowerCase().includes(q.trim().toLowerCase()))
+  const setStatus = async (t: OwnTemplate, status: TemplateStatus) => {
+    try {
+      await updateOwnTemplate(t.id, { status })
+      onChanged()
+    } catch (e) {
+      fail(e)
+    }
+  }
+  const remove = async () => {
+    if (!del) return
+    setBusy(true)
+    try {
+      await deleteOwnTemplate(del.id)
+      toast(`Deleted the template "${del.name}"`, 'success')
+      setDel(null)
+      onChanged()
+    } catch (e) {
+      fail(e)
+    } finally {
+      setBusy(false)
+    }
+  }
+  if (!items) return <div className="grid place-items-center py-10"><Spinner /></div>
+  return (
+    <div className="grid gap-3" data-testid="tpl-mine">
+      {items.length === 0 ? (
+        <Empty icon={LayoutTemplate} title="No templates of your own yet" description="Open the menu of an app, table, automation, dashboard, print template, whiteboard, note or connection and choose Save as template." />
+      ) : (
+        <>
+          <div className="relative w-72">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+            <Input className="h-8 pl-8" placeholder="Search your templates" value={q} onChange={(e) => setQ(e.target.value)} data-testid="tpl-mine-search" />
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            {shown.length === 0 && <p className="text-sm text-muted-foreground">No template matches.</p>}
+            {shown.map((t) => (
+              <div key={t.id} className="grid content-start gap-2 rounded-lg border border-border bg-card p-3" data-testid={`tpl-own-${t.id}`} data-status={t.status}>
+                <div className="flex items-start gap-2">
+                  <LayoutTemplate className="mt-0.5 size-4 text-primary" />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-medium">{t.name}</p>
+                    <p className="text-xs text-muted-foreground">{OWN_KIND_LABEL[t.kind]} · {fmtDate(t.modifiedOn)}</p>
+                  </div>
+                  <StatusBadge status={t.status} />
+                </div>
+                {t.description && <p className="line-clamp-2 text-xs text-muted-foreground">{t.description}</p>}
+                <ul className="text-xs text-muted-foreground">{t.contains.map((c) => <li key={c} className="truncate">{c}</li>)}</ul>
+                <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                  <StatusSelect value={t.status} onChange={(st) => void setStatus(t, st)} testId={`tpl-own-status-${t.id}`} />
+                  <Button size="xs" variant="ghost" onClick={() => setEdit(t)} data-testid={`tpl-own-edit-${t.id}`}><Pencil /> Edit</Button>
+                  <Button size="xs" variant="ghost" onClick={() => setDel(t)} data-testid={`tpl-own-delete-${t.id}`}><Trash2 /> Delete</Button>
+                  <Button size="xs" className="ml-auto" disabled={t.status !== 'published'} title={t.status === 'published' ? undefined : 'Publish it first'} onClick={() => setUse(t)} data-testid={`tpl-own-use-${t.id}`}><LayoutTemplate /> Use</Button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+      <EditOwnTemplateDialog template={edit} onClose={() => setEdit(null)} onDone={() => { setEdit(null); onChanged() }} />
+      <UseOwnTemplateDialog template={use} onClose={() => setUse(null)} />
+      <Dialog open={!!del} onOpenChange={(o) => !o && !busy && setDel(null)}>
+        <DialogContent data-testid="tpl-own-delete-dialog">
+          <DialogHeader>
+            <DialogTitle>Delete the template "{del?.name}"?</DialogTitle>
+            <DialogDescription>Only the template goes. The asset it was made from and the copies made from it stay.</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDel(null)} disabled={busy}>Cancel</Button>
+            <Button variant="destructive" onClick={() => void remove()} disabled={busy} data-testid="tpl-own-delete-go">{busy ? <Spinner /> : <Trash2 />} Delete</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  )
+}
+
 export function TemplatesPage() {
   const { fail } = useToast()
   const mode = usePlatform((s) => s.mode)
+  const [tab, setTab] = useState<'mine' | 'builtin'>('mine')
+  const [mine, setMine] = useState<OwnTemplate[] | null>(null)
   const [items, setItems] = useState<TemplateSummary[] | null>(null)
   const [installed, setInstalled] = useState<TemplateInstallRecord[]>([])
   const [kind, setKind] = useState<TemplateKind | 'all'>('all')
@@ -337,9 +431,11 @@ export function TemplatesPage() {
   const [smp, setSmp] = useState<TemplateInstallRecord | null>(null)
   const [flw, setFlw] = useState<TemplateInstallRecord | null>(null)
   const isAdmin = usePlatform((s) => !!s.session?.privileges.isAdmin)
+  const loadMine = () => { void fetchOwnTemplates().then(setMine, (e) => { setMine([]); fail(e) }) }
   const load = () => {
     void fetchCatalogue().then((l) => { setItems(l); setSel((s) => s ?? l[0]?.id ?? null) }, (e) => { setItems([]); fail(e) })
     void fetchInstalled().then(setInstalled, () => setInstalled([]))
+    loadMine()
   }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { if (mode === 'server') load() }, [mode])
@@ -347,9 +443,23 @@ export function TemplatesPage() {
   const current = (items ?? []).find((t) => t.id === sel) ?? null
   if (mode !== 'server') return <Empty icon={LayoutTemplate} title="Templates need the server" description="The catalogue installs into an environment on the server; it is not available in the demo." />
   const startUse = (t: TemplateSummary) => (t.kind === 'component' || t.kind === 'screen' ? setInStudio(t) : setUse(t.id))
+  const setStatus = async (t: TemplateSummary, status: TemplateStatus) => {
+    try {
+      await setBuiltinStatus(t.id, status)
+      setItems((l) => (l ?? []).map((x) => (x.id === t.id ? { ...x, status } : x)))
+    } catch (e) {
+      fail(e)
+    }
+  }
   return (
     <div className="grid gap-4 p-6" data-testid="templates-page">
-      <PageHeader title="Templates" icon={LayoutTemplate} subtitle="Ready-made UI components, screens, apps, data models and solutions. Using one never overwrites anything you have; install in a sandbox first, then Deploy." />
+      <PageHeader title="Templates" icon={LayoutTemplate} subtitle="Your own templates and the built-in ones. Each has a status: only published templates can be used and show in the Marketplace." />
+      <div className="flex gap-1.5" role="tablist">
+        <Button size="sm" role="tab" aria-selected={tab === 'mine'} variant={tab === 'mine' ? 'default' : 'outline'} onClick={() => setTab('mine')} data-testid="tpl-tab-mine">Mine{mine ? ` (${mine.length})` : ''}</Button>
+        <Button size="sm" role="tab" aria-selected={tab === 'builtin'} variant={tab === 'builtin' ? 'default' : 'outline'} onClick={() => setTab('builtin')} data-testid="tpl-tab-builtin">Built in{items ? ` (${items.length})` : ''}</Button>
+      </div>
+      {tab === 'mine' ? <MineSection items={mine} onChanged={loadMine} /> : (
+      <>
       <div className="flex flex-wrap items-center gap-2">
         {(['all', ...TEMPLATE_KINDS] as const).map((k) => (
           <Button key={k} size="sm" variant={kind === k ? 'default' : 'outline'} onClick={() => setKind(k)} data-testid={`tpl-kind-${k}`}>{k === 'all' ? 'All' : KIND_PLURAL[k]}</Button>
@@ -366,16 +476,16 @@ export function TemplatesPage() {
             {shown.map((t) => {
               const Icon = KIND_ICON[t.kind]
               return (
-                <button key={t.id} type="button" onClick={() => setSel(t.id)} data-testid={`tpl-card-${t.id}`}
+                <button key={t.id} type="button" onClick={() => setSel(t.id)} data-testid={`tpl-card-${t.id}`} data-status={t.status ?? 'published'}
                   className={cn('grid gap-1 rounded-lg border p-3 text-left transition-colors hover:border-primary/50', sel === t.id ? 'border-primary bg-primary/5' : 'border-border bg-card')}>
-                  <span className="flex items-center gap-2"><Icon className="size-4 text-primary" /><span className="font-medium">{t.name}</span><Badge variant="outline" className="ml-auto">{KIND_LABEL[t.kind]}</Badge></span>
+                  <span className="flex items-center gap-2"><Icon className="size-4 text-primary" /><span className="font-medium">{t.name}</span><span className="ml-auto flex gap-1"><StatusBadge status={t.status ?? 'published'} /><Badge variant="outline">{KIND_LABEL[t.kind]}</Badge></span></span>
                   <span className="line-clamp-2 text-xs text-muted-foreground">{t.description}</span>
                   {t.integrity === 'damaged' && <span className="text-xs text-destructive">Damaged: cannot be used</span>}
                 </button>
               )
             })}
           </div>
-          {current ? <Detail summary={current} onUse={() => startUse(current)} /> : <div />}
+          {current ? <Detail summary={current} onUse={() => startUse(current)} onStatus={(st) => void setStatus(current, st)} /> : <div />}
         </div>
       )}
       <div className="grid gap-2" data-testid="tpl-installed">
@@ -405,6 +515,8 @@ export function TemplatesPage() {
           </div>
         )}
       </div>
+      </>
+      )}
       <UseTemplateDialog open={!!use} onOpenChange={(o) => !o && setUse(null)} templateId={use} onInstalled={() => load()} />
       <OpenInStudioDialog template={inStudio} onClose={() => setInStudio(null)} />
       <UninstallDialog rec={unin} onClose={() => setUnin(null)} onDone={() => { setUnin(null); load() }} />

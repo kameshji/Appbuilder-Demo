@@ -6,8 +6,8 @@
  * Presentation only: what a person may do is decided on the server (the edition gate: server/core/personal/edition.ts).
  */
 import {
-  Archive, Bot, CheckSquare, ClipboardList, Cloud, Globe, Home, LayoutDashboard, LayoutGrid, LayoutTemplate, Network, PenLine, Printer,
-  LifeBuoy, Smartphone, StickyNote, Table2, Workflow, type LucideIcon,
+  Archive, Bot, Cable, CheckSquare, ClipboardList, Cloud, Globe, Home, LayoutDashboard, LayoutGrid, LayoutTemplate, Network, PenLine, Printer,
+  LifeBuoy, Smartphone, Store, StickyNote, Table2, Workflow, type LucideIcon,
 } from 'lucide-react'
 import type { Route } from '@/router'
 import { moduleByKey } from '../modules'
@@ -51,9 +51,11 @@ const GROUPS: PersonalNavGroup[] = [
       { key: 'tables', label: 'Tables', icon: Table2, route: { page: 'tables' }, active: 'tables' },
       { key: 'datamodel', label: 'Data model', icon: Network, route: { page: 'datamodel' }, active: 'datamodel' },
       { key: 'flows', label: 'Automations', icon: Workflow, route: { page: 'flows' }, active: 'flows' },
+      { key: 'connections', label: 'Connections', icon: Cable, route: { page: 'connections' }, active: 'connections' },
       { key: 'dashboards', label: 'Dashboards', icon: LayoutDashboard, route: { page: 'u', id: 'dashboards' }, active: 'dashboards' },
       { key: 'printtemplates', label: 'Print templates', icon: Printer, route: { page: 'printtemplates' }, active: 'printtemplates' },
       { key: 'templates', label: 'Templates', icon: LayoutTemplate, route: { page: 'templates' }, active: 'templates' },
+      { key: 'marketplace', label: 'Marketplace', icon: Store, route: { page: 'marketplace' }, active: 'marketplace' },
     ],
   },
   {
@@ -80,4 +82,4 @@ export function personalNav(edition: Edition, device = false): PersonalNavGroup[
 }
 
 /** entries of the suite that Appbuilder Personal does not list (they stay reachable by address; the server decides access) */
-export const PERSONAL_HIDDEN = ['roles', 'solutions', 'connections', 'datafiles', 'approvals', 'accounts', 'reports', 'mentions', 'chat', 'agents', 'sites', 'files', 'documents', 'mail'] as const
+export const PERSONAL_HIDDEN = ['roles', 'solutions', 'datafiles', 'approvals', 'accounts', 'reports', 'mentions', 'chat', 'agents', 'sites', 'files', 'documents', 'mail'] as const

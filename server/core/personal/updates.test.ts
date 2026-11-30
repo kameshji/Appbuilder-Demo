@@ -13,7 +13,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { CoreServices } from '../services.ts'
 import { trustedKeyEntry } from '../update/release.ts'
 import { buildRelease } from './release-build.ts'
-import { checkForUpdate, entitledTo, manifestBytes, startUpdates, updatesView, verifyManifest, type Entitlement, type UpdateManifest } from './updates.ts'
+import { androidAppView, checkForUpdate, entitledTo, manifestBytes, startUpdates, updatesView, verifyManifest, type Entitlement, type UpdateManifest } from './updates.ts'
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ab-updates-'))
 const keyPair = () => {
@@ -168,5 +168,24 @@ describe('Appbuilder Personal desktop updates', () => {
     const plain = {} as CoreServices
     startUpdates(plain, { env: { APPBUILDER_PRODUCT: 'personal', APPBUILDER_UPDATE_URL: 'http://example.com', APPBUILDER_PROGRAM_DIR: installed, APPBUILDER_UPDATES_DIR: updates }, entitlement: () => ent() })
     expect(updatesView(plain)).toMatchObject({ available: false, unavailable: expect.stringMatching(/no address/) })
+  })
+
+  it('the phone page gets the phone app address from its signed notice (and nothing from a stranger)', async () => {
+    const notice = (pem: string, keyId: string, m: object) => {
+      const bytes = Buffer.from(JSON.stringify(m))
+      return Buffer.from(JSON.stringify({ alg: 'ed25519', keyId, manifest: bytes.toString('base64'), signature: sign(null, bytes, createPrivateKey(pem)).toString('base64') }))
+    }
+    const m = { v: 1, product: 'appbuilder-personal-android', platform: 'android', version: '1.2.0', versionCode: 4, file: { name: 'pa-studio-1.2.0.apk', size: 5_000_000, sha256: 'a'.repeat(64) } }
+    served.set('/android/latest.json', notice(owner.pem, owner.entry.id, m))
+    const a = await androidAppView(start())
+    expect(a).toMatchObject({ url: `${base}/android/pa-studio-1.2.0.apk`, version: '1.2.0', size: 5_000_000, reason: null })
+    expect(a.qrSvg).toMatch(/^<svg/)
+    served.set('/android/latest.json', notice(stranger.pem, stranger.entry.id, m))
+    expect(await androidAppView(start())).toMatchObject({ url: null, reason: expect.stringMatching(/does not trust/) })
+    served.set('/android/latest.json', notice(owner.pem, owner.entry.id, { ...m, file: { ...m.file, name: 'evil.exe' } }))
+    expect(await androidAppView(start())).toMatchObject({ url: null, reason: expect.stringMatching(/not complete/) })
+    served.delete('/android/latest.json')
+    expect(await androidAppView(start())).toMatchObject({ url: null, reason: expect.stringMatching(/could not be fetched/) })
+    expect(await androidAppView({} as CoreServices)).toMatchObject({ url: null, reason: expect.stringMatching(/licence e-mail/) })
   })
 })

@@ -15,10 +15,21 @@
  *   POST /templates/installed/:iid/upgrade            { confirm, choices?, proceedWithoutBackup?, acceptWidening? (required when the plan lists `widens`) }
  *   POST /templates/installed/:iid/flows              format 2: { enable: [flow ids] } "Switch on these flows" (administrators)
  *   POST /templates/installed/:iid/sample/remove      format 2: "Remove sample data" (exactly the SAMPLE rows this install added)
+ *   PUT  /templates/:id/status                        { status: draft | published | inactive } of a built-in template
+ *
+ * Own templates (own.ts):
+ *   GET    /templates/own                             the templates made here from assets
+ *   POST   /templates/own                             { kind, sourceId, name, description?, status? (default draft) }
+ *   PATCH  /templates/own/:id                         { name?, description?, status? }
+ *   DELETE /templates/own/:id
+ *   POST   /templates/own/:id/use                     { name? }: a copy of the asset (published templates only)
+ *
+ * Only a published template can be planned, installed or used: 409 otherwise.
  */
 import type { Ctx, Router, Services } from '../contracts.ts'
 import { HttpError } from '../contracts.ts'
 import type { SlotBinding, TemplateUseRequest } from '../../../src/templates/format.ts'
+import { assertBuiltinPublished, builtinStatuses, deleteOwn, listOwn, saveOwn, setBuiltinStatus, updateOwn, useOwn } from './own.ts'
 import { describeTemplate, enableInstallFlows, installTemplate, listCatalogue, listInstalls, planTemplate, planUninstall, planUpgrade, removeSampleData, uninstallTemplate, upgradeTemplate } from './service.ts'
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
@@ -70,11 +81,27 @@ const choicesOf = (v: unknown): Record<string, 'keep' | 'replace'> => {
 }
 
 export function templateRoutes(router: Router, s: Services): void {
-  router.add('GET', '/api/v1/templates', async () => ({ items: listCatalogue() }), { auth: 'maker' })
+  // own templates first: /templates/own is not a template id
+  router.add('GET', '/api/v1/templates/own', async () => ({ items: await listOwn(s) }), { auth: 'maker' })
+  router.add('POST', '/api/v1/templates/own', async (ctx) => ({ template: await saveOwn(s, ctx, body(ctx)) }), { auth: 'maker' })
+  router.add('PATCH', '/api/v1/templates/own/:id', async (ctx) => ({ template: await updateOwn(s, ctx, ctx.params.id, body(ctx)) }), { auth: 'maker' })
+  router.add('DELETE', '/api/v1/templates/own/:id', async (ctx) => deleteOwn(s, ctx, ctx.params.id), { auth: 'maker' })
+  router.add('POST', '/api/v1/templates/own/:id/use', async (ctx) => useOwn(s, ctx, ctx.params.id, body(ctx)), { auth: 'maker', design: true })
+  router.add('GET', '/api/v1/templates', async () => {
+    const st = await builtinStatuses(s)
+    return { items: listCatalogue().map((t) => ({ ...t, status: st.get(t.id) ?? 'published' })) }
+  }, { auth: 'maker' })
+  router.add('PUT', '/api/v1/templates/:id/status', async (ctx) => setBuiltinStatus(s, ctx, ctx.params.id, body(ctx).status), { auth: 'maker' })
   router.add('GET', '/api/v1/templates/installed', async () => ({ items: await listInstalls(s) }), { auth: 'maker' })
   router.add('GET', '/api/v1/templates/:id', async (ctx) => describeTemplate(s, ctx.params.id), { auth: 'maker' })
-  router.add('POST', '/api/v1/templates/:id/plan', async (ctx) => (await planTemplate(s, ctx, ctx.params.id, readUseRequest(body(ctx)))).response, { auth: 'maker' })
-  router.add('POST', '/api/v1/templates/:id/install', async (ctx) => installTemplate(s, ctx, ctx.params.id, readUseRequest(body(ctx))), { auth: 'maker', design: true })
+  router.add('POST', '/api/v1/templates/:id/plan', async (ctx) => {
+    await assertBuiltinPublished(s, ctx.params.id)
+    return (await planTemplate(s, ctx, ctx.params.id, readUseRequest(body(ctx)))).response
+  }, { auth: 'maker' })
+  router.add('POST', '/api/v1/templates/:id/install', async (ctx) => {
+    await assertBuiltinPublished(s, ctx.params.id)
+    return installTemplate(s, ctx, ctx.params.id, readUseRequest(body(ctx)))
+  }, { auth: 'maker', design: true })
   router.add('POST', '/api/v1/templates/installed/:iid/uninstall/plan', async (ctx) => planUninstall(s, ctx, ctx.params.iid, body(ctx).deleteTables === true), { auth: 'maker' })
   router.add('POST', '/api/v1/templates/installed/:iid/uninstall', async (ctx) => {
     const b = body(ctx)

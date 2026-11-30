@@ -7,8 +7,9 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  ArrowLeft, Download, FileText, Loader2, Paperclip, Pin, PinOff, Plus, Printer, Search, Share2, StickyNote, Trash2, UsersRound, WifiOff, X,
+  ArrowLeft, Download, FileText, LayoutTemplate, Loader2, Paperclip, Pin, PinOff, Plus, Printer, Search, Share2, StickyNote, Trash2, UsersRound, WifiOff, X,
 } from 'lucide-react'
+import { useSaveAsTemplate } from '@/templates/OwnTemplateDialogs'
 import { platform, usePlatform, type AttachmentRef } from '@/platform'
 import type { PersonOption } from '@/platform/collab-api'
 import type { ChatCardView } from '@/platform/chat-protocol'
@@ -218,6 +219,7 @@ function NotePanel({ id, me, phone, online, onBack, onChanged, onDeleted }: { id
   const [shareOpen, setShareOpen] = useState(false)
   const [askShare, setAskShare] = useState<{ p: PersonOption; done(ok: boolean): void } | null>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const saveTpl = useSaveAsTemplate()
   const [epoch, setEpoch] = useState(0)
   const auto = useRef<Autosave | null>(null)
   const editor = useRef<NoteEditorHandle>(null)
@@ -368,6 +370,8 @@ function NotePanel({ id, me, phone, online, onBack, onChanged, onDeleted }: { id
           onClick={() => notesApi.pin(id, !d.pinned).then((r) => { setD({ ...d, pinned: r.pinned }); onChanged() }).catch((e) => toast(errMsg(e), 'error'))}>{d.pinned ? <PinOff /> : <Pin />}</Button>
         {d.isOwner && <Button variant="ghost" size="sm" className="h-11 md:h-8" onClick={() => setShareOpen(true)} data-testid="note-share"><Share2 />Share{d.shares.length ? ` (${d.shares.length})` : ''}</Button>}
         <Button variant="ghost" size="icon-sm" className="size-11 md:size-8" aria-label="Print or save as PDF" title="Print or save as PDF" onClick={() => window.print()} data-testid="note-print"><Printer /></Button>
+        {saveTpl.available && online && <Button variant="ghost" size="icon-sm" className="size-11 md:size-8" aria-label="Save as template" title="Save as template" data-testid="note-save-template"
+          onClick={() => { void Promise.resolve(auto.current?.flush()).catch(() => undefined).then(() => saveTpl.open('note', id, subject || 'Note')) }}><LayoutTemplate /></Button>}
         {d.isOwner && <Button variant="ghost" size="icon-sm" className="size-11 md:size-8" aria-label="Delete the note" title="Delete" onClick={() => setConfirmDelete(true)} data-testid="note-delete"><Trash2 /></Button>}
       </div>
       <div className="flex min-h-0 flex-1 flex-col">
@@ -423,6 +427,7 @@ function NotePanel({ id, me, phone, online, onBack, onChanged, onDeleted }: { id
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      {saveTpl.dialog}
       <ConfirmDialog open={confirmDelete} onOpenChange={setConfirmDelete} title="Delete this note?" description="The note, its files and who it is shared with are deleted for everyone who can open it."
         onConfirm={async () => { try { auto.current?.stop(); await notesApi.remove(id); onDeleted() } catch (e) { toast(errMsg(e), 'error') } }} />
     </section>

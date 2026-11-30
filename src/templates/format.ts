@@ -271,7 +271,14 @@ export interface TemplateSummary {
   contains: string[]
   /** what it needs, in words */
   needs: string[]
+  /** draft, published (the default) or inactive: only published templates can be used (docs/dev/templates.md "Status") */
+  status?: TemplateStatus
 }
+
+/** the status of every template, built in or own: only a published one can be used */
+export type TemplateStatus = 'draft' | 'published' | 'inactive'
+export const TEMPLATE_STATUSES: TemplateStatus[] = ['draft', 'published', 'inactive']
+export const STATUS_LABEL: Record<TemplateStatus, string> = { draft: 'Draft', published: 'Published', inactive: 'Inactive' }
 
 export interface TemplateDetail extends TemplateSummary {
   slots: TemplateSlot[]

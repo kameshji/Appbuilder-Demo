@@ -25,6 +25,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { cn } from '@/lib/utils'
 import { go } from '@/router'
 import { ConfirmDialog, Empty, Field, PageHeader, Panel, TextDialog, fmtRelative, useToast } from '@/portal/kit'
+import { useSaveAsTemplate } from '@/templates/OwnTemplateDialogs'
 import { useCaps } from '@/portal/security'
 import { printApi, type BuiltinInfo, type PreviewResult } from './api'
 
@@ -55,6 +56,7 @@ function TemplateList() {
   const [dlg, setDlg] = useState<'' | 'new' | 'builtin' | 'docx' | 'settings'>('')
   const [del, setDel] = useState<PrintTemplateInfo | null>(null)
   const [copyOf, setCopyOf] = useState<PrintTemplateInfo | null>(null)
+  const saveTpl = useSaveAsTemplate()
   const load = () => printApi.list().then((r) => setItems(r.items)).catch((e) => { fail(e); setItems([]) })
   useEffect(() => { void load() }, [])
   return (
@@ -82,6 +84,7 @@ function TemplateList() {
                       <td className="px-3 py-2 text-xs text-muted-foreground">{fmtRelative(t.modifiedOn)}</td>
                       <td className="px-3 py-2 text-right">
                         <Button variant="ghost" size="sm" onClick={() => setCopyOf(t)} title="Copy"><Copy /></Button>
+                        {saveTpl.available && <Button variant="ghost" size="sm" onClick={() => saveTpl.open('printTemplate', t.id, t.name)} title="Save as template" aria-label={`Save ${t.name} as template`} data-testid={`print-save-template-${t.id}`}><LayoutTemplate /></Button>}
                         {t.canEdit && <Button variant="ghost" size="sm" onClick={() => setDel(t)} title="Delete"><Trash2 /></Button>}
                       </td>
                     </tr>
@@ -96,6 +99,7 @@ function TemplateList() {
       <SettingsDialog open={dlg === 'settings'} onOpenChange={(o) => setDlg(o ? 'settings' : '')} />
       <ConfirmDialog open={!!del} onOpenChange={(o) => !o && setDel(null)} title={`Delete "${del?.name}"?`} description="The template and its versions are deleted. Documents already generated stay where they were stored." confirmLabel="Delete" destructive
         onConfirm={async () => { try { await printApi.remove(del!.id); toast('Deleted.'); setDel(null); void load() } catch (e) { fail(e) } }} />
+      {saveTpl.dialog}
       <TextDialog open={!!copyOf} onOpenChange={(o) => !o && setCopyOf(null)} title="Copy template" label="Name of the copy" initial={copyOf ? `${copyOf.name} (copy)` : ''}
         onSubmit={async (name: string) => { try { const r = await printApi.copy(copyOf!.id, name); setCopyOf(null); go({ page: 'printtemplate', id: r.template.id }) } catch (e) { fail(e) } }} />
     </div>

@@ -18,6 +18,15 @@ import type { SqlDb } from '../contracts.ts'
 /** the tables this package adds to every environment schema (checked by the upgrade step) */
 export const TEMPLATE_TABLES: string[] = ['ab_template_installs']
 
+/**
+ * Own templates (docs/dev/templates.md "Own templates"): added with CREATE ... IF NOT EXISTS like the whiteboards, no
+ * schema version step (an older server ignores the tables; nothing it reads changes).
+ *   ab_user_templates    one row per template a person made from an asset: kind, name, status, the source asset's id
+ *                        and the definition snapshot (the asset and the tables it uses; never rows or secrets)
+ *   ab_template_status   the status of a built-in template when it is not "published" (no row: published)
+ */
+export const OWN_TEMPLATE_TABLES: string[] = ['ab_user_templates', 'ab_template_status']
+
 /** CREATE TABLE IF NOT EXISTS statements for an environment schema (schema-qualified, idempotent) */
 export function templatesEnvironmentDdl(schema: string): string[] {
   const q = (id: string): string => `"${id}"`
@@ -49,6 +58,26 @@ export function templatesEnvironmentDdl(schema: string): string[] {
     // row ids; "Remove sample data" deletes exactly those), the reference rows it delivered (per row: table, id, the hash
     // of the values delivered, so an upgrade keeps rows the customer changed) and the installs it depends on
     ...TEMPLATE_COLUMNS_14.map(([c, type]) => `ALTER TABLE ${E('ab_template_installs')} ADD COLUMN IF NOT EXISTS ${q(c)} ${type}`),
+    `CREATE TABLE IF NOT EXISTS ${E('ab_user_templates')} (
+      id text PRIMARY KEY,
+      kind text NOT NULL,
+      name text NOT NULL,
+      description text NOT NULL DEFAULT '',
+      status text NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'published', 'inactive')),
+      source_id text NULL,
+      definition jsonb NOT NULL,
+      created_by text NULL,
+      created_on timestamptz NOT NULL DEFAULT now(),
+      modified_by text NULL,
+      modified_on timestamptz NOT NULL DEFAULT now()
+    )`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS ab_ux_user_templates_name ON ${E('ab_user_templates')} (lower(name))`,
+    `CREATE TABLE IF NOT EXISTS ${E('ab_template_status')} (
+      template_id text PRIMARY KEY,
+      status text NOT NULL CHECK (status IN ('draft', 'published', 'inactive')),
+      modified_by text NULL,
+      modified_on timestamptz NOT NULL DEFAULT now()
+    )`,
   ]
 }
 

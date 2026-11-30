@@ -4,7 +4,7 @@
  * workspace and never builds. Nothing here goes to the internet: phones reach this computer on the home network.
  */
 import { useCallback, useEffect, useState } from 'react'
-import { Smartphone, Trash2 } from 'lucide-react'
+import { Download, Smartphone, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { idCall } from '../identityApi'
@@ -22,6 +22,10 @@ export function firewallWarning(state: FirewallState): { title: string; text: st
   if (state === 'public') return { title: 'Windows treats this network as public', text: 'Phones are not let in on public networks. If this is your home network, open Windows Settings > Network & internet, choose your network and set it to Private.', fix: false }
   return null
 }
+/** the phone app's download address (server/core/personal/updates.ts androidAppView) */
+export interface AndroidApp { url: string | null; version: string | null; size: number | null; qrSvg: string | null; reason: string | null }
+/** '4.8 MB' */
+export const megabytes = (bytes: number): string => `${(bytes / 1048576).toFixed(1)} MB`
 interface Pairing { code: string; validUntil: string; url: string; fingerprint: string; qrSvg: string }
 
 /** "1234 5678" */
@@ -42,6 +46,8 @@ export function PhonePage() {
   const [removing, setRemoving] = useState<DeviceInfo | null>(null)
   const [fw, setFw] = useState<Firewall | null>(null)
   const [fixing, setFixing] = useState(false)
+  const [android, setAndroid] = useState<AndroidApp | null>(null)
+  useEffect(() => { idCall<AndroidApp>('GET', '/personal/android-app').then(setAndroid, () => setAndroid(null)) }, [])
   const load = useCallback(() => idCall<DevicesView>('GET', '/devices').then((v) => { setView(v); setError('') }, (e) => setError(errMsg(e))), [])
   useEffect(() => { void load() }, [load])
   // while phone access is on: look again every two seconds (a code is used, a phone waits, a phone collected its token)
@@ -104,8 +110,25 @@ export function PhonePage() {
     <div data-testid="phone-page">
       <div className="mb-4">
         <h1 className="text-xl font-semibold tracking-tight">Phone</h1>
-        <p className="text-sm text-muted-foreground">Use your apps, tasks, notes, clipboard and assistant from your phone while it is on the same network as this computer. A phone uses the workspace; building and settings stay here. Get the Android app from the download page you reached with your licence.</p>
+        <p className="text-sm text-muted-foreground">Use your apps, tasks, notes, clipboard and assistant from your phone while it is on the same network as this computer. A phone uses the workspace; building and settings stay here. First get the Android app on your phone.</p>
       </div>
+
+      <section className="mb-6 rounded-xl border border-border bg-card p-4" data-testid="phone-download">
+        <div className="flex flex-wrap items-start gap-4">
+          {android?.qrSvg && <img src={qrImage(android.qrSvg)} alt="QR code of the phone app's download address" className="size-32 rounded-lg border border-border bg-white p-2" data-testid="phone-download-qr" />}
+          <div className="min-w-0 flex-1 text-sm">
+            <p className="font-medium">Get the Android app</p>
+            {android?.url ? (
+              <>
+                <p className="mt-1 text-xs text-muted-foreground">Scan this code with your phone's camera, or open the address below on the phone. Version {android.version}{android.size ? `, ${megabytes(android.size)}` : ''}. Android asks once to allow installing from your browser.</p>
+                <a href={android.url} target="_blank" rel="noreferrer" className="mt-2 inline-flex items-center gap-1.5 break-all font-mono text-xs text-primary underline" data-testid="phone-download-link"><Download className="size-3.5 shrink-0" />{android.url}</a>
+              </>
+            ) : (
+              <p className="mt-1 text-xs text-muted-foreground" data-testid="phone-download-none">{android?.reason ?? 'Use the phone app link in your licence e-mail.'}</p>
+            )}
+          </div>
+        </div>
+      </section>
 
       <section className="mb-6 rounded-xl border border-border bg-card p-4" data-testid="phone-access">
         <label className="flex items-center gap-3 text-sm">

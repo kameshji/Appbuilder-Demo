@@ -204,6 +204,50 @@ environment; clients reload their metadata after them).
 | `POST /templates/installed/:iid/flows` | format 2: `{ enable: [flow ids] }` "Switch on these flows" (administrators; only the install's flows; audit `template.flows.enable` and `flow.enable`) |
 | `POST /templates/installed/:iid/sample/remove` | format 2: "Remove sample data" (design route): `{ install, removed, kept: [{ table, id, reason }] }` |
 
+## Own templates
+
+A person saves one of their assets as a template ("Save as template" in the asset's row menu or editor toolbar), names
+it, describes it and picks a status (default Draft). The server (`server/core/templates/own.ts`) snapshots the asset into
+`ab_user_templates` (per environment; created with `CREATE ... IF NOT EXISTS` like the whiteboards, no schema version
+step): `{ format: 'appbuilder/own-template', formatVersion: 1, tables, item }`. `tables` are package table entries
+(columns, settings, events, relationships; never rows), `item` is the asset.
+
+| Kind | Snapshot | Tables it carries | Use makes |
+| --- | --- | --- | --- |
+| `app` | the app definition (`appEntry`) | the tables the app uses (`tablesUsedBy`) | a new app (`addApp`), name unique |
+| `table` | the table | itself and the tables its lookups point at | the table under a new name (`ensurePkgTables`) |
+| `flow` | definition, connection references (no run roles) | tables named in the definition, with lookups | a flow, switched off; a service account becomes the owner |
+| `dashboard` | definition (no viewer roles, tokens or snapshots) | tables the tiles read | a dashboard (`applyDashboards`) |
+| `printTemplate` | published document, Word file (no service account) | the source table | a published template (print service `create`) |
+| `whiteboard` | the scene | none | a board (Personal only, the licence limit applies) |
+| `note` | subject and body (no files, no shares) | none | a note, written through the data service as the caller |
+| `connection` | connector and settings without the secret and without any setting whose name looks like a password, token, key, credential, cookie or signature (names of where a secret goes, like `apiKeyName`, stay); `user:password@` is removed from URLs | none | a connection, not configured (administrators) |
+
+The default database and the Data files connection cannot be saved. Using a template creates its tables only when no
+table of that name exists, otherwise the existing table is reused (ids in the definition are mapped to the tables here).
+Everything happens in one unit of work and is audited (`template.own.save`, `.update`, `.delete`, `.use`).
+
+## Status
+
+Every template is `draft`, `published` or `inactive`. Own templates keep it in their row; a built-in template is
+published unless `ab_template_status (template_id, status)` says otherwise (`template.status` in the audit). Only a
+published template can be used: plan and install of a built-in, and use of an own template, answer 409 with a plain
+message otherwise. The Templates page (`src/templates/TemplatesPage.tsx`, tabs Mine and Built in) shows every template
+with its status badge and selector; the Marketplace (`src/templates/MarketplacePage.tsx`) lists only published ones,
+built in and own, with search and a kind filter. Online templates from others come later; there are no payments.
+
+| Route | |
+| --- | --- |
+| `GET /templates/own` | the own templates: id, kind, name, description, status, sourceId, contains |
+| `POST /templates/own` | `{ kind, sourceId, name, description?, status? }` -> `{ template }` (names are unique, 409) |
+| `PATCH /templates/own/:id` | `{ name?, description?, status? }` -> `{ template }` |
+| `DELETE /templates/own/:id` | the template only (the asset and copies stay) |
+| `POST /templates/own/:id/use` | `{ name? }` -> `{ kind, created: { id, name }, tables: { created, reused }, warnings }` (design route) |
+| `PUT /templates/:id/status` | a built-in's status `{ status }` |
+
+`GET /templates` lists each built-in with its `status`. Tests: `server/core/templates/own.integration.test.ts`.
+Not done: own templates are not copied by environment copies (not this package's file), and are not exported as files.
+
 ## The register
 
 `ab_template_installs` (schema version 13, [schema.md](schema.md); version 14 adds `sample_rows`, `reference_rows`,
@@ -232,7 +276,7 @@ environment; clients reload their metadata after them).
 - Flow, dashboard, role set, theme and document template kinds on their own (master plan 11.3 table): they travel inside
   solution templates.
 - Linked for UI components and screens: dropped (p3-spec default 31: they become part of the app; Copy only).
-- An online catalogue, importing a template file, and authoring templates from your own apps.
+- An online catalogue and importing a template file (own templates from assets: see "Own templates").
 - Environment copies do not copy the register (p3-spec 5.11 decided: a copy with data should copy it, a schema-only copy
   not; this needs `ab_template_installs` in the data-copy list of `server/core/environment-ops.ts`, which is not this
   package's file).
