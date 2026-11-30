@@ -27,6 +27,9 @@ export function ActivationScreen() {
   useEffect(() => {
     // why it is not activated, when the server knows (a licence entered before that could not be verified)
     fetchPersonal().then((v) => { setProblem(v.problem ?? ''); setStamped(v.stamped) }, () => setStamped(false))
+    // activated meanwhile (another window of this copy, a licence file kept in place): open the product without a click
+    const t = window.setInterval(() => { fetchPersonal().then((v) => { if (v.activated) window.location.reload() }, () => {}) }, 3000)
+    return () => window.clearInterval(t)
   }, [])
 
   const submit = async (e: FormEvent) => {
