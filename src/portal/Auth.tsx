@@ -212,6 +212,15 @@ function AdminStep({ code, setCode }: { code: string; setCode(v: string): void }
   const [error, setError] = useState('')
   const emailOk = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())
   const valid = setupCodeOk(code) && !!name.trim() && emailOk && passwordsValid(password, confirm, email)
+  // the sign-in was made meanwhile (another window, a second start): go on to the sign-in screen instead of a dead end
+  useEffect(() => {
+    const t = window.setInterval(() => {
+      fetch('/api/v1/status', { credentials: 'same-origin', headers: { 'X-Appbuilder': '1' } }).then((r) => r.json()).then((st: { setup?: { needsAdmin?: boolean } }) => {
+        if (st?.setup && st.setup.needsAdmin === false) window.location.reload()
+      }, () => {})
+    }, 3000)
+    return () => window.clearInterval(t)
+  }, [])
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
@@ -223,6 +232,8 @@ function AdminStep({ code, setCode }: { code: string; setCode(v: string): void }
       setPassword('')
       setConfirm('')
     } catch (err) {
+      // 409: setup was already done (another window): the sign-in screen is next
+      if (err instanceof PlatformError && err.code === 'conflict') { window.location.reload(); return }
       setError(errMsg(err))
       fail(err)
     } finally {
