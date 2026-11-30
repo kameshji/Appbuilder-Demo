@@ -27,6 +27,8 @@ export interface PersonalView {
   updatesUntil: string | null
   updatesForLife: boolean
   problem: string | null
+  /** a licence is being checked (server/core/personal/edition.ts): the activation screen waits */
+  checking: boolean
   cloud: { feature: CloudFeature; label: string; available: boolean; consent: ConsentRecord | null }[]
   licenceId?: string | null
   validUntil?: string | null

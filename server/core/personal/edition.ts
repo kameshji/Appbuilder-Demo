@@ -119,12 +119,14 @@ export interface PersonalState {
   updatesForLife: boolean
   /** why the product is not activated, or what is wrong with the licence (one sentence), or null */
   problem: string | null
+  /** a licence is being checked (an activation running, or a licence is set and its first check has not answered yet): the screen waits instead of asking for one */
+  checking: boolean
   consent: Record<CloudFeature, ConsentRecord | null>
 }
 
 const noConsent = (): Record<CloudFeature, ConsentRecord | null> => ({ flows: null, sync: null, backup: null })
 const NOT_PERSONAL: PersonalState = Object.freeze({
-  personal: false, activated: false, stamped: false, edition: 'free', entitlements: ENTITLEMENTS.free, licenceId: null, updatesUntil: null, updatesForLife: false, problem: null, consent: Object.freeze(noConsent()),
+  personal: false, activated: false, stamped: false, edition: 'free', entitlements: ENTITLEMENTS.free, licenceId: null, updatesUntil: null, updatesForLife: false, problem: null, checking: false, consent: Object.freeze(noConsent()),
 }) as PersonalState
 
 /* ------------------------------------------------------------------ files in the workspace */
@@ -203,6 +205,8 @@ interface Running {
   env: NodeJS.ProcessEnv; workspaceDir: string; consent: Record<CloudFeature, ConsentRecord | null>; stamp: StampResult | null; licence?: Pick<StartLicenceOptions, 'clock' | 'transport'>
   /** where a licence file chosen by the person is kept (the shell names one next to the user's data, so updates keep it) */
   licenceFile: string
+  /** an activation (licence id and key, or a licence file) is running now */
+  activating?: boolean
 }
 const running = new WeakMap<object, Running>()
 
@@ -236,7 +240,7 @@ export function startPersonal(services: CoreServices, o: StartPersonalOptions = 
 }
 
 function stateOf(r: Running, view: LicenceView | null): PersonalState {
-  const base: PersonalState = { ...NOT_PERSONAL, personal: true, stamped: !!r.stamp, consent: r.consent }
+  const base: PersonalState = { ...NOT_PERSONAL, personal: true, stamped: !!r.stamp, consent: r.consent, checking: !!r.activating || (!!view?.configured && !view.licence && !view.lastCheck) }
   if (r.stamp && !r.stamp.ok) return { ...base, problem: STAMP_PROBLEM_TEXT[r.stamp.problem] }
   if (!view || !view.configured) return { ...base, problem: null }
   const lic = view.licence
@@ -339,6 +343,8 @@ export interface PersonalView {
   updatesUntil: string | null
   updatesForLife: boolean
   problem: string | null
+  /** a licence is being checked: wait, do not ask for one */
+  checking: boolean
   cloud: { feature: CloudFeature; label: string; available: boolean; consent: ConsentRecord | null }[]
   /** administrators only */
   licenceId?: string | null
@@ -351,7 +357,7 @@ export interface PersonalView {
 export function personalView(state: PersonalState, admin: boolean, licence: LicenceView | null = null): PersonalView {
   const v: PersonalView = {
     personal: state.personal, activated: state.activated, stamped: state.stamped, edition: state.edition, editionLabel: EDITION_LABEL[state.edition], entitlements: state.entitlements,
-    updatesUntil: state.updatesUntil, updatesForLife: state.updatesForLife, problem: state.problem,
+    updatesUntil: state.updatesUntil, updatesForLife: state.updatesForLife, problem: state.problem, checking: state.checking,
     cloud: CLOUD_FEATURES.map((f) => ({ feature: f, label: CLOUD_FEATURE_LABEL[f], available: state.personal && state.activated && state.entitlements.cloud, consent: state.consent[f] })),
   }
   if (admin && state.personal) {
@@ -407,6 +413,7 @@ export function personalRoutes(router: Router, services: CoreServices): void {
     if (!r.env.APPBUILDER_LICENCE_URL?.trim()) throw new HttpError(503, 'unavailable', 'This build has no licence service address, so it cannot be activated.')
     if (activating) throw new HttpError(409, 'conflict', 'An activation is already running.')
     activating = true
+    r.activating = true
     try {
       const before = personalLicenceEnv(services, r.env)
       const client = startLicence(services, { ...r.licence, env: withActivation(r.env, { licenceId, installKey }) })
@@ -424,6 +431,7 @@ export function personalRoutes(router: Router, services: CoreServices): void {
       return view(true)
     } finally {
       activating = false
+      r.activating = false
     }
   }, { auth: 'admin', noEnvironment: true })
 
@@ -439,6 +447,7 @@ export function personalRoutes(router: Router, services: CoreServices): void {
     if (!r.env.APPBUILDER_LICENCE_URL?.trim()) throw new HttpError(503, 'unavailable', 'This build has no licence service address, so it cannot be activated.')
     if (activating) throw new HttpError(409, 'conflict', 'An activation is already running.')
     activating = true
+    r.activating = true
     try {
       const before = personalLicenceEnv(services, r.env)
       const a = { licenceId: v.stamp.licenceId, installKey: v.stamp.installKey }
@@ -457,6 +466,7 @@ export function personalRoutes(router: Router, services: CoreServices): void {
       return view(true)
     } finally {
       activating = false
+      r.activating = false
     }
   }, { auth: 'admin', noEnvironment: true })
 

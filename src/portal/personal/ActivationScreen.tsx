@@ -4,7 +4,7 @@
  * licence service and lets nobody in until that worked (403 activation_required on every other route).
  */
 import { useEffect, useState, type FormEvent } from 'react'
-import { KeyRound, Shapes } from 'lucide-react'
+import { KeyRound, Loader2, Shapes } from 'lucide-react'
 import { platform } from '@/platform'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -22,13 +22,21 @@ export function ActivationScreen() {
   const [stamped, setStamped] = useState<boolean | null>(null)
   // the licence id and key by hand: for a licence that came without a file
   const [byHand, setByHand] = useState(false)
+  // true until the server has answered, and while it checks a licence or the copy is already activated (the page reloads):
+  // the form is shown only when there really is nothing to wait for
+  const [waiting, setWaiting] = useState(true)
   const chosen = () => window.location.reload()
 
   useEffect(() => {
     // why it is not activated, when the server knows (a licence entered before that could not be verified)
-    fetchPersonal().then((v) => { setProblem(v.problem ?? ''); setStamped(v.stamped) }, () => setStamped(false))
-    // activated meanwhile (another window of this copy, a licence file kept in place): open the product without a click
-    const t = window.setInterval(() => { fetchPersonal().then((v) => { if (v.activated) window.location.reload() }, () => {}) }, 3000)
+    const look = (first: boolean) => fetchPersonal().then((v) => {
+      // activated meanwhile (another window of this copy, a licence file kept in place): open the product without a click
+      if (v.activated) { window.location.reload(); return }
+      if (first || !v.checking) { setProblem(v.problem ?? ''); setStamped(v.stamped) }
+      setWaiting(v.checking)
+    }, () => { if (first) { setStamped(false); setWaiting(false) } })
+    void look(true)
+    const t = window.setInterval(() => { void look(false) }, 1500)
     return () => window.clearInterval(t)
   }, [])
 
@@ -62,6 +70,17 @@ export function ActivationScreen() {
     }
   }
 
+  if (waiting && !busy) {
+    return (
+      <div className="grid h-full place-items-center bg-canvas p-6 text-foreground" data-testid="activation-checking">
+        <div className="flex flex-col items-center gap-3 text-center">
+          <Loader2 className="size-8 animate-spin text-primary" aria-hidden />
+          <p className="text-sm font-medium">Checking your licence...</p>
+          <p className="max-w-xs text-xs text-muted-foreground">This takes a few seconds the first time.</p>
+        </div>
+      </div>
+    )
+  }
   if (stamped) {
     return (
       <div className="grid h-full place-items-center overflow-auto bg-canvas p-6 text-foreground" data-testid="activation-screen" data-stamped="true">
