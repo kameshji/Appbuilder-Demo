@@ -2,7 +2,7 @@
 
 The second Facebook post on each Tuesday in calendar.md: two lines above the link; Facebook makes the preview.
 
-Facebook (Pothipath page), scheduled 28 Nov: 1, 8, 15 and 22 Dec. 29 Dec waits: Facebook schedules only about 4 weeks ahead; schedule it from about 30 Nov (with Pinterest pin 30).
+Facebook (Pothipath page), scheduled 28 Nov: 1, 8, 15 and 22 Dec. 29 Dec 12:00 still to schedule: on 30 Nov at 10:01 IST Facebook offered 29 Dec only up to 10:00 (its limit runs from the current time), so schedule it after 12:00 IST on 30 Nov. Pinterest pin 30 scheduled 30 Nov for 29 Dec 06:30 PM.
 
 LinkedIn (Pothipath Studio company page), scheduled 29 Nov: all five, 1 to 29 Dec, same text.
 
