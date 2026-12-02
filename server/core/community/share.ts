@@ -103,7 +103,7 @@ function unpack(b64: string): unknown {
 
 const packageAd = (conversation: string, sender: string) => ({ conversation, sender, epoch: 0, clientId: 'package' })
 
-async function messageAt(services: CoreServices, id: string, seq: number): Promise<{ m: SealedMessage; d: GatewayDevice }> {
+export async function messageAt(services: CoreServices, id: string, seq: number): Promise<{ m: SealedMessage; d: GatewayDevice }> {
   return readWithTicket(services, async (ticket, d) => {
     const m = (await d.client.pfMessages(ticket, id, { after: seq - 1 })).messages.find((x) => x.seq === seq)
     if (!m || m.deleted) throw new HttpError(404, 'not-found', 'There is no such message.')

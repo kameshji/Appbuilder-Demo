@@ -36,7 +36,7 @@ export interface PlatformEvent { seq: number; kind: string; ref: string; at: str
 export interface PlatformPulse { pending: boolean; lastEvent: number; seen: number }
 /** people (gateway/site/app/people.php) */
 export type PartVisibility = 'public' | 'connections'
-export interface PlatformProfile { about: string; skills: string[]; links: string[]; listed: boolean; visibility: { about: PartVisibility; skills: PartVisibility; links: PartVisibility } }
+export interface PlatformProfile { /** the profile photo (a picture's id), when there is one */ photo?: string | null; about: string; skills: string[]; links: string[]; listed: boolean; visibility: { about: PartVisibility; skills: PartVisibility; links: PartVisibility } }
 export interface ProfileChange { name?: string; headline?: string; about?: string; skills?: string[]; links?: string[]; listed?: boolean; visibility?: Partial<PlatformProfile['visibility']> }
 /** how the caller stands to somebody */
 export type Relation = 'self' | 'connected' | 'incoming' | 'outgoing' | 'none'
@@ -135,6 +135,8 @@ export function gatewayClient(o: GatewayClientOptions) {
     /** `path`: '' (settings), '/invite', '/accept', '/channels', '/channels/<conversation>' and so on */
     pfCircleDo: async (id: string, path: string, body: unknown) => (await call<{ circle?: CircleData; ok?: boolean }>('POST', `/v1/pf/circles/${id}${path}`, body)).data,
     pfPutConversationKeys: async (id: string, epoch: number, keys: Record<string, string>, create: boolean) => (await call<{ epoch: number; stored: number }>('POST', `/v1/pf/conversations/${id}/keys`, { epoch, keys, create })).data,
+    /** posts, pictures and reports (C6; gateway/site/app/posts.php, moderation.php): the gateway decides, this carries the call */
+    pfDo: async <T = Record<string, unknown>>(method: 'GET' | 'POST', uri: string, body?: unknown) => (await call<T>(method, uri, method === 'GET' ? undefined : body ?? {})).data,
     /** working together (C5): tasks, sealed packages, public listings (gateway/site/app/share.php) */
     pfPackagePut: async (id: string, body: string) => (await call<{ package: string }>('POST', `/v1/pf/conversations/${id}/packages`, { body })).data.package,
     pfPackageGet: async (pkg: string) => (await call<{ package: string; conversation: string; seq: number; by: { handle: string; name: string }; body: string }>('GET', `/v1/pf/packages/${pkg}`)).data,

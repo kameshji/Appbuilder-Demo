@@ -35,6 +35,7 @@ import { errText, log } from '../util.ts'
 import { conversationRoutes, forgetConversationKeys } from './conversations.ts'
 import { circleRoutes } from './circles.ts'
 import { forgetShared, shareRoutes } from './share.ts'
+import { postRoutes } from './posts.ts'
 
 export const COMMUNITY_FILE_NAME = 'community.json'
 export const DEFAULT_PULSE_MS = 30_000
@@ -54,7 +55,15 @@ function keptProfile(v: unknown): PlatformProfile | null {
   if (!p || typeof p.about !== 'string' || !strings(p.skills) || !strings(p.links) || typeof p.listed !== 'boolean' || !p.visibility) return null
   const { about, skills, links } = p.visibility
   if (!VIS.includes(about) || !VIS.includes(skills) || !VIS.includes(links)) return null
-  return { about: p.about, skills: p.skills, links: p.links, listed: p.listed, visibility: { about, skills, links } }
+  return { photo: typeof p.photo === 'string' ? p.photo : null, about: p.about, skills: p.skills, links: p.links, listed: p.listed, visibility: { about, skills, links } }
+}
+
+/** the profile photo changed (posts.ts): the kept profile follows */
+export function keepPhoto(services: CoreServices, photo: string | null): void {
+  const s = stateOf(services)
+  if (!s.file.profile) return
+  s.file.profile = { ...s.file.profile, photo }
+  save(s)
 }
 
 function readFile(dir: string): CommunityFile {
@@ -122,7 +131,8 @@ export function asOurs(e: unknown): never {
     if (e.code === 'too_many_requests') throw new HttpError(409, 'conflict', e.message)
     if (e.code === 'not_connected' || e.code === 'forbidden' || e.code === 'computer_only') throw new HttpError(403, 'denied', e.message)
     if (e.code === 'edition_required') throw new HttpError(403, 'edition_required', e.message)
-    if (e.code === 'bad_package') throw new HttpError(400, 'invalid', e.message)
+    if (e.code === 'bad_package' || e.code === 'bad_image' || e.code === 'bad_link') throw new HttpError(400, 'invalid', e.message)
+    if (e.code === 'gone') throw new HttpError(409, 'conflict', e.message)
     if (['already', 'banned', 'circle_full', 'limit_reached', 'owner_stays', 'cancelled'].includes(e.code)) throw new HttpError(409, 'conflict', e.message)
     if (e.code === 'no_account') throw new HttpError(403, 'community_not_joined', 'The community is off until you join it.')
     if (e.code === 'account_suspended') throw new HttpError(403, 'denied', 'Your account is suspended. Write to support to learn why.')
@@ -368,6 +378,7 @@ export function communityRoutes(router: Router, services: CoreServices): void {
   conversationRoutes(router, services)
   circleRoutes(router, services)
   shareRoutes(router, services)
+  postRoutes(router, services)
 
   router.add('POST', '/personal/community/check', async () => {
     personal()
