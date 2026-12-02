@@ -38,7 +38,7 @@
  *   PUT  /api/v1/personal/cloud-consent          administrators: { feature, granted }; refused in Free
  *   GET  /api/v1/personal/cloud/<feature>/status the first cloud routes (each behind the gate)
  */
-import { randomBytes } from 'node:crypto'
+import { randomBytes, timingSafeEqual } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import type { Router } from '../contracts.ts'
@@ -48,6 +48,7 @@ import { INSTALL_KEY_RE, LICENCE_ID_RE, PERSONAL_PLAN_PREFIX } from '../licence/
 import { licenceFor, startLicence, type StartLicenceOptions } from '../licence/index.ts'
 import type { LicenceView } from '../licence/client.ts'
 import { errText, log } from '../util.ts'
+import { checkPasswordPolicy, hashPassword } from '../password.ts'
 import { licenceKeys } from '../licence/keys.ts'
 import { personalMode } from './mode.ts'
 import { STAMP_FILE_NAME, STAMP_PROBLEM_TEXT, readStamp, verifyStamp, type StampProblem, type StampResult } from './stamp.ts'
@@ -97,6 +98,8 @@ export const ACTIVATION_REQUIRED_CODE = 'activation_required'
 export const EDITION_REQUIRED_CODE = 'edition_required'
 export const CONSENT_REQUIRED_CODE = 'cloud_consent_required'
 
+export const RESET_TRIES = 5
+export const RESET_WINDOW_MS = 15 * 60_000
 export const ACTIVATION_FILE_NAME = 'personal-activation.json'
 export const PERSONAL_FILE_NAME = 'personal.json'
 
@@ -476,6 +479,45 @@ export function personalRoutes(router: Router, services: CoreServices): void {
     await licenceFor(services)?.check()
     return view(true)
   }, { auth: 'admin', noEnvironment: true })
+
+  /**
+   * A forgotten password. There is nobody else to ask, so the person proves the copy is theirs with the licence it runs
+   * on: the licence file, or the licence id and install key. Only on this computer (never through the phone door or
+   * the network), a few tries per quarter of an hour, and every sign-in is ended. Two-step verification is not touched.
+   * What this is worth: as much as the licence file is kept safe. Somebody who can read the person's files on this
+   * computer can also read the database files, so this opens nothing that was closed to them.
+   */
+  const resetTries: number[] = []
+  const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b))
+  router.add('POST', '/personal/reset-password', async (ctx) => {
+    const r = running.get(services)
+    if (!r) throw notPersonal()
+    const inUse = r.stamp ? (r.stamp.ok ? r.stamp.stamp : null) : readActivation(services)
+    if (!inUse) throw new HttpError(409, 'conflict', 'This copy has no licence yet, so a password cannot be reset here.')
+    const now = Date.now()
+    while (resetTries.length && resetTries[0]! < now - RESET_WINDOW_MS) resetTries.shift()
+    if (resetTries.length >= RESET_TRIES) throw new HttpError(429, 'rate_limited', 'Too many tries. Wait 15 minutes and try again.')
+    const b = (ctx.body ?? {}) as { file?: unknown; licenceId?: unknown; installKey?: unknown; password?: unknown }
+    let proof: Activation | null = null
+    if (b.file !== undefined) {
+      const v = verifyStamp(b.file, licenceKeys(r.env).keys)
+      proof = v.ok ? { licenceId: v.stamp.licenceId, installKey: v.stamp.installKey } : null
+    } else if (typeof b.licenceId === 'string' && typeof b.installKey === 'string') {
+      proof = { licenceId: b.licenceId.trim(), installKey: b.installKey.trim() }
+    }
+    if (!proof || !same(proof.licenceId, inUse.licenceId) || !same(proof.installKey, inUse.installKey)) {
+      resetTries.push(now)
+      throw new HttpError(403, 'denied', 'That is not the licence this copy of PA Studio runs on.')
+    }
+    const people = (await services.meta.users.list()).filter((u) => u.kind !== 'service' && u.status === 'active')
+    const person = people.find((u) => u.isInstallAdmin) ?? people[0]
+    if (!person) throw new HttpError(409, 'conflict', 'There is no sign-in yet. Open PA Studio and create it.')
+    const password = checkPasswordPolicy(b.password, person.email)
+    await services.meta.users.update(person.id, { passwordHash: await hashPassword(password), mustChangePassword: false })
+    await services.meta.sessions.removeForUser(person.id)
+    await audit(services, person.id, 'personal.password_reset', { by: b.file !== undefined ? 'licence file' : 'licence id and key' })
+    return { ok: true, email: person.email }
+  }, { auth: 'none', loopbackOnly: true })
 
   router.add('PUT', '/personal/cloud-consent', async (ctx) => {
     const r = running.get(services)

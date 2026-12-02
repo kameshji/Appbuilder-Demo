@@ -244,6 +244,24 @@ describe.skipIf(!PG_URL)('Appbuilder Personal: activation, editions, limits, the
     expect((await h.q<{ n: number }>(`SELECT count(*)::int AS n FROM env_default.ab_flows`))[0]!.n).toBe(fmax)
   }, 120_000)
 
+  it('a forgotten password: reset with the licence this copy runs on (only on this computer); another licence and a weak password are refused; every sign-in is ended', async () => {
+    expect(h.app.router.routes().find((r) => r.key === 'POST /personal/reset-password')?.opts).toMatchObject({ auth: 'none', loopbackOnly: true })
+    const anon = new Client(h.base)
+    const other = await anon.post('/personal/reset-password', { licenceId: lic.free.id, installKey: lic.hero.key, password: 'a-new-password-9' })
+    expect([other.status, code(other)], JSON.stringify(other.data)).toEqual([403, 'denied'])
+    expect((await anon.post('/personal/reset-password', { file: { alg: 'ed25519', keyId: 'x', payload: 'e30', signature: 'AA' }, password: 'a-new-password-9' })).status).toBe(403)
+    expect((await anon.post('/personal/reset-password', { licenceId: lic.free.id, installKey: lic.free.key, password: 'x' })).status).not.toBe(200)
+    expect((await h.admin.get('/personal')).status).toBe(200)
+    const ok = await anon.post('/personal/reset-password', { licenceId: lic.free.id, installKey: lic.free.key, password: 'a-new-password-9' })
+    expect(ok.status, JSON.stringify(ok.data)).toBe(200)
+    expect(ok.data).toEqual({ ok: true, email: 'ada@example.com' })
+    // the sign-in from before is ended, the old password is gone, the new one works
+    expect((await h.admin.get('/personal')).status).toBe(401)
+    expect((await new Client(h.base).post('/auth/login', { email: 'ada@example.com', password: 'admin-password-1' })).status).not.toBe(200)
+    expect((await h.admin.post('/auth/login', { email: 'ada@example.com', password: 'a-new-password-9' })).status).toBe(200)
+    expect((await h.admin.get('/personal')).data).toMatchObject({ activated: true })
+  })
+
   it('an upgrade to Hero at the licence service applies at the next check: no limits, cloud features each after consent, 2 years of updates', async () => {
     await cli('plan', 'set', lic.free.id, 'personal-hero')
     expect((await h.admin.post('/install/licence/check')).status).toBe(200)

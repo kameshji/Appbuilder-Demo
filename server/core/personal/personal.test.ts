@@ -74,7 +74,7 @@ describe('before activation', () => {
 describe('the cloud gate', () => {
   const state = (o: Partial<PersonalState>): PersonalState => {
     const edition = o.edition ?? 'free'
-    return { personal: true, activated: true, stamped: false, edition, entitlements: ENTITLEMENTS[edition], licenceId: 'lic_abcdef012345', updatesUntil: null, updatesForLife: false, problem: null, consent: { flows: null, sync: null, backup: null }, ...o }
+    return { personal: true, activated: true, checking: false, stamped: false, edition, entitlements: ENTITLEMENTS[edition], licenceId: 'lic_abcdef012345', updatesUntil: null, updatesForLife: false, problem: null, consent: { flows: null, sync: null, backup: null }, ...o }
   }
   const given = { at: '2026-11-21T00:00:00.000Z', userId: 'u1', version: CONSENT_VERSION }
   const all = { flows: given, sync: given, backup: given }

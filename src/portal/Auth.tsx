@@ -21,6 +21,8 @@ import { ActivationScreen } from './personal/ActivationScreen'
 import { PhoneConnect } from './personal/PhoneConnect'
 import { PaStudioIcon } from './personal/PaStudioIcon'
 import { useOnePerson } from './personal/onePerson'
+import { resetPasswordWithLicence } from './personal/api'
+import { licenceFileContent } from './personal/LicenceFileButton'
 import { CodeInput, RecoveryCodes, TotpEnrolment } from './Identity'
 import {
   acceptInvitation, checkInvitation, checkResetToken, confirmEmail, forgotPassword, identityInfo, linkFromHash, resetPassword, sendSignInCode,
@@ -447,6 +449,71 @@ function SecondStep({ challenge, onRestart }: { challenge: MfaChallenge; onResta
 }
 
 /** "Forgot your password?": a reset link by email, or (no email set up / an administrator gave a code) the one-time code */
+/**
+ * PA Studio, a forgotten password: choose the licence file (or type the licence id and install key) and a new password.
+ * The server accepts it only on the computer itself and only for the licence this copy runs on.
+ */
+function LicenceReset({ back }: { back: ReactNode }) {
+  const [file, setFile] = useState<{ name: string; content: unknown } | null>(null)
+  const [byHand, setByHand] = useState(false)
+  const [licenceId, setLicenceId] = useState('')
+  const [installKey, setInstallKey] = useState('')
+  const [pw, setPw] = useState('')
+  const [confirm, setConfirm] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [done, setDone] = useState('')
+  const picked = async (f: File | undefined) => {
+    setError('')
+    if (!f) return
+    const content = licenceFileContent(await f.text())
+    if (content === null) { setFile(null); setError('That is not a licence file of PA Studio (personal-licence.json).'); return }
+    setFile({ name: f.name, content })
+  }
+  const proofReady = byHand ? !!licenceId.trim() && !!installKey.trim() : !!file
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    setBusy(true)
+    setError('')
+    try {
+      const r = await resetPasswordWithLicence(byHand ? { licenceId: licenceId.trim(), installKey: installKey.trim() } : { file: file!.content }, pw)
+      setPw(''); setConfirm('')
+      setDone(`Your password was changed. Sign in as ${r.email} with the new password.`)
+    } catch (err) {
+      setError(errMsg(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+  if (done) {
+    return (
+      <GateFrame title="Password changed" subtitle={done}>
+        <div className="grid gap-4" data-testid="licence-reset-done">{back}</div>
+      </GateFrame>
+    )
+  }
+  return (
+    <GateFrame title="Forgot your password?" subtitle="Show that this copy is yours with its licence, then choose a new password. This works only on the computer PA Studio runs on.">
+      <form onSubmit={(e) => void submit(e)} className="grid gap-4" data-testid="licence-reset-form" autoComplete="off">
+        {!byHand && (
+          <Field label="Licence file" htmlFor="lr-file" hint="personal-licence.json, the file you downloaded after signing up (usually in your Downloads folder).">
+            <Input id="lr-file" type="file" accept=".json,application/json" onChange={(e) => void picked(e.target.files?.[0])} data-testid="lr-file" />
+          </Field>
+        )}
+        {byHand && (<>
+          <Field label="Licence id" htmlFor="lr-licence"><Input id="lr-licence" value={licenceId} onChange={(e) => setLicenceId(e.target.value)} placeholder="lic_..." spellCheck={false} autoComplete="off" data-testid="lr-licence" /></Field>
+          <Field label="Install key" htmlFor="lr-key"><Input id="lr-key" type="password" value={installKey} onChange={(e) => setInstallKey(e.target.value)} placeholder="abl_..." spellCheck={false} autoComplete="off" data-testid="lr-key" /></Field>
+        </>)}
+        <button type="button" className="justify-self-start text-xs text-primary hover:underline" onClick={() => { setByHand(!byHand); setError('') }} data-testid="lr-by-hand">{byHand ? 'Choose the licence file instead' : 'Enter the licence id and install key instead'}</button>
+        <NewPasswordFields password={pw} confirm={confirm} onPassword={setPw} onConfirm={setConfirm} idPrefix="lr" labelNew="New password" />
+        <FormError message={error} />
+        <Button type="submit" disabled={busy || !proofReady || !passwordsValid(pw, confirm)} data-testid="lr-submit">{busy && <Spinner />} Set new password</Button>
+        {back}
+      </form>
+    </GateFrame>
+  )
+}
+
 function ForgotPassword({ info, initialEmail, onBack }: { info: IdentityInfo | null; initialEmail: string; onBack(): void }) {
   const onePerson = useOnePerson()
   const [email, setEmail] = useState(initialEmail)
@@ -488,14 +555,8 @@ function ForgotPassword({ info, initialEmail, onBack }: { info: IdentityInfo | n
     }
   }
   const back = <button type="button" className="inline-flex items-center gap-1 text-xs text-primary hover:underline" onClick={onBack} data-testid="back-to-login"><ArrowLeft className="size-3" /> Back to sign in</button>
-  // PA Studio: nobody else can make a reset code, so without outgoing email there is no way to reset
-  if (onePerson && !info?.email) {
-    return (
-      <GateFrame title="Forgot your password?" subtitle="PA Studio cannot reset a forgotten password yet. Your data is still on this computer, but it opens only with the password you chose when you set up PA Studio.">
-        <div className="grid gap-4" data-testid="forgot-unavailable">{back}</div>
-      </GateFrame>
-    )
-  }
+  // PA Studio: there is nobody else to ask; the licence this copy runs on proves it is yours
+  if (onePerson) return <LicenceReset back={back} />
   if (withCode && !onePerson) {
     return (
       <GateFrame title="Use a reset code" subtitle={info && !info.email ? 'Email is not set up on this server. An administrator can create a one-time reset code for you (Admin console > Users), valid for 24 hours.' : 'Type your email, the one-time code an administrator gave you, and a new password.'}>

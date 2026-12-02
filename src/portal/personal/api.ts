@@ -40,6 +40,8 @@ export const fetchPersonal = () => idCall<PersonalView>('GET', '/personal')
 export const activate = (licenceId: string, installKey: string) => idCall<PersonalView>('POST', '/personal/activate', { licenceId, installKey })
 /** the licence file from the sign-up page, or a new one after an upgrade: checked by the server and kept (D90) */
 export const sendLicenceFile = (file: unknown) => idCall<PersonalView>('POST', '/personal/licence-file', { file })
+/** a forgotten password: the licence this copy runs on proves it is the person's (only on the computer itself) */
+export const resetPasswordWithLicence = (proof: { file: unknown } | { licenceId: string; installKey: string }, password: string) => idCall<{ ok: true; email: string }>('POST', '/personal/reset-password', { ...proof, password })
 /** asks the licence service now; works before activation (a copy with its licence inside that started offline) */
 export const checkPersonalNow = () => idCall<PersonalView>('POST', '/personal/check', {})
 export const setCloudConsent = (feature: CloudFeature, granted: boolean) => idCall<PersonalView>('PUT', '/personal/cloud-consent', { feature, granted })
