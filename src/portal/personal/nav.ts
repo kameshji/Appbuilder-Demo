@@ -79,11 +79,11 @@ const GROUPS: PersonalNavGroup[] = [
 ]
 
 /** what a paired phone lists: the things it can use (the server refuses the rest whatever is listed; devices/index.ts) */
-export const PHONE_NAV = ['home', 'tasks', 'notes', 'clipboard', 'assistant'] as const
+export const PHONE_NAV = ['home', 'tasks', 'notes', 'clipboard', 'assistant', 'community'] as const
 
 /** the navigation of an edition: Free lists no cloud entry. device: the session of a paired phone (use only) */
 export function personalNav(edition: Edition, device = false): PersonalNavGroup[] {
-  if (device) return GROUPS.filter((g) => g.key === 'work').map((g) => ({ ...g, items: g.items.filter((i) => (PHONE_NAV as readonly string[]).includes(i.key)) }))
+  if (device) return GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => (PHONE_NAV as readonly string[]).includes(i.key)) })).filter((g) => g.items.length > 0)
   return GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => !i.editions || i.editions.includes(edition)) }))
 }
 

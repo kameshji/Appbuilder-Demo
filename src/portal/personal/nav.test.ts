@@ -66,8 +66,9 @@ describe('Appbuilder Personal navigation', () => {
   it('a paired phone (P7) lists what it can use and nothing that builds; the Phone page and the connect screen', () => {
     for (const e of ['free', 'hero', 'superhero'] as const) {
       const phone = personalNav(e, true)
-      expect(phone.map((g) => g.key)).toEqual(['work'])
+      expect(phone.map((g) => g.key)).toEqual(['work', 'people'])
       expect(phone[0]!.items.map((i) => i.key)).toEqual(['home', 'tasks', 'notes', 'clipboard', 'assistant'])
+      expect(phone[1]!.items.map((i) => i.key)).toEqual(['community'])
       expect(phone[0]!.items.some((i) => i.soon)).toBe(false)
     }
     // nothing of the Build group, no whiteboards, no browser, no phone management, no cloud, no backups

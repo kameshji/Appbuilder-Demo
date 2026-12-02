@@ -329,6 +329,15 @@ describe.skipIf(!PG_URL)('phones in Appbuilder Personal (PostgreSQL, the phone l
     for (const path of ['/workspace', '/notes', '/clipboard', '/assistant', '/assistant/chats', '/whiteboards']) expect((await phone({ path, cookie: d.cookie })).status, path).toBe(200)
     expect((await phone({ method: 'POST', path: '/assistant/chats', body: {}, cookie: d.cookie })).status).toBe(200)
     expect((await phone({ method: 'POST', path: '/assistant/knowledge/search', body: { query: 'meter' }, cookie: d.cookie })).status).toBe(200)
+    // the community (C7): a phone reads and answers; joining, the profile, Circles and sharing stay on the computer
+    expect((await phone({ path: '/personal/community', cookie: d.cookie })).data).toMatchObject({ joined: false })
+    for (const [path, body] of [['/personal/community/join', { handle: 'from_phone', name: 'From Phone' }], ['/personal/community/profile', { name: 'X Y' }], ['/personal/community/circles', { name: 'A Circle' }], ['/personal/community/listings', { templateId: 'x' }], ['/personal/community/photo', { image: null }]] as const) {
+      const r = await phone({ method: 'POST', path, body, cookie: d.cookie })
+      expect([r.status, r.data?.error?.code], path).toEqual([403, 'denied'])
+    }
+    // what a phone may ask gets past this rule (and is then refused only because nobody has joined yet)
+    expect((await phone({ path: '/personal/community/tasks', cookie: d.cookie })).data?.error?.code).toBe('community_not_joined')
+    expect((await h.admin.post('/personal/community/circles', { name: 'A Circle' })).data?.error?.code).toBe('community_not_joined')
     const seen = (await h.admin.get('/devices')).data.devices[0]
     expect(seen).toMatchObject({ id: d.deviceId, name: 'Work phone' })
     expect(Date.now() - new Date(seen.lastSeenOn).getTime()).toBeLessThan(60_000)
