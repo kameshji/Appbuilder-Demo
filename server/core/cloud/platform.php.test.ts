@@ -4,58 +4,15 @@
  * cloud feature), handle rules, the short read ticket (reads only, bound to its device, ends by itself and with the
  * device or the account), the event log, and the pending flag kept per device. Skipped without php.
  */
-import { spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { newDeviceKey, signRequest, type DeviceKey } from './gateway-sign.ts'
-import { havePhp, startTestGateway, type TestGateway } from './gateway-testkit.ts'
+import { newDeviceKey } from './gateway-sign.ts'
+import { code, gatewayKit as kit, havePhp, sleep, startTestGateway, type TestGateway } from './gateway-testkit.ts'
 
 if (!havePhp) console.warn('platform.php.test.ts SKIPPED: php with sodium and pdo_sqlite is not on the PATH.')
 
 const SECRET = `'ticket_secret' => '${randomBytes(32).toString('base64')}'`
 const TTL_MS = 4000
-interface Sent { status: number; data: any }
-const code = (s: Sent): string => `${s.status} ${s.data?.error?.code ?? 'ok'}`
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
-
-function kit(g: () => TestGateway) {
-  const raw = async (method: string, uri: string, headers: Record<string, string>, body = ''): Promise<Sent> => {
-    const res = await fetch(g().base + uri, { method, headers: body ? { ...headers, 'Content-Type': 'application/json' } : headers, body: body || undefined })
-    const text = await res.text()
-    let data: any = null
-    try { data = JSON.parse(text) } catch { data = { raw: text.slice(0, 300) } }
-    return { status: res.status, data }
-  }
-  /** a call signed with the device's key */
-  const send = (device: DeviceKey, method: 'GET' | 'POST' | 'DELETE', uri: string, json?: unknown): Promise<Sent> => {
-    const body = json === undefined ? '' : JSON.stringify(json)
-    return raw(method, uri, signRequest(device, { audience: g().audience, method, uri, body }), body)
-  }
-  /** a read with a ticket: no signature */
-  const read = (ticket: string, uri: string, method = 'GET'): Promise<Sent> => raw(method, uri, { 'X-Ab-Ticket': ticket })
-  const ticket = async (device: DeviceKey): Promise<string> => {
-    const t = await send(device, 'POST', '/v1/pf/ticket', {})
-    if (t.status !== 200) throw new Error(`no ticket: ${code(t)}`)
-    return t.data.ticket as string
-  }
-  let n = 0
-  /** a computer registered with a licence of this plan */
-  const computer = async (plan: string): Promise<{ pc: DeviceKey; lic: { licenceId: string; installId: string } }> => {
-    const pc = newDeviceKey()
-    const i = String(++n).padStart(4, '0')
-    const lic = { licenceId: `lic_platform${i}`, installId: `ins_platform0000${i}` }
-    const r = await send(pc, 'POST', '/v1/register', { answer: g().answerFor(pc, { ...lic, plan }), publicKey: pc.publicKey, name: 'Computer' })
-    if (r.status !== 200) throw new Error(`register: ${code(r)}`)
-    return { pc, lic }
-  }
-  const sql = (statement: string): string => {
-    const r = spawnSync('php', ['-r', '$p = new PDO("sqlite:" . $argv[1]); $s = $p->query($argv[2]); echo $s ? json_encode($s->fetchAll(PDO::FETCH_NUM)) : "";', g().databaseFile, statement], { encoding: 'utf8' })
-    if (r.status !== 0) throw new Error(r.stderr)
-    return r.stdout
-  }
-  return { raw, send, read, ticket, computer, sql }
-}
-
 describe.skipIf(!havePhp)('the platform at the gateway (PHP): accounts, tickets, events, the pending flag', () => {
   let gw: TestGateway
   const k = kit(() => gw)

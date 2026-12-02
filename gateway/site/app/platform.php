@@ -10,7 +10,8 @@
  *   signed with the device key (bootstrap.php), licence usable:
  *     POST   /v1/pf/account         the computer: { handle, name, headline? } makes the account of this licence
  *     GET    /v1/pf/account         the caller's account, with its pending flag
- *     POST   /v1/pf/profile         the computer: { name?, headline? }
+ *     POST   /v1/pf/profile         the computer: the profile (people.php)
+ *     people, connections, blocks   people.php
  *     DELETE /v1/pf/account         the computer: delete the account and all it holds here
  *     POST   /v1/pf/ticket          a ticket for the reads below (10 minutes, this device only)
  *     POST   /v1/pf/events/seen     { upTo }: this device has taken the events up to that number
@@ -95,6 +96,7 @@ function pf_forget_account(GwDb $db, string $accountId): void
     $db->run('DELETE FROM pf_events WHERE account_id = ?', [$accountId]);
     $db->run('DELETE FROM pf_seen WHERE account_id = ?', [$accountId]);
     $db->run('DELETE FROM pf_audit WHERE account_id = ?', [$accountId]);
+    pp_forget($db, $accountId);
     $db->run('DELETE FROM pf_accounts WHERE account_id = ?', [$accountId]);
 }
 
@@ -200,6 +202,7 @@ function pf_signed_route(GwDb $db, array $config, array $req, int $now, array $d
         try {
             $db->transaction(function () use ($db, $id, $licence, $handle, $name, $headline, $me, $now) {
                 $db->run('INSERT INTO pf_accounts (account_id, licence_id, handle, name, headline, status, last_event, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?)', [$id, $licence['licence_id'], $handle, $name, $headline, 'active', $now, $now]);
+                pp_create($db, $id, $now);
                 pf_event($db, $id, 'notice', 'welcome', $now);
                 pf_audit($db, $id, $me, 'account.create', '@' . $handle, $now);
             });
@@ -214,7 +217,7 @@ function pf_signed_route(GwDb $db, array $config, array $req, int $now, array $d
     if (!$account) throw new GwError(404, 'no_account', 'This licence has no account yet.');
     $id = $account['account_id'];
 
-    if ($path === '/v1/pf/account' && $m === 'GET') return [200, ['account' => pf_account_view($account, pf_seen($db, $me, $id))]];
+    if ($path === '/v1/pf/account' && $m === 'GET') return [200, ['account' => pf_account_view($account, pf_seen($db, $me, $id)), 'profile' => pp_own($db, $id)]];
 
     if ($path === '/v1/pf/account' && $m === 'DELETE') {
         gw_computer_only($device);
@@ -226,15 +229,8 @@ function pf_signed_route(GwDb $db, array $config, array $req, int $now, array $d
 
     if ($path === '/v1/pf/profile' && $m === 'POST') {
         gw_computer_only($device);
-        $body = gw_json_body($req);
-        $name = array_key_exists('name', $body) ? pf_text($body['name'], 80) : $account['name'];
-        $headline = array_key_exists('headline', $body) ? pf_text($body['headline'], 160) : $account['headline'];
-        if ($name === null || mb_strlen($name, 'UTF-8') < 2 || $headline === null) throw new GwError(400, 'bad_request', 'A name (2 characters or more) and a headline as text.');
-        $db->transaction(function () use ($db, $id, $name, $headline, $me, $now) {
-            $db->run('UPDATE pf_accounts SET name = ?, headline = ?, updated_at = ? WHERE account_id = ?', [$name, $headline, $now, $id]);
-            pf_audit($db, $id, $me, 'account.profile', '', $now);
-        });
-        return [200, ['account' => pf_account_view(pf_account_of_licence($db, $licence['licence_id']), pf_seen($db, $me, $id))]];
+        pp_profile_update($db, $account, gw_json_body($req), $me, $now);
+        return [200, ['account' => pf_account_view(pf_account_of_licence($db, $licence['licence_id']), pf_seen($db, $me, $id)), 'profile' => pp_own($db, $id)]];
     }
 
     if ($path === '/v1/pf/ticket' && $m === 'POST') return [200, pf_ticket_make($config, $me, $id, $now)];
@@ -253,6 +249,10 @@ function pf_signed_route(GwDb $db, array $config, array $req, int $now, array $d
         $last = (int) $db->one('SELECT last_event FROM pf_accounts WHERE account_id = ?', [$id])['last_event'];
         return [200, ['seen' => $seen, 'lastEvent' => $last, 'pending' => $last > $seen]];
     }
+
+    // the profile's parts, finding people, connections and blocking (people.php)
+    $people = pp_route($db, $config, $req, $now, $device, $account);
+    if ($people !== null) return $people;
 
     throw new GwError(404, 'not_found', 'There is no such call.');
 }

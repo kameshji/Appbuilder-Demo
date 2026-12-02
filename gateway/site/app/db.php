@@ -55,6 +55,14 @@ final class GwDb
             'CREATE INDEX pf_events_at ON pf_events (at)',
             'CREATE TABLE IF NOT EXISTS pf_audit (id VARCHAR(24) NOT NULL PRIMARY KEY, at BIGINT NOT NULL, account_id VARCHAR(40) NULL, device_id VARCHAR(40) NULL, action VARCHAR(40) NOT NULL, detail VARCHAR(200) NOT NULL)' . $end,
             'CREATE INDEX pf_audit_account ON pf_audit (account_id)',
+            // people (people.php): the profile's parts, the search text of listed accounts, connections (a < b), blocks
+            'CREATE TABLE IF NOT EXISTS pf_profiles (account_id VARCHAR(40) NOT NULL PRIMARY KEY, about TEXT NOT NULL, about_vis VARCHAR(12) NOT NULL, skills VARCHAR(700) NOT NULL, skills_vis VARCHAR(12) NOT NULL, links VARCHAR(1100) NOT NULL, links_vis VARCHAR(12) NOT NULL, listed INT NOT NULL, updated_at BIGINT NOT NULL)' . $end,
+            'CREATE TABLE IF NOT EXISTS pf_search (account_id VARCHAR(40) NOT NULL PRIMARY KEY, words VARCHAR(1000) NOT NULL)' . $end,
+            'CREATE TABLE IF NOT EXISTS pf_connections (a VARCHAR(40) NOT NULL, b VARCHAR(40) NOT NULL, state VARCHAR(10) NOT NULL, asked_by VARCHAR(40) NOT NULL, note VARCHAR(300) NOT NULL, created_at BIGINT NOT NULL, updated_at BIGINT NOT NULL, PRIMARY KEY (a, b))' . $end,
+            'CREATE INDEX pf_connections_b ON pf_connections (b)',
+            'CREATE INDEX pf_connections_asked ON pf_connections (asked_by, state)',
+            'CREATE TABLE IF NOT EXISTS pf_blocks (blocker VARCHAR(40) NOT NULL, blocked VARCHAR(40) NOT NULL, at BIGINT NOT NULL, PRIMARY KEY (blocker, blocked))' . $end,
+            'CREATE INDEX pf_blocks_blocked ON pf_blocks (blocked)',
             // the licence service (licensing.php): licences, install keys (SHA-256 only), installs seen, checks, the owner's commands
             'CREATE TABLE IF NOT EXISTS lic_licences (licence_id VARCHAR(40) NOT NULL PRIMARY KEY, plan VARCHAR(40) NOT NULL, state VARCHAR(12) NOT NULL, state_since BIGINT NOT NULL, state_notice_days INT NOT NULL, state_message VARCHAR(200) NULL, maintenance_until BIGINT NULL, duplicate_since BIGINT NULL, note VARCHAR(200) NULL, created_at BIGINT NOT NULL)' . $end,
             'CREATE INDEX lic_licences_created ON lic_licences (created_at)',

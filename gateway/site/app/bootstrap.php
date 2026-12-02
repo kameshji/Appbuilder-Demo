@@ -36,6 +36,7 @@ require __DIR__ . '/contact.php';
 require __DIR__ . '/kelviq.php';
 require __DIR__ . '/razorpay.php';
 require __DIR__ . '/platform.php';
+require __DIR__ . '/people.php';
 
 const GW_TIME_WINDOW_MS = 300000;
 const GW_ANSWER_MAX_AGE_MS = 900000;
@@ -86,7 +87,9 @@ function gw_config(string $path): array
         // the mailbox: one sealed piece (as text), everything held for one licence, how long unconfirmed mail is kept
         'mail_message_bytes' => 400000, 'mail_total_bytes' => 50 * 1024 * 1024, 'mail_keep_ms' => 30 * 86400000,
         // the platform (platform.php): plans that may have an account, the ticket for repeated reads, how long events are kept
-        'platform_plans' => ['personal-free', 'personal-hero', 'personal-superhero'], 'ticket_secret' => '', 'ticket_ttl_ms' => 600000, 'rate_ticket' => 90, 'pf_event_keep_ms' => 90 * 86400000];
+        'platform_plans' => ['personal-free', 'personal-hero', 'personal-superhero'], 'ticket_secret' => '', 'ticket_ttl_ms' => 600000, 'rate_ticket' => 90, 'pf_event_keep_ms' => 90 * 86400000,
+        // people (people.php), per account: searches and profile views a minute, new requests a day, requests waiting for an answer
+        'rate_search' => 30, 'rate_profile' => 120, 'connect_per_day' => 20, 'connect_pending_max' => 50];
 }
 
 /** a name as people typed it: no control characters, at most 80 characters */

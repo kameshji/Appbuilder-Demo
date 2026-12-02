@@ -11,7 +11,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { keyIdOf } from '../update/release.ts'
 import { signAnswer, type LicencePayload, type LicenceStatus, type SignedAnswer, type SigningKey } from '../licence/answer.ts'
-import { bindingNonce, type DeviceKey } from './gateway-sign.ts'
+import { bindingNonce, newDeviceKey, signRequest, type DeviceKey } from './gateway-sign.ts'
 
 const root = path.resolve(import.meta.dirname, '..', '..', '..')
 export const gatewaySite = path.join(root, 'gateway', 'site')
@@ -94,4 +94,48 @@ export async function startTestGateway(settings: string[] = [], o: { licencePubl
       try { fs.rmSync(dir, { recursive: true, force: true }) } catch { /* the server may still hold the file for a moment */ }
     },
   }
+}
+
+export interface Sent { status: number; data: any }
+/** a call's outcome in a word: "200 ok", "403 computer_only" */
+export const code = (s: Sent): string => `${s.status} ${s.data?.error?.code ?? 'ok'}`
+export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+/** for tests of the platform calls: signed calls, reads with a ticket, a registered computer, a look into the database */
+export function gatewayKit(g: () => TestGateway) {
+  const raw = async (method: string, uri: string, headers: Record<string, string>, body = ''): Promise<Sent> => {
+    const res = await fetch(g().base + uri, { method, headers: body ? { ...headers, 'Content-Type': 'application/json' } : headers, body: body || undefined })
+    const text = await res.text()
+    let data: any = null
+    try { data = JSON.parse(text) } catch { data = { raw: text.slice(0, 300) } }
+    return { status: res.status, data }
+  }
+  /** a call signed with the device's key */
+  const send = (device: DeviceKey, method: 'GET' | 'POST' | 'DELETE', uri: string, json?: unknown): Promise<Sent> => {
+    const body = json === undefined ? '' : JSON.stringify(json)
+    return raw(method, uri, signRequest(device, { audience: g().audience, method, uri, body }), body)
+  }
+  /** a read with a ticket: no signature */
+  const read = (ticket: string, uri: string, method = 'GET'): Promise<Sent> => raw(method, uri, { 'X-Ab-Ticket': ticket })
+  const ticket = async (device: DeviceKey): Promise<string> => {
+    const t = await send(device, 'POST', '/v1/pf/ticket', {})
+    if (t.status !== 200) throw new Error(`no ticket: ${code(t)}`)
+    return t.data.ticket as string
+  }
+  let n = 0
+  /** a computer registered with a licence of this plan */
+  const computer = async (plan: string): Promise<{ pc: DeviceKey; lic: { licenceId: string; installId: string } }> => {
+    const pc = newDeviceKey()
+    const i = String(++n).padStart(4, '0')
+    const lic = { licenceId: `lic_platform${i}`, installId: `ins_platform0000${i}` }
+    const r = await send(pc, 'POST', '/v1/register', { answer: g().answerFor(pc, { ...lic, plan }), publicKey: pc.publicKey, name: 'Computer' })
+    if (r.status !== 200) throw new Error(`register: ${code(r)}`)
+    return { pc, lic }
+  }
+  const sql = (statement: string): string => {
+    const r = spawnSync('php', ['-r', '$p = new PDO("sqlite:" . $argv[1]); $s = $p->query($argv[2]); echo $s ? json_encode($s->fetchAll(PDO::FETCH_NUM)) : "";', g().databaseFile, statement], { encoding: 'utf8' })
+    if (r.status !== 0) throw new Error(r.stderr)
+    return r.stdout
+  }
+  return { raw, send, read, ticket, computer, sql }
 }
