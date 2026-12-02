@@ -98,10 +98,10 @@ export function useChats(newest: number, showTab: () => void): Chats {
   }
 }
 
-export function MessagesTab({ chats }: { chats: Chats }) {
+export function MessagesTab({ chats, myId }: { chats: Chats; myId: string }) {
   const { list, error, current, opening, reload } = chats
   useEffect(() => { reload() }, [reload]) // when the tab opens
-  if (current) return <ConversationView key={current.id} conversation={current} onClose={chats.close} onRead={chats.seen} />
+  if (current) return <ConversationView key={current.id} conversation={current} onClose={chats.close} onRead={chats.seen} myId={myId} />
   if (!list) {
     return error
       ? <div><p className="text-sm text-destructive" role="alert" data-testid="community-conversations-error">{error}</p><Button size="sm" variant="outline" className="mt-3" onClick={reload}>Try again</Button></div>

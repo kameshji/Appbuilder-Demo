@@ -3,8 +3,10 @@
  * server answers with (server/core/community), the calls to it, and the small rules of the page as plain functions:
  * handles, the join form, the profile's skills and links, what a notice says, what one may do with a person.
  * Conversations (package C3) have their shapes and calls here; their rules are in communityChat. Circles (package
- * C4) have their shapes and calls here too; their rules are in circleRules.
+ * C4) have their shapes and calls here too; their rules are in circleRules. Working together (package C5: tasks,
+ * shared templates, public templates) has its shapes and calls here; its rules are in shareRules.
  */
+import type { OwnTemplate } from '@/templates/own'
 import { idCall } from '../identityApi'
 
 /* ------------------------------------------------------------------ shapes */
@@ -38,7 +40,16 @@ export interface ConnectionLists {
 export interface BlockedPerson { handle: string; name: string; at: string }
 
 /** one message as this computer's server hands it over: `text` is plain text, null when deleted or not readable here */
-export interface Msg { seq: number; mine: boolean; /** the account that wrote it; a channel of a Circle shows the name */ sender?: string; text: string | null; at: string; deleted: boolean; unreadable?: true }
+export interface Msg {
+  seq: number; mine: boolean; /** the account that wrote it; a channel of a Circle shows the name */ sender?: string; text: string | null; at: string; deleted: boolean; unreadable?: true
+  /** a task or a shared template is a message of its kind, drawn as a card */
+  kind?: 'text' | 'task' | 'asset'; task?: MsgTask; asset?: MsgAsset
+}
+export type TaskStatus = 'open' | 'done' | 'declined' | 'cancelled'
+/** `assignee`: the account the task is for; `due`: a moment (ISO) or null */
+export interface MsgTask { title: string; details: string; due: string | null; assignee: string; status: TaskStatus }
+/** one of the sender's templates, sealed: what it is and what it carries */
+export interface MsgAsset { name: string; kind: string; description: string; contains: string[]; bytes: number; package: string }
 export interface Peer { handle: string; name: string; headline: string }
 /** a conversation in the list; `open` (false: no longer connected) only when the server says it */
 export interface ListedConversation { id: string; with: Peer; unread: number; lastSeq: number; readSeq: number; lastAt: string; last: Msg | null; open?: boolean }
@@ -76,6 +87,21 @@ export interface CircleFull extends CircleCard {
 export interface CircleBrief extends CircleCard { me: { state: 'invited' | 'requested' | null } }
 export interface CircleInput { name: string; about: string; visibility: CircleVisibility; invite: CircleInvite }
 
+/** a task for me (`mine`) or from me, as the Tasks tab lists it; `localTask`: the task in my own Tasks it became */
+export interface SharedTask {
+  conversation: string; seq: number; status: TaskStatus; updatedAt: string; mine: boolean
+  from: { handle: string; name: string }; to: { handle: string; name: string }
+  title: string; details: string; due: string | null; unreadable?: true; localTask: string | null
+}
+/** a template somebody made public */
+export interface Listing { id: string; kind: string; name: string; summary: string; bytes: number; installs: number; updatedAt: string; by: { handle: string; name: string } }
+/** one of my own public templates; 'hidden': enough people reported it */
+export interface MyListing { id: string; status: 'listed' | 'hidden'; installs: number; kind?: string; name?: string; summary?: string; bytes?: number; updatedAt?: string }
+/** where one of my templates stands; a template without an entry is private */
+export interface TemplateSharing { listing: MyListing | null; shared: number }
+/** `limit`: how many templates my plan lets me make public */
+export interface Sharing { templates: Record<string, TemplateSharing>; listings: MyListing[]; limit: number }
+
 /* ------------------------------------------------------------------ calls */
 
 const AT = '/personal/community'
@@ -104,6 +130,25 @@ export const fetchMessages = (id: string, from: { after: number } | { before: nu
 export const sendMessage = (id: string, text: string, clientId: string) => idCall<{ seq: number; at: string; clientId: string }>('POST', `${talk(id)}/messages`, { text, clientId })
 export const markRead = (id: string, upTo: number) => idCall<unknown>('POST', `${talk(id)}/read`, { upTo })
 export const deleteMessage = (id: string, seq: number) => idCall<unknown>('POST', `${talk(id)}/messages/${seq}/delete`, {})
+
+
+export const giveTask = (id: string, task: { assignee: string; title: string; details?: string; due?: string }) => idCall<{ seq: number; at: string; clientId: string }>('POST', `${talk(id)}/tasks`, task)
+export const setTaskStatus = (id: string, seq: number, status: TaskStatus) => idCall<{ status: TaskStatus; updatedAt: string }>('POST', `${talk(id)}/messages/${seq}/status`, { status })
+/** for me and from me; asking also keeps my own Tasks in step */
+export const fetchTasks = () => idCall<{ tasks: SharedTask[] }>('GET', `${AT}/tasks`)
+export const shareTemplate = (id: string, templateId: string) => idCall<{ seq: number; at: string; package: string }>('POST', `${talk(id)}/assets`, { templateId })
+/** what somebody shared becomes one of my templates */
+export const takeShared = (id: string, seq: number) => idCall<{ template: OwnTemplate }>('POST', `${talk(id)}/messages/${seq}/take`, {})
+export const fetchSharing = () => idCall<Sharing>('GET', `${AT}/sharing`)
+export const findListings = (q: string) => idCall<{ listings: Listing[] }>('GET', `${AT}/listings?q=${encodeURIComponent(q)}`)
+export const listingsOf = (handle: string) => idCall<{ listings: Listing[] }>('GET', `${AT}/listings?of=${one(handle)}`)
+const listing = (id: string) => `${AT}/listings/${encodeURIComponent(id)}`
+export const makePublic = (templateId: string, summary?: string) => idCall<{ listing: MyListing }>('POST', `${AT}/listings`, summary ? { templateId, summary } : { templateId })
+/** `templateId`: the package is sent again from the template as it is now */
+export const updateListing = (id: string, change: { summary?: string; templateId?: string }) => idCall<{ listing: MyListing }>('POST', `${listing(id)}/update`, change)
+export const takeDownListing = (id: string) => idCall<{ ok: true }>('POST', `${listing(id)}/delete`, {})
+export const installListing = (id: string) => idCall<{ template: OwnTemplate }>('POST', `${listing(id)}/install`, {})
+export const reportListing = (id: string, reason: string) => idCall<{ ok: true }>('POST', `${listing(id)}/report`, { reason })
 
 const circle = (id: string) => `${AT}/circles/${encodeURIComponent(id)}`
 export const fetchCircles = () => idCall<CircleLists>('GET', `${AT}/circles`)
@@ -225,6 +270,8 @@ export function eventText(e: CommunityEvent, handle: string): string {
   if (e.kind === 'notice') return 'A notice from PA Studio.'
   if (e.kind === 'message') return 'You have a new message.'
   if (e.kind === 'invite') return 'Something new in a Circle: an invitation or a request.'
+  if (e.kind === 'task') return 'Something new about a task: one for you, or an answer to one of yours.'
+  if (e.kind === 'asset') return 'Somebody shared a template with you.'
   const c = connectionEvent(e)
   if (c?.what === 'request') return `@${c.handle} wants to connect.`
   if (c?.what === 'accepted') return `@${c.handle} accepted your request. You are connected.`
@@ -232,14 +279,18 @@ export function eventText(e: CommunityEvent, handle: string): string {
 }
 /** a request to connect can be answered on the Connections tab, so its notice gets an "Open" */
 export const eventOpensConnections = (e: CommunityEvent): boolean => connectionEvent(e)?.what === 'request'
-/** a 'message' notice names its conversation, which "Open" shows on the Messages tab; null when it names none */
-export const messageEvent = (e: CommunityEvent): string | null => (e.kind === 'message' && /^[A-Za-z0-9_-]{1,64}$/.test(e.ref) ? e.ref : null)
+/** a 'message' notice (or an 'asset' one: a template was shared) names its conversation, which "Open" shows on the Messages tab; null when it names none */
+export const messageEvent = (e: CommunityEvent): string | null => ((e.kind === 'message' || e.kind === 'asset') && /^[A-Za-z0-9_-]{1,64}$/.test(e.ref) ? e.ref : null)
 /** an 'invite' notice names its Circle (an invitation, a request to join, or being let in), which "Open" shows on the Circles tab; null when it names none */
 export const circleEvent = (e: CommunityEvent): string | null => (e.kind === 'invite' && /^[A-Za-z0-9_-]{1,64}$/.test(e.ref) ? e.ref : null)
+/** a 'task' notice gets an "Open" that shows the Tasks tab */
+export const taskEvent = (e: CommunityEvent): boolean => e.kind === 'task'
 const newestOf = (events: CommunityEvent[], kind: string): number => events.reduce((m, e) => (e.kind === kind && e.seq > m ? e.seq : m), 0)
 /** the newest notice about connections (0: none); when it moves, the lists of people are read again */
 export const newestConnectionEvent = (events: CommunityEvent[]): number => newestOf(events, 'connection')
 /** the newest notice about a message (0: none); when it moves, the list of conversations is read again */
-export const newestMessageEvent = (events: CommunityEvent[]): number => newestOf(events, 'message')
+export const newestMessageEvent = (events: CommunityEvent[]): number => Math.max(newestOf(events, 'message'), newestOf(events, 'asset'))
+/** the newest notice about a task (0: none); when it moves, the Tasks tab reads again */
+export const newestTaskEvent = (events: CommunityEvent[]): number => newestOf(events, 'task')
 /** the newest notice about a Circle or a message (0: none); when it moves, the list of Circles is read again */
 export const newestCircleEvent = (events: CommunityEvent[]): number => Math.max(newestOf(events, 'invite'), newestOf(events, 'message'))

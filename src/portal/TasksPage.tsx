@@ -4,7 +4,7 @@
  * is about) and "Mentions" (where I was @mentioned, with a link back to the app it was written in).
  */
 import { UndoDelete } from '@/runtime/UndoDelete'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AtSign, Check, CheckSquare, Circle, ExternalLink, Loader2, Plus, Repeat, UserRound } from 'lucide-react'
 import { platform, usePlatform } from '@/platform'
 import type { MentionItem, PersonOption, TaskItem, TimelinePage } from '@/platform/collab-api'
@@ -23,6 +23,7 @@ import { describeRecurrence, parseRecurrence } from '@/platform/recurrence'
 import { Empty, PageHeader, Segmented, errMsg, fmtRelative, useToast } from './kit'
 import { isChatMention, loadChatMentions, mergeMentions, openChatMention } from '@/chat/mentions'
 import { useOnePerson } from '@/portal/personal/onePerson'
+import { fetchTasks } from '@/portal/personal/communityApi'
 
 const STATUSES = ['Open', 'In progress', 'Done'] as const
 
@@ -292,6 +293,14 @@ export function TasksPage() {
       .then(setItems).catch(fail)
   }, [scope, me, toast])
   useLive(load, platform.collab!.topics().slice(0, 2))
+  // PA Studio: asking the community for my tasks once makes a task somebody gave me one of my own Tasks; when one is
+  // not in the list yet, the list is read again. Quiet: somebody who has not joined gets an error that is ignored.
+  const askedCommunity = useRef(false)
+  useEffect(() => {
+    if (!onePerson || !server || items === null || askedCommunity.current) return
+    askedCommunity.current = true
+    void fetchTasks().then((r) => { if (r.tasks.some((t) => t.mine && t.localTask && !items.some((i) => i.id === t.localTask))) load() }, () => undefined)
+  }, [onePerson, server, items, load])
 
   const shown = useMemo(() => {
     let l = (items ?? []).filter((t) => !prio || t.Priority === prio)

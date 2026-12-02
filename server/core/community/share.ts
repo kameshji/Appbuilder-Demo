@@ -39,7 +39,7 @@ import type { GatewayDevice } from '../cloud/index.ts'
 import type { GatewayTask, SealedMessage, TaskStatus } from '../cloud/gateway-client.ts'
 import { SYS } from '../../../src/platform/system-tables.ts'
 import { personalFor } from '../personal/edition.ts'
-import { PACKAGE_JSON_MAX, packageOfOwn, takeOwnPackage, type OwnPackage } from '../templates/own.ts'
+import { PACKAGE_JSON_MAX, listOwn, packageOfOwn, takeOwnPackage, type OwnPackage } from '../templates/own.ts'
 import { asDevice, asOurs, communityAccount, readWithTicket } from './index.ts'
 import { openContent, sendSealed, type Content } from './conversations.ts'
 import { openMessage, sealMessage } from './seal.ts'
@@ -275,12 +275,23 @@ export function shareRoutes(router: Router, services: CoreServices): void {
     // a listing that is gone at the gateway (taken down from another place) is forgotten here
     let changed = false
     for (const [tpl, lid] of Object.entries(file.listings)) if (!byId.has(lid)) { delete file.listings[tpl]; changed = true }
+    // a template that was deleted here is not left public: its listing is taken down
+    const have = new Set((await listOwn(services)).map((t) => t.id))
+    for (const [tpl, lid] of Object.entries(file.listings)) {
+      if (have.has(tpl)) continue
+      await asDevice(services, (d) => d.client.pfListingDo(lid, '/delete', {}))
+      mine.listings = mine.listings.filter((l) => l.id !== lid)
+      byId.delete(lid)
+      delete file.listings[tpl]
+      changed = true
+    }
+    for (const tpl of Object.keys(file.shared)) if (!have.has(tpl)) { delete file.shared[tpl]; changed = true }
     if (changed) writeShared(dir(), file)
     const ids = new Set([...Object.keys(file.listings), ...Object.keys(file.shared)])
     const templates: Record<string, { listing: unknown; shared: number }> = {}
     for (const id of ids) templates[id] = { listing: file.listings[id] ? byId.get(file.listings[id]!) ?? null : null, shared: file.shared[id]?.length ?? 0 }
     return { templates, listings: mine.listings, limit: mine.limit ?? 0 }
-  }), outside)
+  }), inside)
 
   router.add('GET', '/personal/community/listings', guarded(async (ctx) => {
     const q = ctx.query.get('q')

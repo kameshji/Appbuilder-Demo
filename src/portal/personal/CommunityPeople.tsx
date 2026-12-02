@@ -16,6 +16,7 @@ import { Input } from '@/components/ui/input'
 import { Spinner } from '@/components/ui/spinner'
 import { Textarea } from '@/components/ui/textarea'
 import { ConfirmDialog, Empty, Field, Panel, errMsg, useToast } from '../kit'
+import { PersonListings } from './CommunityShare'
 import {
   NOTE_MAX, SEARCH_MAX, answerConnection, askToConnect, blockPerson, dayText, fetchBlocked, fetchConnections, fetchPerson, findPeople, isWebLink, partingWords,
   relationAction, searchProblem, unblockPerson, type BlockedPerson, type ConnectionLists, type FoundPeople, type Parting, type Person,
@@ -261,6 +262,7 @@ export function PersonPanel({ handle, people, onBack }: { handle: string; people
             </ul>
           ))}
           {!p.about && p.skills.length === 0 && p.links.length === 0 && <p className="mt-5 text-sm text-muted-foreground">Nothing more is shown here.</p>}
+          <PersonListings handle={p.handle} own={p.relation === 'self'} />
         </Panel>
       )}
     </div>

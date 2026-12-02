@@ -238,6 +238,12 @@ describe.skipIf(!PG_URL || !havePhp)('PA Studio: tasks, shared assets and public
     expect((await h.admin.post(`/personal/community/listings/${theirs}/report`, { reason: 'This is copied from somewhere' })).data).toEqual({ ok: true })
     expect((await h.admin.post(`/personal/community/listings/${theirs}/report`, { reason: 'x' })).status).toBe(400)
     expect((await h.admin.post(`/personal/community/listings/${theirs}/explode`, {})).status).toBe(404)
+    // a public template that is deleted here does not stay public
+    const gone = (await h.admin.post('/templates/own', { kind: 'table', sourceId: (await h.admin.get('/templates/own')).data.items.find((t: { id: string }) => t.id === tableTemplate).sourceId, name: 'Soon deleted', status: 'published' })).data.template.id as string
+    const goneListing = (await h.admin.post('/personal/community/listings', { templateId: gone })).data.listing.id as string
+    expect((await h.admin.req('DELETE', `/templates/own/${gone}`)).status).toBe(200)
+    expect((await h.admin.get('/personal/community/sharing')).data.listings.map((l: { id: string }) => l.id)).toEqual([id])
+    expect(rows(`SELECT COUNT(*) FROM pf_listings WHERE listing_id = '${goneListing}'`)).toEqual([[0]])
     // taken down: gone at the gateway, private again here
     expect((await h.admin.post(`/personal/community/listings/${id}/delete`, {})).data).toEqual({ ok: true })
     expect((await k.send(ravi.pc, 'GET', '/v1/pf/listings?q=shelf')).data.listings).toEqual([])

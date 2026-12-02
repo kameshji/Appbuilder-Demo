@@ -2,9 +2,10 @@
  * Community (PA Studio; #u-community): the person's account on the platform (docs/plan/personal-community-spec.md,
  * packages C1 to C4). Joining makes the account (handle, name, headline) at PA Studio's server through this
  * computer's own server (server/core/community); nothing of the workspace goes there. While joined, the page has
- * six tabs: the person's own profile (CommunityProfile), finding people and connections with a person's profile
- * (both in CommunityPeople), Circles (CommunityCircles), messages with connections (CommunityMessages) and the
- * notices that arrived. The rules of the page and the calls are in communityApi.
+ * eight tabs: the person's own profile (CommunityProfile), finding people and connections with a person's profile
+ * (both in CommunityPeople), Circles (CommunityCircles), messages with connections (CommunityMessages), tasks given
+ * to and by the person and the templates people made public (both in CommunityShare, package C5) and the notices
+ * that arrived. The rules of the page and the calls are in communityApi.
  */
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { AtSign, Bell, RefreshCw, UsersRound } from 'lucide-react'
@@ -19,15 +20,16 @@ import { CirclesTab, useCircles } from './CommunityCircles'
 import { MessagesTab, useChats } from './CommunityMessages'
 import { ConnectionsTab, FindTab, PersonPanel, usePeople } from './CommunityPeople'
 import { ProfileTab } from './CommunityProfile'
+import { PublicTab, TasksTab } from './CommunityShare'
 import {
   checkNow, circleEvent, dayText, eventOpensConnections, eventText, fetchView, handleFromName, joinCommunity, joinProblem, messageEvent, newestCircleEvent,
-  newestConnectionEvent, newestMessageEvent, tidyHandle,
+  newestConnectionEvent, newestMessageEvent, newestTaskEvent, taskEvent, tidyHandle,
   type CommunityAccount, type CommunityView,
 } from './communityApi'
 
-const TABS = ['profile', 'people', 'connections', 'circles', 'messages', 'notices'] as const
+const TABS = ['profile', 'people', 'connections', 'circles', 'messages', 'tasks', 'public', 'notices'] as const
 type CommunityTab = (typeof TABS)[number]
-const TAB_LABEL: Record<CommunityTab, string> = { profile: 'Profile', people: 'Find people', connections: 'Connections', circles: 'Circles', messages: 'Messages', notices: 'Notices' }
+const TAB_LABEL: Record<CommunityTab, string> = { profile: 'Profile', people: 'Find people', connections: 'Connections', circles: 'Circles', messages: 'Messages', tasks: 'Tasks', public: 'Public templates', notices: 'Notices' }
 
 export function CommunityPage() {
   const myName = usePlatform((s) => s.session?.user.name ?? '')
@@ -98,7 +100,7 @@ export function CommunityPage() {
   return <div data-testid="community-page" className="max-w-2xl">{header}<Joined view={view} account={view.account} onView={setView} /></div>
 }
 
-/** the page of somebody who joined: the six tabs, and one person's profile in place of a tab while it is open */
+/** the page of somebody who joined: the eight tabs, and one person's profile in place of a tab while it is open */
 function Joined({ view, account, onView }: { view: CommunityView; account: CommunityAccount; onView(v: CommunityView): void }) {
   const [tab, setTab] = useState<CommunityTab>('profile')
   const [person, setPerson] = useState<string | null>(null)
@@ -122,7 +124,7 @@ function Joined({ view, account, onView }: { view: CommunityView; account: Commu
   return (
     <>
       <Tabs value={tab} onValueChange={(v) => open(TABS.find((t) => t === v) ?? 'profile')} className="gap-4">
-        <TabsList aria-label="Community">
+        <TabsList aria-label="Community" className="h-auto max-w-full flex-wrap justify-start">
           {TABS.map((t) => (
             <TabsTrigger key={t} value={t} data-testid={`community-tab-${t}`}>
               {TAB_LABEL[t]}
@@ -136,15 +138,17 @@ function Joined({ view, account, onView }: { view: CommunityView; account: Commu
         <TabsContent value="people">{shown(<FindTab people={people} />)}</TabsContent>
         <TabsContent value="connections">{shown(<ConnectionsTab people={people} />)}</TabsContent>
         <TabsContent value="circles"><CirclesTab circles={circles} myId={account.id} connections={people.lists?.connections ?? null} /></TabsContent>
-        <TabsContent value="messages"><MessagesTab chats={chats} /></TabsContent>
-        <TabsContent value="notices"><NoticesTab view={view} handle={account.handle} onView={onView} onOpenConnections={() => open('connections')} onOpenConversation={chats.openById} onOpenCircle={circles.openFromNotice} /></TabsContent>
+        <TabsContent value="messages"><MessagesTab chats={chats} myId={account.id} /></TabsContent>
+        <TabsContent value="tasks"><TasksTab chats={chats} newest={newestTaskEvent(view.events)} /></TabsContent>
+        <TabsContent value="public"><PublicTab myHandle={account.handle} /></TabsContent>
+        <TabsContent value="notices"><NoticesTab view={view} handle={account.handle} onView={onView} onOpenConnections={() => open('connections')} onOpenTasks={() => open('tasks')} onOpenConversation={chats.openById} onOpenCircle={circles.openFromNotice} /></TabsContent>
       </Tabs>
       {people.dialogs}
     </>
   )
 }
 
-function NoticesTab({ view, handle, onView, onOpenConnections, onOpenConversation, onOpenCircle }: { view: CommunityView; handle: string; onView(v: CommunityView): void; onOpenConnections(): void; onOpenConversation(id: string): void; onOpenCircle(id: string): void }) {
+function NoticesTab({ view, handle, onView, onOpenConnections, onOpenTasks, onOpenConversation, onOpenCircle }: { view: CommunityView; handle: string; onView(v: CommunityView): void; onOpenConnections(): void; onOpenTasks(): void; onOpenConversation(id: string): void; onOpenCircle(id: string): void }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const check = async () => {
@@ -167,13 +171,13 @@ function NoticesTab({ view, handle, onView, onOpenConnections, onOpenConversatio
       {view.lastCheck?.error && <p className="mb-2 text-xs text-muted-foreground" data-testid="community-check-error">{view.lastCheck.error}</p>}
       {error && <p className="mb-2 text-sm text-destructive" role="alert" data-testid="community-error">{error}</p>}
       {view.events.length === 0
-        ? <Empty icon={Bell} title="Nothing yet" description="Notices about your account, your connections, your Circles and new messages show up here." />
+        ? <Empty icon={Bell} title="Nothing yet" description="Notices about your account, your connections, your Circles, tasks and new messages show up here." />
         : (
           <Panel className="divide-y divide-border" data-testid="community-events">
             {view.events.map((e) => {
               const conversation = messageEvent(e)
               const circle = circleEvent(e)
-              const openIt = conversation ? () => onOpenConversation(conversation) : circle ? () => onOpenCircle(circle) : eventOpensConnections(e) ? onOpenConnections : null
+              const openIt = conversation ? () => onOpenConversation(conversation) : circle ? () => onOpenCircle(circle) : taskEvent(e) ? onOpenTasks : eventOpensConnections(e) ? onOpenConnections : null
               return (
                 <div key={e.seq} className="flex items-start gap-3 px-4 py-3 text-sm" data-testid={`community-event-${e.seq}`}>
                   <Bell className="mt-0.5 size-4 shrink-0 text-muted-foreground" />

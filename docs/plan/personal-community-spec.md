@@ -365,3 +365,42 @@ any group); blocking stops direct messages and invitations.
 **Not in C4:** joining by link, muting, reports (C6), archiving a whole Circle, a tasks channel (C5), notices to
 all members when somebody joins or leaves. A computer that was set up again cannot read channel messages from
 before, unless it is still the newest key. The phone (C7).
+
+### C5, built on 2 Dec 2026: tasks, shared assets, private / shared / public
+
+- **Message kinds.** A task and an asset are messages of a kind in a conversation (a connection or a Circle's
+  channel), so who may send, read and delete them is the conversation's rule. The gateway adds only what it must know
+  without reading: `pf_tasks` (who it is for, how it stands) and `pf_packages` (sealed bytes of a conversation).
+  Gateway: `gateway/site/app/share.php`. Computer: `server/core/community/share.ts`.
+- **Task.** Title, details and due date are in the sealed message. The assignee sets open, done or declined; the
+  sender cancels or opens it again. A task for me becomes one of my own Tasks on the computer, once ("From
+  @handle"); finishing it there tells the sender; a cancelled one is cancelled here. This is looked after whenever
+  the list of tasks is asked for (the Tasks page and the Community page ask), not by a timer.
+- **Asset = one of the person's own templates** (an app, a table, an automation, a dashboard, a print template, a
+  whiteboard or a note: definitions only, never rows, never secrets; never a connection). It is packed, sealed with
+  a key of its own and sent as a package; the key travels inside the sealed message. Taking it makes a template that
+  says who it came from. No new package format was needed.
+- **Not shared on.** A template that came from somebody else cannot be shared or made public from here: that is its
+  maker's to do. This is the rule that stands in for "the seller's terms" until the marketplace sells anything.
+- **By plan:** sharing into a Circle needs Hero or Super Hero (`share_plans`); between two connected people every
+  edition may. All sealed packages of one account: 20 MB (`package_total_bytes`). One package: about 500 KB packed.
+- **Private / shared / public.** Everything is private until the person acts. "Shared" = sent sealed into a
+  conversation. "Public" = a listing (`pf_listings`) whose definition the gateway can read, checked when it is sent
+  (a packed PA Studio package of the right shape, at most 5 MB unpacked), limited by plan (1 / 10 / unlimited),
+  found by search and per person, counted when fetched. `<workspace>/community-shared.json` remembers what was
+  shared where, so each template shows its state.
+- **Reports.** Anybody may report a listing (one report per person). Enough different reporters (5,
+  `listing_reports_hide`) hide it; its maker still sees it, marked. The rows are in `pf_reports` for the moderation
+  queue of C6.
+- Tests: `server/core/cloud/share.php.test.ts` (6), `server/core/community/community-share.integration.test.ts` (6).
+
+**Changed from the plan:** only the term `copy` exists; `use while member` (taking an asset back when somebody
+leaves a Circle) is not built: what was taken stays. Seats for marketplace purchases are not built: nothing is sold
+yet, and what came from somebody else is simply not shared on. Comments on a task are ordinary messages in the same
+conversation. The "status" belongs to a template, not to an app directly: an app is saved as a template first, then
+shared or made public.
+
+**Not in C5:** tasks reaching the phone (C7; the gateway part, `GET /v1/pf/tasks`, is ready for it). A tasks channel
+of its own kind. Lifting a "hidden" mark (the moderation queue, C6). Installing a public template checks its shape;
+its content is checked by the same code that checks any template when it is used. The texts shown before making
+something public are a draft for the lawyer (decision C9).

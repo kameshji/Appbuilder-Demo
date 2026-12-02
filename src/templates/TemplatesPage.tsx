@@ -7,7 +7,8 @@
  *
  * PA Studio (Appbuilder Personal) is delivered without built-in templates for now: there the page has no "Built in"
  * tab and does not ask for the catalogue. It shows the person's own templates, and the templates installed earlier
- * (when there are any) so that they can still be uninstalled.
+ * (when there are any) so that they can still be uninstalled. Once the person has joined the community, each own
+ * template also says where it stands (private, shared, public) and can be made public (TemplateSharing).
  */
 import { useEffect, useMemo, useState } from 'react'
 import { AppWindow, Boxes, Eraser, Package, Pencil, Workflow, CheckCircle2, LayoutTemplate, Network, PanelsTopLeft, RefreshCw, Search, ShieldAlert, ShieldCheck, Trash2, type LucideIcon } from 'lucide-react'
@@ -28,6 +29,7 @@ import { deleteOwnTemplate, enableFlows, fetchCatalogue, fetchInstalled, fetchOw
 import { UseTemplateDialog } from './UseTemplateDialog'
 import { EditOwnTemplateDialog, StatusBadge, StatusSelect, UseOwnTemplateDialog } from './OwnTemplateDialogs'
 import { useOnePerson } from '@/portal/personal/onePerson'
+import { TemplateSharingRow, useTemplateSharing } from '@/portal/personal/TemplateSharing'
 
 export const KIND_ICON: Record<TemplateKind, LucideIcon> = { component: Boxes, screen: PanelsTopLeft, app: AppWindow, dataModel: Network, solution: Package }
 const KIND_PLURAL: Record<TemplateKind, string> = { component: 'UI components', screen: 'Screens', app: 'Apps', dataModel: 'Data models', solution: 'Solutions' }
@@ -346,6 +348,8 @@ function MineSection({ items, onChanged }: { items: OwnTemplate[] | null; onChan
   const [use, setUse] = useState<OwnTemplate | null>(null)
   const [del, setDel] = useState<OwnTemplate | null>(null)
   const [busy, setBusy] = useState(false)
+  // PA Studio: where each template stands in the community; null (nothing shown) until the server says so
+  const { sharing, reload: reloadSharing } = useTemplateSharing(onePerson)
   const shown = (items ?? []).filter((t) => !q.trim() || `${t.name} ${t.description} ${OWN_KIND_LABEL[t.kind]}`.toLowerCase().includes(q.trim().toLowerCase()))
   const setStatus = async (t: OwnTemplate, status: TemplateStatus) => {
     try {
@@ -396,6 +400,7 @@ function MineSection({ items, onChanged }: { items: OwnTemplate[] | null; onChan
                 </div>
                 {t.description && <p className="line-clamp-2 text-xs text-muted-foreground">{t.description}</p>}
                 <ul className="text-xs text-muted-foreground">{t.contains.map((c) => <li key={c} className="truncate">{c}</li>)}</ul>
+                {sharing && <TemplateSharingRow template={t} sharing={sharing} onChanged={reloadSharing} />}
                 <div className="mt-1 flex flex-wrap items-center gap-1.5">
                   <StatusSelect value={t.status} onChange={(st) => void setStatus(t, st)} testId={`tpl-own-status-${t.id}`} />
                   <Button size="xs" variant="ghost" onClick={() => setEdit(t)} data-testid={`tpl-own-edit-${t.id}`}><Pencil /> Edit</Button>

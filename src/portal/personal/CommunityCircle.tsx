@@ -172,11 +172,12 @@ export function CircleView({ id, myId, connections, onClose, onRead }: {
             <div className="min-w-0">
               {conversation && channel ? (
                 <ConversationView
-                  key={conversation.id} conversation={conversation} onClose={() => setPicked(null)} onRead={read}
+                  key={conversation.id} conversation={conversation} onClose={() => setPicked(null)} onRead={read} myId={myId}
                   channel={{
                     title: `# ${channel.name}`,
                     subtitle: channel.post === 'admins' ? 'Announcements' : circle.name,
                     senderName: (sender) => senderName(circle.people, sender),
+                    people: circle.people.filter((p) => p.id !== myId).map((p) => ({ handle: p.handle, name: p.name })),
                     readOnly: channel.archived ? undefined : note || undefined,
                     closedText: channel.archived ? note : 'Nothing more can be written here.',
                   }}

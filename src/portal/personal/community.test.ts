@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   HANDLE_RE, circleEvent, connectionEvent, dayText, eventOpensConnections, eventText, handleFromName, isWebLink, joinProblem, linksProblem, messageEvent, newestCircleEvent, newestConnectionEvent,
-  newestMessageEvent, parseLinks, parseSkills, partingWords, profileProblem, relationAction, searchProblem, skillsProblem, tidyHandle,
+  newestMessageEvent, newestTaskEvent, taskEvent, parseLinks, parseSkills, partingWords, profileProblem, relationAction, searchProblem, skillsProblem, tidyHandle,
   type CircleChannel, type CircleRole, type CommunityEvent, type ListedConversation, type Msg, type Relation,
 } from './communityApi'
 import {
@@ -13,6 +13,10 @@ import {
   mergeMessages, messageText, newClientId, newestSeq, noteActivity, noteAsked, oldestSeq, pendingMessage, previewText, readTarget, sendable, shouldAsk,
   sortConversations, startChat, timeText, totalUnread, withState, type ChatMessage,
 } from './communityChat'
+import {
+  SHARING_LABEL, TASK_ACTION_STATUS, assetKindLabel, bytesText, dueMoment, installsText, mayShare, reportProblem, shareable, sharingState, sideOfListed, sideOfMessage, sortTasks,
+  taskActions, taskProblem, taskStatusLabel, taskStatuses, withTaskStatuses,
+} from './shareRules'
 
 const event = (kind: string, ref: string, seq = 1): CommunityEvent => ({ seq, kind, ref, at: '' })
 
@@ -34,7 +38,7 @@ describe('the Community page', () => {
   it('words a notice, and says so when a newer kind arrives than this copy knows', () => {
     expect(eventText(event('notice', 'welcome'), 'asha_rao')).toMatch(/Welcome.*@asha_rao/)
     expect(eventText(event('notice', 'other'), 'asha_rao')).toBe('A notice from PA Studio.')
-    expect(eventText(event('task', 't1'), 'asha_rao')).toMatch(/update PA Studio/)
+    expect(eventText(event('poll', 'p1'), 'asha_rao')).toMatch(/update PA Studio/)
   })
   it('words a notice about a message, and opens its conversation', () => {
     const id = 'cnv_0123456789abcdef01234567'
@@ -470,5 +474,112 @@ describe('the Community page: Circles', () => {
     expect(messageEvent(event('invite', id))).toBeNull()
     expect(newestCircleEvent([])).toBe(0)
     expect(newestCircleEvent([event('invite', id, 4), event('connection', 'request:a_b', 9), event('message', id, 6)])).toBe(6)
+  })
+})
+
+describe('the Community page: working together', () => {
+  const forMe = { forMe: true, fromMe: false }
+  const fromMe = { forMe: false, fromMe: true }
+  const neither = { forMe: false, fromMe: false }
+  it('offers the person a task is for: done or decline, then open again, and nothing once it is cancelled', () => {
+    expect(taskActions('open', forMe)).toEqual(['done', 'decline'])
+    expect(taskActions('done', forMe)).toEqual(['reopen'])
+    expect(taskActions('declined', forMe)).toEqual(['reopen'])
+    expect(taskActions('cancelled', forMe)).toEqual([])
+  })
+  it('offers whoever gave a task: cancel, or open again', () => {
+    expect(taskActions('open', fromMe)).toEqual(['cancel'])
+    expect(taskActions('cancelled', fromMe)).toEqual(['reopen'])
+    expect(taskActions('done', fromMe)).toEqual(['reopen'])
+    expect(taskActions('declined', fromMe)).toEqual(['reopen', 'cancel'])
+    for (const a of taskActions('declined', fromMe)) expect(['open', 'cancelled']).toContain(TASK_ACTION_STATUS[a])
+  })
+  it('offers nothing on a task between other people, and each thing once to somebody who is both', () => {
+    for (const st of ['open', 'done', 'declined', 'cancelled'] as const) expect(taskActions(st, neither), st).toEqual([])
+    expect(taskActions('open', { forMe: true, fromMe: true })).toEqual(['done', 'decline', 'cancel'])
+    expect(taskActions('done', { forMe: true, fromMe: true })).toEqual(['reopen'])
+  })
+  it('knows how I stand to a task from its message, and from the list', () => {
+    const task = { title: 'Send the list', details: '', due: null, assignee: 'acc_me', status: 'open' as const }
+    expect(sideOfMessage({ mine: false, task }, 'acc_me')).toEqual(forMe)
+    expect(sideOfMessage({ mine: true, task: { ...task, assignee: 'acc_other' } }, 'acc_me')).toEqual(fromMe)
+    expect(sideOfMessage({ mine: false, task: { ...task, assignee: 'acc_other' } }, 'acc_me')).toEqual(neither)
+    expect(sideOfMessage({ mine: false, task }, '')).toEqual(neither)
+    expect(sideOfListed({ mine: true })).toEqual(forMe)
+    expect(sideOfListed({ mine: false })).toEqual(fromMe)
+  })
+  it('words a status, and maps each press to the status it asks for', () => {
+    expect(taskStatusLabel('open')).toBe('Open')
+    expect(taskStatusLabel('declined')).toBe('Declined')
+    expect(taskStatusLabel('later')).toBe('later')
+    expect(TASK_ACTION_STATUS).toEqual({ done: 'done', decline: 'declined', reopen: 'open', cancel: 'cancelled' })
+  })
+  it('says what stops giving a task, and sends a due day as a moment on that day', () => {
+    expect(taskProblem({ assignee: 'ravi_k', title: 'Send the list', details: '' })).toBe('')
+    expect(taskProblem({ assignee: '', title: 'Send the list', details: '' })).toMatch(/who/)
+    expect(taskProblem({ assignee: 'ravi_k', title: '  ', details: '' })).toMatch(/title/)
+    expect(taskProblem({ assignee: 'ravi_k', title: 'x'.repeat(201), details: '' })).toMatch(/200/)
+    expect(taskProblem({ assignee: 'ravi_k', title: 'x', details: 'y'.repeat(2001) })).toMatch(/2000/)
+    expect(dueMoment('')).toBeUndefined()
+    expect(dueMoment('tomorrow')).toBeUndefined()
+    expect(dayKey(dueMoment('2026-12-24') ?? '')).toBe('2026-12-24')
+  })
+  it('puts the statuses the server has now on the task cards of this conversation only', () => {
+    const task = { title: 't', details: '', due: null, assignee: 'a', status: 'open' as const }
+    const list = [{ seq: 1, task }, { seq: 2 }, { seq: 3, task }, { seq: null, task }]
+    const now = taskStatuses([{ conversation: 'c1', seq: 1, status: 'done' }, { conversation: 'c2', seq: 3, status: 'cancelled' }, { conversation: 'c1', seq: 2, status: 'done' }], 'c1')
+    const out = withTaskStatuses(list, now)
+    expect(out.map((m) => m.task?.status)).toEqual(['done', undefined, 'open', 'open'])
+    expect(list[0]?.task?.status).toBe('open')
+    expect(withTaskStatuses(out, now)).toBe(out) // nothing changed: the same list, so nothing is drawn again
+  })
+  it('lists open tasks first, then the newest change first', () => {
+    const l = sortTasks([{ status: 'done', updatedAt: '2026-12-02T10:00:00Z' }, { status: 'open', updatedAt: '2026-12-01T10:00:00Z' }, { status: 'cancelled', updatedAt: '2026-12-03T10:00:00Z' }, { status: 'open', updatedAt: '2026-12-02T09:00:00Z' }] as const)
+    expect(l.map((t) => `${t.status} ${t.updatedAt.slice(8, 10)}`)).toEqual(['open 02', 'open 01', 'cancelled 03', 'done 02'])
+  })
+  it('words the kind and the size of a shared template', () => {
+    expect(assetKindLabel('app')).toBe('App')
+    expect(assetKindLabel('flow')).toBe('Automation')
+    expect(assetKindLabel('hologram')).toBe('Template')
+    expect(bytesText(0)).toBe('0 bytes')
+    expect(bytesText(1)).toBe('1 byte')
+    expect(bytesText(812)).toBe('812 bytes')
+    expect(bytesText(1434)).toBe('1.4 KB')
+    expect(bytesText(250_000)).toBe('244 KB')
+    expect(bytesText(2_400_000)).toBe('2.3 MB')
+    expect(bytesText(Number.NaN)).toBe('0 bytes')
+    expect(installsText(1)).toBe('1 install')
+    expect(installsText(12)).toBe('12 installs')
+  })
+  it('shares only a published template I made myself, and never a connection', () => {
+    const t = (id: string, o: Partial<{ status: 'draft' | 'published' | 'inactive'; kind: 'app' | 'connection'; origin: { from: string; name: string; via: 'conversation' | 'listing' } | null }> = {}) => ({ id, status: 'published' as const, kind: 'app' as const, ...o })
+    const all = [t('ok'), t('draft', { status: 'draft' }), t('off', { status: 'inactive' }), t('conn', { kind: 'connection' }), t('theirs', { origin: { from: 'ravi_k', name: 'Ravi', via: 'conversation' } }), t('mine', { origin: null })]
+    expect(shareable(all).map((x) => x.id)).toEqual(['ok', 'mine'])
+    expect(mayShare(t('x', { origin: { from: 'ravi_k', name: 'Ravi', via: 'listing' } }))).toBe(false)
+  })
+  it('says where a template stands: private, shared, public, or hidden after reports', () => {
+    expect(sharingState(undefined)).toBe('private')
+    expect(sharingState({ listing: null, shared: 0 })).toBe('private')
+    expect(sharingState({ listing: null, shared: 2 })).toBe('shared')
+    expect(sharingState({ listing: { id: 'l1', status: 'listed', installs: 3 }, shared: 2 })).toBe('public')
+    expect(sharingState({ listing: { id: 'l1', status: 'hidden', installs: 3 }, shared: 0 })).toBe('hidden')
+    expect(SHARING_LABEL.hidden).toBe('Hidden after reports')
+  })
+  it('asks for a reason of 5 to 300 characters before a report', () => {
+    expect(reportProblem('spam')).toMatch(/5/)
+    expect(reportProblem('  spam ')).toMatch(/5/)
+    expect(reportProblem('It is spam.')).toBe('')
+    expect(reportProblem('x'.repeat(301))).toMatch(/300/)
+  })
+  it('words the notices about a task and a shared template, and says what each opens', () => {
+    const id = 'cnv_0123456789abcdef01234567'
+    expect(eventText(event('task', id), 'asha_rao')).toMatch(/task/)
+    expect(eventText(event('asset', id), 'asha_rao')).toMatch(/shared a template/)
+    expect(taskEvent(event('task', id))).toBe(true)
+    expect(taskEvent(event('message', id))).toBe(false)
+    expect(messageEvent(event('asset', id))).toBe(id) // opens its conversation like a message
+    expect(messageEvent(event('task', id))).toBeNull()
+    expect(newestTaskEvent([event('task', id, 4), event('message', id, 9), event('task', id, 6)])).toBe(6)
+    expect(newestMessageEvent([event('asset', id, 7), event('message', id, 3)])).toBe(7)
   })
 })

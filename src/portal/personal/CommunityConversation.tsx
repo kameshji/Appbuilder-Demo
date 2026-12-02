@@ -8,22 +8,29 @@
  * A channel of a Circle (package C4) is the same view with a few things said differently (`ChannelLook`): its own
  * heading, no Back of its own, the writer's name on every message of somebody else, and a line in place of the
  * composer where the person may read but not write.
+ * Working together (package C5): a task and a shared template are messages drawn as cards (CommunityShare). The read
+ * once a second brings only new messages, so the statuses of the task cards are read again every 15 seconds. Where the
+ * person may write, "Give a task" and "Share" stand under the composer.
  */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
-import { ArrowLeft, Send } from 'lucide-react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
+import { ArrowLeft, ClipboardCheck, LayoutTemplate, Send } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import { Textarea } from '@/components/ui/textarea'
-import { ConfirmDialog, Panel, errMsg } from '../kit'
-import { deleteMessage, fetchMessages, markRead, sendMessage, type OpenConversation } from './communityApi'
+import { ConfirmDialog, Panel, errMsg, useToast } from '../kit'
+import { AssetCard, GiveTaskDialog, ShareTemplateDialog, TaskCard, type TaskPerson } from './CommunityShare'
+import { deleteMessage, fetchMessages, fetchTasks, markRead, sendMessage, setTaskStatus, takeShared, type OpenConversation } from './communityApi'
 import {
   COUNTER_FROM, MESSAGE_MAX, atBottom, chatPhase, dayLabel, groupByDay, isClosed, isTooFast, markDeleted, markSent, mergeMessages, messageText, newClientId,
   newestSeq, noteActivity, noteAsked, oldestSeq, pendingMessage, readTarget, sendable, shouldAsk, startChat, timeText, withState, type ChatMessage, type ChatPhase,
 } from './communityChat'
+import { TASK_ACTION_STATUS, sideOfMessage, taskStatuses, withTaskStatuses, type TaskAction } from './shareRules'
 
 /** how often the rule is looked at; a request still starts at most once a second */
 const LOOK_EVERY_MS = 250
+/** how often the statuses of the task cards are read again */
+const TASKS_EVERY_MS = 15_000
 const linkButton = 'text-[11px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline'
 
 /**
@@ -95,9 +102,13 @@ export interface ChannelLook {
   readOnly?: string
   /** said when nothing more is written here at all */
   closedText?: string
+  /** the people of the Circle a task can be given to (not me) */
+  people?: TaskPerson[]
 }
 
-export function ConversationView({ conversation: c, onClose, onRead, channel }: { conversation: OpenConversation; onClose(): void; onRead(id: string): void; channel?: ChannelLook }) {
+/** `myId`: my account, by which a task says who it is for */
+export function ConversationView({ conversation: c, onClose, onRead, channel, myId = '' }: { conversation: OpenConversation; onClose(): void; onRead(id: string): void; channel?: ChannelLook; myId?: string }) {
+  const { toast } = useToast()
   const id = c.id
   const title = channel?.title ?? c.with.name
   const [messages, setMessages] = useState<ChatMessage[]>([])
@@ -110,6 +121,10 @@ export function ConversationView({ conversation: c, onClose, onRead, channel }: 
   const [open, setOpen] = useState(c.open)
   const [draft, setDraft] = useState('')
   const [toDelete, setToDelete] = useState<number | null>(null)
+  const [dialog, setDialog] = useState<'task' | 'share' | null>(null)
+  const [taskBusy, setTaskBusy] = useState<number | null>(null)
+  const [taking, setTaking] = useState<number | null>(null)
+  const [taken, setTaken] = useState<Set<number>>(new Set())
   const alive = useRef(true)
   const cursor = useRef(0) // the last message the server handed over; what comes after it is asked for
   const marked = useRef(c.readSeq)
@@ -161,6 +176,60 @@ export function ConversationView({ conversation: c, onClose, onRead, channel }: 
     marked.current = upTo
     void markRead(id, upTo).then(() => { if (alive.current) onRead(id) }, () => { if (marked.current === upTo) marked.current = was })
   }, [messages, phase, loaded, shown, live, id, c.locked, onRead])
+
+  // the task cards that are shown get the status the server has now, every 15 seconds (only tasks for me or from me are listed)
+  const hasTasks = messages.some((m) => m.task && m.seq !== null && !m.deleted)
+  useEffect(() => {
+    if (!loaded || c.locked || !hasTasks) return
+    let busy = false
+    const t = window.setInterval(() => {
+      if (document.hidden || busy) return
+      busy = true
+      void fetchTasks().then((r) => { if (alive.current) setMessages((m) => withTaskStatuses(m, taskStatuses(r.tasks, id))) }, () => undefined).finally(() => { busy = false })
+    }, TASKS_EVERY_MS)
+    return () => window.clearInterval(t)
+  }, [loaded, c.locked, hasTasks, id])
+
+  const actOnTask = async (seq: number, action: TaskAction) => {
+    setTaskBusy(seq)
+    setError('')
+    try {
+      const r = await setTaskStatus(id, seq, TASK_ACTION_STATUS[action])
+      if (alive.current) setMessages((m) => withTaskStatuses(m, new Map([[seq, r.status]])))
+    } catch (e) {
+      if (alive.current) setError(errMsg(e))
+    } finally {
+      if (alive.current) setTaskBusy(null)
+    }
+  }
+  const take = async (seq: number) => {
+    setTaking(seq)
+    setError('')
+    try {
+      await takeShared(id, seq)
+      if (!alive.current) return
+      setTaken((s) => new Set(s).add(seq))
+      toast('Added to your templates', 'success')
+    } catch (e) {
+      if (alive.current) setError(errMsg(e))
+    } finally {
+      if (alive.current) setTaking(null)
+    }
+  }
+  /** a task or a shared template as its card; null for a plain message, a deleted one, or one that is still on its way */
+  const cardOf = (m: ChatMessage): ReactNode => {
+    if (m.seq === null || m.deleted || m.unreadable) return null
+    const seq = m.seq
+    if (m.kind === 'task' && m.task) {
+      const side = sideOfMessage(m, myId || (channel || m.mine ? '' : m.task.assignee)) // in a direct message a task of the other person is for me
+      const forName = side.forMe ? 'you' : channel ? channel.senderName(m.task.assignee) : c.with.name
+      return <TaskCard seq={seq} task={m.task} side={side} forName={forName} busy={taskBusy === seq} onAct={(a) => void actOnTask(seq, a)} />
+    }
+    if (m.kind === 'asset' && m.asset) return <AssetCard seq={seq} asset={m.asset} mine={m.mine} state={taking === seq ? 'taking' : taken.has(seq) ? 'taken' : 'idle'} onTake={() => void take(seq)} />
+    return null
+  }
+  const writes = open && !channel?.readOnly
+  const taskPeople: TaskPerson[] = channel ? channel.people ?? [] : [{ handle: c.with.handle, name: c.with.name }]
 
   // the newest message stays in view unless the person is reading older ones
   useLayoutEffect(() => {
@@ -267,6 +336,7 @@ export function ConversationView({ conversation: c, onClose, onRead, channel }: 
                       key={m.clientId ? `c${m.clientId}` : `s${m.seq}`} m={m} name={channel && !m.mine ? channel.senderName(m.sender) : c.with.name} named={channel !== undefined}
                       onRetry={open && !channel?.readOnly && m.clientId ? () => void deliver(m.clientId ?? '', m.text ?? '') : undefined}
                       onDelete={m.seq !== null ? () => setToDelete(m.seq) : undefined}
+                      card={cardOf(m)}
                     />
                   ))}
                 </div>
@@ -289,6 +359,10 @@ export function ConversationView({ conversation: c, onClose, onRead, channel }: 
                   <span>Enter sends. Shift+Enter makes a new line.</span>
                   {draft.length > COUNTER_FROM && <span className="ml-auto" data-testid="community-counter">{draft.length} of {MESSAGE_MAX} characters</span>}
                 </div>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <Button type="button" size="xs" variant="outline" onClick={() => setDialog('task')} data-testid="conversation-give-task"><ClipboardCheck /> Give a task</Button>
+                  <Button type="button" size="xs" variant="outline" onClick={() => setDialog('share')} data-testid="conversation-share"><LayoutTemplate /> Share</Button>
+                </div>
               </form>
             )}
           </>
@@ -303,20 +377,23 @@ export function ConversationView({ conversation: c, onClose, onRead, channel }: 
           if (alive.current) setMessages((m) => markDeleted(m, toDelete))
         }}
       />
+      {/* what was given or shared arrives as a message with the next read, at most a second later */}
+      <GiveTaskDialog open={dialog === 'task' && writes} conversation={id} people={taskPeople} fixed={!channel} onClose={() => setDialog(null)} onGiven={() => { stick.current = true; touch() }} />
+      <ShareTemplateDialog open={dialog === 'share' && writes} conversation={id} onClose={() => setDialog(null)} onShared={() => { stick.current = true; touch() }} />
     </div>
   )
 }
 
 /** one message: its text as plain text (line breaks kept, long words wrapped), and under it the time or where it stands */
-function Bubble({ m, name, named, onRetry, onDelete }: { m: ChatMessage; name: string; named?: boolean; onRetry?: () => void; onDelete?: () => void }) {
+function Bubble({ m, name, named, onRetry, onDelete, card }: { m: ChatMessage; name: string; named?: boolean; onRetry?: () => void; onDelete?: () => void; /** a task or a shared template: drawn in place of the text */ card?: ReactNode }) {
   const gone = m.deleted || m.unreadable === true
   return (
     <div className={cn('mb-2 flex flex-col', m.mine ? 'items-end' : 'items-start')} data-testid={m.seq !== null ? `community-msg-${m.seq}` : 'community-msg-waiting'}>
       {named && !m.mine && <div className="mb-0.5 max-w-[80%] truncate px-1 text-[11px] font-medium text-muted-foreground" aria-hidden="true" data-testid={`community-sender-${m.seq}`}>{name}</div>}
-      <div className={cn('max-w-[80%] rounded-2xl px-3 py-2 text-sm', gone ? 'border border-dashed border-border italic text-muted-foreground' : m.mine ? 'bg-primary text-primary-foreground' : 'bg-muted')}>
+      {card ? <><span className="sr-only">{m.mine ? 'You: ' : `${name}: `}</span>{card}</> : <div className={cn('max-w-[80%] rounded-2xl px-3 py-2 text-sm', gone ? 'border border-dashed border-border italic text-muted-foreground' : m.mine ? 'bg-primary text-primary-foreground' : 'bg-muted')}>
         <span className="sr-only">{m.mine ? 'You: ' : `${name}: `}</span>
         <span className="whitespace-pre-wrap [overflow-wrap:anywhere]">{messageText(m)}</span>
-      </div>
+      </div>}
       <div className="mt-0.5 flex items-center gap-2 text-[11px] text-muted-foreground">
         {m.state === 'sending' ? <span>Sending...</span>
           : m.state === 'failed' ? <span className="text-destructive" data-testid="community-not-sent">Not sent.{onRetry && <> <button type="button" className="underline underline-offset-2" onClick={onRetry} data-testid="community-retry">Try again</button></>}</span>
