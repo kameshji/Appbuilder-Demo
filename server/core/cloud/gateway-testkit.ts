@@ -41,7 +41,8 @@ const freePort = (): Promise<number> => new Promise((resolve, reject) => {
 })
 
 /** settings: PHP array entries such as `'max_phones' => 2` that replace the defaults */
-export async function startTestGateway(settings: string[] = [], o: { licencePublicKey?: string } = {}): Promise<TestGateway> {
+/** o.licencePublicKey: the licence service the gateway trusts instead of the kit's own key; with o.ownKeyToo both (answerFor keeps working) */
+export async function startTestGateway(settings: string[] = [], o: { licencePublicKey?: string; ownKeyToo?: boolean } = {}): Promise<TestGateway> {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ab-gateway-'))
   const audience = 'https://gateway.test'
   const { privateKey, publicKey } = generateKeyPairSync('ed25519')
@@ -51,7 +52,7 @@ export async function startTestGateway(settings: string[] = [], o: { licencePubl
     const file = path.join(dir, name)
     const entries = [
       `'audience' => '${audience}'`, `'db_dsn' => 'sqlite:${databaseFile.replace(/\\/g, '/')}'`, `'db_user' => null`, `'db_password' => null`,
-      `'licence_public_keys' => [${JSON.stringify(o.licencePublicKey ?? publicKey.export({ type: 'spki', format: 'pem' }))}]`,
+      `'licence_public_keys' => [${[...(o.licencePublicKey ? [o.licencePublicKey] : []), ...(!o.licencePublicKey || o.ownKeyToo ? [publicKey.export({ type: 'spki', format: 'pem' }) as string] : [])].map((k) => JSON.stringify(k)).join(', ')}]`,
       `'plans' => ['personal-hero' => ['cloudFlows' => 8], 'personal-superhero' => ['cloudFlows' => 40]]`, `'rate_device' => 100000`, `'rate_address' => 100000`,
       ...extra,
     ]

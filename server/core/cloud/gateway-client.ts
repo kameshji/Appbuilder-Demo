@@ -34,6 +34,15 @@ export interface MailWaiting { mail: MailPiece[]; more: boolean; dropped: { from
 export interface PlatformAccount { id: string; handle: string; name: string; headline: string; status: string; createdAt: string; lastEvent: number; seen: number; pending: boolean }
 export interface PlatformEvent { seq: number; kind: string; ref: string; at: string }
 export interface PlatformPulse { pending: boolean; lastEvent: number; seen: number }
+/** people (gateway/site/app/people.php) */
+export type PartVisibility = 'public' | 'connections'
+export interface PlatformProfile { about: string; skills: string[]; links: string[]; listed: boolean; visibility: { about: PartVisibility; skills: PartVisibility; links: PartVisibility } }
+export interface ProfileChange { name?: string; headline?: string; about?: string; skills?: string[]; links?: string[]; listed?: boolean; visibility?: Partial<PlatformProfile['visibility']> }
+/** how the caller stands to somebody */
+export type Relation = 'self' | 'connected' | 'incoming' | 'outgoing' | 'none'
+export interface PersonCard { handle: string; name: string; headline: string; relation: Relation }
+export interface Person extends PersonCard { about: string; skills: string[]; links: string[]; since?: string; note?: string }
+export interface ConnectionLists { connections: (PersonCard & { since: string })[]; incoming: (PersonCard & { note: string; at: string })[]; outgoing: (PersonCard & { at: string })[] }
 
 export interface GatewayClientOptions {
   /** the gateway's address (https, no trailing slash), from cloudEndpoint() */
@@ -99,7 +108,18 @@ export function gatewayClient(o: GatewayClientOptions) {
     /** null: the licence has no account yet */
     pfAccount: async () => { const r = await call<{ account?: PlatformAccount }>('GET', '/v1/pf/account', undefined, [404]); return r.status === 404 ? null : r.data.account! },
     pfCreate: async (a: { handle: string; name: string; headline: string }) => (await call<{ account: PlatformAccount }>('POST', '/v1/pf/account', a)).data.account,
-    pfProfile: async (a: { name?: string; headline?: string }) => (await call<{ account: PlatformAccount }>('POST', '/v1/pf/profile', a)).data.account,
+    /** the account with the profile's parts; null: the licence has no account yet */
+    pfMine: async () => { const r = await call<{ account?: PlatformAccount; profile?: PlatformProfile }>('GET', '/v1/pf/account', undefined, [404]); return r.status === 404 ? null : { account: r.data.account!, profile: r.data.profile! } },
+    pfProfile: async (a: ProfileChange) => (await call<{ account: PlatformAccount; profile: PlatformProfile }>('POST', '/v1/pf/profile', a)).data,
+    /* people, connections, blocks (people.php) */
+    pfPeople: async (q: string) => (await call<{ people: PersonCard[]; more: boolean }>('GET', `/v1/pf/people?q=${encodeURIComponent(q)}`)).data,
+    pfPerson: async (handle: string) => (await call<{ person: Person }>('GET', `/v1/pf/people/${encodeURIComponent(handle)}`)).data.person,
+    pfConnections: async () => (await call<ConnectionLists>('GET', '/v1/pf/connections')).data,
+    pfConnect: async (handle: string, note: string) => (await call<{ relation: Relation }>('POST', '/v1/pf/connections', { handle, note })).data,
+    pfConnection: async (action: 'accept' | 'ignore' | 'remove', handle: string) => (await call<{ relation: Relation }>('POST', `/v1/pf/connections/${action}`, { handle })).data,
+    pfBlocks: async () => (await call<{ blocked: { handle: string; name: string; at: string }[] }>('GET', '/v1/pf/blocks')).data.blocked,
+    pfBlock: async (handle: string) => { await call('POST', '/v1/pf/blocks', { handle }) },
+    pfUnblock: async (handle: string) => { await call('POST', '/v1/pf/blocks/remove', { handle }) },
     pfDelete: async () => { await call('DELETE', '/v1/pf/account', undefined, [404]) },
     /** a ticket for pfPulse and pfEvents: short, this device only, reads only */
     pfTicket: async () => (await call<{ ticket: string; expiresAt: string; ttlMs: number }>('POST', '/v1/pf/ticket', {})).data,

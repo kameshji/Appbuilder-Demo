@@ -15,17 +15,20 @@
  * Routes (Personal only; 404 in the suite):
  *   GET    /personal/community            the state for the page
  *   POST   /personal/community/join       { handle, name, headline? }   (the person agrees by calling it)
- *   POST   /personal/community/profile    { name?, headline? }
+ *   POST   /personal/community/profile    { name?, headline?, about?, skills?, links?, visibility?, listed? }
+ *   GET    /personal/community/people?q=  find people;  GET /personal/community/people/:handle  one profile
+ *   GET    /personal/community/connections;  POST the same { handle, note? };  POST .../accept | ignore | remove { handle }
+ *   GET    /personal/community/blocks;  POST the same { handle };  POST .../remove { handle }
  *   POST   /personal/community/check      ask the gateway now
  *   DELETE /personal/community            leave: delete the account
  */
 import fs from 'node:fs'
 import path from 'node:path'
 import { HttpError } from '../contracts.ts'
-import type { Router } from '../contracts.ts'
+import type { Ctx, Router } from '../contracts.ts'
 import type { CoreServices } from '../services.ts'
 import { asHttp, forgetGatewayRegistration, gatewayDevice, withLicence, type GatewayDevice } from '../cloud/index.ts'
-import { GatewayError, type PlatformAccount, type PlatformEvent } from '../cloud/gateway-client.ts'
+import { GatewayError, type PlatformAccount, type PlatformEvent, type PlatformProfile, type ProfileChange } from '../cloud/gateway-client.ts'
 import { communityAvailable, communityConsent, communityEndpoint, personalFor, setCommunityConsent } from '../personal/edition.ts'
 import { errText, log } from '../util.ts'
 
@@ -36,8 +39,19 @@ const EVENTS_KEPT = 50
 const TICKET_MARGIN_MS = 30_000
 
 export interface CommunityAccount { id: string; handle: string; name: string; headline: string; status: string }
-interface CommunityFile { v: 1; account: CommunityAccount | null; seen: number; events: PlatformEvent[] }
-const emptyFile = (): CommunityFile => ({ v: 1, account: null, seen: 0, events: [] })
+interface CommunityFile { v: 1; account: CommunityAccount | null; profile: PlatformProfile | null; seen: number; events: PlatformEvent[] }
+const emptyFile = (): CommunityFile => ({ v: 1, account: null, profile: null, seen: 0, events: [] })
+
+const VIS = ['public', 'connections']
+/** the profile's parts as kept in the file, or null when they are not whole (they are fetched again) */
+function keptProfile(v: unknown): PlatformProfile | null {
+  const p = v as Partial<PlatformProfile> | null
+  const strings = (x: unknown): x is string[] => Array.isArray(x) && x.every((s) => typeof s === 'string')
+  if (!p || typeof p.about !== 'string' || !strings(p.skills) || !strings(p.links) || typeof p.listed !== 'boolean' || !p.visibility) return null
+  const { about, skills, links } = p.visibility
+  if (!VIS.includes(about) || !VIS.includes(skills) || !VIS.includes(links)) return null
+  return { about: p.about, skills: p.skills, links: p.links, listed: p.listed, visibility: { about, skills, links } }
+}
 
 function readFile(dir: string): CommunityFile {
   try {
@@ -48,6 +62,7 @@ function readFile(dir: string): CommunityFile {
     return {
       v: 1,
       account: a && typeof a.id === 'string' && typeof a.handle === 'string' ? { id: a.id, handle: a.handle, name: text(a.name), headline: text(a.headline), status: text(a.status) || 'active' } : null,
+      profile: keptProfile(o.profile),
       seen: Number.isSafeInteger(o.seen) && o.seen! >= 0 ? o.seen! : 0,
       events: (Array.isArray(o.events) ? o.events : []).filter((e) => e && Number.isSafeInteger(e.seq) && typeof e.kind === 'string' && typeof e.ref === 'string' && typeof e.at === 'string').slice(-EVENTS_KEPT),
     }
@@ -98,6 +113,10 @@ function asOurs(e: unknown): never {
     if (e.code === 'bad_handle') throw new HttpError(400, 'invalid', e.message, 'handle')
     if (e.code === 'handle_taken') throw new HttpError(409, 'conflict', e.message, 'handle')
     if (e.code === 'bad_request') throw new HttpError(400, 'invalid', e.message)
+    if (e.code === 'not_found') throw new HttpError(404, 'not-found', e.message)
+    if (e.code === 'rate_limited') throw new HttpError(429, 'rate_limited', e.message)
+    if (e.code === 'too_many_requests') throw new HttpError(409, 'conflict', e.message)
+    if (e.code === 'no_account') throw new HttpError(403, 'community_not_joined', 'The community is off until you join it.')
     if (e.code === 'account_suspended') throw new HttpError(403, 'denied', 'Your account is suspended. Write to support to learn why.')
     if (e.status === 0) throw new HttpError(503, 'cloud_unavailable', 'The community could not be reached. Try again when this computer is online.')
   }
@@ -133,6 +152,11 @@ async function checkOnce(services: CoreServices): Promise<number> {
   const s = stateOf(services)
   if (!communityConsent(services) || !s.file.account) return 0
   const endpoint = communityEndpoint(services)
+  // joined with a copy that knew no profile parts yet: they are fetched once
+  if (!s.file.profile) {
+    const mine = await asDevice(services, (d) => d.client.pfMine())
+    if (mine) { s.file.account = kept(mine.account); s.file.profile = mine.profile; save(s) }
+  }
   const withTicket = async <T>(fn: (ticket: string, d: GatewayDevice) => Promise<T>): Promise<T> => {
     const d = await gatewayDevice(services, endpoint)
     try {
@@ -225,6 +249,8 @@ export interface CommunityView {
   /** the person joined (consent recorded) and has an account */
   joined: boolean
   account: CommunityAccount | null
+  /** the profile's parts and who sees each */
+  profile: PlatformProfile | null
   /** something is waiting at the gateway that this computer has not taken yet */
   pending: boolean
   /** the newest events, newest first */
@@ -237,7 +263,7 @@ export function communityRoutes(router: Router, services: CoreServices): void {
   const view = (): CommunityView => {
     const s = stateOf(services)
     const joined = !!communityConsent(services) && !!s.file.account
-    return { available: communityAvailable(services), joined, account: joined ? s.file.account : null, pending: joined && s.pending, events: joined ? [...s.file.events].reverse() : [], lastCheck: s.last }
+    return { available: communityAvailable(services), joined, account: joined ? s.file.account : null, profile: joined ? s.file.profile : null, pending: joined && s.pending, events: joined ? [...s.file.events].reverse() : [], lastCheck: s.last }
   }
   const text = (v: unknown, max: number): string | undefined => (typeof v === 'string' ? v.trim().slice(0, max) : undefined)
 
@@ -257,8 +283,11 @@ export function communityRoutes(router: Router, services: CoreServices): void {
     if (!had) setCommunityConsent(services, ctx.user!.user.id)
     try {
       // the licence may have an account already (PA Studio set up again): it is taken as it is
-      const account = await asDevice(services, async (d) => (await d.client.pfAccount()) ?? d.client.pfCreate({ handle, name, headline: text(b.headline, 160) ?? '' }))
-      s.file = { ...emptyFile(), account: kept(account) }
+      const mine = await asDevice(services, async (d) => {
+        if (!(await d.client.pfAccount())) await d.client.pfCreate({ handle, name, headline: text(b.headline, 160) ?? '' })
+        return (await d.client.pfMine())!
+      })
+      s.file = { ...emptyFile(), account: kept(mine.account), profile: mine.profile }
       save(s)
     } catch (e) {
       // nothing was made: the consent given for this try is taken back
@@ -276,17 +305,48 @@ export function communityRoutes(router: Router, services: CoreServices): void {
     personal()
     const s = stateOf(services)
     const b = (ctx.body ?? {}) as Record<string, unknown>
-    const change = { ...(typeof b.name === 'string' ? { name: text(b.name, 80)! } : {}), ...(typeof b.headline === 'string' ? { headline: text(b.headline, 160)! } : {}) }
-    if (change.name !== undefined && change.name.length < 2) throw new HttpError(400, 'invalid', 'Type your name.', 'name')
+    // only the parts that were sent; the gateway checks each of them (people.php) and its refusal is passed on
+    const change: ProfileChange = {}
+    for (const k of ['name', 'headline', 'about', 'skills', 'links', 'visibility', 'listed'] as const) if (b[k] !== undefined) (change as Record<string, unknown>)[k] = b[k]
+    if (typeof change.name === 'string' && change.name.trim().length < 2) throw new HttpError(400, 'invalid', 'Type your name.', 'name')
     try {
-      const account = await asDevice(services, (d) => d.client.pfProfile(change))
-      s.file.account = kept(account)
+      const mine = await asDevice(services, (d) => d.client.pfProfile(change))
+      s.file.account = kept(mine.account)
+      s.file.profile = mine.profile
       save(s)
     } catch (e) {
       return asOurs(e)
     }
     return view()
   }, { auth: 'admin', noEnvironment: true })
+
+  /* people, connections and blocks: asked at the gateway as this computer; nothing of it is kept here */
+  const asked = <T>(fn: (ctx: Ctx, handle: string) => Promise<T>) => async (ctx: Ctx): Promise<T> => {
+    personal()
+    const raw = ctx.params.handle ?? (ctx.body as { handle?: unknown } | null)?.handle ?? ''
+    const handle = typeof raw === 'string' ? raw.trim().replace(/^@+/, '').toLowerCase() : ''
+    if ((ctx.params.handle !== undefined || ctx.method === 'POST') && !/^[a-z][a-z0-9_]{2,29}$/.test(handle)) throw new HttpError(404, 'not-found', 'There is no such person.')
+    try {
+      return await fn(ctx, handle)
+    } catch (e) {
+      return asOurs(e)
+    }
+  }
+  const people = { auth: 'user', noEnvironment: true } as const
+  router.add('GET', '/personal/community/people', asked(async (ctx) => {
+    const q = (ctx.query.get('q') ?? '').trim().slice(0, 60)
+    if (q.replace(/^@+/, '').length < 2) throw new HttpError(400, 'invalid', 'Type at least 2 characters.', 'q')
+    return asDevice(services, (d) => d.client.pfPeople(q))
+  }), people)
+  router.add('GET', '/personal/community/people/:handle', asked(async (_ctx, handle) => ({ person: await asDevice(services, (d) => d.client.pfPerson(handle)) })), people)
+  router.add('GET', '/personal/community/connections', asked(() => asDevice(services, (d) => d.client.pfConnections())), people)
+  router.add('POST', '/personal/community/connections', asked((ctx, handle) => asDevice(services, (d) => d.client.pfConnect(handle, text((ctx.body as { note?: unknown } | null)?.note, 300) ?? ''))), people)
+  for (const action of ['accept', 'ignore', 'remove'] as const) {
+    router.add('POST', `/personal/community/connections/${action}`, asked((_ctx, handle) => asDevice(services, (d) => d.client.pfConnection(action, handle))), people)
+  }
+  router.add('GET', '/personal/community/blocks', asked(async () => ({ blocked: await asDevice(services, (d) => d.client.pfBlocks()) })), people)
+  router.add('POST', '/personal/community/blocks', asked(async (_ctx, handle) => { await asDevice(services, (d) => d.client.pfBlock(handle)); return { blocked: handle } }), people)
+  router.add('POST', '/personal/community/blocks/remove', asked(async (_ctx, handle) => { await asDevice(services, (d) => d.client.pfUnblock(handle)); return { unblocked: handle } }), people)
 
   router.add('POST', '/personal/community/check', async () => {
     personal()
