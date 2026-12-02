@@ -25,6 +25,7 @@ import { openDb } from '../../licence-service/store.ts'
 import type { PgDb } from '../../connectors/postgres/db.ts'
 import { isSystemTableId } from '../../../src/platform/system-tables.ts'
 import { signStamp } from './stamp.ts'
+import { MANY_PEOPLE_PREFIXES, MANY_PEOPLE_ROUTES, ONE_PERSON_CODE, SELF_ONLY_ROUTES, manyPeopleRoute, onePersonRefusal } from './one-person.ts'
 import { ACTIVATION_FILE_NAME, CLOUD_FEATURES, ENTITLEMENTS, PERSONAL_FILE_NAME, allowedBeforeActivation, cloudEndpoint, personalFor, personalLicenceEnv, startPersonal } from './edition.ts'
 
 setQuiet(true)
@@ -455,13 +456,42 @@ describe.skipIf(!PG_URL)('Appbuilder Personal: a copy that carries its licence (
 
   it('one person and one environment: a second sign-in and a second environment are refused by the server', async () => {
     const u = await h.admin.post('/users', { name: 'Second Person', email: 'second@example.com', roleIds: ['role_maker'], password: 'second-password-1' })
-    expect([u.status, code(u)], JSON.stringify(u.data)).toEqual([403, 'limit_reached'])
+    expect([u.status, code(u)], JSON.stringify(u.data)).toEqual([403, 'one_person'])
     expect(u.data.error.message).toMatch(/one person/)
     expect((await h.q<{ n: number }>(`SELECT count(*)::int AS n FROM ab.users WHERE kind <> 'service'`))[0]!.n).toBe(1)
     const e = await h.admin.post('/environments', { name: 'Second', type: 'sandbox' })
     expect(e.status, JSON.stringify(e.data)).not.toBe(200)
     expect((await h.q<{ n: number }>(`SELECT count(*)::int AS n FROM ab.environments`))[0]!.n).toBe(1)
   })
+
+  it('one person: EVERY write for several people is refused (users, roles, teams, sharing, invitations, chat, approvals, access lists); own name and password still work', async () => {
+    const routes = h.app.router.routes()
+    // the lists name routes that exist (a renamed route must not fall out of the gate unnoticed)
+    const keys = new Set(routes.map((r) => r.key))
+    expect([...MANY_PEOPLE_ROUTES, ...SELF_ONLY_ROUTES].filter((k) => !keys.has(k)), 'listed routes that do not exist').toEqual([])
+    expect(MANY_PEOPLE_PREFIXES.filter((p) => !routes.some((r) => manyPeopleRoute(r.method, r.pattern) && (r.pattern === p || r.pattern.startsWith(p + '/')))), 'prefixes without a route').toEqual([])
+    const me = (await h.admin.get('/auth/session')).data.user.id as string
+    const wrong: string[] = []
+    let refused = 0
+    for (const r of routes) {
+      const kind = manyPeopleRoute(r.method, r.pattern)
+      if (!kind) continue
+      const p = r.pattern.split('/').filter(Boolean).map((seg) => (seg.startsWith(':') ? 'x' : seg)).join('/')
+      const res = await h.admin.req(r.method, '/' + p, {})
+      if (res.status === 403 && code(res) === ONE_PERSON_CODE) refused++
+      else wrong.push(`${r.key} -> ${res.status} ${code(res) ?? ''}`)
+    }
+    expect(wrong, 'writes for several people that were not refused').toEqual([])
+    expect(refused).toBeGreaterThan(40)
+    // for themself: the name; for anybody else: refused
+    const own = await h.admin.req('PATCH', `/users/${me}`, { name: 'Test Person' })
+    expect(own.status, JSON.stringify(own.data)).toBe(200)
+    expect(code(await h.admin.req('PATCH', '/users/user_other', { name: 'X' }))).toBe(ONE_PERSON_CODE)
+    // nothing was made
+    expect((await h.q<{ n: number }>(`SELECT count(*)::int AS n FROM ab.users`))[0]!.n).toBe(1)
+    // the suite is not touched by the gate
+    expect(onePersonRefusal({}, 'POST', '/users', {}, undefined)).toBeNull()
+  }, 60_000)
 
   it('a licence file that was edited or replaced locks the copy; the original opens it again', async () => {
     const good = fs.readFileSync(stampFile, 'utf8')

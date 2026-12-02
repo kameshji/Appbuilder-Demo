@@ -20,6 +20,7 @@ import { hostingFor } from './hosting/settings.ts'
 import { adaptCookiesOut } from './hosting/cookies.ts'
 import { readOnlyGateFor } from './hosting/read-only.ts'
 import { cloudRouteRefusal, personalFor, personalLocked } from './personal/edition.ts'
+import { onePersonRefusal } from './personal/one-person.ts'
 import { hostingRoutes } from './hosting/routes.ts'
 import { passRefusal } from './licence/seats.ts'
 import { deviceRefusal, isPhoneRequest, phoneGate, phoneHosts } from './devices/index.ts'
@@ -540,6 +541,10 @@ export function createRouter(services: Services, opts: RouterOptions = {}): ApiR
         }
         if (ctx.user) ctx.environmentId = ctx.user.environmentId
       }
+
+      // Appbuilder Personal: one person per install; writes for several people are refused (personal/one-person.ts)
+      const many = onePersonRefusal(services, method, '/' + route.segments.join('/'), params, ctx.user?.user.id)
+      if (many) throw many
 
       // Appbuilder Personal: through the phone listener only paired phones get in (and the few pairing routes)
       const gated = phoneGate(req, routeKey, route.opts, ctx.user)
