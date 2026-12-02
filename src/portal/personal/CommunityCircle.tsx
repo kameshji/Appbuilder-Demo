@@ -5,7 +5,7 @@
  * is the conversation view of package C3 with the writer's name on every message: it asks once a second while it is
  * open, pauses after two minutes, and ends on "End conversation", another channel, another part or leaving the Circle.
  * The Circle itself is read again every 15 seconds and after each action. The server decides what is allowed; the
- * screen offers only that (circleRules).
+ * screen offers only that (circleRules). Everybody but the owner can report the Circle (package C6).
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowLeft, Megaphone } from 'lucide-react'
@@ -17,6 +17,7 @@ import { cn } from '@/lib/utils'
 import { ConfirmDialog, Panel, errMsg, useToast } from '../kit'
 import { PeoplePanel, SettingsPanel } from './CommunityCirclePanels'
 import { ConversationView } from './CommunityConversation'
+import { reportLink, useReport } from './CommunityReport'
 import { answerCircle, fetchCircle, type CircleChannel, type CircleFull, type ConnectionLists, type OpenConversation } from './communityApi'
 import { isClosed } from './communityChat'
 import { ROLE_WORD, VISIBILITY_WORD, canManage, channelNote, firstChannel, peopleOf, senderName, sortChannels } from './circleRules'
@@ -41,6 +42,7 @@ export function CircleView({ id, myId, connections, onClose, onRead }: {
   const [picked, setPicked] = useState<{ id: string; lastSeq: number; readSeq: number } | null>(null)
   const [busy, setBusy] = useState(false)
   const [ask, setAsk] = useState<'leave' | 'delete' | null>(null)
+  const reporting = useReport()
   const loadNo = useRef(0)
   const alive = useRef(true)
   const chose = useRef(false) // the first channel opens by itself once; after that the person chooses
@@ -130,7 +132,12 @@ export function CircleView({ id, myId, connections, onClose, onRead }: {
           </div>
           {me.role === 'owner'
             ? <Button size="xs" variant="ghost" className="text-muted-foreground" disabled={busy} onClick={() => setAsk('delete')} data-testid="circle-delete">Delete Circle</Button>
-            : <Button size="xs" variant="ghost" className="text-muted-foreground" disabled={busy} onClick={() => setAsk('leave')} data-testid="circle-leave">Leave</Button>}
+            : (
+              <div className="flex items-center gap-3">
+                <button type="button" className={reportLink} onClick={() => reporting.report({ kind: 'circle', ref: circle.id, name: circle.name })} data-testid="circle-report">Report</button>
+                <Button size="xs" variant="ghost" className="text-muted-foreground" disabled={busy} onClick={() => setAsk('leave')} data-testid="circle-leave">Leave</Button>
+              </div>
+            )}
         </div>
       </Panel>
       {error && <p className="mb-3 text-xs text-muted-foreground" data-testid="circle-error">The Circle could not be read again: {error}</p>}
@@ -203,6 +210,7 @@ export function CircleView({ id, myId, connections, onClose, onRead }: {
           onClose()
         }}
       />
+      {reporting.dialog}
     </div>
   )
 }

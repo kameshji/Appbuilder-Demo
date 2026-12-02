@@ -404,3 +404,34 @@ shared or made public.
 of its own kind. Lifting a "hidden" mark (the moderation queue, C6). Installing a public template checks its shape;
 its content is checked by the same code that checks any template when it is used. The texts shown before making
 something public are a draft for the lawyer (decision C9).
+
+### C6, built on 2 Dec 2026: posts, pictures, reports, the owner's queue
+
+- **Posts are not sealed.** They are written to be read by many, and the gateway must be able to check and take down
+  what is reported. Gateway: `gateway/site/app/posts.php`. Computer: `server/core/community/posts.ts`.
+- **A post:** text (2000 characters), one https link (kept and shown as text, never fetched, no preview), one
+  picture, a card of one of the writer's own public templates. For everybody or for connections. Likes; comments
+  (500 characters), deleted by their writer or the post's writer. No HTML is taken or given anywhere.
+- **The feed:** my own posts and my connections'; or the newest public posts. One person's posts on their profile.
+- **Pictures** (a profile photo, one per post): the type is decided by the content (JPEG, PNG or WebP only), at most
+  400 KB and 4096 pixels a side, kept in the database (not in the web folder), given out only as data with the type
+  the gateway found. The screens make them small before sending and show them as data pictures.
+- **New accounts** (the first 7 days, `new_account_ms`): 3 posts, 20 comments and 5 connection requests a day,
+  instead of 20, 200 and 20.
+- **Reports** (`gateway/site/app/moderation.php`): of an account, a post, a comment, a public template, a Circle or
+  a message. One per person and thing; only of what the reporter can see; never of one's own. A message is sealed,
+  so the reporter's computer sends the text it opened; the screen only names the message. 5 different reporters
+  (`reports_hide`) hide a post, a comment or a public template until the owner has looked.
+- **The owner's queue:** commands `mod-queue`, `mod-resolve` (dismiss, hide, restore, suspend, unsuspend) and
+  `mod-account` on the existing owner API, each written to the audit log; the person concerned gets a notice. A
+  suspended account can do nothing and is not found. The **Admin Centre** has a Reports page with these buttons;
+  `scripts/licence/admin.mjs` has the same commands.
+- Tests: `server/core/cloud/posts.php.test.ts` (6), `server/core/community/community-posts.integration.test.ts` (4),
+  the Admin Centre package test (13, one new).
+
+**Changed from the plan:** no "share" of a post (a repost); no feed of followed Circles (Circles have no posts).
+There is no review before something shows: limits, reports and this queue (decision C6).
+
+**Not in C6:** editing a post; link previews; several pictures; mentions; a notice for a like; an appeal by the
+person concerned (they write to support); the phone (C7). What the owner must settle with a lawyer before this is
+public (decision C9): the terms for what may be posted, how fast reports are looked at, and how long reports are kept.

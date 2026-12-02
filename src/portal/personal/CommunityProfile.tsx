@@ -1,9 +1,10 @@
 /**
  * Community (PA Studio), package C2: the Profile tab. The person's own account (name, handle, headline) with About,
  * Skills and Links, who sees each of the three (everybody, or only connections), and whether the profile is shown
- * in search. One Edit mode saves everything at once. Leaving the community is at the bottom of this tab.
+ * in search. One Edit mode saves everything at once. The photo (package C6) is changed and removed beside the name,
+ * at once and without Edit. Leaving the community is at the bottom of this tab.
  */
-import { useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -11,11 +12,13 @@ import { Label } from '@/components/ui/label'
 import { Spinner } from '@/components/ui/spinner'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
-import { ConfirmDialog, Field, Panel, errMsg } from '../kit'
+import { ConfirmDialog, Field, Panel, errMsg, useToast } from '../kit'
+import { Avatar, PictureButton } from './CommunityPicture'
 import {
   ABOUT_MAX, EMPTY_PROFILE, HEADLINE_MAX, LINKS_MAX, NAME_MAX, SKILLS_MAX, VISIBILITY_LABEL, isWebLink, leaveCommunity, parseLinks, parseSkills, profileProblem,
-  saveProfile, type CommunityAccount, type CommunityProfile, type CommunityView, type ProfilePart, type Visibility,
+  savePhoto, saveProfile, type CommunityAccount, type CommunityProfile, type CommunityView, type ProfilePart, type Visibility,
 } from './communityApi'
+import { PHOTO_SIDE } from './postRules'
 
 interface Draft { name: string; headline: string; about: string; skills: string; links: string; visibility: Record<ProfilePart, Visibility>; listed: boolean }
 const SEEN_BY: Record<Visibility, string> = { public: 'Seen by everybody', connections: 'Seen by your connections' }
@@ -27,6 +30,26 @@ export function ProfileTab({ account: a, profile, onView }: { account: Community
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [leaving, setLeaving] = useState(false)
+  const { toast, fail } = useToast()
+  // the photo as the server keeps it now; what the page reads every 15 seconds follows a moment later
+  const [photo, setPhoto] = useState<string | null>(p.photo ?? null)
+  const [photoBusy, setPhotoBusy] = useState(false)
+  const [photoError, setPhotoError] = useState('')
+  const shownPhoto = p.photo ?? null
+  useEffect(() => { setPhoto(shownPhoto) }, [shownPhoto])
+  const putPhoto = async (image: string | null) => {
+    setPhotoBusy(true)
+    setPhotoError('')
+    try {
+      const r = await savePhoto(image)
+      setPhoto(r.photo)
+      toast(image ? 'Photo changed.' : 'Photo removed.', 'success')
+    } catch (e) {
+      fail(e)
+    } finally {
+      setPhotoBusy(false)
+    }
+  }
 
   const edit = () => {
     setError('')
@@ -84,6 +107,7 @@ export function ProfileTab({ account: a, profile, onView }: { account: Community
         ) : (
           <>
             <div className="flex flex-wrap items-start gap-3">
+              <Avatar photo={photo} name={a.name} className="size-16 text-lg" />
               <div className="min-w-0 flex-1">
                 <div className="text-base font-semibold" data-testid="community-shown-name">{a.name}</div>
                 <div className="text-sm text-muted-foreground" data-testid="community-shown-handle">@{a.handle}</div>
@@ -92,6 +116,12 @@ export function ProfileTab({ account: a, profile, onView }: { account: Community
               </div>
               <Button size="sm" variant="outline" onClick={edit} data-testid="community-edit">Edit</Button>
             </div>
+            <div className="mt-3 flex flex-wrap items-center gap-3" data-testid="profile-photo">
+              <PictureButton maxSide={PHOTO_SIDE} disabled={photoBusy} onPick={(b64) => void putPhoto(b64)} onError={setPhotoError} testId="profile-photo-change">{photo ? 'Change photo' : 'Add a photo'}</PictureButton>
+              {photo && <button type="button" className="text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline disabled:opacity-50" disabled={photoBusy} onClick={() => void putPhoto(null)} data-testid="profile-photo-remove">Remove photo</button>}
+              <span className="text-xs text-muted-foreground">Everybody who sees your name sees your photo.</span>
+            </div>
+            {photoError && <p className="mt-2 text-sm text-destructive" role="alert" data-testid="profile-photo-error">{photoError}</p>}
             <ShownPart title="About" seen={p.visibility.about} empty={!p.about}>
               <p className="whitespace-pre-wrap break-words text-sm" data-testid="community-shown-about">{p.about}</p>
             </ShownPart>

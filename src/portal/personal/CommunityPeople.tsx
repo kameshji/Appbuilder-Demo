@@ -4,7 +4,8 @@
  * `PersonPanel` one person's profile, and `ConnectionsTab` the requests to me (accept, ignore), my connections
  * (message, remove), the requests I sent (take back) and, folded away, the people I blocked. The lists are read again after
  * every action, never on a timer. What other people wrote is always shown as plain text, never as HTML, and a link
- * can be clicked only when it starts with https://.
+ * can be clicked only when it starts with https://. A person's panel also shows their photo and their posts, and
+ * "Report this person" (package C6).
  */
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { ArrowLeft, ChevronRight, Search, UserRoundSearch } from 'lucide-react'
@@ -16,6 +17,9 @@ import { Input } from '@/components/ui/input'
 import { Spinner } from '@/components/ui/spinner'
 import { Textarea } from '@/components/ui/textarea'
 import { ConfirmDialog, Empty, Field, Panel, errMsg, useToast } from '../kit'
+import { PersonPosts } from './CommunityFeed'
+import { Avatar } from './CommunityPicture'
+import { reportLink, useReport } from './CommunityReport'
 import { PersonListings } from './CommunityShare'
 import {
   NOTE_MAX, SEARCH_MAX, answerConnection, askToConnect, blockPerson, dayText, fetchBlocked, fetchConnections, fetchPerson, findPeople, isWebLink, partingWords,
@@ -217,6 +221,7 @@ export function FindTab({ people }: { people: People }) {
 export function PersonPanel({ handle, people, onBack }: { handle: string; people: People; onBack(): void }) {
   const [person, setPerson] = useState<Person | null>(null)
   const [error, setError] = useState('')
+  const reporting = useReport()
   useEffect(() => {
     let alive = true
     void fetchPerson(handle).then((r) => { if (alive) { setPerson(r.person); setError('') } }, (e) => { if (alive) { setPerson(null); setError(errMsg(e)) } })
@@ -231,9 +236,14 @@ export function PersonPanel({ handle, people, onBack }: { handle: string; people
       <Button size="xs" variant="ghost" className="mb-2" onClick={onBack} data-testid="community-person-back"><ArrowLeft /> Back</Button>
       {!p ? (error ? <p className="text-sm text-destructive" role="alert" data-testid="community-person-error">{error}</p> : <Spinner />) : (
         <Panel className="p-5">
-          <div className="text-base font-semibold" data-testid="community-person-name">{p.name}</div>
-          <div className="text-sm text-muted-foreground">@{p.handle}</div>
-          {p.headline && <div className="mt-1 text-sm">{p.headline}</div>}
+          <div className="flex items-start gap-3">
+            <Avatar photo={p.photo} name={p.name} className="size-16 text-lg" />
+            <div className="min-w-0 flex-1">
+              <div className="text-base font-semibold" data-testid="community-person-name">{p.name}</div>
+              <div className="text-sm text-muted-foreground">@{p.handle}</div>
+              {p.headline && <div className="mt-1 text-sm">{p.headline}</div>}
+            </div>
+          </div>
           {p.relation === 'connected' && dayText(p.since) && <div className="mt-2 text-xs text-muted-foreground" data-testid="community-person-since">Connected since {dayText(p.since)}</div>}
           {p.relation === 'self' && <div className="mt-2 text-xs text-muted-foreground">This is your own profile.</div>}
           {p.relation === 'incoming' && (
@@ -263,8 +273,15 @@ export function PersonPanel({ handle, people, onBack }: { handle: string; people
           ))}
           {!p.about && p.skills.length === 0 && p.links.length === 0 && <p className="mt-5 text-sm text-muted-foreground">Nothing more is shown here.</p>}
           <PersonListings handle={p.handle} own={p.relation === 'self'} />
+          <PersonPosts handle={p.handle} onOpenPerson={people.show} />
+          {p.relation !== 'self' && (
+            <p className="mt-5 border-t border-border pt-3">
+              <button type="button" className={reportLink} onClick={() => reporting.report({ kind: 'account', ref: p.handle, name: p.name })} data-testid="person-report">Report this person</button>
+            </p>
+          )}
         </Panel>
       )}
+      {reporting.dialog}
     </div>
   )
 }

@@ -4,17 +4,19 @@
  * handles, the join form, the profile's skills and links, what a notice says, what one may do with a person.
  * Conversations (package C3) have their shapes and calls here; their rules are in communityChat. Circles (package
  * C4) have their shapes and calls here too; their rules are in circleRules. Working together (package C5: tasks,
- * shared templates, public templates) has its shapes and calls here; its rules are in shareRules.
+ * shared templates, public templates) has its shapes and calls here; its rules are in shareRules. Posts, pictures and
+ * reports (package C6) have their shapes and calls here; their rules are in postRules.
  */
 import type { OwnTemplate } from '@/templates/own'
 import { idCall } from '../identityApi'
+import { moderationText, reportBody, type ReportTarget } from './postRules'
 
 /* ------------------------------------------------------------------ shapes */
 
 export type Visibility = 'public' | 'connections'
 export type ProfilePart = 'about' | 'skills' | 'links'
 export interface CommunityAccount { id: string; handle: string; name: string; headline: string; status: string }
-export interface CommunityProfile { about: string; skills: string[]; links: string[]; listed: boolean; visibility: Record<ProfilePart, Visibility> }
+export interface CommunityProfile { /** the id of the profile photo, or none */ photo?: string | null; about: string; skills: string[]; links: string[]; listed: boolean; visibility: Record<ProfilePart, Visibility> }
 export interface CommunityEvent { seq: number; kind: string; ref: string; at: string }
 export interface CommunityView {
   available: boolean
@@ -30,7 +32,7 @@ export interface ProfileInput { name: string; headline: string; about: string; s
 /** how somebody stands to me: 'incoming' they asked me, 'outgoing' I asked them */
 export type Relation = 'connected' | 'incoming' | 'outgoing' | 'none' | 'self'
 export interface PersonCard { handle: string; name: string; headline: string; relation: Relation }
-export interface Person extends PersonCard { about: string; skills: string[]; links: string[]; since?: string; note?: string }
+export interface Person extends PersonCard { photo?: string | null; about: string; skills: string[]; links: string[]; since?: string; note?: string }
 export interface FoundPeople { people: PersonCard[]; more: boolean }
 export interface ConnectionLists {
   connections: (PersonCard & { since: string })[]
@@ -102,6 +104,21 @@ export interface TemplateSharing { listing: MyListing | null; shared: number }
 /** `limit`: how many templates my plan lets me make public */
 export interface Sharing { templates: Record<string, TemplateSharing>; listings: MyListing[]; limit: number }
 
+/** who wrote a post or a comment; `photo`: the id of their picture, or none */
+export interface PostBy { handle: string; name: string; photo: string | null }
+/** `stamp`: where the next page starts; `hidden`: only on my own post that was hidden after reports */
+export interface Post {
+  id: string; by: PostBy; body: string; link: string | null; listing: { id: string; name: string; kind: string } | null; image: string | null
+  visibility: Visibility; likes: number; liked: boolean; comments: number; at: string; stamp: number; mine: boolean; hidden?: true
+}
+export interface PostComment { id: string; by: PostBy; body: string; at: string; mine: boolean; canDelete: boolean }
+export interface PostPage { posts: Post[]; more: boolean }
+/** 'known': my posts and those of my connections; 'public': the newest public posts */
+export type FeedScope = 'known' | 'public'
+/** `image`: the bytes of a small JPEG, PNG or WebP as base64; `listing`: one of my own public templates */
+export interface PostInput { body: string; link?: string; listing?: string; visibility: Visibility; image?: string }
+export interface Picture { mime: string; data: string }
+
 /* ------------------------------------------------------------------ calls */
 
 const AT = '/personal/community'
@@ -148,7 +165,37 @@ export const makePublic = (templateId: string, summary?: string) => idCall<{ lis
 export const updateListing = (id: string, change: { summary?: string; templateId?: string }) => idCall<{ listing: MyListing }>('POST', `${listing(id)}/update`, change)
 export const takeDownListing = (id: string) => idCall<{ ok: true }>('POST', `${listing(id)}/delete`, {})
 export const installListing = (id: string) => idCall<{ template: OwnTemplate }>('POST', `${listing(id)}/install`, {})
-export const reportListing = (id: string, reason: string) => idCall<{ ok: true }>('POST', `${listing(id)}/report`, { reason })
+
+const before = (stamp?: number) => (stamp === undefined ? '' : `before=${stamp}`)
+const post = (id: string) => `${AT}/posts/${encodeURIComponent(id)}`
+export const fetchFeed = (scope: FeedScope, stamp?: number) => {
+  const q = [scope === 'public' ? 'scope=public' : '', before(stamp)].filter(Boolean).join('&')
+  return idCall<PostPage>('GET', `${AT}/feed${q ? `?${q}` : ''}`)
+}
+export const fetchPostsOf = (handle: string, stamp?: number) => idCall<PostPage>('GET', `${AT}/posts?of=${one(handle)}${stamp === undefined ? '' : `&${before(stamp)}`}`)
+export const sendPost = (p: PostInput) => idCall<{ post: Post }>('POST', `${AT}/posts`, p)
+export const fetchPost = (id: string) => idCall<{ post: Post; comments: PostComment[] }>('GET', post(id))
+export const likePost = (id: string, like: boolean) => idCall<{ likes: number; liked: boolean }>('POST', `${post(id)}/${like ? 'like' : 'unlike'}`, {})
+export const sendComment = (id: string, body: string) => idCall<{ comment: PostComment }>('POST', `${post(id)}/comments`, { body })
+export const deletePost = (id: string) => idCall<unknown>('POST', `${post(id)}/delete`, {})
+export const deleteComment = (id: string) => idCall<unknown>('POST', `${AT}/comments/${encodeURIComponent(id)}/delete`, {})
+/** `image`: the new photo as base64, or null to remove it */
+export const savePhoto = (image: string | null) => idCall<{ photo: string | null }>('POST', `${AT}/photo`, { image })
+/** `hidden`: with this report the thing is hidden for everybody */
+export const sendReport = (target: ReportTarget, reason: string) => idCall<{ ok: true; hidden?: boolean }>('POST', `${AT}/reports`, reportBody(target, reason))
+
+const PICTURES_KEPT = 150
+const pictures = new Map<string, Promise<Picture>>()
+/** a picture by its id; kept while the page is open, because a picture never changes under its id */
+export function fetchPicture(id: string): Promise<Picture> {
+  const have = pictures.get(id)
+  if (have) return have
+  const asked = idCall<Picture>('GET', `${AT}/pictures/${encodeURIComponent(id)}`)
+  if (pictures.size >= PICTURES_KEPT) pictures.delete(pictures.keys().next().value as string)
+  pictures.set(id, asked)
+  asked.catch(() => { if (pictures.get(id) === asked) pictures.delete(id) })
+  return asked
+}
 
 const circle = (id: string) => `${AT}/circles/${encodeURIComponent(id)}`
 export const fetchCircles = () => idCall<CircleLists>('GET', `${AT}/circles`)
@@ -267,7 +314,8 @@ export function connectionEvent(e: CommunityEvent): { what: 'request' | 'accepte
 /** what a notice says */
 export function eventText(e: CommunityEvent, handle: string): string {
   if (e.kind === 'notice' && e.ref === 'welcome') return `Welcome to the community, @${handle}. Your account is ready.`
-  if (e.kind === 'notice') return 'A notice from PA Studio.'
+  if (e.kind === 'notice') return moderationText(e.ref) ?? 'A notice from PA Studio.'
+  if (e.kind === 'post') return 'Somebody commented on one of your posts.'
   if (e.kind === 'message') return 'You have a new message.'
   if (e.kind === 'invite') return 'Something new in a Circle: an invitation or a request.'
   if (e.kind === 'task') return 'Something new about a task: one for you, or an answer to one of yours.'

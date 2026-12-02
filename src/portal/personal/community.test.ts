@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   HANDLE_RE, circleEvent, connectionEvent, dayText, eventOpensConnections, eventText, handleFromName, isWebLink, joinProblem, linksProblem, messageEvent, newestCircleEvent, newestConnectionEvent,
   newestMessageEvent, newestTaskEvent, taskEvent, parseLinks, parseSkills, partingWords, profileProblem, relationAction, searchProblem, skillsProblem, tidyHandle,
-  type CircleChannel, type CircleRole, type CommunityEvent, type ListedConversation, type Msg, type Relation,
+  type CircleChannel, type CircleRole, type CommunityEvent, type ListedConversation, type Msg, type Post, type Relation,
 } from './communityApi'
 import {
   LEFT_NAME, actionWords, canManage, channelNote, channelProblem, circleProblem, circlesBadge, firstChannel, invitable, peopleOf, personActions, senderName, sortChannels,
@@ -17,6 +17,10 @@ import {
   SHARING_LABEL, TASK_ACTION_STATUS, assetKindLabel, bytesText, dueMoment, installsText, mayShare, reportProblem, shareable, sharingState, sideOfListed, sideOfMessage, sortTasks,
   taskActions, taskProblem, taskStatusLabel, taskStatuses, withTaskStatuses,
 } from './shareRules'
+import {
+  COMMENT_MAX, PHOTO_SIDE, PICTURE_SEND_BYTES, POST_MAX, POST_PICTURE_SIDE, addPage, agoText, base64Bytes, commentProblem, commentsLabel, dataUrlBase64, fitInside, initials,
+  isHttpsLink, lastStamp, likeLabel, moderationText, pictureSrc, pictureSteps, postEvent, postProblem, reportBody, reportNote, reportTitle,
+} from './postRules'
 
 const event = (kind: string, ref: string, seq = 1): CommunityEvent => ({ seq, kind, ref, at: '' })
 
@@ -581,5 +585,120 @@ describe('the Community page: working together', () => {
     expect(messageEvent(event('task', id))).toBeNull()
     expect(newestTaskEvent([event('task', id, 4), event('message', id, 9), event('task', id, 6)])).toBe(6)
     expect(newestMessageEvent([event('asset', id, 7), event('message', id, 3)])).toBe(7)
+  })
+})
+
+describe('posts, pictures and reports', () => {
+  const post = (id: string, stamp: number): Post => ({ id, by: { handle: 'asha_rao', name: 'Asha Rao', photo: null }, body: 'x', link: null, listing: null, image: null, visibility: 'public', likes: 0, liked: false, comments: 0, at: '', stamp, mine: false })
+
+  it('checks a post and a comment before they are sent', () => {
+    expect(postProblem({ body: '   ', link: '' })).toMatch(/Write/)
+    expect(postProblem({ body: 'Hello', link: '' })).toBe('')
+    expect(postProblem({ body: 'x'.repeat(POST_MAX + 1), link: '' })).toMatch(/2000/)
+    expect(postProblem({ body: 'Hello', link: 'http://example.com' })).toMatch(/https/)
+    expect(postProblem({ body: 'Hello', link: 'https://example.com/a b' })).toMatch(/https/)
+    expect(postProblem({ body: 'Hello', link: ' https://example.com/a ' })).toBe('')
+    expect(postProblem({ body: 'Hello', link: `https://example.com/${'a'.repeat(300)}` })).toMatch(/300/)
+    expect(commentProblem(' ')).toMatch(/Write/)
+    expect(commentProblem('Nice.')).toBe('')
+    expect(commentProblem('x'.repeat(COMMENT_MAX + 1))).toMatch(/500/)
+  })
+
+  it('lets only an https link be clicked', () => {
+    expect(isHttpsLink('https://example.com/a?b=1')).toBe(true)
+    expect(isHttpsLink('http://example.com')).toBe(false)
+    expect(isHttpsLink('javascript:alert(1)')).toBe(false)
+    expect(isHttpsLink('https://exa mple.com')).toBe(false)
+    expect(isHttpsLink(' https://example.com')).toBe(false)
+    expect(isHttpsLink(null)).toBe(false)
+  })
+
+  it('words likes, comments, the time and the initials', () => {
+    expect(likeLabel(0, false)).toBe('Like')
+    expect(likeLabel(3, false)).toBe('Like (3)')
+    expect(likeLabel(1, true)).toBe('Liked (1)')
+    expect(commentsLabel(0)).toBe('Comments (0)')
+    expect(commentsLabel(12)).toBe('Comments (12)')
+    const now = Date.parse('2026-12-02T12:00:00Z')
+    expect(agoText('2026-12-02T11:59:40Z', now)).toBe('Just now')
+    expect(agoText('2026-12-02T11:55:00Z', now)).toBe('5 min ago')
+    expect(agoText('2026-12-02T09:00:00Z', now)).toBe('3 h ago')
+    expect(agoText('2026-11-20T09:00:00Z', now)).toMatch(/2026/)
+    expect(agoText('nonsense', now)).toBe('')
+    expect(agoText(null, now)).toBe('')
+    expect(initials('Asha Rao')).toBe('AR')
+    expect(initials('  asha  ')).toBe('A')
+    expect(initials('Asha Devi Rao')).toBe('AR')
+    expect(initials('')).toBe('?')
+  })
+
+  it('adds the next page without showing a post twice', () => {
+    const list = [post('a', 30), post('b', 20)]
+    const next = addPage(list, { posts: [post('b', 20), post('c', 10)], more: false })
+    expect(next.map((p) => p.id)).toEqual(['a', 'b', 'c'])
+    expect(lastStamp(next)).toBe(10)
+    expect(lastStamp([])).toBeNull()
+  })
+
+  it('makes a picture small: the long side, the steps, the bytes', () => {
+    expect(fitInside(4000, 3000, POST_PICTURE_SIDE)).toEqual({ width: 1280, height: 960 })
+    expect(fitInside(3000, 4000, PHOTO_SIDE)).toEqual({ width: 384, height: 512 })
+    expect(fitInside(200, 100, PHOTO_SIDE)).toEqual({ width: 200, height: 100 }) // never made larger
+    expect(fitInside(5000, 1, 512)).toEqual({ width: 512, height: 1 })
+    expect(fitInside(0, 0, 512)).toEqual({ width: 1, height: 1 })
+    const steps = pictureSteps(PHOTO_SIDE)
+    expect(steps[0]).toEqual({ side: 512, quality: 0.85 })
+    expect(steps.every((s, i) => i === 0 || s.side < steps[i - 1]!.side || (s.side === steps[i - 1]!.side && s.quality < steps[i - 1]!.quality))).toBe(true)
+    expect(steps[steps.length - 1]!.side).toBeLessThan(512)
+    expect(base64Bytes('')).toBe(0)
+    expect(base64Bytes('QQ==')).toBe(1)
+    expect(base64Bytes('QUI=')).toBe(2)
+    expect(base64Bytes('QUJD')).toBe(3)
+    expect(PICTURE_SEND_BYTES).toBeLessThan(400_000)
+    expect(dataUrlBase64('data:image/jpeg;base64,QUJD')).toBe('QUJD')
+    expect(dataUrlBase64('data:,')).toBe('')
+    expect(dataUrlBase64('https://example.com/a.jpg')).toBe('')
+  })
+
+  it('shows a picture only as data of a type a picture can have', () => {
+    expect(pictureSrc({ mime: 'image/png', data: 'QUJD' })).toBe('data:image/png;base64,QUJD')
+    expect(pictureSrc({ mime: 'image/svg+xml', data: 'QUJD' })).toBe('')
+    expect(pictureSrc({ mime: 'text/html', data: 'QUJD' })).toBe('')
+    expect(pictureSrc({ mime: 'image/jpeg', data: '"><script>' })).toBe('')
+    expect(pictureSrc(null)).toBe('')
+  })
+
+  it('says what a report is about and what is sent with it', () => {
+    expect(reportTitle({ kind: 'account', name: 'Asha Rao' })).toBe('Report Asha Rao')
+    expect(reportTitle({ kind: 'post', name: 'Asha Rao' })).toMatch(/post of Asha Rao/)
+    expect(reportTitle({ kind: 'comment' })).toBe('Report this comment')
+    expect(reportTitle({ kind: 'circle', name: 'Bookkeepers' })).toBe('Report Bookkeepers')
+    expect(reportTitle({ kind: 'message', name: 'Asha Rao' })).toMatch(/message of Asha Rao/)
+    expect(reportNote('post')).toBe('We look at reports ourselves.')
+    expect(reportNote('message')).toBe('We look at reports ourselves. For a message we receive its text, because we cannot read messages otherwise.')
+    expect(reportBody({ kind: 'account', ref: 'asha_rao', name: 'Asha Rao' }, ' It is spam. ')).toEqual({ kind: 'account', ref: 'asha_rao', reason: 'It is spam.' })
+    expect(reportBody({ kind: 'message', conversation: 'cnv_1', seq: 7, name: 'Asha Rao' }, 'It is spam.')).toEqual({ kind: 'message', conversation: 'cnv_1', seq: 7, reason: 'It is spam.' })
+  })
+
+  it('words the notices about a post and about our decisions after a report', () => {
+    const id = 'pst_0123456789abcdef01234567'
+    expect(postEvent(event('post', id))).toBe(id)
+    expect(postEvent(event('post', 'no/such'))).toBeNull()
+    expect(postEvent(event('message', id))).toBeNull()
+    expect(eventText(event('post', id), 'asha_rao')).toMatch(/commented/)
+    expect(moderationText('moderation-hide-post')).toBe('One of your posts was hidden after reports.')
+    expect(moderationText('moderation-restore-post')).toBe('One of your posts is shown again.')
+    expect(moderationText('moderation-hide-listing')).toBe('One of your public templates was hidden after reports.')
+    expect(moderationText('moderation-hide-comment')).toMatch(/comments was hidden/)
+    expect(moderationText('moderation-suspend-account')).toBe('Your account was suspended. Write to support to learn why.')
+    expect(moderationText('moderation-unsuspend-account')).toBe('Your account works again.')
+    expect(moderationText('moderation-dismiss-post')).toBe('We made a decision about something of yours after a report.')
+    expect(moderationText('moderation-hide-account')).toBe('We made a decision about something of yours after a report.')
+    expect(moderationText('moderation-hide-planet')).toBe('We made a decision about something of yours after a report.')
+    expect(moderationText('moderation-')).toBe('We made a decision about something of yours after a report.')
+    expect(moderationText('welcome')).toBeNull()
+    expect(eventText(event('notice', 'moderation-suspend-account'), 'asha_rao')).toMatch(/suspended/)
+    expect(eventText(event('notice', 'welcome'), 'asha_rao')).toMatch(/Welcome/)
+    expect(eventText(event('notice', 'other'), 'asha_rao')).toBe('A notice from PA Studio.')
   })
 })

@@ -63,10 +63,10 @@ describe.skipIf(!PG_URL || !havePhp)('PA Studio: people, connections and blockin
   it('the profile\'s parts are changed through PA Studio and kept; what the gateway refuses is said as it is', async () => {
     const j = await h.admin.post('/personal/community/join', { handle: 'asha_rao', name: 'Asha Rao', headline: 'Stock apps' })
     expect(j.status, JSON.stringify(j.data)).toBe(200)
-    expect(j.data.profile).toEqual({ about: '', skills: [], links: [], listed: true, visibility: { about: 'public', skills: 'public', links: 'public' } })
+    expect(j.data.profile).toEqual({ photo: null, about: '', skills: [], links: [], listed: true, visibility: { about: 'public', skills: 'public', links: 'public' } })
     const up = await h.admin.post('/personal/community/profile', { about: 'I build stock apps.', skills: ['Inventory', 'GST'], links: ['https://example.com/asha'], visibility: { links: 'connections' } })
     expect(up.status, JSON.stringify(up.data)).toBe(200)
-    expect(up.data.profile).toEqual({ about: 'I build stock apps.', skills: ['inventory', 'gst'], links: ['https://example.com/asha'], listed: true, visibility: { about: 'public', skills: 'public', links: 'connections' } })
+    expect(up.data.profile).toEqual({ photo: null, about: 'I build stock apps.', skills: ['inventory', 'gst'], links: ['https://example.com/asha'], listed: true, visibility: { about: 'public', skills: 'public', links: 'connections' } })
     expect((await h.admin.get('/personal/community')).data.profile.skills).toEqual(['inventory', 'gst'])
     const bad = await h.admin.post('/personal/community/profile', { links: ['http://example.com'] })
     expect([bad.status, code(bad)]).toEqual([400, 'invalid'])

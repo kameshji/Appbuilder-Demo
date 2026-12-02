@@ -2,7 +2,7 @@
  * Community (PA Studio), package C5: working together. The cards of a conversation (a task, a shared template), the
  * two dialogs beside the composer ("Give a task", "Share"), the Tasks tab (for me and from me, read again every 15
  * seconds while it is open), the Public templates tab (search, add to my templates, report) and a person's public
- * templates on their profile. The rules are in shareRules; the server decides what is allowed and its words are shown
+ * templates on their profile. Reporting a public template uses the one report dialog (CommunityReport). The rules are in shareRules; the server decides what is allowed and its words are shown
  * when it refuses. What other people wrote is always shown as plain text.
  */
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
@@ -18,12 +18,13 @@ import { fetchOwnTemplates } from '@/templates/api'
 import type { OwnTemplate } from '@/templates/own'
 import { Empty, Field, Panel, errMsg, useToast } from '../kit'
 import type { Chats } from './CommunityMessages'
+import { useReport } from './CommunityReport'
 import {
-  SEARCH_MAX, dayText, fetchTasks, findListings, giveTask, installListing, listingsOf, reportListing, setTaskStatus, shareTemplate,
+  SEARCH_MAX, dayText, fetchTasks, findListings, giveTask, installListing, listingsOf, setTaskStatus, shareTemplate,
   type Listing, type MsgAsset, type SharedTask, type TaskStatus,
 } from './communityApi'
 import {
-  REPORT_MAX, TASK_ACTION_LABEL, TASK_ACTION_STATUS, TASK_DETAILS_MAX, TASK_TITLE_MAX, assetKindLabel, bytesText, dueMoment, installsText, reportProblem, shareable,
+  TASK_ACTION_LABEL, TASK_ACTION_STATUS, TASK_DETAILS_MAX, TASK_TITLE_MAX, assetKindLabel, bytesText, dueMoment, installsText, shareable,
   sideOfListed, sortTasks, taskActions, taskProblem, taskStatusLabel, type TaskAction, type TaskSide,
 } from './shareRules'
 
@@ -315,7 +316,7 @@ function useListingActions() {
   const { toast, fail } = useToast()
   const [busy, setBusy] = useState('')
   const [added, setAdded] = useState<Set<string>>(new Set())
-  const [report, setReport] = useState<Listing | null>(null)
+  const reporting = useReport()
   const install = async (l: Listing) => {
     setBusy(l.id)
     try {
@@ -328,7 +329,7 @@ function useListingActions() {
       setBusy('')
     }
   }
-  return { busy, added, install, report, setReport, dialog: <ReportDialog listing={report} onClose={() => setReport(null)} onSent={() => toast('Report sent. Thank you.', 'success')} /> }
+  return { busy, added, install, report: (l: Listing) => reporting.report({ kind: 'listing', ref: l.id, name: l.name }), dialog: reporting.dialog }
 }
 
 function ListingRows({ listings, myHandle, actions, showBy = true }: { listings: Listing[]; myHandle: string; actions: ReturnType<typeof useListingActions>; showBy?: boolean }) {
@@ -351,7 +352,7 @@ function ListingRows({ listings, myHandle, actions, showBy = true }: { listings:
                 {actions.added.has(l.id)
                   ? <span className="text-xs text-muted-foreground" data-testid={`listing-added-${l.id}`}>Added to your templates</span>
                   : <Button size="sm" disabled={actions.busy === l.id} onClick={() => void actions.install(l)} data-testid={`listing-install-${l.id}`}>{actions.busy === l.id && <Spinner />} Add to my templates</Button>}
-                <button type="button" className="text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline" onClick={() => actions.setReport(l)} data-testid={`listing-report-${l.id}`}>Report</button>
+                <button type="button" className="text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline" onClick={() => actions.report(l)} data-testid={`listing-report-${l.id}`}>Report</button>
               </div>
             )}
           </div>
@@ -411,49 +412,5 @@ export function PersonListings({ handle, own }: { handle: string; own: boolean }
       <ListingRows listings={list} myHandle={own ? handle : ''} actions={actions} showBy={false} />
       {actions.dialog}
     </section>
-  )
-}
-
-function ReportDialog({ listing, onClose, onSent }: { listing: Listing | null; onClose(): void; onSent(): void }) {
-  const [reason, setReason] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  useEffect(() => { if (listing) { setReason(''); setError('') } }, [listing])
-  const send = async (e: FormEvent) => {
-    e.preventDefault()
-    if (!listing) return
-    const p = reportProblem(reason)
-    if (p) { setError(p); return }
-    setBusy(true)
-    setError('')
-    try {
-      await reportListing(listing.id, reason.trim())
-      onSent()
-      onClose()
-    } catch (err) {
-      setError(errMsg(err))
-    } finally {
-      setBusy(false)
-    }
-  }
-  return (
-    <Dialog open={listing !== null} onOpenChange={(o) => { if (!o && !busy) onClose() }}>
-      <DialogContent data-testid="listing-report-dialog">
-        <DialogHeader>
-          <DialogTitle>Report {listing?.name}</DialogTitle>
-          <DialogDescription>Say what is wrong with this template. When enough different people report it, it is hidden.</DialogDescription>
-        </DialogHeader>
-        <form onSubmit={(e) => void send(e)} className="grid gap-4">
-          <Field label="Reason" htmlFor="cm-report-reason" hint={`${reason.length} of ${REPORT_MAX} characters.`}>
-            <Textarea id="cm-report-reason" rows={3} maxLength={REPORT_MAX} value={reason} onChange={(e) => setReason(e.target.value)} data-testid="listing-report-reason" />
-          </Field>
-          {error && <p className="text-sm text-destructive" role="alert" data-testid="listing-report-error">{error}</p>}
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose} disabled={busy}>Cancel</Button>
-            <Button type="submit" disabled={busy} data-testid="listing-report-send">{busy && <Spinner />} Send report</Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
   )
 }

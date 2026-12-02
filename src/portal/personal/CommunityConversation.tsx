@@ -11,6 +11,7 @@
  * Working together (package C5): a task and a shared template are messages drawn as cards (CommunityShare). The read
  * once a second brings only new messages, so the statuses of the task cards are read again every 15 seconds. Where the
  * person may write, "Give a task" and "Share" stand under the composer.
+ * Reports (package C6): a message of somebody else has a small "Report"; this computer sends its text with the report.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import { ArrowLeft, ClipboardCheck, LayoutTemplate, Send } from 'lucide-react'
@@ -19,6 +20,7 @@ import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import { Textarea } from '@/components/ui/textarea'
 import { ConfirmDialog, Panel, errMsg, useToast } from '../kit'
+import { useReport } from './CommunityReport'
 import { AssetCard, GiveTaskDialog, ShareTemplateDialog, TaskCard, type TaskPerson } from './CommunityShare'
 import { deleteMessage, fetchMessages, fetchTasks, markRead, sendMessage, setTaskStatus, takeShared, type OpenConversation } from './communityApi'
 import {
@@ -125,6 +127,7 @@ export function ConversationView({ conversation: c, onClose, onRead, channel, my
   const [taskBusy, setTaskBusy] = useState<number | null>(null)
   const [taking, setTaking] = useState<number | null>(null)
   const [taken, setTaken] = useState<Set<number>>(new Set())
+  const reporting = useReport()
   const alive = useRef(true)
   const cursor = useRef(0) // the last message the server handed over; what comes after it is asked for
   const marked = useRef(c.readSeq)
@@ -336,6 +339,7 @@ export function ConversationView({ conversation: c, onClose, onRead, channel, my
                       key={m.clientId ? `c${m.clientId}` : `s${m.seq}`} m={m} name={channel && !m.mine ? channel.senderName(m.sender) : c.with.name} named={channel !== undefined}
                       onRetry={open && !channel?.readOnly && m.clientId ? () => void deliver(m.clientId ?? '', m.text ?? '') : undefined}
                       onDelete={m.seq !== null ? () => setToDelete(m.seq) : undefined}
+                      onReport={m.seq !== null && !m.mine ? () => reporting.report({ kind: 'message', conversation: id, seq: m.seq ?? 0, name: channel ? channel.senderName(m.sender) : c.with.name }) : undefined}
                       card={cardOf(m)}
                     />
                   ))}
@@ -380,12 +384,13 @@ export function ConversationView({ conversation: c, onClose, onRead, channel, my
       {/* what was given or shared arrives as a message with the next read, at most a second later */}
       <GiveTaskDialog open={dialog === 'task' && writes} conversation={id} people={taskPeople} fixed={!channel} onClose={() => setDialog(null)} onGiven={() => { stick.current = true; touch() }} />
       <ShareTemplateDialog open={dialog === 'share' && writes} conversation={id} onClose={() => setDialog(null)} onShared={() => { stick.current = true; touch() }} />
+      {reporting.dialog}
     </div>
   )
 }
 
 /** one message: its text as plain text (line breaks kept, long words wrapped), and under it the time or where it stands */
-function Bubble({ m, name, named, onRetry, onDelete, card }: { m: ChatMessage; name: string; named?: boolean; onRetry?: () => void; onDelete?: () => void; /** a task or a shared template: drawn in place of the text */ card?: ReactNode }) {
+function Bubble({ m, name, named, onRetry, onDelete, onReport, card }: { m: ChatMessage; name: string; named?: boolean; onRetry?: () => void; onDelete?: () => void; onReport?: () => void; /** a task or a shared template: drawn in place of the text */ card?: ReactNode }) {
   const gone = m.deleted || m.unreadable === true
   return (
     <div className={cn('mb-2 flex flex-col', m.mine ? 'items-end' : 'items-start')} data-testid={m.seq !== null ? `community-msg-${m.seq}` : 'community-msg-waiting'}>
@@ -399,6 +404,7 @@ function Bubble({ m, name, named, onRetry, onDelete, card }: { m: ChatMessage; n
           : m.state === 'failed' ? <span className="text-destructive" data-testid="community-not-sent">Not sent.{onRetry && <> <button type="button" className="underline underline-offset-2" onClick={onRetry} data-testid="community-retry">Try again</button></>}</span>
             : <time dateTime={m.at}>{timeText(m.at)}</time>}
         {m.mine && !gone && !m.state && onDelete && <button type="button" className={linkButton} onClick={onDelete} data-testid={`community-delete-${m.seq}`}>Delete</button>}
+        {!m.mine && !gone && !m.state && onReport && <button type="button" className={linkButton} onClick={onReport} data-testid={`message-report-${m.seq}`}>Report</button>}
       </div>
     </div>
   )
