@@ -18,6 +18,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { cn } from '@/lib/utils'
 import { Empty, Field, Panel, Segmented, errMsg, fmtRelative, useToast } from './kit'
 import { useCaps } from './security'
+import { useOnePerson } from '@/portal/personal/onePerson'
 import {
   checkFormula, createEvent, deleteEvent, listEvents, tableEventRuns, testEvent, updateEvent, type FormulaRole,
 } from './eventsApi'
@@ -148,6 +149,7 @@ function inputOf(d: Draft, kind: 'validation' | 'event'): TableEventInput {
 
 function EventEditor({ table, kind, event, onDone }: { table: TableDef; kind: 'validation' | 'event'; event: TableEventDef | null; onDone(saved: boolean): void }) {
   const caps = useCaps()
+  const onePerson = useOnePerson()
   const { toast } = useToast()
   const [d, setD] = useState<Draft>(() => draftOf(event, kind))
   const [error, setError] = useState<{ message: string; field?: string } | null>(null)
@@ -228,12 +230,12 @@ function EventEditor({ table, kind, event, onDone }: { table: TableDef; kind: 'v
             : <>After saving (in the background, retried on failure): <code>Patch</code>, <code>Collect</code> and <code>Remove</code> change rows, <code>NotifyUser(email, message)</code>, <code>EnqueueJob(type, payload)</code>.</>}>
             <FormulaBox tableId={table.id} role={d.timing} value={d.actions} onChange={(v) => set({ actions: v })} rows={4} testId="event-actions" />
           </Field>
-          <Field label="Reads and writes as">
+          {!onePerson && <Field label="Reads and writes as">
             <Segmented label="Identity" size="sm" value={d.runAs} onChange={(v) => set({ runAs: v })} options={[
               { value: 'caller', label: 'The person who saved' },
               { value: 'system', label: 'The system (all rows)', title: caps.isAdmin ? 'Ignores row and column security. Recorded in the audit log.' : 'Only administrators can choose this' },
             ]} disabled={!caps.isAdmin && d.runAs !== 'system'} />
-          </Field>
+          </Field>}
         </>
       )}
       <label className="flex items-center gap-2 text-sm"><Switch checked={d.enabled} onCheckedChange={(v) => set({ enabled: v })} /> Enabled</label>
@@ -253,6 +255,7 @@ function EventEditor({ table, kind, event, onDone }: { table: TableDef; kind: 'v
 
 function EventList({ table, kind }: { table: TableDef; kind: 'validation' | 'event' }) {
   const caps = useCaps()
+  const onePerson = useOnePerson()
   const { fail, toast } = useToast()
   const { items, error, reload } = useEvents(table.id, caps.server)
   const [editing, setEditing] = useState<TableEventDef | 'new' | null>(null)
@@ -293,7 +296,7 @@ function EventList({ table, kind }: { table: TableDef; kind: 'validation' | 'eve
               {e.name}
               {kind === 'event' && <Badge variant="secondary">{e.timing === 'before' ? 'Before saving' : 'After saving'}</Badge>}
               <Badge variant="outline">{e.operations.map((o) => opLabel[o]).join(', ')}</Badge>
-              {e.runAs === 'system' && <Badge variant="destructive">Runs as system</Badge>}
+              {!onePerson && e.runAs === 'system' && <Badge variant="destructive">Runs as system</Badge>}
               {!e.enabled && <Badge variant="outline">Off</Badge>}
             </div>
             <code className="mt-1 block truncate text-xs text-muted-foreground">{kind === 'validation' ? e.condition : `${e.condition ? `If ${e.condition}: ` : ''}${e.actions}`}</code>
@@ -362,6 +365,7 @@ const FORMULA_TYPES: { value: ColumnType; label: string }[] = [
 export function FormulaColumnsPanel({ table }: { table: TableDef }) {
   const { fail, toast } = useToast()
   const caps = useCaps()
+  const onePerson = useOnePerson()
   const cols = table.columns.filter((c) => c.computed?.kind === 'formula')
   const [adding, setAdding] = useState(false)
   const [editing, setEditing] = useState<string | null>(null)
@@ -386,7 +390,7 @@ export function FormulaColumnsPanel({ table }: { table: TableDef }) {
   }
   const editor = (
     <Panel className="grid gap-4 p-5" data-testid="formula-column-editor">
-      <p className="text-xs text-muted-foreground" role="note" data-testid="formula-visibility-note">Calculated by the system: if the formula reads a column some people may not see, they still see its result in this column. Limit this column in column security when that matters.</p>
+      {!onePerson && <p className="text-xs text-muted-foreground" role="note" data-testid="formula-visibility-note">Calculated by the system: if the formula reads a column some people may not see, they still see its result in this column. Limit this column in column security when that matters.</p>}
       {!editing && (
         <div className="grid grid-cols-[minmax(0,1fr)_200px] gap-4">
           <Field label="Column name"><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Line total" data-testid="formula-column-name" /></Field>
@@ -436,6 +440,7 @@ const NUMERIC: ColumnType[] = ['number', 'decimal', 'currency']
 
 export function RollupsPanel({ table }: { table: TableDef }) {
   const caps = useCaps()
+  const onePerson = useOnePerson()
   const tables = usePlatform((s) => s.tables)
   const { fail, toast } = useToast()
   const [adding, setAdding] = useState(false)
@@ -469,10 +474,10 @@ export function RollupsPanel({ table }: { table: TableDef }) {
       {!sources.length && <p className="text-sm text-muted-foreground">No table has a lookup column pointing at {table.displayName} yet; add one there first.</p>}
       {adding && (
         <Panel className="grid gap-4 p-5" data-testid="rollup-editor">
-          <p className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200" role="note" data-testid="rollup-visibility-warning">
+          {!onePerson && <p className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200" role="note" data-testid="rollup-visibility-warning">
             A rollup is calculated by the system over <b>all</b> related rows, including rows and columns some people may not open. Everyone who can see this column sees the total.
             If the related rows are private (own rows, a row rule, a hidden column), limit who sees this column in the table's column security.
-          </p>
+          </p>}
           <Field label="Column name"><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Order total" data-testid="rollup-name" /></Field>
           <div className="grid grid-cols-2 gap-4">
             <Field label="Related table">

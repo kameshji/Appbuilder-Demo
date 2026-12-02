@@ -22,6 +22,7 @@ import type { ScheduleValue } from './ScheduleFields'
 import { describeRecurrence, parseRecurrence } from '@/platform/recurrence'
 import { Empty, PageHeader, Segmented, errMsg, fmtRelative, useToast } from './kit'
 import { isChatMention, loadChatMentions, mergeMentions, openChatMention } from '@/chat/mentions'
+import { useOnePerson } from '@/portal/personal/onePerson'
 
 const STATUSES = ['Open', 'In progress', 'Done'] as const
 
@@ -138,6 +139,7 @@ const repeatText = (r: ScheduleValue): string => { try { return describeRecurren
 /** the details of one task: edit, repeat, comments, sharing. Opens as a bottom sheet on a phone. */
 function Detail({ task, me, server, phone, onClose, onSaved }: { task: Task; me: string | null; server: boolean; phone: boolean; onClose(): void; onSaved(): void }) {
   const { toast } = useToast()
+  const onePerson = useOnePerson()
   const people = usePlatform((s) => s.users)
   const [subject, setSubject] = useState(task.Subject)
   const [description, setDescription] = useState(richTextToPlain(task.Description ?? ''))
@@ -180,8 +182,8 @@ function Detail({ task, me, server, phone, onClose, onSaved }: { task: Task; me:
             <label className="grid gap-1 text-xs"><span className="font-medium text-muted-foreground">Remind me</span>
               <Input type="datetime-local" className="h-11 md:h-8" value={reminderOn} onChange={(e) => setReminderOn(e.target.value)} data-testid="task-reminder" /></label>
           </div>
-          <div className="flex items-center gap-2 text-xs"><span className="font-medium text-muted-foreground">Assigned to</span>
-            <Assignee value={task.AssignedTo ? { id: task.AssignedTo, name: people.find((u) => u.id === task.AssignedTo)?.name ?? 'Someone', email: '' } : null} onChange={(p) => quick({ AssignedTo: p?.id ?? me })} /></div>
+          {!onePerson && <div className="flex items-center gap-2 text-xs"><span className="font-medium text-muted-foreground">Assigned to</span>
+            <Assignee value={task.AssignedTo ? { id: task.AssignedTo, name: people.find((u) => u.id === task.AssignedTo)?.name ?? 'Someone', email: '' } : null} onChange={(p) => quick({ AssignedTo: p?.id ?? me })} /></div>}
           {task.regardingLabel && <div className="text-xs text-muted-foreground">About {task.regardingTableName}: {task.regardingLabel}</div>}
           {canRepeat && (
             <div className="grid gap-2 rounded-md border p-2" data-testid="task-repeat">
@@ -194,7 +196,7 @@ function Detail({ task, me, server, phone, onClose, onSaved }: { task: Task; me:
             <Button variant="ghost" className="h-11 md:h-9" onClick={onClose}>Cancel</Button>
             <Button className="h-11 md:h-9" disabled={busy} onClick={() => void save()} data-testid="task-save">{busy && <Loader2 className="animate-spin" />}Save</Button>
           </div>
-          {server && isOwner && <Share id={task.id} />}
+          {server && isOwner && !onePerson && <Share id={task.id} />}
           <Comments id={task.id} />
         </div>
       </SheetContent>
@@ -234,6 +236,7 @@ function Share({ id }: { id: string }) {
 
 function Comments({ id }: { id: string }) {
   const { toast } = useToast()
+  const onePerson = useOnePerson()
   const [page, setPage] = useState<TimelinePage | null>(null)
   const [text, setText] = useState('')
   const load = useCallback(() => { platform.collab!.timeline(id, { table: 'sys_activities', limit: 30 }).then(setPage).catch(() => setPage(null)) }, [id])
@@ -245,10 +248,10 @@ function Comments({ id }: { id: string }) {
   const comments = (page?.items ?? []).filter((i) => i.kind === 'comment')
   return (
     <div className="grid gap-1.5" data-testid="task-comments">
-      <div className="text-xs font-medium">Comments</div>
-      {comments.map((c) => <div key={c.id} className="rounded-md bg-muted/50 p-2 text-sm"><span className="font-medium">{c.byName ?? 'Someone'}</span> <span className="text-xs text-muted-foreground">{fmtRelative(c.at)}</span><div>{richTextToPlain(String(c.data.Body ?? ''))}</div></div>)}
+      <div className="text-xs font-medium">{onePerson ? 'Notes' : 'Comments'}</div>
+      {comments.map((c) => <div key={c.id} className="rounded-md bg-muted/50 p-2 text-sm">{!onePerson && <><span className="font-medium">{c.byName ?? 'Someone'}</span>{' '}</>}<span className="text-xs text-muted-foreground">{fmtRelative(c.at)}</span><div>{richTextToPlain(String(c.data.Body ?? ''))}</div></div>)}
       {(!page || page.canComment) && (
-        <div className="flex gap-2"><Input className="h-11 md:h-9" value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void send()} placeholder="Write a comment" aria-label="Comment" data-testid="task-comment-input" /><Button className="h-11 md:h-9" variant="outline" disabled={!text.trim()} onClick={() => void send()}>Send</Button></div>
+        <div className="flex gap-2"><Input className="h-11 md:h-9" value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void send()} placeholder={onePerson ? 'Write a note' : 'Write a comment'} aria-label={onePerson ? 'Note' : 'Comment'} data-testid="task-comment-input" /><Button className="h-11 md:h-9" variant="outline" disabled={!text.trim()} onClick={() => void send()}>{onePerson ? 'Add' : 'Send'}</Button></div>
       )}
     </div>
   )
@@ -256,6 +259,7 @@ function Comments({ id }: { id: string }) {
 
 export function TasksPage() {
   const { toast } = useToast()
+  const onePerson = useOnePerson()
   const me = usePlatform((s) => s.currentUserId)
   const server = usePlatform((s) => s.mode) === 'server'
   const phone = useMedia('(max-width: 599px)')
@@ -317,7 +321,7 @@ export function TasksPage() {
 
   return (
     <div className="mx-auto flex h-full max-w-5xl flex-col gap-3 overflow-y-auto p-3 sm:p-6" data-testid="tasks-page">
-      <PageHeader icon={CheckSquare} title="Tasks" subtitle="Tasks assigned to you or your teams, and your own." actions={
+      <PageHeader icon={CheckSquare} title="Tasks" subtitle={onePerson ? 'Your tasks, with due dates and reminders.' : 'Tasks assigned to you or your teams, and your own.'} actions={
         <div className="flex flex-wrap items-center gap-2">
           {view === 'list' && <Segmented label="Show" size="sm" value={show} onChange={setShow} options={[{ value: 'open', label: 'Open' }, { value: 'all', label: 'All' }]} />}
           <Segmented label="View" size="sm" value={view} onChange={setView} options={[{ value: 'list', label: 'List' }, { value: 'board', label: 'Board' }]} />
@@ -326,11 +330,11 @@ export function TasksPage() {
       <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-card p-2">
         <Input className="h-11 min-w-0 flex-1 basis-48 md:h-9" placeholder="Add a task" value={subject} onChange={(e) => setSubject(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void add()} data-testid="task-quick-add" />
         <Input className="h-11 w-40 md:h-9" type="date" value={dueOn} onChange={(e) => setDueOn(e.target.value)} aria-label="Due date" data-testid="task-quick-due" />
-        <Assignee value={assignee} onChange={setAssignee} />
+        {!onePerson && <Assignee value={assignee} onChange={setAssignee} />}
         <Button className="h-11 md:h-9" disabled={busy || !subject.trim()} onClick={() => void add()} data-testid="task-add">{busy ? <Loader2 className="animate-spin" /> : <Plus />}Add</Button>
       </div>
       <div className="flex flex-wrap items-center gap-2 text-xs" data-testid="task-filters">
-        {server && (
+        {server && !onePerson && (
           <select className={cn(fieldSelect, 'h-11 md:h-8')} value={scope} onChange={(e) => setScope(e.target.value as Scope)} aria-label="Which tasks" data-testid="task-scope">
             <option value="mine">Mine and my teams</option><option value="by-me">Assigned by me</option><option value="shared">Shared with me</option>
           </select>
@@ -341,12 +345,12 @@ export function TasksPage() {
         <select className={cn(fieldSelect, 'h-11 md:h-8')} value={prio} onChange={(e) => setPrio(e.target.value)} aria-label="Priority" data-testid="task-prio-filter">
           <option value="">Any priority</option>{PRIORITIES.map((p) => <option key={p}>{p}</option>)}
         </select>
-        <span className="text-muted-foreground">Tasks belong to this environment.</span>
+        {!onePerson && <span className="text-muted-foreground">Tasks belong to this environment.</span>}
       </div>
       {items === null ? (
         <div className="flex justify-center p-8"><Loader2 className="size-5 animate-spin text-muted-foreground" /></div>
       ) : view === 'list' ? (
-        shown.length === 0 ? <Empty icon={CheckSquare} title="No tasks" description="Tasks assigned to you, or added from a record's timeline, show up here." /> : (
+        shown.length === 0 ? <Empty icon={CheckSquare} title="No tasks" description={onePerson ? "Tasks you add here, or from a record's timeline, show up here." : "Tasks assigned to you, or added from a record's timeline, show up here."} /> : (
           <div className="rounded-lg border bg-card p-1.5" data-testid="tasks-list">
             {shown.map((t) => <Row key={t.id} t={t} onToggle={toggle} onOpen={(x) => setOpenId(x.id)} />)}
           </div>

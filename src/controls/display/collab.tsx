@@ -34,6 +34,7 @@ import { useDevice } from '@/phone/env'
 import { BottomSheet } from '@/phone/sheet'
 import { ShareToChatButton } from '@/chat/share'
 import { chatApi } from '@/chat/api'
+import { useOnePerson } from '@/portal/personal/onePerson'
 
 /* ------------------------------------------------------------------ helpers */
 
@@ -122,6 +123,7 @@ function MentionBox({ rowId, table, value, onChange, mentions, placeholder, test
   const [mention, setMention] = useState<{ q: string; at: number } | null>(null)
   const [people, setPeople] = useState<PersonOption[]>([])
   const ta = useRef<HTMLTextAreaElement>(null)
+  const onePerson = useOnePerson()
   useEffect(() => {
     if (!mention) return
     let live = true
@@ -133,7 +135,7 @@ function MentionBox({ rowId, table, value, onChange, mentions, placeholder, test
     onChange(v)
     const before = v.slice(0, caret)
     const m = /(^|\s)@([\p{L}\p{N}._-]{0,30})$/u.exec(before)
-    setMention(m ? { q: m[2], at: caret - m[2].length - 1 } : null)
+    setMention(m && !onePerson ? { q: m[2], at: caret - m[2].length - 1 } : null)
   }
   const pick = (p: PersonOption) => {
     if (!mention) return
@@ -446,6 +448,7 @@ function Composer({ rowId, table, onDone }: { rowId: string; table?: string; onD
   const [task, setTask] = useState<{ subject: string; due: string; assignee: PersonOption | null } | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const server = usePlatform((s) => s.mode === 'server')
+  const onePerson = useOnePerson()
 
   const run = async (fn: () => Promise<unknown>) => {
     setBusy(true)
@@ -476,17 +479,17 @@ function Composer({ rowId, table, onDone }: { rowId: string; table?: string; onD
 
   return (
     <div className="space-y-2 border-b pb-3">
-      <MentionBox rowId={rowId} table={table} value={text} onChange={setText} mentions={mentions.current} placeholder="Write a comment. Type @ to mention someone who can see this record." testId="timeline-composer" onSubmit={() => void send()} />
+      <MentionBox rowId={rowId} table={table} value={text} onChange={setText} mentions={mentions.current} placeholder={onePerson ? 'Write a comment.' : 'Write a comment. Type @ to mention someone who can see this record.'} testId="timeline-composer" onSubmit={() => void send()} />
       {task && (
         <div className="flex flex-wrap items-center gap-2 rounded-md border p-2">
           <Input className="h-8 min-w-40 flex-1" placeholder="Task" value={task.subject} onChange={(e) => setTask({ ...task, subject: e.target.value })} data-testid="task-subject" autoFocus />
           <Input className="h-8 w-36" type="date" value={task.due} onChange={(e) => setTask({ ...task, due: e.target.value })} aria-label="Due" />
-          <Popover>
+          {!onePerson && <Popover>
             <PopoverTrigger asChild>
               <Button variant="outline" size="sm" className="h-8 max-w-40"><UserRound className="size-3.5" /><span className="truncate">{task.assignee?.name ?? 'Assign'}</span></Button>
             </PopoverTrigger>
             <PopoverContent className="w-72 p-0" align="start"><PersonList load={loadPeople} onPick={(p) => setTask({ ...task, assignee: p })} /></PopoverContent>
-          </Popover>
+          </Popover>}
           <Button size="sm" className="h-8" disabled={busy || !task.subject.trim()} onClick={() => void addTask()}>Add task</Button>
           <Button size="sm" variant="ghost" className="h-8" onClick={() => setTask(null)}>Cancel</Button>
         </div>
@@ -602,6 +605,7 @@ function RecordTimelineRender({ props, mode, setOutput }: ControlRenderProps) {
   const showComposer = toBool(props.ShowComposer, true)
   const design = mode !== 'run'
   const t = useTimeline(design ? '' : rowId, table, pageSize)
+  const onePerson = useOnePerson()
   useEffect(() => {
     if (!design) setOutput('Count', t.items.length)
   }, [design, t.items.length, setOutput])
@@ -620,8 +624,8 @@ function RecordTimelineRender({ props, mode, setOutput }: ControlRenderProps) {
       <div className="flex items-center gap-2 border-b px-3 py-2">
         <History className="size-4 text-muted-foreground" />
         <span className="min-w-0 truncate text-sm font-medium">{toText(props.Title) || (page?.title ? `Timeline: ${page.title}` : 'Timeline')}</span>
-        {!design && t.page && <ShareToChatButton target={{ kind: 'record', table: t.page.table, row: rowId }} title={t.page.title || undefined} size="icon-sm" className="ml-auto h-7" />}
-        {page && (
+        {!design && t.page && !onePerson && <ShareToChatButton target={{ kind: 'record', table: t.page.table, row: rowId }} title={t.page.title || undefined} size="icon-sm" className="ml-auto h-7" />}
+        {page && !onePerson && (
           <Button
             size="sm" variant={page.following ? 'secondary' : 'ghost'} className={cn('h-7', (design || !t.page) && 'ml-auto')} disabled={design} data-testid="timeline-follow"
             onClick={async () => { await platform.collab!.follow(rowId, !page.following, table).catch(() => {}); t.reload() }}

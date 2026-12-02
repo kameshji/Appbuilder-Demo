@@ -16,6 +16,7 @@ import { useLiveTopic } from '@/platform/useLive'
 import { useStore } from '@/runtime/store'
 import { PresenceAvatars } from '@/runtime/presence'
 import { Button } from '@/components/ui/button'
+import { useOnePerson } from '@/portal/personal/onePerson'
 
 export type EditState = 'edit' | 'readonly' | 'pending'
 
@@ -136,7 +137,8 @@ export async function reloadDefinition(appId: string): Promise<void> {
 /** avatars of the other makers in this app's Studio (command bar) */
 export function StudioPeople() {
   const others = useStudioLive((s) => s.others)
-  if (!others.length) return null
+  const onePerson = useOnePerson()
+  if (onePerson || !others.length) return null
   return (
     <span className="flex items-center gap-1.5" data-testid="studio-people">
       <Users className="size-3.5 text-muted-foreground" />
@@ -148,6 +150,7 @@ export function StudioPeople() {
 /** the banner under the command bar: read-only because someone else edits, a newer save, or no lock check */
 export function StudioLiveBanner({ appId, envLocked }: { appId: string; envLocked: boolean }) {
   const { edit, holder, notice, newer, unchecked, others } = useStudioLive()
+  const onePerson = useOnePerson()
   if (envLocked) return null
   const editingOthers = others
   if (edit === 'readonly') {
@@ -156,7 +159,7 @@ export function StudioLiveBanner({ appId, envLocked }: { appId: string; envLocke
         <Eye className="size-3.5 shrink-0" />
         <span>
           {notice ? <>{notice} </> : null}
-          <b>Read-only.</b> {holder?.name ?? 'Another maker'} is editing this app. You see their saved changes as they happen.
+          <b>Read-only.</b> {onePerson ? 'This app is open for editing in another window.' : <>{holder?.name ?? 'Another maker'} is editing this app. You see their saved changes as they happen.</>}
         </span>
         <Button size="xs" variant="outline" className="ml-auto h-6" data-testid="studio-take-over" onClick={() => void takeOver(appId)}>
           <Lock /> Take over editing
@@ -168,8 +171,8 @@ export function StudioLiveBanner({ appId, envLocked }: { appId: string; envLocke
     return (
       <div role="status" data-testid="studio-newer-save" className="flex shrink-0 items-center gap-2 border-b border-amber-500/30 bg-amber-500/10 px-4 py-1.5 text-xs text-amber-900 dark:text-amber-100">
         <TriangleAlert className="size-3.5 shrink-0" />
-        <span><b>{newer.by}</b> saved a newer version of this app. Your next change overwrites it; load theirs first to keep both.</span>
-        <Button size="xs" variant="outline" className="ml-auto h-6" onClick={() => void reloadDefinition(appId)}><RefreshCw /> Load their version</Button>
+        <span>{onePerson ? 'A newer version of this app was saved in another window. Your next change overwrites it; load it first to keep both.' : <><b>{newer.by}</b> saved a newer version of this app. Your next change overwrites it; load theirs first to keep both.</>}</span>
+        <Button size="xs" variant="outline" className="ml-auto h-6" onClick={() => void reloadDefinition(appId)}><RefreshCw /> {onePerson ? 'Load that version' : 'Load their version'}</Button>
       </div>
     )
   }
@@ -177,7 +180,7 @@ export function StudioLiveBanner({ appId, envLocked }: { appId: string; envLocke
     return (
       <div role="status" data-testid="studio-lock-unchecked" className="flex shrink-0 items-center gap-2 border-b border-border bg-muted/60 px-4 py-1.5 text-xs text-muted-foreground">
         <TriangleAlert className="size-3.5 shrink-0" />
-        <span>Live updates are not connected, so Appbuilder cannot tell whether someone else is editing this app. Saves still work; the last save wins.</span>
+        <span>{onePerson ? 'Live updates are not connected, so it cannot be checked whether this app is open in another window. Saves still work; the last save wins.' : 'Live updates are not connected, so Appbuilder cannot tell whether someone else is editing this app. Saves still work; the last save wins.'}</span>
       </div>
     )
   }
@@ -185,7 +188,7 @@ export function StudioLiveBanner({ appId, envLocked }: { appId: string; envLocke
     return (
       <div role="status" data-testid="studio-also-editing" className="flex shrink-0 items-center gap-2 border-b border-border bg-muted/60 px-4 py-1.5 text-xs text-muted-foreground">
         <Users className="size-3.5 shrink-0" />
-        <span>Also open by {editingOthers.map((o) => o.name).join(', ')}, read-only while you edit.</span>
+        <span>{onePerson ? 'Also open in another window, read-only while you edit.' : <>Also open by {editingOthers.map((o) => o.name).join(', ')}, read-only while you edit.</>}</span>
       </div>
     )
   }

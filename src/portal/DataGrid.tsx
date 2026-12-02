@@ -14,6 +14,7 @@ import { AttachmentCell, AttachmentsDialog, isAttachmentCol } from './Attachment
 import { useCaps, useMyAccess } from './security'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { ShareDialog } from './Share'
+import { useOnePerson } from '@/portal/personal/onePerson'
 import { WhoCanSeeDialog } from './Explain'
 import { QUERY_FALLBACK_ROW_CAP, columnKind, type QueryPlan } from '@/platform/query'
 import { useQuery } from '@/platform/useQuery'
@@ -172,6 +173,8 @@ export function DataGrid({ table }: { table: TableDef }) {
   // recycle bin: the table's live rows, or its Deleted view
   const [binView, setBinView] = useState<'rows' | 'deleted'>('rows')
   const caps = useCaps()
+  // PA Studio (one person): no row menu (Share..., Who can see this row?)
+  const onePerson = useOnePerson()
   const editingRef = useRef(false)
   editingRef.current = editing
 
@@ -431,7 +434,7 @@ export function DataGrid({ table }: { table: TableDef }) {
                         <Checkbox checked={sel} onCheckedChange={() => toggleRow(id)} aria-label={`Select row ${ri + 1}`} />
                       </td>
                       <td className="border-b border-r border-border p-0 text-center text-[11px] tabular-nums text-muted-foreground">
-                        {(table.sharing || caps.isAdmin) ? (
+                        {!onePerson && (table.sharing || caps.isAdmin) ? (
                           <DropdownMenu>
                             <DropdownMenuTrigger className="h-8 w-full px-2 outline-none hover:bg-accent/60 focus-visible:bg-accent" aria-label={`Row ${ri + 1} menu`} data-testid={`row-menu-${id}`}>{ri + 1}</DropdownMenuTrigger>
                             <DropdownMenuContent align="start">
@@ -516,12 +519,12 @@ export function DataGrid({ table }: { table: TableDef }) {
           )}
         </div>
       )}
-      <p className="text-xs text-muted-foreground">Click a cell and press Enter or just start typing to edit. Arrow keys move, Tab and Enter commit, Escape cancels. {access.enforced ? 'The server applies your security roles to every change.' : 'Edits here ignore security roles.'}</p>
+      <p className="text-xs text-muted-foreground">Click a cell and press Enter or just start typing to edit. Arrow keys move, Tab and Enter commit, Escape cancels. {onePerson ? '' : access.enforced ? 'The server applies your security roles to every change.' : 'Edits here ignore security roles.'}</p>
 
       <AddRowDialog open={dlg === 'add'} onOpenChange={(o) => !o && setDlg(null)} table={table} cols={table.columns} readOnlyCols={access.readOnlyColumns} onAdded={() => setLimit((l) => Math.max(l, PAGE))} />
       {attach && <AttachmentsDialog open onOpenChange={(o) => !o && setAttach(null)} table={table} col={attach.col} rowId={attach.rowId} canEdit={!isReadonly(attach.col)} />}
-      <ShareDialog table={table} rowId={shareRow?.id ?? null} label={shareRow?.label} onOpenChange={(o) => !o && setShareRow(null)} />
-      <WhoCanSeeDialog open={!!whoRow} onOpenChange={(o) => !o && setWhoRow(null)} table={table.id} rowId={whoRow ?? undefined} />
+      {!onePerson && <ShareDialog table={table} rowId={shareRow?.id ?? null} label={shareRow?.label} onOpenChange={(o) => !o && setShareRow(null)} />}
+      {!onePerson && <WhoCanSeeDialog open={!!whoRow} onOpenChange={(o) => !o && setWhoRow(null)} table={table.id} rowId={whoRow ?? undefined} />}
       <CsvImportDialog open={dlg === 'import'} onOpenChange={(o) => !o && setDlg(null)} table={table} />
       <CodeDialog
         open={dlg === 'export'}

@@ -26,6 +26,7 @@ import { textOf, textFx } from './literal'
 import { overlayOf, fmtDuration, type StepOverlay } from './overlay'
 import { StatusBadge } from '../RunViews'
 import { printApi } from '@/print/api'
+import { useOnePerson } from '@/portal/personal/onePerson'
 
 type AnyStep = Step & Record<string, unknown>
 
@@ -140,6 +141,9 @@ function KindForm({ s, set }: { s: AnyStep; set(p: Record<string, unknown>, key?
   const data = useDesignerData()
   const doc = useDesigner((st) => st.doc)
   const ro = useDesigner((st) => st.readOnly)
+  // PA Studio (one person): a Notify step goes to me (no people, roles or teams to pick)
+  const onePerson = useOnePerson()
+  const me = usePlatform((p) => p.session?.user.id ?? p.currentUserId)
   const t = 'table' in s ? tableByName(data.tables, s.table as string) : undefined
   const fx = (field: string, label: string, o: Partial<React.ComponentProps<typeof FxField>> = {}) => (
     <FxField stepId={s.id} field={field} label={label} value={s[field] as string | undefined} onChange={(v) => set({ [field]: v === '' && !o.required ? undefined : v }, `${s.id}:${field}`)} testId={`f-${field}`} {...o} />
@@ -250,8 +254,18 @@ function KindForm({ s, set }: { s: AnyStep; set(p: Record<string, unknown>, key?
       const groups = !!((s.roles as string[] | undefined)?.length || (s.teams as string[] | undefined)?.length)
       return (
         <Section title="Notify">
-          <PeoplePicker stepId={s.id} field="to" label="To" required={!groups} value={s.to as string} onChange={(v) => set({ to: v || undefined }, `${s.id}:to`)} testId="notify-to" />
-          <RolesAndTeams s={s} set={set} />
+          {onePerson ? (
+            <>
+              {s.to || ro ? <p className="text-xs text-muted-foreground" data-testid="notify-me">This step sends the notification to you.</p>
+                : <button type="button" className="w-fit rounded border border-border px-2 py-1 text-xs hover:bg-accent" onClick={() => set({ to: `"${me}"` })} data-testid="notify-me-set">Send it to me</button>}
+              <FieldError stepId={s.id} field="to" />
+            </>
+          ) : (
+            <>
+              <PeoplePicker stepId={s.id} field="to" label="To" required={!groups} value={s.to as string} onChange={(v) => set({ to: v || undefined }, `${s.id}:to`)} testId="notify-to" />
+              <RolesAndTeams s={s} set={set} />
+            </>
+          )}
           {fx('title', 'Title', { required: true })}
           {fx('body', 'Message', { multiline: true })}
           {fx('link', 'Link (inside Appbuilder, #...)')}
@@ -340,6 +354,7 @@ function OwnerChooser({ s, set }: { s: AnyStep; set(p: Record<string, unknown>, 
 function DataForm({ s, set, t }: { s: AnyStep; set(p: Record<string, unknown>, key?: string): void; t: ReturnType<typeof tableByName> }) {
   const doc = useDesigner((st) => st.doc)
   const ro = useDesigner((st) => st.readOnly)
+  const onePerson = useOnePerson()
   const trig = doc.trigger as { type: string; table?: string }
   const sameTable = trig.type === 'table' && t && tableByName([t], trig.table) === t
   const onTable = (name: string) => {
@@ -387,7 +402,7 @@ function DataForm({ s, set, t }: { s: AnyStep; set(p: Record<string, unknown>, k
           <FieldError stepId={s.id} field="values" exact />
         </Section>
       )}
-      {s.kind === 'data.create' && <OwnerChooser s={s} set={set} />}
+      {s.kind === 'data.create' && !onePerson && <OwnerChooser s={s} set={set} />}
     </>
   )
 }

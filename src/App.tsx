@@ -14,10 +14,13 @@ import { injectedKey } from '@/phone/app-bridge'
 import { OfflineStart, offlineAtStart, rememberServerMode } from '@/phone/OfflineStart'
 import { KioskPage } from '@/portal/dashboards/KioskPage'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
+import { useOnePerson } from '@/portal/personal/onePerson'
 
 export default function App() {
   const [state, setState] = useState<{ phase: 'loading' | 'ready' | 'error' | 'offline'; error?: string }>({ phase: 'loading' })
   const route = useRoute()
+  // PA Studio (one person): the install's own chat does not exist; a chat link opens the shell
+  const onePerson = useOnePerson()
   // P2-C: the kiosk / TV page (#u-kiosk?t=<view token>) runs without the platform: no session, no shell, no sign-in
   const kiosk = route.page === 'u' && 'id' in route && route.id === 'kiosk'
   const started = useRef(false)
@@ -82,7 +85,7 @@ export default function App() {
   // P2-A: the connection strip is in the page flow under everything (it never covers an app's buttons)
   if (route.page === 'run') return <AuthGate><WithStrip><ErrorBoundary scope="run-app" resetKeys={[route.id]}><RunApp key={route.id} appId={route.id} /></ErrorBoundary></WithStrip></AuthGate>
   // P3-B: a chat link (#chat?c=..) in a main window at desktop width keeps the shell; the dock opens it (src/chat/deeplink.ts)
-  if (route.page === 'chat' && !chatOpensInShell()) return <AuthGate><ChatWindow /></AuthGate>
+  if (route.page === 'chat' && !onePerson && !chatOpensInShell()) return <AuthGate><ChatWindow /></AuthGate>
   return <AuthGate><WithStrip><ErrorBoundary scope="portal"><Portal route={route.page === 'chat' ? shellRouteForChat() : route} /></ErrorBoundary></WithStrip></AuthGate>
 }
 

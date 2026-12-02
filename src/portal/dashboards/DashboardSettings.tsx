@@ -18,6 +18,7 @@ import { errMsg, useToast } from '../kit'
 import { dashboardsApi } from './api'
 import type { DashboardSettings } from './api'
 import { sel } from './ConditionBuilder'
+import { useOnePerson } from '@/portal/personal/onePerson'
 
 const zones = (): string[] => {
   try { return (Intl as unknown as { supportedValuesOf?(k: string): string[] }).supportedValuesOf?.('timeZone') ?? [] } catch { return [] }
@@ -30,6 +31,7 @@ export function DashboardSettingsSheet({ canChange, onClose, onSaved }: { canCha
   const [saveError, setSaveError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const { toast } = useToast()
+  const onePerson = useOnePerson()
   useEffect(() => {
     dashboardsApi.settings().then((s) => { const d = draftOf(s); setSaved(d); setDraft(d) }, (e) => setLoadError(errMsg(e)))
   }, [])
@@ -59,7 +61,7 @@ export function DashboardSettingsSheet({ canChange, onClose, onSaved }: { canCha
         <SheetHeader className="border-b">
           <SheetTitle>Dashboard settings</SheetTitle>
           <SheetDescription>
-            {canChange ? 'These apply to every dashboard in this environment: date ranges, fiscal periods and number formats.' : 'These apply to every dashboard in this environment. Only administrators can change them.'}
+            {onePerson ? 'These apply to every dashboard: date ranges, fiscal periods and number formats.' : canChange ? 'These apply to every dashboard in this environment: date ranges, fiscal periods and number formats.' : 'These apply to every dashboard in this environment. Only administrators can change them.'}
           </SheetDescription>
         </SheetHeader>
         <div className="min-h-0 flex-1 overflow-auto">
@@ -128,7 +130,7 @@ export function DashboardSettingsSheet({ canChange, onClose, onSaved }: { canCha
             </ul>
           )}
           <div className="flex flex-wrap items-center justify-end gap-2">
-            {!canChange && <span className="mr-auto text-xs text-muted-foreground" data-testid="settings-readonly">Read only: ask an administrator to change these.</span>}
+            {!canChange && !onePerson && <span className="mr-auto text-xs text-muted-foreground" data-testid="settings-readonly">Read only: ask an administrator to change these.</span>}
             <Button variant="outline" size="sm" onClick={onClose} data-testid="settings-cancel">{canChange ? 'Cancel' : 'Close'}</Button>
             {canChange && <Button size="sm" onClick={save} disabled={!dirty || issues.errors.length > 0 || busy} data-testid="settings-save">{busy ? <Spinner /> : null} Save</Button>}
           </div>

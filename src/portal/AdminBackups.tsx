@@ -28,6 +28,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Empty, Field, Panel, Segmented, errMsg, fmtDate, fmtRelative, useToast } from './kit'
 import { useCaps } from './security'
 import { fmtBytes } from './AdminEnvironments'
+import { useOnePerson } from './personal/onePerson'
 import {
   backupNow, browseBackup, deleteBackup, downloadBackup, fetchBackupHealth, fetchBackupSettings, fetchBackups, fetchContents, isBackupRefusal, needsPassphrase, needsReauth,
   planTableRestore, reauthenticate, restoreBackup, restoreTables, runRestoreTest, saveBackupSettings, updateBackup, uploadBackup, verifyBackup, waitForOp, downloadEnvironmentData } from './backupApi'
@@ -92,6 +93,7 @@ export function BackupHealthBanner({ compact, health }: { compact?: boolean; hea
 
 export function BackupsSection({ title }: { title: Title }) {
   const caps = useCaps()
+  const onePerson = useOnePerson()
   const me = usePlatform((s) => s.session?.user.id ?? null)
   const { fail, toast } = useToast()
   const [data, setData] = useState<{ items: BackupInfo[]; health: BackupHealth; ops: BackupOp[] } | null>(null)
@@ -140,8 +142,8 @@ export function BackupsSection({ title }: { title: Title }) {
   const exportPanel = caps.isAdmin && (
     <Panel className="mb-4 flex flex-wrap items-center gap-3 p-3 text-sm" data-testid="export-data">
       <div className="min-w-0 flex-1">
-        <div className="font-medium">Export environment data</div>
-        <div className="text-xs text-muted-foreground">Every table of this environment as CSV files in one ZIP, with a list of the attachment files and a manifest. For moving data to another system or keeping a readable copy; it is not a backup (use a backup to restore). Rows in recycle bins are left out unless you include them.</div>
+        <div className="font-medium">{onePerson ? 'Export your data' : 'Export environment data'}</div>
+        <div className="text-xs text-muted-foreground">{onePerson ? 'Every table' : 'Every table of this environment'} as CSV files in one ZIP, with a list of the attachment files and a manifest. For moving data to another system or keeping a readable copy; it is not a backup (use a backup to restore). Rows in recycle bins are left out unless you include them.</div>
       </div>
       <label className="flex items-center gap-1.5 text-xs"><input type="checkbox" checked={includeDeleted} onChange={(e) => setIncludeDeleted(e.target.checked)} data-testid="export-data-include-deleted" />Include deleted rows</label>
       <Button size="sm" variant="outline" onClick={() => void withReauth(() => downloadEnvironmentData({ includeDeleted }))} data-testid="export-data-button"><Download /> Export data</Button>
@@ -149,7 +151,7 @@ export function BackupsSection({ title }: { title: Title }) {
   )
 
   if (!caps.isInstallAdmin) {
-    return <div data-testid="admin-backups">{title('Backups')}{exportPanel}<Empty icon={Lock} title="Install administrators only" description="Backups contain every environment's data, so only install administrators can see, make and restore them." /><ReauthDialog retry={reauth} onClose={() => setReauth(null)} /></div>
+    return <div data-testid="admin-backups">{title('Backups')}{exportPanel}<Empty icon={Lock} title={onePerson ? 'Backups are not available here' : 'Install administrators only'} description={onePerson ? 'Backups contain all your data. Open PA Studio on your computer to see, make and restore them.' : "Backups contain every environment's data, so only install administrators can see, make and restore them."} /><ReauthDialog retry={reauth} onClose={() => setReauth(null)} /></div>
   }
   const upload = async (f: File | undefined) => {
     if (!f) return
@@ -170,7 +172,7 @@ export function BackupsSection({ title }: { title: Title }) {
     <div data-testid="admin-backups">
       {title(
         'Backups',
-        'Backups of the whole install or one environment: the database, attachments and data files in one archive, checked after it is written.',
+        onePerson ? 'Backups of all your data: the database, attachments and data files in one archive, checked after it is written.' : 'Backups of the whole install or one environment: the database, attachments and data files in one archive, checked after it is written.',
         <div className="flex gap-1.5">
           <Button size="sm" variant="outline" onClick={load} aria-label="Refresh"><RefreshCw /></Button>
           <input ref={fileRef} type="file" accept=".abbak" className="sr-only" data-testid="backup-upload-input" aria-label="Upload a backup" onChange={(e) => { void upload(e.target.files?.[0]); e.target.value = '' }} />
@@ -216,6 +218,7 @@ function OpProgress({ op }: { op: BackupOp }) {
 
 function BackupList({ items, onRestore, onChanged, withReauth }: { items: BackupInfo[] | null; onRestore(b: BackupInfo): void; onChanged(): void; withReauth(fn: () => Promise<void>): Promise<void> }) {
   const { fail, toast } = useToast()
+  const onePerson = useOnePerson()
   const [del, setDel] = useState<BackupInfo | null>(null)
   const [verifyOf, setVerifyOf] = useState<BackupInfo | null>(null)
   if (!items) return <div className="py-10 text-center text-sm text-muted-foreground"><Spinner className="mr-2 inline" /> Loading...</div>
@@ -240,11 +243,11 @@ function BackupList({ items, onRestore, onChanged, withReauth }: { items: Backup
                 <tr key={b.id} className="border-b border-border align-top last:border-0" data-testid={`backup-row-${b.id}`} data-state={b.state}>
                   <td className="px-3 py-2.5">
                     <div className="font-medium" title={b.createdOn}>{fmtDate(b.createdOn)}</div>
-                    <div className="text-xs text-muted-foreground">{fmtRelative(b.createdOn)}{b.createdBy ? ` · ${b.createdBy.name}` : ''}</div>
+                    <div className="text-xs text-muted-foreground">{fmtRelative(b.createdOn)}{b.createdBy && !onePerson ? ` · ${b.createdBy.name}` : ''}</div>
                   </td>
                   <td className="px-3 py-2.5">
                     <div className="flex items-center gap-1.5">{scopeLabel(b)}{b.pinned && <Pin className="size-3.5 text-muted-foreground" aria-label="pinned" />}</div>
-                    {b.summary && <div className="text-xs text-muted-foreground">{b.summary.environments.length} environment{b.summary.environments.length === 1 ? '' : 's'}, {b.summary.rows.toLocaleString()} rows, {b.summary.environments.reduce((a, e) => a + e.attachments, 0)} attachments</div>}
+                    {b.summary && <div className="text-xs text-muted-foreground">{!onePerson && <>{b.summary.environments.length} environment{b.summary.environments.length === 1 ? '' : 's'}, </>}{b.summary.rows.toLocaleString()} rows, {b.summary.environments.reduce((a, e) => a + e.attachments, 0)} attachments</div>}
                     {b.note && <div className="text-xs italic text-muted-foreground">{b.note}</div>}
                   </td>
                   <td className="px-3 py-2.5 text-xs">
@@ -318,6 +321,7 @@ function PassphraseDialog({ open, title, onClose, onSubmit }: { open: boolean; t
 }
 
 function ReauthDialog({ retry, onClose }: { retry: null | (() => Promise<void>); onClose(): void }) {
+  const onePerson = useOnePerson()
   const [pw, setPw] = useState('')
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
@@ -325,7 +329,7 @@ function ReauthDialog({ retry, onClose }: { retry: null | (() => Promise<void>);
   return (
     <Dialog open={!!retry} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="sm:max-w-md" data-testid="backup-reauth">
-        <DialogHeader><DialogTitle>Confirm it is you</DialogTitle><DialogDescription>Downloading a backup gives a copy of every environment's data. Enter your password (or a code from your authenticator app) first.</DialogDescription></DialogHeader>
+        <DialogHeader><DialogTitle>Confirm it is you</DialogTitle><DialogDescription>Downloading a backup gives a copy of {onePerson ? 'all your data' : "every environment's data"}. Enter your password (or a code from your authenticator app) first.</DialogDescription></DialogHeader>
         <Field label="Password or code" htmlFor="bk-reauth"><Input id="bk-reauth" type="password" value={pw} onChange={(e) => setPw(e.target.value)} autoFocus autoComplete="current-password" /></Field>
         {err && <p className="text-sm text-destructive" role="alert">{err}</p>}
         <DialogFooter>
@@ -341,6 +345,7 @@ function ReauthDialog({ retry, onClose }: { retry: null | (() => Promise<void>);
 
 function BackupNowDialog({ open, onOpenChange, onStarted }: { open: boolean; onOpenChange(o: boolean): void; onStarted(): void }) {
   const envs = usePlatform((s) => s.environments)
+  const onePerson = useOnePerson()
   const { fail, toast } = useToast()
   const [scope, setScope] = useState('install')
   const [encrypt, setEncrypt] = useState(false)
@@ -369,15 +374,15 @@ function BackupNowDialog({ open, onOpenChange, onStarted }: { open: boolean; onO
       <DialogContent className="sm:max-w-lg" data-testid="backup-now-dialog">
         <DialogHeader>
           <DialogTitle>Back up now</DialogTitle>
-          <DialogDescription>Runs as a job on the server; people can keep working. The archive is checked right after it is written.</DialogDescription>
+          <DialogDescription>{onePerson ? 'Runs in the background; you can keep working.' : 'Runs as a job on the server; people can keep working.'} The archive is checked right after it is written.</DialogDescription>
         </DialogHeader>
         <div className="grid gap-4">
-          <Field label="What">
+          {!onePerson && <Field label="What">
             <select value={scope} onChange={(e) => setScope(e.target.value)} className="h-8 w-full rounded-md border border-input bg-background px-2 text-sm" data-testid="backup-now-scope">
               <option value="install">The whole install (accounts, settings and every environment)</option>
               {envs.filter((e) => !e.state || e.state === 'ready').map((e) => <option key={e.id} value={e.id}>Environment: {e.name} ({ENVIRONMENT_TYPE_LABEL[e.type]})</option>)}
             </select>
-          </Field>
+          </Field>}
           <label className="flex items-start gap-2 text-sm">
             <Checkbox checked={encrypt} onCheckedChange={(v) => setEncrypt(v === true)} className="mt-0.5" data-testid="backup-now-encrypt" />
             <span>Encrypt with a passphrase<span className="block text-xs text-muted-foreground">AES-256. The passphrase is not stored anywhere: without it, nobody (you included) can restore this backup.</span></span>

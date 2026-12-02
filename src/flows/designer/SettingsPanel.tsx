@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { usePlatform } from '@/platform'
 import { useCaps } from '@/portal/security'
+import { useOnePerson } from '@/portal/personal/onePerson'
 import { errMsg } from '@/portal/kit'
 import { FLOW_LIMITS, type RunAs, type VariableDef } from '@/platform/flows'
 import { flowsApi } from '../api'
@@ -23,9 +24,12 @@ const editDoc = (fn: (d: ReturnType<typeof useDesigner.getState>['doc']) => Retu
   useDesigner.getState().edit((x) => ({ ...x, doc: fn(x.doc) }), key)
 
 export function SettingsPanel({ tab: initial }: { tab?: string }) {
-  const [tab, setTab] = useState(initial ?? 'general')
+  const [picked, setTab] = useState(initial ?? 'general')
   useEffect(() => { if (initial) setTab(initial) }, [initial])
-  const tabs = [['general', 'General'], ['variables', 'Variables'], ['connections', 'Connections'], ['permissions', 'Run permissions']] as const
+  // PA Studio (one person): no "Run permissions" tab (asked for by a link: General)
+  const onePerson = useOnePerson()
+  const tab = onePerson && picked === 'permissions' ? 'general' : picked
+  const tabs = ([['general', 'General'], ['variables', 'Variables'], ['connections', 'Connections'], ['permissions', 'Run permissions']] as const).filter(([k]) => !(onePerson && k === 'permissions'))
   return (
     <div className="flex h-full flex-col" data-testid="settings-panel">
       <header className="border-b border-border px-4 py-3"><div className="text-sm font-semibold">Flow settings</div></header>
@@ -46,6 +50,7 @@ function General() {
   const doc = useDesigner((s) => s.doc)
   const ro = useDesigner((s) => s.readOnly)
   const caps = useCaps()
+  const onePerson = useOnePerson()
   const users = usePlatform((s) => s.users)
   const services = users.filter((u) => u.kind === 'service' && u.status !== 'disabled')
   const st = doc.settings
@@ -67,7 +72,7 @@ function General() {
         <Labeled label="Name" required><input className={inputCls} value={doc.name} readOnly={ro} data-testid="flow-name" onKeyDown={(e) => e.stopPropagation()} onChange={(e) => editDoc((d) => ({ ...d, name: e.target.value }), 'name')} /><FieldError stepId="" field="name" /></Labeled>
         <Labeled label="Description"><textarea className="min-h-14 rounded-md border border-input bg-background p-2 text-sm" value={doc.description ?? ''} readOnly={ro} onKeyDown={(e) => e.stopPropagation()} onChange={(e) => editDoc((d) => { const n = { ...d }; if (e.target.value) n.description = e.target.value; else delete n.description; return n }, 'description')} /></Labeled>
       </Section>
-      <Section title="Run as" hint="Whose rights the steps use when they read and write data.">
+      {!onePerson && <Section title="Run as" hint="Whose rights the steps use when they read and write data.">
         <div className="grid gap-1 text-xs">
           <label className="flex items-start gap-2"><input type="radio" disabled={ro} checked={kind === 'owner'} onChange={() => setRunAs('owner')} data-testid="runas-owner" /><span><b>The owner</b> (default): the owner's rights, also when someone else starts it.</span></label>
           <label className="flex items-start gap-2"><input type="radio" disabled={ro} checked={kind === 'triggeringUser'} onChange={() => setRunAs('triggeringUser')} data-testid="runas-trigger" /><span><b>The person who starts it</b>: they can only do what they could do by hand. Not for schedules and web requests.</span></label>
@@ -77,7 +82,7 @@ function General() {
           )}
         </div>
         <FieldError stepId="" field="runAs" />
-      </Section>
+      </Section>}
       <Section title="Runs">
         <Labeled label="At the same time">
           <select className={inputCls} disabled={ro} value={st.concurrency} onChange={(e) => setSetting({ concurrency: e.target.value })} data-testid="settings-concurrency">
@@ -132,6 +137,7 @@ function Connections() {
   const ro = useDesigner((s) => s.readOnly)
   const all = usePlatform((s) => s.connections)
   const data = useDesignerData()
+  const onePerson = useOnePerson()
   const usable = new Map((data.usable ?? []).map((c) => [c.id, c]))
   const [adding, setAdding] = useState('')
   const usedRefs = useMemo(() => {
@@ -144,7 +150,7 @@ function Connections() {
   }, [doc.steps])
   const setConns = (c: Record<string, string>) => useDesigner.getState().edit((x) => ({ ...x, connections: c }))
   return (
-    <Section title="Connections this flow uses" hint={'Steps name a connection by a short reference. Attaching one needs "use" access to it; in another environment the import asks which connection replaces it.'}>
+    <Section title="Connections this flow uses" hint={onePerson ? 'Steps name a connection by a short reference.' : 'Steps name a connection by a short reference. Attaching one needs "use" access to it; in another environment the import asks which connection replaces it.'}>
       {Object.entries(connections).map(([ref, id]) => {
         const c = all.find((x) => x.id === id)
         return (

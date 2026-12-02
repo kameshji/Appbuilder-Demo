@@ -39,7 +39,7 @@ export function NewTableDialog({ open, onOpenChange, onCreate }: { open: boolean
       <DialogContent data-testid="model-new-table">
         <DialogHeader>
           <DialogTitle>New table</DialogTitle>
-          <DialogDescription>Added to your draft. Nothing changes in the environment until you review and apply.</DialogDescription>
+          <DialogDescription>Added to your draft. Nothing changes in your data until you review and apply.</DialogDescription>
         </DialogHeader>
         <form className="grid gap-3" onSubmit={(e) => { e.preventDefault(); submit() }}>
           <Field label="Display name" htmlFor="nt-name"><Input id="nt-name" autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Customer" data-testid="nt-name" /></Field>

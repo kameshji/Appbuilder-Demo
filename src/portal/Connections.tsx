@@ -20,6 +20,7 @@ import { ConnectionDetail } from './ConnectionActions'
 import { PasswordInput } from './PasswordFields'
 import { goPortal, matches, useSearch } from './Shell'
 import { useCaps } from './security'
+import { useOnePerson } from '@/portal/personal/onePerson'
 import { SaveAsTemplateButton } from '@/templates/OwnTemplateDialogs'
 
 /** the connection the setup created (workspace/server.json or APPBUILDER_DB_*); the server refuses edits to it */
@@ -78,6 +79,7 @@ function CopyEmail({ email }: { email: string }) {
 
 function ConnectionDialog({ open, onOpenChange, connection, onSaved }: { open: boolean; onOpenChange(o: boolean): void; connection: ConnectionRef | null; onSaved(c: ConnectionRef | null): void }) {
   const { fail, toast } = useToast()
+  const onePerson = useOnePerson()
   const [kind, setKind] = useState<ConnectorKind>('postgres')
   const [name, setName] = useState('')
   const [host, setHost] = useState('127.0.0.1')
@@ -257,7 +259,7 @@ function ConnectionDialog({ open, onOpenChange, connection, onSaved }: { open: b
           {!editing && step === 'pick' ? null : kind === 'files' ? (
             <div className="grid gap-3 rounded-lg border border-border bg-muted/40 p-4 text-sm" data-testid="files-connection-info">
               <p>Data files are managed on their own page. Add a CSV, Excel or JSON file there and Appbuilder copies it into the workspace's files folder and creates one table per sheet. The original file is never changed.</p>
-              <p className="text-xs text-muted-foreground">The files connection is device-only: it stays on this machine unless packaged in a solution.</p>
+              <p className="text-xs text-muted-foreground">{onePerson ? 'The files connection stays on this computer.' : 'The files connection is device-only: it stays on this machine unless packaged in a solution.'}</p>
               <div><Button type="button" size="sm" onClick={() => { onOpenChange(false); goPortal('datafiles') }} data-testid="open-data-files"><HardDrive /> Open Data files</Button></div>
             </div>
           ) : (
@@ -351,7 +353,7 @@ function ConnectionDialog({ open, onOpenChange, connection, onSaved }: { open: b
                   <div className="grid grid-cols-2 gap-3">
                     <Field label="Sender name"><Input value={http.fromName ?? ''} onChange={hs('fromName')} placeholder="Orders desk" data-testid="email-from-name" /></Field>
                     <Field label="Reply-to"><Input value={http.replyTo ?? ''} onChange={hs('replyTo')} placeholder="orders@example.com" /></Field>
-                    <Field label="Recipients an hour" hint="At most the environment's limit"><Input inputMode="numeric" value={http.perHour ?? ''} onChange={hs('perHour')} /></Field>
+                    <Field label="Recipients an hour" hint={onePerson ? 'At most the built-in limit' : "At most the environment's limit"}><Input inputMode="numeric" value={http.perHour ?? ''} onChange={hs('perHour')} /></Field>
                     <Field label="Recipients a day"><Input inputMode="numeric" value={http.perDay ?? ''} onChange={hs('perDay')} /></Field>
                   </div>
                 </div>

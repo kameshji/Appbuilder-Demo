@@ -37,6 +37,7 @@ import { fetchServerInfo } from './serverApi'
 import type { ShellMode } from './modules'
 import { EditionSection } from './personal/EditionSection'
 import { UpdatesSection } from './personal/updates'
+import { useOnePerson } from './personal/onePerson'
 import { Badge } from '@/components/ui/badge'
 import {
   ChangeEmailDialog, CodeInput, RecoveryCodesDialog, SessionList, SignInHistoryDialog, TotpEnrolDialog, isCancelled, useReauth,
@@ -179,6 +180,7 @@ export function SettingsPage({ section, mode }: { section?: string; mode: ShellM
 
 function ProfileSection() {
   const { user, demo } = useMe()
+  const onePerson = useOnePerson()
   const avatarColor = usePrefs((s) => s.avatarColor)
   const { toast, fail } = useToast()
   const [name, setName] = useState(user?.name ?? '')
@@ -213,13 +215,13 @@ function ProfileSection() {
         </div>
       </div>
       <Group title="Account" testId="settings-account">
-        <Row title="Display name" description={demo ? 'Demo mode: renames the user you are running as, in this browser.' : 'Shown to other people in apps, the audit log and the user list.'} testId="setting-name">
+        <Row title="Display name" description={demo ? 'Demo mode: renames the user you are running as, in this browser.' : onePerson ? 'Your name as PA Studio shows it.' : 'Shown to other people in apps, the audit log and the user list.'} testId="setting-name">
           <form className="flex items-center gap-2" onSubmit={(e) => { e.preventDefault(); void save() }}>
             <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={100} className="h-8 w-56" aria-label="Display name" data-testid="profile-name" />
             <Button type="submit" size="sm" disabled={!dirty || busy} data-testid="profile-name-save">Save</Button>
           </form>
         </Row>
-        <Row title="Email" description={demo ? 'Your sign-in name.' : 'Your sign-in name. Changing it needs a confirmation from the new address (when email is set up); otherwise an administrator changes it.'} testId="setting-email">
+        <Row title="Email" description={demo ? 'Your sign-in name.' : onePerson ? 'Your sign-in name. Changing it needs a confirmation from the new address, so it works only when outgoing email is set up.' : 'Your sign-in name. Changing it needs a confirmation from the new address (when email is set up); otherwise an administrator changes it.'} testId="setting-email">
           <div className="flex items-center gap-2">
             <Input value={user.email} readOnly className="h-8 w-64 bg-muted/50 text-muted-foreground" aria-label="Email (read-only)" data-testid="profile-email" />
             {!demo && <Button size="sm" variant="outline" onClick={() => setEmailDlg(true)} data-testid="profile-email-change">Change</Button>}
@@ -259,7 +261,7 @@ function ProfileSection() {
             <Row title="Active sessions" description="Needs the local server: demo mode has no sign-in." testId="setting-sessions"><Button size="sm" variant="outline" disabled tabIndex={-1}>Active sessions</Button></Row>
           </>
         ) : <SecurityRows run={run} />}
-        <Row title="Passkeys and single sign-on" soon="Sign in with a passkey, or with your company account (single sign-on in and out). Arrives with P3.5 Identity advanced." testId="setting-sso">
+        <Row title={onePerson ? 'Passkeys' : 'Passkeys and single sign-on'} soon={onePerson ? 'Sign in with a passkey instead of your password. Not available yet.' : 'Sign in with a passkey, or with your company account (single sign-on in and out). Arrives with P3.5 Identity advanced.'} testId="setting-sso">
           <Button size="sm" variant="outline" disabled tabIndex={-1}>Add a passkey</Button>
         </Row>
         {!demo && (
@@ -378,6 +380,7 @@ function SecurityRows({ run }: { run<T>(fn: () => Promise<T>): Promise<T> }) {
 
 function AppearanceSection() {
   const caps = useCaps()
+  const onePerson = useOnePerson()
   const theme = usePrefs((s) => s.theme)
   const startMode = usePrefs((s) => s.startMode)
   const reduceMotion = usePrefs((s) => s.reduceMotion)
@@ -404,7 +407,7 @@ function AppearanceSection() {
           <Segmented label="Reduce motion" value={reduceMotion} onChange={(v) => set({ reduceMotion: v })} options={[{ value: 'system', label: 'Follow system' }, { value: 'reduce', label: 'Reduce' }]} />
         </Row>
       </Group>
-      {(caps.isMaker || caps.isAdmin) && (
+      {(caps.isMaker || caps.isAdmin) && !onePerson && (
         <Group title="Start" testId="settings-start">
           <Row title="Mode at start" description="Which mode opens when you go to the plain address. A link to a page always opens that page." testId="setting-start-mode">
             <Segmented label="Mode at start" value={startMode} onChange={(v) => set({ startMode: v })} options={[{ value: 'last', label: 'Last used' }, { value: 'dev', label: 'Dev mode' }, { value: 'user', label: 'User mode' }]} />
@@ -460,6 +463,7 @@ function NotificationsSection() {
   const { settings, loaded, load, save } = useNotificationSettings()
   const { toast, fail } = useToast()
   const mode = usePlatform((s) => s.mode)
+  const onePerson = useOnePerson()
   const [perm, setPerm] = useState<string>(() => (typeof Notification === 'undefined' ? 'unsupported' : Notification.permission))
   useEffect(() => {
     if (!loaded) void load()
@@ -522,7 +526,7 @@ function NotificationsSection() {
           </div>
         </Row>
       </Group>
-      <Group title="Presence" testId="settings-presence">
+      {!onePerson && <Group title="Presence" testId="settings-presence">
         <Row
           title="Hide my presence"
           description={mode === 'server' ? 'Others do not see your avatar on the apps and records you have open, and administrators do not see you online. In the Studio you show as "Another maker".' : 'Demo mode: presence is only shared between tabs of this browser.'}
@@ -530,7 +534,7 @@ function NotificationsSection() {
         >
           <Switch checked={settings.hidePresence} disabled={!loaded} onCheckedChange={(v) => void put({ hidePresence: v })} aria-label="Hide my presence" data-testid="hide-presence" />
         </Row>
-      </Group>
+      </Group>}
     </>
   )
 }
@@ -657,6 +661,7 @@ function DataSection() {
 /* ------------------------------------------------------------------ admin links */
 
 function AdminLinksSection() {
+  const onePerson = useOnePerson()
   const links: { label: string; text: string; route: Route }[] = [
     { label: 'Environments', text: 'The built-in Default environment and what is planned.', route: { page: 'admin', id: 'environments' } },
     { label: 'Users', text: 'Add or invite people, reset codes, sessions, two-step verification, roles.', route: { page: 'admin', id: 'users' } },
@@ -668,9 +673,14 @@ function AdminLinksSection() {
     { label: 'Security roles', text: 'Table, column and row access per role.', route: { page: 'roles' } },
     { label: 'Connections', text: 'Databases, data files and Google Sheets.', route: { page: 'connections' } },
   ]
+  // PA Studio (one person): nothing about people, environments or licences
+  const shown: typeof links = onePerson
+    ? [{ label: 'Backups', text: 'Make, check and restore backups of all your data.', route: { page: 'admin', id: 'backups' } }, ...links.filter((l) => l.label === 'Connections'),
+      { label: 'Email', text: 'Outgoing email for e-mail steps, dashboard snapshots and a new sign-in e-mail; test email; delivery log.', route: { page: 'admin', id: 'email' } }]
+    : links
   return (
     <Group title="Admin console" testId="settings-admin-links">
-      {links.map((l) => (
+      {shown.map((l) => (
         <Row key={l.label} title={l.label} description={l.text}>
           <Button size="sm" variant="outline" onClick={() => go(l.route)} data-testid={`settings-admin-${l.label.toLowerCase().replace(/\s+/g, '-')}`}>Open <ExternalLink /></Button>
         </Row>
@@ -685,6 +695,7 @@ function AboutSection() {
   const mode = usePlatform((s) => s.mode)
   const storage = usePlatform((s) => s.storage)
   const caps = useCaps()
+  const onePerson = useOnePerson()
   const [info, setInfo] = useState<{ server?: StatusServerInfo; databaseError?: string } | null>(null)
   const [error, setError] = useState('')
   const [all, setAll] = useState(false)
@@ -702,7 +713,7 @@ function AboutSection() {
     ['Users and roles (administrators)', 'docs/admin/users-and-roles.md'],
     ['Installation and upgrades', 'docs/admin/installation.md'],
     ['Formula reference', 'docs/reference/formulas.md'],
-  ]
+  ].filter(([, p]) => !onePerson || p !== 'docs/admin/users-and-roles.md')
   return (
     <>
       <Group title="This version" testId="settings-version">
@@ -717,11 +728,11 @@ function AboutSection() {
             {info?.databaseError && <Row title="Database problem" description={info.databaseError} />}
           </>
         )}
-        {mode === 'server' && !caps.isAdmin && <Row title="Server" description="Server and database versions are shown to administrators." />}
+        {mode === 'server' && !caps.isAdmin && !onePerson && <Row title="Server" description="Server and database versions are shown to administrators." />}
       </Group>
       <Group title="Setup and health" testId="settings-health">
-        <Row title="Health check" description={<>The server answers <code className="font-mono">GET /api/v1/status</code> (no sign-in needed) with whether the database is reachable and set up. Administrators also see the database details there.</>} />
-        <Row title="Install, back up and upgrade" description="The administrator guide in docs/admin/ (installation, backup and restore, upgrades, hardening checklist) is part of the installation folder." />
+        <Row title="Health check" description={<>The server answers <code className="font-mono">GET /api/v1/status</code> (no sign-in needed) with whether the database is reachable and set up.{!onePerson && ' Administrators also see the database details there.'}</>} />
+        {!onePerson && <Row title="Install, back up and upgrade" description="The administrator guide in docs/admin/ (installation, backup and restore, upgrades, hardening checklist) is part of the installation folder." />}
       </Group>
       <Group title="Documentation" testId="settings-docs">
         {docs.map(([t, p]) => <Row key={p} title={t} description={<span className="font-mono">{p}</span>}><FileText className="size-4 text-muted-foreground" /></Row>)}

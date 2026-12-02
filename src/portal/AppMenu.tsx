@@ -9,12 +9,14 @@ import { AddToSolutionDialog, ExportDialog } from './dialogs'
 import { openAppTab } from './workspace'
 import { useOpenInWindow } from './UserMode'
 import { useSaveAsTemplate } from '@/templates/OwnTemplateDialogs'
+import { useOnePerson } from '@/portal/personal/onePerson'
 
 /** Row/card action menu for an app. Owns its dialogs. */
 export function AppMenu({ app, className }: { app: AppMeta; className?: string }) {
   const { fail, toast } = useToast()
   const inWindow = useOpenInWindow()
   const saveTpl = useSaveAsTemplate()
+  const onePerson = useOnePerson()
   const [dlg, setDlg] = useState<'rename' | 'export' | 'solution' | 'delete' | null>(null)
   const close = (o: boolean) => { if (!o) setDlg(null) }
   return (
@@ -39,7 +41,7 @@ export function AppMenu({ app, className }: { app: AppMeta; className?: string }
             <Copy /> Duplicate
           </DropdownMenuItem>
           <DropdownMenuItem onSelect={() => setDlg('export')}><Upload /> Export package</DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => setDlg('solution')}><Boxes /> Add to solution</DropdownMenuItem>
+          {!onePerson && <DropdownMenuItem onSelect={() => setDlg('solution')}><Boxes /> Add to solution</DropdownMenuItem>}
           {saveTpl.available && <DropdownMenuItem onSelect={() => saveTpl.open('app', app.id, app.name)} data-testid={`app-save-template-${app.id}`}><LayoutTemplate /> Save as template</DropdownMenuItem>}
           <DropdownMenuSeparator />
           <DropdownMenuItem variant="destructive" onSelect={() => setDlg('delete')}><Trash2 /> Delete</DropdownMenuItem>

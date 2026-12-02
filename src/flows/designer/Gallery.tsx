@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { usePlatform } from '@/platform'
 import { errMsg } from '@/portal/kit'
+import { useOnePerson } from '@/portal/personal/onePerson'
 import { DEFAULT_SETTINGS } from '@/platform/flows'
 import { flowsApi, type FlowCatalog, type FlowError } from '../api'
 import { fittingColumns, guessParams, instantiate, missingParams, type FlowTemplate } from './templateKit'
@@ -37,6 +38,8 @@ export function NewFlowGallery({ open, onClose, onCreated, intent }: { open: boo
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const [q, setQ] = useState('')
+  // PA Studio (one person): templates that need approvals are not offered
+  const onePerson = useOnePerson()
   useEffect(() => { if (open) flowsApi.catalog().then(setCatalog).catch(() => setCatalog(null)) }, [open])
   useEffect(() => {
     if (!open) return
@@ -72,8 +75,8 @@ export function NewFlowGallery({ open, onClose, onCreated, intent }: { open: boo
   }
   const shown = useMemo(() => {
     const s = q.trim().toLowerCase()
-    return TEMPLATES.filter((t) => !s || `${t.title} ${t.description} ${t.category}`.toLowerCase().includes(s))
-  }, [q])
+    return TEMPLATES.filter((t) => !(onePerson && t.needs?.includes('approvals')) && (!s || `${t.title} ${t.description} ${t.category}`.toLowerCase().includes(s)))
+  }, [q, onePerson])
   const missing = picked ? missingParams(picked, values) : []
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) onClose() }}>
@@ -117,7 +120,7 @@ export function NewFlowGallery({ open, onClose, onCreated, intent }: { open: boo
           </div>
         ) : (
           <div className="grid max-h-[65vh] gap-3 overflow-auto">
-            {!tables.length && <p className="text-sm text-amber-700">This environment has no tables yet: create one first.</p>}
+            {!tables.length && <p className="text-sm text-amber-700">{onePerson ? 'There are no tables yet: create one first.' : 'This environment has no tables yet: create one first.'}</p>}
             <Labeled label="Flow name" required><input className={inputCls} value={name} onChange={(e) => setName(e.target.value)} data-testid="template-name" /></Labeled>
             <div className="grid gap-3 md:grid-cols-2">
               {picked.params.map((p) => {
@@ -160,9 +163,10 @@ export function NewFlowGallery({ open, onClose, onCreated, intent }: { open: boo
 
 /** the empty state of the Flows page: what a flow is, in three steps, and where to start */
 export function FlowsWalkthrough({ onNew }: { onNew(): void }) {
+  const onePerson = useOnePerson()
   const steps = [
     ['1. Pick a trigger', 'When a row is added or changed, on a schedule, from a button in an app, or when another system calls.'],
-    ['2. Add steps', 'Click + between steps: conditions, loops, data changes, approvals, notifications, emails, web calls. Every field takes a value or a formula, with the data of earlier steps one click away.'],
+    ['2. Add steps', `Click + between steps: conditions, loops, data changes, ${onePerson ? '' : 'approvals, '}notifications, emails, web calls. Every field takes a value or a formula, with the data of earlier steps one click away.`],
     ['3. Test, then publish and turn on', 'Test runs with a sample (changes are simulated) and shows each step\'s result on the canvas. Publish makes your draft the running version.'],
   ]
   return (

@@ -42,6 +42,7 @@ import { DashboardSettingsSheet } from './DashboardSettings'
 import { ViewerRolesDialog } from './ViewerRoles'
 import { openDrill } from './drillTo'
 import { ShareToChatButton } from '@/chat/share'
+import { useOnePerson } from '@/portal/personal/onePerson'
 
 const sel = 'h-8 rounded-md border border-input bg-background px-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/30'
 const ROW_PX = 80
@@ -85,6 +86,7 @@ async function createSampleTables(): Promise<void> {
 function DashboardList() {
   const caps = useCaps()
   const canMake = caps.isMaker || caps.isAdmin
+  const onePerson = useOnePerson()
   const [items, setItems] = useState<DashboardInfo[] | null>(null)
   const [busy, setBusy] = useState(false)
   const { toast, fail } = useToast()
@@ -104,7 +106,7 @@ function DashboardList() {
   }
   return (
     <div className="mx-auto w-full max-w-5xl p-6" data-testid="dashboards-page">
-      <PageHeader icon={LayoutDashboard} title="Dashboards" subtitle="Charts and KPIs over your tables. Everyone sees only the rows their own access allows."
+      <PageHeader icon={LayoutDashboard} title="Dashboards" subtitle={onePerson ? 'Charts and KPIs over your tables.' : 'Charts and KPIs over your tables. Everyone sees only the rows their own access allows.'}
         actions={<Button size="sm" variant="outline" onClick={() => setShowSettings(true)} data-testid="dashboard-settings-open"><Settings2 /> Settings</Button>} />
       {showSettings && <DashboardSettingsSheet canChange={caps.isAdmin} onClose={() => setShowSettings(false)} />}
       {canMake && (
@@ -118,7 +120,7 @@ function DashboardList() {
         </div>
       )}
       {items === null ? <div className="flex justify-center p-10"><Spinner /></div> : items.length === 0 ? (
-        <Empty icon={LayoutDashboard} title="No dashboards yet" description={canMake ? 'Create one from the template above.' : 'Dashboards shared with your role appear here.'} />
+        <Empty icon={LayoutDashboard} title="No dashboards yet" description={canMake ? 'Create one from the template above.' : onePerson ? 'Dashboards you make appear here.' : 'Dashboards shared with your role appear here.'} />
       ) : (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {items.map((d) => (
@@ -162,6 +164,7 @@ function DashboardView({ info, settings, onSaved }: { info: DashboardInfo; setti
   const [roles, setRoles] = useState<string[]>(info.roles)
   const [showRoles, setShowRoles] = useState(false)
   const allRoles = usePlatform((s) => s.roles)
+  const onePerson = useOnePerson()
   /** the tile query editor: a tile to edit, or null for a new one */
   const [editor, setEditor] = useState<{ tile: TileDef | null } | null>(null)
   const { toast, fail } = useToast()
@@ -273,10 +276,10 @@ function DashboardView({ info, settings, onSaved }: { info: DashboardInfo; setti
         <div className="ml-auto flex items-center gap-2">
           {stamp && <span className="hidden text-xs text-muted-foreground sm:inline" data-testid="dashboard-stamp">Updated {stamp.at.toLocaleTimeString()} · {stamp.ms} ms</span>}
           <Button variant="outline" size="sm" onClick={() => void refresh()} aria-label="Refresh" data-testid="dashboard-refresh"><RefreshCw /></Button>
-          {!editing && <ShareToChatButton target={{ kind: 'dashboard', dashboard: info.id }} title={info.def.title || info.name} variant="outline" size="icon-sm" />}
+          {!editing && !onePerson && <ShareToChatButton target={{ kind: 'dashboard', dashboard: info.id }} title={info.def.title || info.name} variant="outline" size="icon-sm" />}
           {mode === 'server' && !editing && <Button variant="outline" size="sm" onClick={() => setPanel('snapshots')} aria-label="Email snapshots" title="Email this dashboard as a PDF on a schedule" data-testid="dashboard-snapshots"><Mail /><span className="hidden lg:inline"> Email</span></Button>}
           {mode === 'server' && info.canEdit && !editing && <Button variant="outline" size="sm" onClick={() => setPanel('tokens')} aria-label="TV and kiosk screens" title="View tokens: show this dashboard on a screen without signing in" data-testid="dashboard-tokens"><KeyRound /><span className="hidden lg:inline"> Screens</span></Button>}
-          {info.canEdit && <Button variant="outline" size="sm" onClick={() => setShowRoles(true)} title={viewerSummary(roles, allRoles)} aria-label="Who can see this dashboard" data-testid="dashboard-viewers"><Users /><span className="hidden lg:inline"> Who can see this</span></Button>}
+          {info.canEdit && !onePerson && <Button variant="outline" size="sm" onClick={() => setShowRoles(true)} title={viewerSummary(roles, allRoles)} aria-label="Who can see this dashboard" data-testid="dashboard-viewers"><Users /><span className="hidden lg:inline"> Who can see this</span></Button>}
           {saveTpl.available && !editing && <Button variant="outline" size="sm" onClick={() => saveTpl.open('dashboard', info.id, info.def.title || info.name)} aria-label="Save as template" title="Save as template" data-testid="dashboard-save-template"><LayoutTemplate /><span className="hidden lg:inline"> Save as template</span></Button>}
           {info.canEdit && !editing && <Button variant="outline" size="sm" onClick={() => setEditing(true)} data-testid="dashboard-edit"><Pencil /> Edit</Button>}
           {editing && <>
@@ -287,7 +290,7 @@ function DashboardView({ info, settings, onSaved }: { info: DashboardInfo; setti
           </>}
         </div>
       </div>
-      {editing && (
+      {editing && !onePerson && (
         <div className="flex flex-wrap items-center gap-2 border-b bg-card px-4 py-1.5 text-xs text-muted-foreground" data-testid="dashboard-viewers-line">
           <Users className="size-3.5 shrink-0" /><span>{viewerSummary(roles, allRoles)}</span>
           <button type="button" className="text-primary underline-offset-2 hover:underline" onClick={() => setShowRoles(true)} data-testid="dashboard-viewers-change">Change</button>
@@ -460,6 +463,7 @@ function TileBody({ tile, data, calendar, defaults, editing, selected, onEdit, o
   bare?: boolean; pinned?: boolean; onPin?(): void; titleClass?: string
 }) {
   const [tableView, setTableView] = useState(false)
+  const onePerson = useOnePerson()
   const appName = usePlatform((s) => (tile.drill ? s.apps.find((a) => a.id === tile.drill!.appId)?.name : undefined))
   const scene = useRef<{ scene: Scene; spec: ChartSpec } | null>(null)
   const rows = useMemo(() => data?.rows ?? [], [data])
@@ -518,7 +522,7 @@ function TileBody({ tile, data, calendar, defaults, editing, selected, onEdit, o
       {editing && chrome?.canDrag && (
         <span {...chrome.corner} style={{ touchAction: 'none' }} className="absolute bottom-0 right-0 z-10 flex size-7 cursor-se-resize items-end justify-end p-1.5" aria-hidden data-testid={`tile-${tile.id}-resize`}><span className="size-3 rounded-br border-b-2 border-r-2 border-primary/70" /></span>
       )}
-      {data?.filtered && !data.error && <footer className="mt-1 shrink-0 truncate text-[10.5px] text-muted-foreground" title="Your access limits the rows this tile counts." data-testid={`tile-${tile.id}-filtered`}>Based on the rows you can see</footer>}
+      {data?.filtered && !data.error && !onePerson && <footer className="mt-1 shrink-0 truncate text-[10.5px] text-muted-foreground" title="Your access limits the rows this tile counts." data-testid={`tile-${tile.id}-filtered`}>Based on the rows you can see</footer>}
     </section>
   )
 }

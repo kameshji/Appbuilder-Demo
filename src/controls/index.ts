@@ -14,6 +14,7 @@ import { commonProps } from './util'
 import { inputControls } from './sets/inputs'
 import { displayControls } from './sets/display'
 import { PrintButton } from './inputs/PrintButton'
+import { isOnePerson } from '@/portal/personal/onePerson'
 
 /** Insert-pane order (Screen is not insertable). */
 const insertable: ControlType[] = [Label, Button, TextInput, Checkbox, Toggle, Dropdown, Image, Rectangle, Container, Gallery, ...inputControls, PrintButton, ...displayControls]
@@ -29,7 +30,8 @@ function get(type: string): ControlType {
 
 export const controls: ControlRegistryApi = {
   get,
-  list: () => insertable.slice(),
+  // PA Studio (one person): the person picker is not offered; apps that hold one still render (get)
+  list: () => (isOnePerson() ? insertable.filter((c) => c.type !== 'PersonPicker') : insertable.slice()),
   propsOf(type: string): PropMeta[] {
     const cached = propsCache.get(type)
     if (cached) return cached

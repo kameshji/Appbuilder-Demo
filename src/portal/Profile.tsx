@@ -14,6 +14,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { ChangePasswordDialog } from './Auth'
 import { useToast } from './kit'
 import { useCaps } from './security'
+import { useOnePerson } from './personal/onePerson'
 
 /** the signed-in user (server mode) or the run-as user (demo mode); null while nobody is known */
 export function useMe(): { user: UserDef | null; demo: boolean } {
@@ -74,6 +75,7 @@ export function ProfileAvatar() {
   const roles = usePlatform((s) => s.roles)
   const currentUserId = usePlatform((s) => s.currentUserId)
   const caps = useCaps()
+  const onePerson = useOnePerson()
   const { fail, toast } = useToast()
   const [pw, setPw] = useState(false)
   const roleNames = user ? roles.filter((r) => user.roleIds.includes(r.id)).map((r) => r.name) : []
@@ -116,14 +118,14 @@ export function ProfileAvatar() {
             <div className="min-w-0 flex-1">
               <div className="truncate text-sm font-medium" data-testid="avatar-menu-name">{user?.name}</div>
               <div className="truncate text-xs text-muted-foreground">{user?.email}</div>
-              {roleNames.length > 0 && <div className="mt-0.5 truncate text-[11px] text-muted-foreground">{roleNames.join(', ')}</div>}
+              {roleNames.length > 0 && !onePerson && <div className="mt-0.5 truncate text-[11px] text-muted-foreground">{roleNames.join(', ')}</div>}
             </div>
           </div>
           <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={() => openSettings('profile')} data-testid="menu-profile-settings"><UserRound /> Profile settings</DropdownMenuItem>
           <DropdownMenuItem onSelect={() => openSettings()} data-testid="menu-settings"><Gear /> Settings</DropdownMenuItem>
           {!demo && <DropdownMenuItem onSelect={() => setPw(true)} data-testid="menu-change-password"><KeyRound /> Change password</DropdownMenuItem>}
-          {demo && (
+          {demo && !onePerson && (
             <>
               <DropdownMenuSeparator />
               <DropdownMenuLabel className="text-[10.5px] uppercase tracking-wider text-muted-foreground">Switch user (demo)</DropdownMenuLabel>

@@ -24,6 +24,7 @@ import { dashboardsApi } from './api'
 import type { SnapshotInfo, SnapshotInput, SnapshotRun } from './api'
 import { sel } from './ConditionBuilder'
 import { RecipientFields, ScheduleFields, browserZone } from '../ScheduleFields'
+import { useOnePerson } from '@/portal/personal/onePerson'
 
 export const SNAPSHOT_RULE = 'Each recipient gets the dashboard computed with their own access: only the rows and columns they may see. Someone who cannot open this dashboard gets nothing, and the history says why.'
 
@@ -33,6 +34,7 @@ export function SnapshotsSheet({ info, def, onClose }: { info: DashboardInfo; de
   const [view, setView] = useState<View>({ kind: 'list' })
   const [items, setItems] = useState<SnapshotInfo[] | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
+  const onePerson = useOnePerson()
   const load = useCallback(() => { dashboardsApi.snapshots(info.id).then((x) => { setItems(x); setLoadError(null) }, (e) => setLoadError(errMsg(e))) }, [info.id])
   useEffect(load, [load])
   return (
@@ -40,7 +42,7 @@ export function SnapshotsSheet({ info, def, onClose }: { info: DashboardInfo; de
       <SheetContent side="right" className="w-full gap-0 p-0 sm:max-w-2xl" data-testid="snapshots-sheet" onInteractOutside={(e) => e.preventDefault()}>
         <SheetHeader className="border-b">
           <SheetTitle className="flex items-center gap-2"><Mail className="size-4" /> Email snapshots</SheetTitle>
-          <SheetDescription>The dashboard "{info.name}" as a PDF by email, on a schedule. {SNAPSHOT_RULE}</SheetDescription>
+          <SheetDescription>The dashboard "{info.name}" as a PDF by email, on a schedule.{onePerson ? '' : ` ${SNAPSHOT_RULE}`}</SheetDescription>
         </SheetHeader>
         <div className="min-h-0 flex-1 overflow-auto">
           {view.kind === 'list' && <SnapshotList items={items} loadError={loadError} reload={load} onEdit={(s) => setView({ kind: 'edit', snap: s })} onRuns={(s) => setView({ kind: 'runs', snap: s })} />}
@@ -54,11 +56,12 @@ export function SnapshotsSheet({ info, def, onClose }: { info: DashboardInfo; de
 
 function SnapshotList({ items, loadError, reload, onEdit, onRuns }: { items: SnapshotInfo[] | null; loadError: string | null; reload(): void; onEdit(s: SnapshotInfo | null): void; onRuns(s: SnapshotInfo): void }) {
   const { toast, fail } = useToast()
+  const onePerson = useOnePerson()
   const [confirm, setConfirm] = useState<string | null>(null)
   const sendNow = async (s: SnapshotInfo) => {
     try {
       await dashboardsApi.runSnapshot(s.id)
-      toast(s.canEdit ? 'The snapshot is being sent to its recipients.' : 'Your copy is being sent.', 'success')
+      toast(onePerson ? 'The snapshot is being sent.' : s.canEdit ? 'The snapshot is being sent to its recipients.' : 'Your copy is being sent.', 'success')
       setTimeout(reload, 2000)
     } catch (e) { fail(e) }
   }
@@ -71,7 +74,7 @@ function SnapshotList({ items, loadError, reload, onEdit, onRuns }: { items: Sna
         <Button size="sm" className="ml-auto" onClick={() => onEdit(null)} data-testid="snapshot-new"><Plus /> New snapshot</Button>
       </div>
       {loadError ? <p className="text-sm text-destructive" role="alert">{loadError}</p> : !items ? <Spinner /> : !items.length ? (
-        <p className="text-sm text-muted-foreground">None yet. You see the snapshots you made or receive (the dashboard's owner and administrators see all of them).</p>
+        <p className="text-sm text-muted-foreground">{onePerson ? 'None yet.' : "None yet. You see the snapshots you made or receive (the dashboard's owner and administrators see all of them)."}</p>
       ) : (
         <ul className="grid gap-2" data-testid="snapshot-list">
           {items.map((s) => (
@@ -82,8 +85,8 @@ function SnapshotList({ items, loadError, reload, onEdit, onRuns }: { items: Sna
                 <span className="text-xs text-muted-foreground">{s.scheduleText}{s.nextRunAt ? ` · next ${fmtRelative(s.nextRunAt)}` : ''}</span>
               </div>
               <div className="mt-0.5 text-xs text-muted-foreground">
-                {s.def.recipients.userIds.length} {s.def.recipients.userIds.length === 1 ? 'person' : 'people'}{s.def.recipients.teamIds.length ? `, ${s.def.recipients.teamIds.length} team${s.def.recipients.teamIds.length === 1 ? '' : 's'}` : ''}
-                {' · '}{s.def.range ? RANGE_PRESETS.find((p) => p.key === s.def.range)?.label : 'the dashboard\'s own range'}
+                {!onePerson && <>{s.def.recipients.userIds.length} {s.def.recipients.userIds.length === 1 ? 'person' : 'people'}{s.def.recipients.teamIds.length ? `, ${s.def.recipients.teamIds.length} team${s.def.recipients.teamIds.length === 1 ? '' : 's'}` : ''}
+                {' · '}</>}{s.def.range ? RANGE_PRESETS.find((p) => p.key === s.def.range)?.label : 'the dashboard\'s own range'}
                 {' · last run: '}{s.lastRun ? <span className={cn(s.lastRun.status === 'succeeded' ? '' : 'text-destructive')} data-testid={`snapshot-last-${s.id}`}>{s.lastRun.status} {fmtRelative(s.lastRun.startedOn)}{s.lastRun.message ? ` (${s.lastRun.message})` : ''}</span> : 'never'}
               </div>
               <div className="mt-2 flex flex-wrap justify-end gap-1">
@@ -95,7 +98,7 @@ function SnapshotList({ items, loadError, reload, onEdit, onRuns }: { items: Sna
               </div>
               {confirm === s.id && (
                 <div className="mt-2 flex flex-wrap items-center justify-end gap-2 rounded-md bg-destructive/10 p-2 text-xs" data-testid={`snapshot-confirm-${s.id}`}>
-                  <span className="mr-auto">Delete "{s.name}"? Its schedule and history go too; nobody gets it any more.</span>
+                  <span className="mr-auto">Delete "{s.name}"? Its schedule and history go too{onePerson ? '.' : '; nobody gets it any more.'}</span>
                   <Button size="xs" variant="outline" onClick={() => setConfirm(null)}>Cancel</Button>
                   <Button size="xs" variant="destructive" onClick={() => void remove(s)} data-testid={`snapshot-delete-ok-${s.id}`}>Delete</Button>
                 </div>
@@ -104,13 +107,14 @@ function SnapshotList({ items, loadError, reload, onEdit, onRuns }: { items: Sna
           ))}
         </ul>
       )}
-      <p className="text-xs text-muted-foreground">Email must be set up by an administrator (Admin console &gt; Email). Every email has an unsubscribe link.</p>
+      <p className="text-xs text-muted-foreground">{onePerson ? 'Email must be set up before snapshots can be sent.' : <>Email must be set up by an administrator (Admin console &gt; Email). Every email has an unsubscribe link.</>}</p>
     </section>
   )
 }
 
 function SnapshotEditor({ dashboardId, def, snap, onDone }: { dashboardId: string; def: DashboardDef; snap: SnapshotInfo | null; onDone(changed: boolean): void }) {
   const me = usePlatform((s) => s.session?.user.id ?? s.currentUserId)
+  const onePerson = useOnePerson()
   const d = snap?.def
   const [name, setName] = useState(d?.name ?? def.title)
   const [schedule, setSchedule] = useState<ReportSchedule>(d?.schedule ?? { frequency: 'daily', time: '08:00', timeZone: browserZone() })
@@ -141,8 +145,8 @@ function SnapshotEditor({ dashboardId, def, snap, onDone }: { dashboardId: strin
       <label className="grid gap-1 text-xs"><span className="font-medium text-muted-foreground">Name (the email's subject uses the dashboard's title)</span>
         <Input className="h-8" value={name} maxLength={200} onChange={(e) => setName(e.target.value)} data-testid="snapshot-name" /></label>
       <ScheduleFields schedule={schedule} onChange={setSchedule} />
-      <RecipientFields userIds={rec.userIds} teamIds={rec.teamIds} onChange={setRec} testPrefix="snapshot" noun="snapshots" />
-      <p className="rounded-md bg-muted/60 p-2.5 text-xs" data-testid="snapshot-rule">{SNAPSHOT_RULE}</p>
+      {!onePerson && <RecipientFields userIds={rec.userIds} teamIds={rec.teamIds} onChange={setRec} testPrefix="snapshot" noun="snapshots" />}
+      <p className="rounded-md bg-muted/60 p-2.5 text-xs" data-testid="snapshot-rule">{onePerson ? 'The snapshot is sent to your own email address.' : SNAPSHOT_RULE}</p>
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="grid gap-1 text-xs"><span className="font-medium text-muted-foreground">Date range</span>
           <select className={sel} value={range} onChange={(e) => setRange(e.target.value as RangePreset | '')} data-testid="snapshot-range">
@@ -172,6 +176,7 @@ function SnapshotEditor({ dashboardId, def, snap, onDone }: { dashboardId: strin
 function SnapshotRuns({ snap, onBack }: { snap: SnapshotInfo; onBack(): void }) {
   const users = usePlatform((s) => s.users)
   const me = usePlatform((s) => s.session?.user)
+  const onePerson = useOnePerson()
   const [runs, setRuns] = useState<SnapshotRun[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const load = useCallback(() => { dashboardsApi.snapshotRuns(snap.id).then(setRuns, (e) => setError(errMsg(e))) }, [snap.id])
@@ -184,7 +189,7 @@ function SnapshotRuns({ snap, onBack }: { snap: SnapshotInfo; onBack(): void }) 
         <h3 className="text-sm font-semibold">History of "{snap.name}"</h3>
         <Button size="xs" variant="outline" className="ml-auto" onClick={load}>Refresh</Button>
       </div>
-      <p className="text-xs text-muted-foreground">Each run and what happened for each recipient.{snap.canEdit ? '' : ' You see your own line only.'}</p>
+      <p className="text-xs text-muted-foreground">{onePerson ? 'Each run and what happened.' : <>Each run and what happened for each recipient.{snap.canEdit ? '' : ' You see your own line only.'}</>}</p>
       {error ? <p className="text-sm text-destructive" role="alert">{error}</p> : !runs ? <Spinner /> : !runs.length ? <p className="text-sm text-muted-foreground">No runs yet.</p> : (
         <ul className="grid gap-2">
           {runs.map((r) => (

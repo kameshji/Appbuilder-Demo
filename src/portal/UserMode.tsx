@@ -16,6 +16,7 @@ import { canRun, closeAppTab, openAppTab, openAppWindow, useWorkspace } from './
 import { PinnedTiles } from './dashboards/PinnedTiles'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { ShareToChatButton } from '@/chat/share'
+import { useOnePerson } from '@/portal/personal/onePerson'
 
 /* ------------------------------------------------------------------ helpers */
 
@@ -67,6 +68,7 @@ export function RunChoice({ app, size = 'xs', variant = 'ghost' }: { app: AppMet
 
 function AppTile({ app }: { app: AppMeta }) {
   const inWindow = useOpenInWindow()
+  const onePerson = useOnePerson()
   const device = deviceOf(app.width, app.height)
   const portrait = app.height > app.width
   return (
@@ -109,7 +111,7 @@ function AppTile({ app }: { app: AppMeta }) {
           <div className="truncate text-sm font-semibold">{app.name}</div>
           <div className="mt-0.5 truncate text-xs text-muted-foreground">{app.description || `Updated ${fmtRelative(app.modifiedOn)}`}</div>
         </div>
-        <ShareToChatButton target={{ kind: 'app', app: app.id }} title={app.name} size="icon-sm" />
+        {!onePerson && <ShareToChatButton target={{ kind: 'app', app: app.id }} title={app.name} size="icon-sm" />}
         <Button size="xs" onClick={() => openAppTab(app.id)}><Play className="fill-current" /> Open</Button>
         <span className="hidden md:inline-flex">
           <Button size="icon-sm" variant="ghost" title="Open in new window" aria-label={`Open ${app.name} in new window`} data-testid={`launcher-window-${app.id}`} onClick={() => inWindow(app.id)}>

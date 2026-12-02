@@ -13,12 +13,22 @@ import { errMsg, fmtRelative, useToast } from './kit'
 import { useNotificationSettings } from './Notifications'
 import { deliveryApi, type Channels, type DeliveryEntry, type EmailMode } from './actionsApi'
 import { WhatsappCell, WhatsappConsent, useWhatsappMe } from './WhatsappNotificationChoice'
+import { useOnePerson } from './personal/onePerson'
+
+/** PA Studio (one person): kinds that need other people are left out, and these read differently */
+const ONE_PERSON_HIDDEN = ['approval', 'mention', 'chat']
+const ONE_PERSON_TEXT: Record<string, { label?: string; description: string }> = {
+  system: { label: 'From PA Studio', description: 'Notices from PA Studio itself.' },
+  task: { description: 'Reminders for your own tasks.' },
+  health: { label: 'Health of this computer', description: 'The daily health summary and alerts (a failed backup, failing automations), when turned on in Server logs.' },
+}
 
 const sel = 'h-8 rounded-md border border-input bg-background px-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/30'
 
 export function NotificationChannels() {
   const { settings, save } = useNotificationSettings()
   const { fail } = useToast()
+  const onePerson = useOnePerson()
   const [ch, setCh] = useState<Channels | null>(null)
   const [error, setError] = useState('')
   const [log, setLog] = useState<DeliveryEntry[] | null>(null)
@@ -36,13 +46,14 @@ export function NotificationChannels() {
   if (error) return <p className="text-xs text-destructive">{error}</p>
   if (!ch) return <div className="py-4"><Spinner /></div>
   const zone = ch.timeZone
+  const kinds = onePerson ? ch.kinds.filter((k) => !ONE_PERSON_HIDDEN.includes(k.kind)).map((k) => ({ ...k, ...ONE_PERSON_TEXT[k.kind] })) : ch.kinds
   return (
     <div className="grid gap-4" data-testid="notification-channels">
-      {!ch.emailAvailable && <p className="rounded-md bg-amber-500/10 px-3 py-2 text-xs">Email is not set up on this server: an install administrator sets up the mail relay in Admin console &gt; Email. Your email choices are kept for then.</p>}
+      {!ch.emailAvailable && <p className="rounded-md bg-amber-500/10 px-3 py-2 text-xs">{onePerson ? 'PA Studio cannot send email yet. Your email choices are kept for then.' : <>Email is not set up on this server: an install administrator sets up the mail relay in Admin console &gt; Email. Your email choices are kept for then.</>}</p>}
       <table className="w-full text-sm">
         <thead><tr className="border-b border-border text-left text-xs text-muted-foreground"><th className="py-2">Kind</th><th className="py-2">In the app</th><th className="py-2">Email ({ch.email})</th><th className="py-2"><span className="inline-flex items-center gap-1"><MessageCircle className="size-3" /> WhatsApp</span></th></tr></thead>
         <tbody>
-          {ch.kinds.map((k) => (
+          {kinds.map((k) => (
             <tr key={k.kind} className="border-b border-border/60" data-testid={`channel-${k.kind}`}>
               <td className="py-2 pr-2"><div className="font-medium">{k.label}</div><div className="text-xs text-muted-foreground">{k.description}</div></td>
               <td className="py-2">
@@ -51,7 +62,7 @@ export function NotificationChannels() {
                 )}
               </td>
               <td className="py-2">
-                {k.locked ? <span className="inline-flex items-center gap-1 text-xs" title={k.emailReason} data-testid={`channel-locked-${k.kind}`}><Lock className="size-3" />{k.email === 'off' ? 'No email' : k.email === 'digest' ? 'Digest' : 'Right away'} (set by your administrator)</span> : (
+                {k.locked ? <span className="inline-flex items-center gap-1 text-xs" title={k.emailReason} data-testid={`channel-locked-${k.kind}`}><Lock className="size-3" />{k.email === 'off' ? 'No email' : k.email === 'digest' ? 'Digest' : 'Right away'}{!onePerson && ' (set by your administrator)'}</span> : (
                   <select className={sel} value={k.email} onChange={(e) => void put({ email: { ...(settings.email ?? {}), [k.kind]: e.target.value as EmailMode } })} aria-label={`${k.label} by email`} data-testid={`channel-email-${k.kind}`}>
                     <option value="off">No email</option>
                     <option value="immediate">Right away</option>

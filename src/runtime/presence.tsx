@@ -11,6 +11,7 @@ import { AVATAR_HEX, avatarColorOf, initialsOf } from '@/platform/preferences'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import type { AppStore } from './store'
+import { useOnePerson } from '@/portal/personal/onePerson'
 
 /** overlapping initials circles; the rest as "+n" */
 export function PresenceAvatars({ members, max = 4, size = 24, testId = 'presence-avatars', label }: { members: PresenceMember[]; max?: number; size?: number; testId?: string; label?: string }) {
@@ -49,10 +50,11 @@ export function AppLiveBar({ appId, store }: { appId: string; store: AppStore })
   const [update, setUpdate] = useState<{ by: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const serverMode = usePlatform((s) => s.mode === 'server')
+  const onePerson = useOnePerson()
   useLiveTopic(`app:${appId}`, (m) => {
     if (m.t === 'app' && m.kind === 'saved' && !m.self) setUpdate({ by: m.by.name })
   })
-  if (!others.length && !update) return null
+  if ((onePerson || !others.length) && !update) return null
   const load = async () => {
     setBusy(true)
     try {
@@ -66,11 +68,11 @@ export function AppLiveBar({ appId, store }: { appId: string; store: AppStore })
   return (
     <div className="pointer-events-auto absolute right-3 top-3 z-[340] flex items-center gap-2" data-testid="app-live-bar">
       {update && (
-        <Button size="xs" variant="outline" className="h-7 gap-1.5 rounded-full bg-card shadow" onClick={() => void load()} disabled={busy} data-testid="app-update-available" title={`${update.by} saved a newer version of this app`}>
+        <Button size="xs" variant="outline" className="h-7 gap-1.5 rounded-full bg-card shadow" onClick={() => void load()} disabled={busy} data-testid="app-update-available" title={onePerson ? 'A newer version of this app was saved' : `${update.by} saved a newer version of this app`}>
           {busy ? <RefreshCw className="animate-spin" /> : <Sparkles className="text-primary" />} Update available
         </Button>
       )}
-      {others.length > 0 && (
+      {!onePerson && others.length > 0 && (
         <span className="rounded-full bg-card/90 px-1.5 py-1 shadow">
           <PresenceAvatars members={others} size={22} label={serverMode ? 'Also using this app' : 'Open in another tab'} />
         </span>

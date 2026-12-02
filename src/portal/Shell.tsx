@@ -230,7 +230,7 @@ export function Shell({ route, mode, canSwitch, onModeChange, activeTab, hidden,
             value={q}
             onChange={(e) => setQ(e.target.value)}
             disabled={!searchable}
-            placeholder={user ? 'Search your apps...' : 'Search apps, tables, roles...'}
+            placeholder={user ? 'Search your apps...' : personal ? 'Search apps, tables...' : 'Search apps, tables, roles...'}
             aria-label="Search the current list"
             data-testid="global-search"
             className="h-8 w-full rounded-md border border-transparent bg-muted pl-8 pr-8 text-sm outline-none transition-colors placeholder:text-muted-foreground focus:border-ring focus:bg-background focus:ring-2 focus:ring-ring/20 disabled:opacity-60 [&::-webkit-search-cancel-button]:hidden"

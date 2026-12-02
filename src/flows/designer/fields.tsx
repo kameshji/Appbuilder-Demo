@@ -15,6 +15,8 @@ import { columnType, member } from './dynamic'
 import { textOf, type LiteralKind } from './literal'
 import { useDesignerData } from './context'
 import { useDesigner } from './store'
+import { useOnePerson } from '@/portal/personal/onePerson'
+import { isPeopleColumn } from '@/portal/personal/systemTables'
 
 export const inputCls = 'h-8 w-full rounded-md border border-input bg-background px-2 text-sm disabled:opacity-60'
 export const labelCls = 'text-xs font-medium'
@@ -148,6 +150,8 @@ export function FilterBuilder({ stepId, field, table, value, onChange }: { stepI
   const [advanced, setAdvanced] = useState(parsed === null)
   const [g, setG] = useState<FilterGroup>(parsed ?? { join: 'and', rules: [] })
   const ro = useDesigner((s) => s.readOnly)
+  // PA Studio (one person): "Created by" and "Owner" are not offered (a rule that already uses one keeps it)
+  const onePerson = useOnePerson()
   const update = (x: FilterGroup) => { setG(x); onChange(compileFilter(x)) }
   return (
     <div className="grid gap-1.5" data-testid="filter-builder">
@@ -164,7 +168,7 @@ export function FilterBuilder({ stepId, field, table, value, onChange }: { stepI
         <RulesEditor stepId={stepId} g={g} onChange={update} testId="filter-rules-editor" left={(r, set) => (
           <select className="h-7 rounded border border-border bg-background px-1 text-xs" value={r.column} disabled={ro} onChange={(e) => set({ ...r, column: e.target.value })} data-testid="rule-column" aria-label="Column">
             <option value="">Column…</option>
-            {columns.map((c) => <option key={c} value={c}>{table?.columns.find((x) => x.name === c)?.displayName ?? c}</option>)}
+            {columns.filter((c) => !onePerson || c === r.column || !isPeopleColumn(c)).map((c) => <option key={c} value={c}>{table?.columns.find((x) => x.name === c)?.displayName ?? c}</option>)}
           </select>
         )} />
       )}
@@ -208,6 +212,8 @@ export function ConditionBuilder({ stepId, field, value, onChange, label, testId
 export function PeoplePicker({ stepId, field, label, value, onChange, required, testId }: { stepId: string; field: string; label: string; value: string | undefined; onChange(v: string): void; required?: boolean; testId?: string }) {
   const { users, teams } = useDesignerData()
   const ro = useDesigner((s) => s.readOnly)
+  // PA Studio (one person): typed e-mail addresses only, no search of people and teams
+  const onePerson = useOnePerson()
   const text = textOf(value)
   const plain = text !== null && !text.includes('{')
   const [mode, setMode] = useState<'people' | 'formula'>(plain ? 'people' : 'formula')
@@ -217,31 +223,31 @@ export function PeoplePicker({ stepId, field, label, value, onChange, required, 
   const label2 = (x: string) => (x.startsWith('team:') ? `Team ${teams.find((t) => t.id === x.slice(5))?.name ?? x.slice(5)}` : users.find((u) => u.email === x || u.id === x)?.name ?? x)
   const options = useMemo(() => {
     const s = q.trim().toLowerCase()
-    if (!s) return []
+    if (!s || onePerson) return []
     return [
       ...users.filter((u) => u.kind !== 'service' && `${u.name} ${u.email}`.toLowerCase().includes(s)).slice(0, 8).map((u) => ({ v: u.email, l: `${u.name} · ${u.email}` })),
       ...teams.filter((t) => `${t.name} ${t.code}`.toLowerCase().includes(s)).slice(0, 5).map((t) => ({ v: `team:${t.id}`, l: `Team ${t.name}` })),
     ]
-  }, [q, users, teams])
+  }, [q, users, teams, onePerson])
   return (
     <div className="grid gap-1" data-testid={testId ?? 'people-picker'}>
       <div className="flex items-center gap-2">
         <span className={labelCls}>{label}{required && <span className="text-destructive"> *</span>}</span>
         {!ro && (
           <span className="ml-auto inline-flex rounded border border-border p-0.5 text-[10px]">
-            <button type="button" className={cn('rounded px-1.5', mode === 'people' && 'bg-accent font-medium')} onClick={() => { if (!plain && value && !confirm('This is a formula. Switch to picking people and clear it?')) return; if (!plain) onChange(''); setMode('people') }} data-testid="people-mode">People</button>
+            <button type="button" className={cn('rounded px-1.5', mode === 'people' && 'bg-accent font-medium')} onClick={() => { if (!plain && value && !confirm('This is a formula. Switch to picking people and clear it?')) return; if (!plain) onChange(''); setMode('people') }} data-testid="people-mode">{onePerson ? 'Addresses' : 'People'}</button>
             <button type="button" className={cn('rounded px-1.5 font-serif italic', mode === 'formula' && 'bg-accent font-medium')} onClick={() => setMode('formula')} data-testid="people-formula">fx</button>
           </span>
         )}
       </div>
-      {mode === 'formula' ? <FormulaInput stepId={stepId} value={value ?? ''} onChange={onChange} placeholder="Trigger.Record.Manager, or a table of people" testId={`${testId ?? 'people'}-fx`} readOnly={ro} /> : (
+      {mode === 'formula' ? <FormulaInput stepId={stepId} value={value ?? ''} onChange={onChange} placeholder={onePerson ? 'Trigger.Record.Email' : 'Trigger.Record.Manager, or a table of people'} testId={`${testId ?? 'people'}-fx`} readOnly={ro} /> : (
         <div className="grid gap-1">
           <div className="flex flex-wrap gap-1">
             {list.map((x) => <span key={x} className="flex items-center gap-1 rounded-full bg-accent px-2 py-0.5 text-xs">{label2(x)}{!ro && <button type="button" aria-label={`Remove ${x}`} onClick={() => set(list.filter((y) => y !== x))}><X className="size-3" /></button>}</span>)}
           </div>
           {!ro && (
             <div className="relative">
-              <input className={inputCls} placeholder="Search people and teams, or type an email and press Enter" value={q} onChange={(e) => setQ(e.target.value)} data-testid={`${testId ?? 'people'}-search`}
+              <input className={inputCls} placeholder={onePerson ? 'Type an email and press Enter' : 'Search people and teams, or type an email and press Enter'} value={q} onChange={(e) => setQ(e.target.value)} data-testid={`${testId ?? 'people'}-search`}
                 onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter' && q.includes('@')) { e.preventDefault(); set([...list, q.trim()]); setQ('') } }} />
               {options.length > 0 && (
                 <ul className="absolute left-0 right-0 top-full z-40 mt-0.5 max-h-48 overflow-auto rounded-md border border-border bg-popover py-1 text-sm shadow-md">

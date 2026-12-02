@@ -20,6 +20,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Switch } from '@/components/ui/switch'
 import { useCaps } from './security'
 import { assignOwnerToUnownedRows } from './serverApi'
+import { useOnePerson } from '@/portal/personal/onePerson'
 
 /** server mode: Appbuilder created the physical table (only then may it be dropped); demo tables are always its own */
 function isPlatformTable(t: { managed?: boolean; origin?: { kind: string }; connectionId?: string }, server: boolean): boolean {
@@ -39,6 +40,8 @@ export function TableDesigner({ tableId }: { tableId: string }) {
   const [assigning, setAssigning] = useState(false)
   const [appDlg, setAppDlg] = useState(false)
   const caps = useCaps()
+  // PA Studio (one person): no Security tab, no ownership and sharing options
+  const onePerson = useOnePerson()
   useEffect(() => { setName(table?.displayName ?? ''); setDesc(table?.description ?? '') }, [table?.id, table?.displayName, table?.description])
   useEffect(() => { setTab('data') }, [tableId])
 
@@ -121,14 +124,14 @@ export function TableDesigner({ tableId }: { tableId: string }) {
             {table.origin?.kind === 'file' && <Badge variant="secondary" title={`From file ${table.origin.fileName}`}>File</Badge>}
             {linked && <Badge variant="secondary" title="This table existed in the database before; Appbuilder never deletes it there"><Link2 /> Linked</Badge>}
             {table.readOnly && <Badge variant="outline"><Lock /> Read-only</Badge>}
-            {table.system && <Badge variant="secondary" data-testid="system-table-badge" title="Part of the core data model: in every environment, cannot be deleted or renamed"><Lock /> System table</Badge>}
+            {table.system && <Badge variant="secondary" data-testid="system-table-badge" title={onePerson ? 'Built in: cannot be deleted or renamed' : 'Part of the core data model: in every environment, cannot be deleted or renamed'}><Lock /> System table</Badge>}
           </div>
           <div className="font-mono">{table.name}</div>
           <div>Modified {fmtDate(table.modifiedOn)}</div>
         </div>
       </div>
 
-      <Tabs value={tab} onValueChange={setTab}>
+      <Tabs value={onePerson && tab === 'security' ? 'data' : tab} onValueChange={setTab}>
         <TabsList className="h-9 self-start">
           <TabsTrigger value="data" className="flex-none px-4" data-testid="tab-data"><Table2 /> Data</TabsTrigger>
           <TabsTrigger value="columns" className="flex-none px-4" data-testid="tab-columns"><Columns3 /> Columns</TabsTrigger>
@@ -136,7 +139,7 @@ export function TableDesigner({ tableId }: { tableId: string }) {
           <TabsTrigger value="formulas" className="flex-none px-4" data-testid="tab-formulas"><Calculator /> Formula columns</TabsTrigger>
           <TabsTrigger value="rollups" className="flex-none px-4" data-testid="tab-rollups"><Sigma /> Rollups</TabsTrigger>
           <TabsTrigger value="events" className="flex-none px-4" data-testid="tab-events"><Zap /> Events</TabsTrigger>
-          <TabsTrigger value="security" className="flex-none px-4" data-testid="tab-security"><ShieldCheck /> Security</TabsTrigger>
+          {!onePerson && <TabsTrigger value="security" className="flex-none px-4" data-testid="tab-security"><ShieldCheck /> Security</TabsTrigger>}
           <TabsTrigger value="settings" className="flex-none px-4" data-testid="tab-settings"><Settings2 /> Settings</TabsTrigger>
         </TabsList>
         <TabsContent value="data" className="mt-2"><DataGrid table={table} /></TabsContent>
@@ -145,7 +148,7 @@ export function TableDesigner({ tableId }: { tableId: string }) {
         <TabsContent value="formulas" className="mt-2"><FormulaColumnsPanel table={table} /></TabsContent>
         <TabsContent value="rollups" className="mt-2"><RollupsPanel table={table} /></TabsContent>
         <TabsContent value="events" className="mt-2"><EventsPanel table={table} /></TabsContent>
-        <TabsContent value="security" className="mt-2"><TableSecurity table={table} /></TabsContent>
+        {!onePerson && <TabsContent value="security" className="mt-2"><TableSecurity table={table} /></TabsContent>}
         <TabsContent value="settings" className="mt-2">
           <div className="grid max-w-2xl gap-4" data-testid="settings-tab">
             <Panel className="grid gap-4 p-5">
@@ -166,7 +169,7 @@ export function TableDesigner({ tableId }: { tableId: string }) {
                 <Field label="Created"><Input readOnly value={fmtDate(table.createdOn)} /></Field>
               </div>
             </Panel>
-            <Panel className="grid gap-3 p-5" data-testid="table-security-options">
+            {!onePerson && <Panel className="grid gap-3 p-5" data-testid="table-security-options">
               <h3 className="text-sm font-semibold">Ownership and sharing</h3>
               <label className="flex items-start justify-between gap-3 text-sm">
                 <span><span className="font-medium">Rows can be owned by teams</span><span className="block text-xs text-muted-foreground">A row can be given to a team (its owner becomes the team). Members of the team see it under the Team scope.</span></span>
@@ -176,9 +179,9 @@ export function TableDesigner({ tableId }: { tableId: string }) {
                 <span><span className="font-medium">Record sharing</span><span className="block text-xs text-muted-foreground">Owners (and roles with the Share privilege) can share single rows with people or teams, for reading or for reading and changing. Recipients still need a role that lets them use this table.</span></span>
                 <Switch checked={!!table.sharing} disabled={!caps.isMaker || !!table.missingSystem?.includes('id')} onCheckedChange={(v) => { platform.tables.update(table.id, { sharing: v }).then(() => toast(v ? 'Sharing is on' : 'Sharing is off: existing shares stop applying (they come back if you turn it on again)', 'success')).catch(fail) }} aria-label="Record sharing" data-testid="sharing-switch" />
               </label>
-            </Panel>
+            </Panel>}
             <RecycleSettingPanel table={table} />
-            {caps.server && caps.isAdmin && hasOwner && !table.readOnly && (
+            {!onePerson && caps.server && caps.isAdmin && hasOwner && !table.readOnly && (
               <Panel className="flex items-center gap-4 p-5" data-testid="assign-owner-panel">
                 <div className="min-w-0 flex-1">
                   <div className="text-sm font-semibold">Assign owner to rows without owner</div>
@@ -190,7 +193,7 @@ export function TableDesigner({ tableId }: { tableId: string }) {
             {table.system ? (
               <Panel className="p-5 text-sm text-muted-foreground" data-testid="system-table-note">
                 <div className="font-semibold text-foreground">System table</div>
-                <p className="mt-0.5">Part of the core data model: it exists in every environment and cannot be deleted or renamed, and its own columns cannot be changed.{table.extensible ? ' You can add your own columns; they travel with solutions.' : ''}{table.systemKind === 'projection' ? ' Its rows come from the Admin console and the platform (read-only).' : ''}</p>
+                <p className="mt-0.5">{onePerson ? 'Built in: it cannot be deleted or renamed, and its own columns cannot be changed.' : 'Part of the core data model: it exists in every environment and cannot be deleted or renamed, and its own columns cannot be changed.'}{table.extensible ? ' You can add your own columns; they travel with solutions.' : ''}{table.systemKind === 'projection' ? (onePerson ? ' Its rows are filled in by PA Studio (read-only).' : ' Its rows come from the Admin console and the platform (read-only).') : ''}</p>
               </Panel>
             ) : (
             <Panel className="flex items-center gap-4 border-destructive/30 p-5">

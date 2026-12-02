@@ -16,6 +16,7 @@ import { usePlatform } from '@/platform'
 import type { FlowDef, FlowListItem, InputDef } from '@/platform/flows'
 import { Empty, PageHeader, Panel, errMsg, fmtDate, fmtRelative, useToast } from '@/portal/kit'
 import { useCaps } from '@/portal/security'
+import { useOnePerson } from '@/portal/personal/onePerson'
 import { editable, flowsApi, type EnvFlowSettings } from './api'
 import { FlowDesigner } from './designer/FlowDesigner'
 import { NewFlowGallery, FlowsWalkthrough, type GalleryIntent } from './designer/Gallery'
@@ -39,6 +40,7 @@ export function FlowsPage({ flowId }: { flowId?: string }) {
 
 function FlowList() {
   const caps = useCaps()
+  const onePerson = useOnePerson()
   const { toast } = useToast()
   const [items, setItems] = useState<FlowListItem[] | null>(null)
   const [settings, setSettings] = useState<EnvFlowSettings | null>(null)
@@ -64,14 +66,14 @@ function FlowList() {
           )}
           <Button size="sm" data-testid="new-flow" onClick={() => setCreating(true)}><Plus className="size-4" />New flow</Button>
         </>} />
-      {settings?.paused && <Panel className="mb-3 border-destructive p-3 text-sm text-destructive">All flows of this environment are paused (kill switch{settings.pausedOn ? `, since ${fmtDate(settings.pausedOn)}` : ''}). Triggers still record their runs; they start when flows are resumed.</Panel>}
+      {settings?.paused && <Panel className="mb-3 border-destructive p-3 text-sm text-destructive">All flows{onePerson ? '' : ' of this environment'} are paused (kill switch{settings.pausedOn ? `, since ${fmtDate(settings.pausedOn)}` : ''}). Triggers still record their runs; they start when flows are resumed.</Panel>}
       <NewFlowGallery open={creating} intent={intent} onClose={() => { setCreating(false); setIntent(undefined) }} onCreated={(id) => { setCreating(false); go({ page: 'flow', id }) }} />
       {items === null ? <p className="text-sm text-muted-foreground">Loading flows...</p> : !items.length ? (
         <div className="mb-4"><FlowsWalkthrough onNew={() => setCreating(true)} /></div>
       ) : (
         <Panel className="mb-4 overflow-x-auto">
           <table className="w-full text-sm" data-testid="flow-list">
-            <thead className="text-left text-xs text-muted-foreground"><tr><th className="p-2">Name</th><th className="p-2">Trigger</th><th className="p-2">State</th><th className="p-2">Success (7 days)</th><th className="p-2">Last run</th><th className="p-2">Average</th><th className="p-2">Owner</th><th /></tr></thead>
+            <thead className="text-left text-xs text-muted-foreground"><tr><th className="p-2">Name</th><th className="p-2">Trigger</th><th className="p-2">State</th><th className="p-2">Success (7 days)</th><th className="p-2">Last run</th><th className="p-2">Average</th>{!onePerson && <th className="p-2">Owner</th>}<th /></tr></thead>
             <tbody>
               {items.map((f) => (
                 <tr key={f.id} className="border-t border-border" data-testid="flow-row">
@@ -81,7 +83,7 @@ function FlowList() {
                   <td className="p-2">{pct(f.health.successRate)} <span className="text-xs text-muted-foreground">({f.health.runs7d} runs)</span></td>
                   <td className="p-2">{f.health.lastStatus ? <><StatusBadge status={f.health.lastStatus} /> <span className="text-xs text-muted-foreground">{fmtRelative(f.health.lastRunOn)}</span></> : '-'}</td>
                   <td className="p-2">{f.health.avgDurationMs === null ? '-' : `${(f.health.avgDurationMs / 1000).toFixed(1)} s`}</td>
-                  <td className="p-2">{f.ownerName ?? ''}</td>
+                  {!onePerson && <td className="p-2">{f.ownerName ?? ''}</td>}
                   <td className="p-2 text-right">
                     {f.canEdit && <Switch aria-label={`Turn ${f.name} ${f.enabled ? 'off' : 'on'}`} checked={f.enabled} onCheckedChange={(on) => flowsApi.enable(f.id, on).then(load).catch((e) => toast(errMsg(e), 'error'))} />}
                   </td>
@@ -129,6 +131,8 @@ function FlowDetail({ flowId }: { flowId: string }) {
   const load = useCallback(() => { flowsApi.get(flowId).then(setData).catch((e) => toast(errMsg(e), 'error')) }, [flowId, toast])
   useEffect(load, [load])
   const saveTpl = useSaveAsTemplate()
+  // PA Studio (one person): no "Who may run it" tab
+  const onePerson = useOnePerson()
   if (!data) return <p className="text-sm text-muted-foreground">Loading the flow...</p>
   const f = data.flow
   const open = (id: string) => { setOpenRun(id); setTab('runs') }
@@ -152,7 +156,7 @@ function FlowDetail({ flowId }: { flowId: string }) {
           <TabsTrigger value="definition" data-testid="tab-designer-page">Designer</TabsTrigger>
           <TabsTrigger value="runs" data-testid="tab-runs">Runs</TabsTrigger>
           <TabsTrigger value="versions" data-testid="tab-versions">Versions</TabsTrigger>
-          <TabsTrigger value="permissions">Who may run it</TabsTrigger>
+          {!onePerson && <TabsTrigger value="permissions">Who may run it</TabsTrigger>}
         </TabsList>
         <TabsContent value="definition" forceMount hidden={tab !== 'definition'}>
           <FlowDesigner key={f.version} flowId={f.id} readOnly={!data.canEdit} initial={{ ...editable(f), version: f.version }} onSaved={() => load()} showRun={canvasRun} />
@@ -161,7 +165,7 @@ function FlowDetail({ flowId }: { flowId: string }) {
           {openRun ? <><div className="mb-2 flex gap-2"><Button size="sm" variant="ghost" onClick={() => setOpenRun(null)}>Back to the runs</Button><Button size="sm" variant="outline" onClick={() => showOnCanvas(openRun)} data-testid="show-on-canvas">Show on the canvas</Button></div><RunDetail runId={openRun} onOpen={setOpenRun} canManage={data.canEdit} /></> : <RunHistory flowId={f.id} onOpen={setOpenRun} />}
         </TabsContent>
         <TabsContent value="versions"><VersionHistory flow={f} canEdit={data.canEdit} onRestored={load} /></TabsContent>
-        <TabsContent value="permissions"><Permissions flow={f} canEdit={data.canEdit} /></TabsContent>
+        {!onePerson && <TabsContent value="permissions"><Permissions flow={f} canEdit={data.canEdit} /></TabsContent>}
       </Tabs>
     </div>
   )

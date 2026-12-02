@@ -19,6 +19,7 @@ import { buildNodes, readBody, renderInto, type BuildOptions } from './dom'
 import { parseNoteHtml, sanitizeNoteHtml, serializeNote } from './sanitize'
 import { mentionQuery } from './logic'
 import { notesApi } from './api'
+import { useOnePerson } from '@/portal/personal/onePerson'
 
 export interface NoteEditorHandle {
   /** replaces the content (another version was chosen, or loaded) */
@@ -53,6 +54,7 @@ const SAFE_LINK = /^(https?:\/\/\S+|mailto:\S+|#\S*)$/i
 
 export function NoteEditor({ html, editable, imageUrl, recordLabel, onChange, onImage, onMention, onError, handle, testId = 'note-body' }: Props) {
   const ref = useRef<HTMLDivElement>(null)
+  const onePerson = useOnePerson()
   const opts = useRef<BuildOptions>({ imageUrl, recordLabel, editable })
   opts.current = { imageUrl, recordLabel, editable }
   const savedRange = useRef<Range | null>(null)
@@ -146,6 +148,7 @@ export function NoteEditor({ html, editable, imageUrl, recordLabel, onChange, on
   /* ------------------------------------------------------------ mentions */
 
   const checkMention = () => {
+    if (onePerson) return // PA Studio: no people to mention, @ is a normal character
     const r = selectionInEditor()
     if (!r || !r.collapsed || r.startContainer.nodeType !== 3) { setMention(null); return }
     const text = (r.startContainer.nodeValue ?? '').slice(0, r.startOffset)
@@ -345,7 +348,7 @@ export function NoteEditor({ html, editable, imageUrl, recordLabel, onChange, on
           role="textbox"
           aria-multiline="true"
           aria-label="Note"
-          data-placeholder={editable ? 'Write here. Type @ to mention someone.' : ''}
+          data-placeholder={editable ? (onePerson ? 'Write here.' : 'Write here. Type @ to mention someone.') : ''}
           spellCheck
           data-testid={testId}
           onInput={() => { emit(); checkMention() }}

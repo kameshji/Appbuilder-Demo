@@ -16,6 +16,8 @@ import { matches, useSearch } from './Shell'
 import { TABLE_HOSTS, connectorInfo } from './ConnectionBits'
 import { useCaps } from './security'
 import { AutoAppDialog } from '@/autoapp/AutoAppDialog'
+import { useOnePerson } from '@/portal/personal/onePerson'
+import { onePersonTables } from '@/portal/personal/systemTables'
 
 export function TypeSelect({ value, onChange, disabled, id, className }: { value: ColumnType; onChange(t: ColumnType): void; disabled?: boolean; id?: string; className?: string }) {
   return (
@@ -207,7 +209,8 @@ export function Tables() {
   const saveTpl = useSaveAsTemplate()
   // core data model: system tables are listed apart, grouped (they exist in every environment)
   const list = tables.filter((t) => !t.system && matches(q, t.displayName, t.name, t.description))
-  const system = tables.filter((t) => t.system && matches(q, t.displayName, t.name, t.description))
+  // PA Studio (one person): without the system tables about people, sharing, chat and approvals
+  const system = onePersonTables(tables.filter((t) => t.system && matches(q, t.displayName, t.name, t.description)), useOnePerson())
 
   return (
     <div data-testid="page-tables">
@@ -289,6 +292,7 @@ export function Tables() {
 /** the core data model's system tables, by group: readable, extensible, never deleted or renamed */
 function SystemTables({ tables, open: forceOpen }: { tables: TableDef[]; open: boolean }) {
   const [open, setOpen] = useState(false)
+  const onePerson = useOnePerson()
   const shown = open || forceOpen
   const groups = Object.entries(SYSTEM_GROUP_LABELS).map(([g, label]) => ({ g, label, list: tables.filter((t) => t.systemGroup === g) })).filter((x) => x.list.length)
   return (
@@ -296,7 +300,7 @@ function SystemTables({ tables, open: forceOpen }: { tables: TableDef[]; open: b
       <button type="button" className="mb-2 flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground" onClick={() => setOpen(!open)} aria-expanded={shown} data-testid="system-tables-toggle">
         {shown ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
         <Lock className="size-3.5" /> System tables <Badge variant="secondary" className="font-normal">{tables.length}</Badge>
-        <span className="font-normal">In every environment: people, collaboration, files, logs and reference data.</span>
+        <span className="font-normal">{onePerson ? 'Built in: activities, files, logs and reference data.' : 'In every environment: people, collaboration, files, logs and reference data.'}</span>
       </button>
       {shown && (
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">

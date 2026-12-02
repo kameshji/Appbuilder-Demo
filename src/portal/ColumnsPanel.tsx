@@ -11,6 +11,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { ConfirmDialog, Empty, Field, Panel, slugName, useToast } from './kit'
 import { TYPE_INFO } from './columnTypes'
 import { TypeSelect } from './Tables'
+import { useOnePerson } from '@/portal/personal/onePerson'
+import { isPeopleColumn, isSeveralPeopleTable } from '@/portal/personal/systemTables'
 
 type Mode = { kind: 'new' } | { kind: 'edit'; name: string }
 
@@ -106,7 +108,9 @@ function ColumnEditor({ table, mode, onClose }: { table: TableDef; mode: Mode; o
     }
   }
 
-  const otherTables = tables
+  // PA Studio (one person): the people, sharing, chat and approval system tables are no lookup targets (one already chosen stays)
+  const onePerson = useOnePerson()
+  const otherTables = onePerson ? tables.filter((t) => t.name === lookupTable || !isSeveralPeopleTable(t)) : tables
 
   return (
     <Panel className="flex h-full flex-col" data-testid="column-editor">
@@ -213,6 +217,8 @@ export function ColumnsPanel({ table }: { table: TableDef }) {
   const { toast } = useToast()
   const [mode, setMode] = useState<Mode | null>(null)
   const [del, setDel] = useState<ColumnDef | null>(null)
+  // PA Studio (one person): "Created by" and "Owner" are not listed
+  const onePerson = useOnePerson()
   // server mode, a table that existed before it was linked: removing a column only unmaps it
   const linkedTable = usePlatform((st) => st.mode === 'server') && table.managed !== true && table.origin?.kind !== 'file'
 
@@ -234,7 +240,7 @@ export function ColumnsPanel({ table }: { table: TableDef }) {
         ) : (
           <Panel className="overflow-hidden">
             <ul data-testid="column-list" role="list">
-              {table.columns.map((c) => {
+              {table.columns.filter((c) => !(onePerson && c.system && isPeopleColumn(c.name))).map((c) => {
                 const I = TYPE_INFO[c.type]?.icon ?? Key
                 const selected = mode?.kind === 'edit' && mode.name === c.name
                 return (

@@ -20,6 +20,7 @@ import { setMinPassword } from './security'
 import { ActivationScreen } from './personal/ActivationScreen'
 import { PhoneConnect } from './personal/PhoneConnect'
 import { PaStudioIcon } from './personal/PaStudioIcon'
+import { useOnePerson } from './personal/onePerson'
 import { CodeInput, RecoveryCodes, TotpEnrolment } from './Identity'
 import {
   acceptInvitation, checkInvitation, checkResetToken, confirmEmail, forgotPassword, identityInfo, linkFromHash, resetPassword, sendSignInCode,
@@ -290,6 +291,7 @@ export function SetupWizard() {
 
 /** the configured database cannot be used right now (unreachable: the server retries by itself; or too new) */
 function DatabaseProblem({ incompatible }: { incompatible: boolean }) {
+  const onePerson = useOnePerson()
   const [busy, setBusy] = useState(false)
   const retry = async () => {
     setBusy(true)
@@ -308,7 +310,9 @@ function DatabaseProblem({ incompatible }: { incompatible: boolean }) {
     >
       <div className="grid gap-3" data-testid={incompatible ? 'database-incompatible' : 'database-unavailable'}>
         {!incompatible && <Button onClick={() => void retry()} disabled={busy} data-testid="database-retry">{busy ? <Spinner /> : <Database />} Try again</Button>}
-        <p className="text-center text-xs text-muted-foreground">An administrator can see details in the server window.</p>
+        {onePerson
+          ? !incompatible && <p className="text-center text-xs text-muted-foreground">If this does not go away, close PA Studio and open it again.</p>
+          : <p className="text-center text-xs text-muted-foreground">An administrator can see details in the server window.</p>}
       </div>
     </GateFrame>
   )
@@ -327,6 +331,7 @@ export function loginMessage(e: unknown): string {
 }
 
 export function LoginScreen() {
+  const onePerson = useOnePerson()
   const { fail } = useToast()
   const info = useIdentityInfo()
   const [email, setEmail] = useState('')
@@ -359,7 +364,7 @@ export function LoginScreen() {
   if (challenge) return <SecondStep challenge={challenge} onRestart={() => setChallenge(null)} />
   if (forgot) return <ForgotPassword info={info} initialEmail={email} onBack={() => setForgot(false)} />
   return (
-    <GateFrame title="Sign in" subtitle="Use the account an administrator created for you.">
+    <GateFrame title="Sign in" subtitle={onePerson ? 'Use the email and password you chose when you set up PA Studio.' : 'Use the account an administrator created for you.'}>
       <form onSubmit={(e) => void submit(e)} className="grid gap-4" data-testid="login-form">
         <Field label="Email" htmlFor="login-email"><Input id="login-email" type="email" autoComplete="username" autoFocus value={email} onChange={(e) => setEmail(e.target.value)} data-testid="login-email" /></Field>
         <Field label="Password" htmlFor="login-password"><PasswordInput id="login-password" autoComplete="current-password" value={password} onChange={setPassword} testId="login-password" /></Field>
@@ -443,6 +448,7 @@ function SecondStep({ challenge, onRestart }: { challenge: MfaChallenge; onResta
 
 /** "Forgot your password?": a reset link by email, or (no email set up / an administrator gave a code) the one-time code */
 function ForgotPassword({ info, initialEmail, onBack }: { info: IdentityInfo | null; initialEmail: string; onBack(): void }) {
+  const onePerson = useOnePerson()
   const [email, setEmail] = useState(initialEmail)
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState('')
@@ -482,7 +488,15 @@ function ForgotPassword({ info, initialEmail, onBack }: { info: IdentityInfo | n
     }
   }
   const back = <button type="button" className="inline-flex items-center gap-1 text-xs text-primary hover:underline" onClick={onBack} data-testid="back-to-login"><ArrowLeft className="size-3" /> Back to sign in</button>
-  if (withCode) {
+  // PA Studio: nobody else can make a reset code, so without outgoing email there is no way to reset
+  if (onePerson && !info?.email) {
+    return (
+      <GateFrame title="Forgot your password?" subtitle="PA Studio cannot reset a forgotten password yet. Your data is still on this computer, but it opens only with the password you chose when you set up PA Studio.">
+        <div className="grid gap-4" data-testid="forgot-unavailable">{back}</div>
+      </GateFrame>
+    )
+  }
+  if (withCode && !onePerson) {
     return (
       <GateFrame title="Use a reset code" subtitle={info && !info.email ? 'Email is not set up on this server. An administrator can create a one-time reset code for you (Admin console > Users), valid for 24 hours.' : 'Type your email, the one-time code an administrator gave you, and a new password.'}>
         <form onSubmit={(e) => void redeem(e)} className="grid gap-4" data-testid="reset-code-form" autoComplete="off">
@@ -506,7 +520,7 @@ function ForgotPassword({ info, initialEmail, onBack }: { info: IdentityInfo | n
             <Field label="Email" htmlFor="forgot-email"><Input id="forgot-email" type="email" autoFocus autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} data-testid="forgot-email" /></Field>
             <FormError message={error} />
             <Button type="submit" disabled={busy || !emailOk} data-testid="forgot-submit">{busy ? <Spinner /> : <Mail />} Send reset link</Button>
-            <button type="button" className="text-xs text-primary hover:underline" onClick={() => setWithCode(true)} data-testid="have-reset-code">I have a reset code from an administrator</button>
+            {!onePerson && <button type="button" className="text-xs text-primary hover:underline" onClick={() => setWithCode(true)} data-testid="have-reset-code">I have a reset code from an administrator</button>}
             {back}
           </form>
         )}
@@ -618,7 +632,8 @@ export function AuthGate({ children }: { children: ReactNode }) {
     window.addEventListener('hashchange', on)
     return () => window.removeEventListener('hashchange', on)
   }, [mode])
-  if (mode === 'server' && link && !setup.needsDatabase && !setup.needsAdmin) {
+  // Appbuilder Personal has no invitations: such a link shows the normal sign-in
+  if (mode === 'server' && link && !(product?.kind === 'personal' && link.kind === 'invite') && !setup.needsDatabase && !setup.needsAdmin) {
     const done = () => {
       history.replaceState(null, '', location.pathname + location.search)
       setLink(null)

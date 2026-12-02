@@ -18,6 +18,7 @@ import { Spinner } from '@/components/ui/spinner'
 import { cn } from '@/lib/utils'
 import { Empty, Field, errMsg, fmtRelative, useToast } from './kit'
 import { useCaps } from './security'
+import { useOnePerson } from '@/portal/personal/onePerson'
 import { actionsApi, type ActionDef, type ActionResult, type ActivityItem, type ConnState, type Grant, type JsonSchema, type OpenApiPreview } from './actionsApi'
 
 const selectCls = 'h-8 rounded-md border border-input bg-background px-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/30'
@@ -377,23 +378,25 @@ function AccessTab({ conn }: { conn: ConnectionRef }) {
 
 function ActivityTab({ conn }: { conn: ConnectionRef }) {
   const users = usePlatform((s) => s.users)
+  // PA Studio (one person): every call is mine, so no "Who"
+  const onePerson = useOnePerson()
   const [data, setData] = useState<{ items: ActivityItem[]; all: boolean } | null>(null)
   const [error, setError] = useState('')
   useEffect(() => { actionsApi.activity(conn.id).then(setData).catch((e) => setError(errMsg(e))) }, [conn.id])
   if (error) return <Empty icon={Activity} title="Activity" description={error} />
   if (!data) return <Spinner />
-  if (!data.items.length) return <Empty icon={Activity} title="No calls yet" description="Calls from flows, table events and tests show here (who, what, when, outcome; never inputs or secrets)." />
+  if (!data.items.length) return <Empty icon={Activity} title="No calls yet" description={onePerson ? 'Calls from flows, table events and tests show here (what, when, outcome; never inputs or secrets).' : 'Calls from flows, table events and tests show here (who, what, when, outcome; never inputs or secrets).'} />
   return (
     <div className="grid gap-2" data-testid="activity-tab">
-      <p className="text-xs text-muted-foreground">{data.all ? 'Every call of this connection' : 'Your own calls of this connection'}, newest first. Inputs, outputs and secrets are never recorded.</p>
+      <p className="text-xs text-muted-foreground">{onePerson ? 'The calls of this connection' : data.all ? 'Every call of this connection' : 'Your own calls of this connection'}, newest first. Inputs, outputs and secrets are never recorded.</p>
       <table className="w-full text-xs">
-        <thead><tr className="border-b border-border text-left text-muted-foreground"><th className="py-1.5">When</th><th>Action</th><th>Who</th><th>From</th><th>Outcome</th><th>Time</th></tr></thead>
+        <thead><tr className="border-b border-border text-left text-muted-foreground"><th className="py-1.5">When</th><th>Action</th>{!onePerson && <th>Who</th>}<th>From</th><th>Outcome</th><th>Time</th></tr></thead>
         <tbody>
           {data.items.map((r) => (
             <tr key={r.id} className="border-b border-border/60" data-testid="activity-row">
               <td className="py-1.5" title={r.at}>{fmtRelative(r.at)}</td>
               <td className="font-mono">{r.actionId}{r.details?.method ? <span className="text-muted-foreground"> {String(r.details.method)} {String(r.details.host ?? '')}{String(r.details.path ?? '')}</span> : null}</td>
-              <td>{r.userId ? (users.find((u) => u.id === r.userId)?.name ?? r.userId) : 'system'}</td>
+              {!onePerson && <td>{r.userId ? (users.find((u) => u.id === r.userId)?.name ?? r.userId) : 'system'}</td>}
               <td>{r.source ?? ''}</td>
               <td>{r.status === 'ok' ? <Badge className="border-transparent bg-emerald-500/15 text-emerald-700">ok{r.httpStatus ? ` ${r.httpStatus}` : ''}{r.replayed ? ' replayed' : ''}</Badge> : <span className="text-destructive" title={r.message ?? ''}>{r.errorCode}{r.httpStatus ? ` ${r.httpStatus}` : ''}: {r.message?.slice(0, 80)}</span>}</td>
               <td>{r.durationMs} ms</td>
@@ -419,24 +422,26 @@ function TablesTab({ conn, onBrowse }: { conn: ConnectionRef; onBrowse(): void }
 
 export function ConnectionDetail({ connection, onOpenChange, onBrowse }: { connection: ConnectionRef | null; onOpenChange(o: boolean): void; onBrowse(c: ConnectionRef): void }) {
   const actionKind = connection?.connector === 'http' || connection?.connector === 'email'
+  // PA Studio (one person): no Access tab
+  const onePerson = useOnePerson()
   return (
     <Dialog open={!!connection} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[92vh] grid-cols-[minmax(0,1fr)] overflow-y-auto overflow-x-hidden sm:max-w-3xl" data-testid="connection-detail">
         <DialogHeader>
           <DialogTitle>{connection?.name}</DialogTitle>
-          <DialogDescription>Tables, actions, who may use the connection, and what it did.</DialogDescription>
+          <DialogDescription>{onePerson ? 'Tables, actions, and what the connection did.' : 'Tables, actions, who may use the connection, and what it did.'}</DialogDescription>
         </DialogHeader>
         {connection && (
           <Tabs defaultValue={actionKind ? 'actions' : 'tables'} className="min-w-0">
             <TabsList>
               <TabsTrigger value="tables" data-testid="tab-tables">Tables</TabsTrigger>
               <TabsTrigger value="actions" data-testid="tab-actions">Actions</TabsTrigger>
-              <TabsTrigger value="access" data-testid="tab-access">Access</TabsTrigger>
+              {!onePerson && <TabsTrigger value="access" data-testid="tab-access">Access</TabsTrigger>}
               <TabsTrigger value="activity" data-testid="tab-activity">Activity</TabsTrigger>
             </TabsList>
             <TabsContent value="tables"><TablesTab conn={connection} onBrowse={() => onBrowse(connection)} /></TabsContent>
             <TabsContent value="actions">{actionKind ? <ActionsTab conn={connection} /> : <Empty icon={Zap} title="No actions" description="Database, sheet and file connections offer tables only in this version. Flows use data steps for them." />}</TabsContent>
-            <TabsContent value="access"><AccessTab conn={connection} /></TabsContent>
+            {!onePerson && <TabsContent value="access"><AccessTab conn={connection} /></TabsContent>}
             <TabsContent value="activity"><ActivityTab conn={connection} /></TabsContent>
           </Tabs>
         )}

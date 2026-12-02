@@ -40,6 +40,7 @@ import { SettingsPage } from './Settings'
 import { usePrefs } from '@/platform/preferences'
 import { referenceOf, rememberErrorReference } from '@/platform/errorMessages'
 import { useChatDock } from '@/chat/dock'
+import { isChatHash } from '@/chat/deeplink'
 import { MyApps, useTabSync } from './UserMode'
 import { modeOfRoute, moduleByKey, type ShellMode } from './modules'
 import { DashboardsPage } from './dashboards/DashboardsPage'
@@ -141,8 +142,14 @@ function Frame({ route }: { route: Route }) {
   // redirects: end users only have User mode; a maker opening the bare address returns to the last mode
   const bare = first.current && (location.hash === '' || location.hash === '#')
   const routed: ShellMode = !canDev ? 'user' : bare ? mode : modeOfRoute(route, mode)
+  // PA Studio (one person): these pages of the suite are not there, by address either (a chat link has no dock to take it)
+  const gone = personal && (route.page === 'roles' || (route.page === 'u' && 'id' in route && (route.id === 'approvals' || route.id === 'mentions')) || isChatHash(location.hash))
   useEffect(() => {
     first.current = false
+    if (gone) {
+      replaceRoute({ page: 'home' })
+      return
+    }
     if (!canDev && (DEV_PAGES.has(route.page) || (route.page === 'soon' && !moduleByKey(route.id)?.modes.includes('user')))) {
       replaceRoute({ page: 'u' })
       return
@@ -175,7 +182,7 @@ function Frame({ route }: { route: Route }) {
   const studio = route.page === 'studio' ? route.id : null
   const settings = route.page === 'settings'
   let page = null
-  if (studio || settings) page = null
+  if (studio || settings || gone) page = null
   else if (route.page === 'soon') page = <ComingSoon moduleKey={route.id} mode={routed} />
   else if (builtin === 'tasks') page = <TasksPage />
   else if (builtin === 'mentions') page = <MentionsPage />
@@ -195,7 +202,7 @@ function Frame({ route }: { route: Route }) {
 
   return (
     <div className="flex h-full overflow-hidden" data-testid="app-frame" data-chat-side={chatSide}>
-      {chatSide === 'left' && <ErrorBoundary scope="chat-dock" compact><ChatDock side="left" /></ErrorBoundary>}
+      {chatSide === 'left' && !personal && <ErrorBoundary scope="chat-dock" compact><ChatDock side="left" /></ErrorBoundary>}
       <div className="relative h-full min-w-0 flex-1 overflow-x-auto overflow-y-hidden">
         {studio && <ErrorBoundary scope="studio" resetKeys={[studio]}><Studio key={studio} appId={studio} /></ErrorBoundary>}
         {settings && <SettingsPage section={'id' in route ? route.id : undefined} mode={routed} />}
@@ -203,7 +210,7 @@ function Frame({ route }: { route: Route }) {
           <ErrorBoundary scope="portal-page" resetKeys={[routeToHash(route)]}>{page}</ErrorBoundary>
         </Shell>
       </div>
-      {chatSide === 'right' && <ErrorBoundary scope="chat-dock" compact><ChatDock side="right" /></ErrorBoundary>}
+      {chatSide === 'right' && !personal && <ErrorBoundary scope="chat-dock" compact><ChatDock side="right" /></ErrorBoundary>}
     </div>
   )
 }

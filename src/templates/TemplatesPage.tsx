@@ -23,6 +23,7 @@ import { OWN_KIND_LABEL, type OwnTemplate } from './own'
 import { deleteOwnTemplate, enableFlows, fetchCatalogue, fetchInstalled, fetchOwnTemplates, fetchTemplate, planUninstall, planUpgrade, removeSample, setBuiltinStatus, uninstall, updateOwnTemplate, upgrade } from './api'
 import { UseTemplateDialog } from './UseTemplateDialog'
 import { EditOwnTemplateDialog, StatusBadge, StatusSelect, UseOwnTemplateDialog } from './OwnTemplateDialogs'
+import { useOnePerson } from '@/portal/personal/onePerson'
 
 export const KIND_ICON: Record<TemplateKind, LucideIcon> = { component: Boxes, screen: PanelsTopLeft, app: AppWindow, dataModel: Network, solution: Package }
 const KIND_PLURAL: Record<TemplateKind, string> = { component: 'UI components', screen: 'Screens', app: 'Apps', dataModel: 'Data models', solution: 'Solutions' }
@@ -96,6 +97,7 @@ function SampleDialog({ rec, onClose, onDone }: { rec: TemplateInstallRecord | n
 /** "Switch on these flows" (rule 8: the flows of a pack arrive turned off; an administrator switches them on explicitly) */
 function FlowsDialog({ rec, onClose, onDone }: { rec: TemplateInstallRecord | null; onClose(): void; onDone(): void }) {
   const { toast, fail } = useToast()
+  const onePerson = useOnePerson()
   const [pick, setPick] = useState<Set<string>>(new Set())
   const [busy, setBusy] = useState(false)
   useEffect(() => { setPick(new Set()) }, [rec])
@@ -117,7 +119,7 @@ function FlowsDialog({ rec, onClose, onDone }: { rec: TemplateInstallRecord | nu
       <DialogContent data-testid="tpl-flows-dialog">
         <DialogHeader>
           <DialogTitle>Switch on the flows of "{rec?.name}"</DialogTitle>
-          <DialogDescription>They arrived turned off. Once on, they run as their owner (the administrator who installed the template). Recorded in the audit log.</DialogDescription>
+          <DialogDescription>{onePerson ? 'They arrived turned off. They run on this computer.' : 'They arrived turned off. Once on, they run as their owner (the administrator who installed the template). Recorded in the audit log.'}</DialogDescription>
         </DialogHeader>
         <div className="grid gap-1.5">
           {(rec?.flowsOff ?? []).map((f) => (
@@ -138,6 +140,7 @@ function FlowsDialog({ rec, onClose, onDone }: { rec: TemplateInstallRecord | nu
 
 function UninstallDialog({ rec, onClose, onDone }: { rec: TemplateInstallRecord | null; onClose(): void; onDone(): void }) {
   const { toast, fail } = useToast()
+  const onePerson = useOnePerson()
   const [plan, setPlan] = useState<UninstallPlan | null>(null)
   const [del, setDel] = useState(false)
   const [typed, setTyped] = useState('')
@@ -171,14 +174,14 @@ function UninstallDialog({ rec, onClose, onDone }: { rec: TemplateInstallRecord 
       <DialogContent className="sm:max-w-2xl" data-testid="tpl-uninstall">
         <DialogHeader>
           <DialogTitle>Uninstall "{rec?.name}"</DialogTitle>
-          <DialogDescription>Removes the apps, flows, roles, approval policies, dashboards and print templates the template created. Tables with data stay unless you tick delete below; tables it did not create are never touched.</DialogDescription>
+          <DialogDescription>Removes the apps, flows, {onePerson ? '' : 'roles, approval policies, '}dashboards and print templates the template created. Tables with data stay unless you tick delete below; tables it did not create are never touched.</DialogDescription>
         </DialogHeader>
         {!plan ? <div className="grid place-items-center py-6"><Spinner /></div> : (
           <div className="grid gap-3">
             {plan.problems.length > 0 && <div className="grid gap-1 rounded-md border border-destructive/40 bg-destructive/10 p-2 text-xs text-destructive" role="alert" data-testid="tpl-uninstall-problems">{plan.problems.map((p) => <span key={p}>{p}</span>)}</div>}
             <div className="max-h-64 overflow-auto rounded-md border border-border" data-testid="tpl-uninstall-items">
               {plan.items.length === 0 && <p className="p-3 text-sm text-muted-foreground">Nothing is left to remove.</p>}
-              {plan.items.map((i) => (
+              {plan.items.filter((i) => !onePerson || (i.kind !== 'role' && i.kind !== 'approvalPolicy')).map((i) => (
                 <div key={`${i.kind}:${i.id}`} className={cn('flex items-start gap-2 border-b border-border px-3 py-2 text-sm last:border-0', i.destructive && 'bg-rose-500/5')} data-testid={`tpl-uninstall-${i.kind}-${i.action}`}>
                   <span className="w-28 shrink-0 text-xs text-muted-foreground">{UNINSTALL_KIND[i.kind] ?? i.kind}</span>
                   <span className="font-medium">{i.name}</span>
@@ -190,7 +193,7 @@ function UninstallDialog({ rec, onClose, onDone }: { rec: TemplateInstallRecord 
             {plan.tablesWithData.length > 0 && (
               <label className="flex items-start gap-2 text-sm">
                 <Checkbox checked={del} onCheckedChange={(v) => setDel(v === true)} className="mt-0.5" data-testid="tpl-uninstall-delete" />
-                <span>Also delete the tables with data ({plan.tablesWithData.map((t) => `${t.name}: ${t.rows} rows`).join(', ')}). Administrators only; the rows cannot be brought back except from a backup.</span>
+                <span>Also delete the tables with data ({plan.tablesWithData.map((t) => `${t.name}: ${t.rows} rows`).join(', ')}). {onePerson ? 'The' : 'Administrators only; the'} rows cannot be brought back except from a backup.</span>
               </label>
             )}
             {losing && (
@@ -290,6 +293,7 @@ function UpgradeDialog({ rec, onClose, onDone }: { rec: TemplateInstallRecord | 
 
 function Detail({ summary, onUse, onStatus }: { summary: TemplateSummary; onUse(): void; onStatus(s: TemplateStatus): void }) {
   const [d, setD] = useState<TemplateDetail | null>(null)
+  const onePerson = useOnePerson()
   useEffect(() => { setD(null); void fetchTemplate(summary.id).then(setD, () => setD(null)) }, [summary.id])
   const Icon = KIND_ICON[summary.kind]
   const usable = summary.integrity !== 'damaged' && !summary.tooNew
@@ -321,7 +325,7 @@ function Detail({ summary, onUse, onStatus }: { summary: TemplateSummary; onUse(
         <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">What it needs</h3>
         <ul className="list-inside list-disc text-sm" data-testid="tpl-needs">{summary.needs.map((c) => <li key={c}>{c}</li>)}</ul>
       </div>
-      {d && d.roles.length > 0 && <p className="text-xs text-muted-foreground">Roles: {d.roles.join(', ')} (created when an administrator installs it).</p>}
+      {!onePerson && d && d.roles.length > 0 && <p className="text-xs text-muted-foreground">Roles: {d.roles.join(', ')} (created when an administrator installs it).</p>}
       <p className="text-xs text-muted-foreground">
         {summary.modes.includes('linked') ? 'Copy (yours to edit, no updates) or Linked (versioned: updates arrive as an upgrade plan; your local changes are listed and kept or replaced by choice).' : 'Copy only: it becomes part of your app, yours to edit, without updates.'}
       </p>
@@ -416,6 +420,7 @@ function MineSection({ items, onChanged }: { items: OwnTemplate[] | null; onChan
 
 export function TemplatesPage() {
   const { fail } = useToast()
+  const onePerson = useOnePerson()
   const mode = usePlatform((s) => s.mode)
   const [tab, setTab] = useState<'mine' | 'builtin'>('mine')
   const [mine, setMine] = useState<OwnTemplate[] | null>(null)
@@ -489,7 +494,7 @@ export function TemplatesPage() {
         </div>
       )}
       <div className="grid gap-2" data-testid="tpl-installed">
-        <h2 className="text-sm font-semibold">Installed in this environment</h2>
+        <h2 className="text-sm font-semibold">{onePerson ? 'Installed templates' : 'Installed in this environment'}</h2>
         {installed.length === 0 ? <p className="text-sm text-muted-foreground">No template was used here yet.</p> : (
           <div className="overflow-hidden rounded-lg border border-border">
             {installed.map((r) => (

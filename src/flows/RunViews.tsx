@@ -9,6 +9,7 @@ import { Badge } from '@/components/ui/badge'
 import { useLiveTopic } from '@/platform/useLive'
 import type { FlowRunDetail, FlowRunInfo, FlowStepRun, RunStatus, StepStatus } from '@/platform/flows'
 import { Panel, errMsg, fmtDate, useToast } from '@/portal/kit'
+import { useOnePerson } from '@/portal/personal/onePerson'
 import { flowsApi } from './api'
 
 const LIVE_TOPIC = 'table:sys_flow_runs'
@@ -99,6 +100,7 @@ export function RunDetail({ runId, onOpen, canManage }: { runId: string; onOpen(
   const [summaryOnly, setSummaryOnly] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const { toast } = useToast()
+  const onePerson = useOnePerson()
   const load = useCallback(() => {
     flowsApi.runDetail(runId).then((r) => { setRun(r.run); setSummaryOnly(!!r.summaryOnly); setError(null) }).catch((e) => setError(errMsg(e)))
   }, [runId])
@@ -113,7 +115,7 @@ export function RunDetail({ runId, onOpen, canManage }: { runId: string; onOpen(
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <StatusBadge status={run.status} />
         <span className="font-semibold">{run.flowName}</span>
-        <span className="text-xs text-muted-foreground">version {run.flowVersion} · {run.triggerSummary ?? run.triggerKind} · runs as {run.runAsName ?? run.runAs} · {run.id}</span>
+        <span className="text-xs text-muted-foreground">version {run.flowVersion} · {run.triggerSummary ?? run.triggerKind}{!onePerson && <> · runs as {run.runAsName ?? run.runAs}</>} · {run.id}</span>
         <span className="ml-auto flex gap-2">
           {canManage && active && <Button size="sm" variant="outline" onClick={() => act(flowsApi.cancel(run.id), 'The run was cancelled.')}><Square className="size-4" />Cancel</Button>}
           {canManage && !active && <Button size="sm" variant="outline" onClick={() => flowsApi.resubmit(run.id, 'start').then((r) => onOpen(r.runId)).catch((e) => toast(errMsg(e), 'error'))}><RotateCcw className="size-4" />Run again</Button>}
@@ -121,7 +123,7 @@ export function RunDetail({ runId, onOpen, canManage }: { runId: string; onOpen(
         </span>
       </div>
       {run.error && <p className="mb-2 text-sm text-destructive">{run.error.message}</p>}
-      {summaryOnly ? <p className="text-sm text-muted-foreground">You started this run. Its steps and the data it read are shown to the flow's owner and administrators.</p> : (
+      {summaryOnly ? <p className="text-sm text-muted-foreground">{onePerson ? 'You started this run. Its steps and the data it read are not shown here.' : "You started this run. Its steps and the data it read are shown to the flow's owner and administrators."}</p> : (
         <>
           {run.response !== undefined && <div className="mb-2"><div className="mb-1 text-xs font-semibold text-muted-foreground">Response</div><Json value={run.response} /></div>}
           <details className="mb-2"><summary className="cursor-pointer text-xs font-semibold text-muted-foreground">Trigger and variables</summary><Json value={{ trigger: run.trigger, variables: run.variables }} /></details>

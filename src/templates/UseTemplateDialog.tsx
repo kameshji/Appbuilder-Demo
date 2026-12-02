@@ -22,6 +22,7 @@ import { BackupRefusal, PlanView, isBackupRefusal, useConfirmable } from '@/port
 import { errMsg, useToast } from '@/portal/kit'
 import { KIND_LABEL, LINKED_KINDS, type SlotBinding, type SlotReport, type TemplateDetail, type TemplateInstallRecord, type TemplateInstallResult, type TemplateMode, type TemplatePlanResponse, type TemplateUseRequest } from './format'
 import { enableFlows, fetchTemplate, installTemplate, planTemplate } from './api'
+import { useOnePerson } from '@/portal/personal/onePerson'
 
 export interface UseTarget { appId?: string; appName?: string; screenName?: string; takenNames?: string[] }
 
@@ -112,6 +113,7 @@ function SlotEditor({ report, binding, onChange, busy }: { report: SlotReport; b
 
 export function UseTemplateDialog({ open, onOpenChange, templateId, target, onInstalled }: { open: boolean; onOpenChange(o: boolean): void; templateId: string | null; target?: UseTarget; onInstalled?(r: TemplateInstallResult): void }) {
   const { toast, fail } = useToast()
+  const onePerson = useOnePerson()
   const [detail, setDetail] = useState<TemplateDetail | null>(null)
   const [mode, setMode] = useState<TemplateMode>('copy')
   const [bindings, setBindings] = useState<Record<string, SlotBinding>>({})
@@ -220,7 +222,7 @@ export function UseTemplateDialog({ open, onOpenChange, templateId, target, onIn
           <DialogTitle className="flex items-center gap-2"><LayoutTemplate className="size-4 text-primary" /> {detail ? `Use "${detail.name}"` : 'Use a template'}</DialogTitle>
           <DialogDescription>
             {installed
-              ? 'Installed. Its flows arrived turned off: switch on the ones you tick (they run as you, the administrator who installed them).'
+              ? onePerson ? 'Installed. Its flows arrived turned off: switch on the ones you tick. They run on this computer.' : 'Installed. Its flows arrived turned off: switch on the ones you tick (they run as you, the administrator who installed them).'
               : step === 'bind'
                 ? 'Choose the data it works on: one of your tables (and its columns), or a new table. Nothing that exists is overwritten.'
                 : 'The plan: what is added before anything happens. It runs in one transaction: if anything fails, nothing changes.'}
@@ -237,7 +239,7 @@ export function UseTemplateDialog({ open, onOpenChange, templateId, target, onIn
                 {f.name}
               </label>
             ))}
-            <span className="text-xs text-muted-foreground">Recorded in the audit log. You can also switch them on later from the Templates page or the Flows page.</span>
+            <span className="text-xs text-muted-foreground">{onePerson ? '' : 'Recorded in the audit log. '}You can also switch them on later from the Templates page or the Flows page.</span>
           </div>
         )}
         {detail && !installed && step === 'bind' && (

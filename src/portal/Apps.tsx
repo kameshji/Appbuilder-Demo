@@ -11,6 +11,7 @@ import { ImportDialog, NewAppDialog } from './dialogs'
 import { matches, useSearch } from './Shell'
 import { useCaps } from './security'
 import { AutoAppDialog } from '@/autoapp/AutoAppDialog'
+import { useOnePerson } from '@/portal/personal/onePerson'
 
 export function Apps() {
   const apps = usePlatform((s) => s.apps)
@@ -19,6 +20,7 @@ export function Apps() {
   const [view, setView] = useState<'grid' | 'table'>('table')
   const [dlg, setDlg] = useState<'blank' | 'import' | 'table' | 'model' | null>(null)
   const caps = useCaps()
+  const onePerson = useOnePerson()
   const close = (o: boolean) => { if (!o) setDlg(null) }
   const list = apps.filter((a) => matches(q, a.name, a.description)).sort((a, b) => b.modifiedOn.localeCompare(a.modifiedOn))
   const who = (id: string) => users.find((u) => u.id === id)?.name ?? id
@@ -64,7 +66,7 @@ export function Apps() {
                 <th className="px-4 py-2.5">Name</th>
                 <th className="px-4 py-2.5">Resolution</th>
                 <th className="px-4 py-2.5">Modified</th>
-                <th className="px-4 py-2.5">Modified by</th>
+                {!onePerson && <th className="px-4 py-2.5">Modified by</th>}
                 <th className="w-44 px-4 py-2.5"><span className="sr-only">Actions</span></th>
               </tr>
             </thead>
@@ -77,7 +79,7 @@ export function Apps() {
                   </td>
                   <td className="px-4 py-2.5 text-muted-foreground"><span className="inline-flex items-center gap-1.5"><DeviceIcon app={a} className="size-3.5" /> {a.width} x {a.height}</span></td>
                   <td className="px-4 py-2.5 text-muted-foreground">{fmtDate(a.modifiedOn)}</td>
-                  <td className="px-4 py-2.5 text-muted-foreground">{who(a.modifiedBy)}</td>
+                  {!onePerson && <td className="px-4 py-2.5 text-muted-foreground">{who(a.modifiedBy)}</td>}
                   <td className="px-4 py-1.5">
                     <div className="flex items-center justify-end gap-1">
                       <Button size="xs" variant="outline" onClick={() => go({ page: 'studio', id: a.id })}>Edit</Button>

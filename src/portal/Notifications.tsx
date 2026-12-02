@@ -16,6 +16,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 import { errMsg, useToast } from './kit'
+import { useOnePerson } from './personal/onePerson'
 
 /* ------------------------------------------------------------------ settings (server-stored, cached here) */
 
@@ -248,6 +249,7 @@ export function NotificationBell({ className }: { className?: string }) {
 export function LiveIndicator() {
   const st = useLiveStatus()
   const mode = usePlatform((s) => s.mode)
+  const onePerson = useOnePerson()
   if (mode !== 'server' || st.state !== 'degraded') return null
   return (
     <Tooltip>
@@ -257,7 +259,7 @@ export function LiveIndicator() {
         </span>
       </TooltipTrigger>
       <TooltipContent className="max-w-72">
-        {st.reason ?? 'The live connection to the server is not available.'} Changes other people make appear within 30 seconds instead of at once.
+        {st.reason ?? 'The live connection to the server is not available.'} {onePerson ? 'Changes made on your phone or in another window' : 'Changes other people make'} appear within 30 seconds instead of at once.
       </TooltipContent>
     </Tooltip>
   )

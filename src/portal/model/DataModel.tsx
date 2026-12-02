@@ -30,6 +30,8 @@ import { inferenceToModel } from '@/model/infer'
 import type { Pattern } from '@/model/patterns'
 import { CodeDialog, Empty, downloadText, errMsg, useToast } from '../kit'
 import { useCaps } from '../security'
+import { useOnePerson } from '@/portal/personal/onePerson'
+import { isSeveralPeopleTable, onePersonTables } from '@/portal/personal/systemTables'
 import { useModel } from './store'
 import { modelBackend } from './modelApi'
 import { ModelCanvas } from './ModelCanvas'
@@ -107,13 +109,15 @@ export function DataModel() {
     const sol = solutions.find((x) => x.id === st.options.solution)
     return new Set(sol?.components.filter((c) => c.kind === 'table').map((c) => c.id) ?? [])
   }, [st.options.solution, solutions])
-  const visible = useMemo(() => new Set(st.model.tables.filter((t) => (st.options.showSystem || !isSystemTable(t)) && (!solutionTables || solutionTables.has(t.id) || !liveIds.has(t.id))).map((t) => t.id)), [st.model, st.options.showSystem, solutionTables, liveIds])
+  // PA Studio (one person): the system tables about people, sharing, chat and approvals are never drawn or counted
+  const onePerson = useOnePerson()
+  const visible = useMemo(() => new Set(st.model.tables.filter((t) => (st.options.showSystem || !isSystemTable(t)) && !(onePerson && isSeveralPeopleTable(t)) && (!solutionTables || solutionTables.has(t.id) || !liveIds.has(t.id))).map((t) => t.id)), [st.model, st.options.showSystem, solutionTables, liveIds, onePerson])
   const dimmed = useMemo(() => {
     const q = st.options.search.trim().toLowerCase()
     if (!q) return new Set<string>()
     return new Set(st.model.tables.filter((t) => !t.displayName.toLowerCase().includes(q) && !t.name.toLowerCase().includes(q) && !t.columns.some((c) => c.displayName.toLowerCase().includes(q))).map((t) => t.id))
   }, [st.model, st.options.search])
-  const systemCount = st.model.tables.filter(isSystemTable).length
+  const systemCount = onePersonTables(st.model.tables.filter(isSystemTable), onePerson).length
 
   const findings = useMemo(() => {
     const rules: { table: string; column: string; source: string }[] = []
@@ -344,16 +348,17 @@ export function DataModel() {
 
 function SummaryPane({ model, live, ops }: { model: Model; live: Model; ops: number }) {
   const user = model.tables.filter((t) => !isSystemTable(t))
+  const systemCount = onePersonTables(model.tables.filter(isSystemTable), useOnePerson()).length
   const rels = userRelationships(model).length
   return (
     <div className="grid gap-2 p-3 text-sm text-muted-foreground" data-testid="model-summary">
-      <p><b className="text-foreground">{user.length}</b> table{user.length === 1 ? '' : 's'}, <b className="text-foreground">{rels}</b> relationship{rels === 1 ? '' : 's'}{model.tables.length - user.length ? `, ${model.tables.length - user.length} system tables` : ''}.</p>
+      <p><b className="text-foreground">{user.length}</b> table{user.length === 1 ? '' : 's'}, <b className="text-foreground">{rels}</b> relationship{rels === 1 ? '' : 's'}{systemCount ? `, ${systemCount} system tables` : ''}.</p>
       <p>{ops ? `${ops} change${ops === 1 ? '' : 's'} in your draft (${live.tables.length} tables live).` : 'Your draft has no changes.'}</p>
       <ul className="grid list-disc gap-1 pl-4 text-xs">
         <li>Drag a table by its header to move it; drag the dot on its right edge onto another table to relate them.</li>
         <li>Double-click a column to rename it; select a table to edit its columns here.</li>
         <li>Scroll to pan, Ctrl or Cmd + scroll to zoom; Ctrl+Z and Ctrl+Shift+Z undo and redo.</li>
-        <li>Nothing changes in the environment until you review and apply.</li>
+        <li>Nothing changes in your data until you review and apply.</li>
       </ul>
     </div>
   )

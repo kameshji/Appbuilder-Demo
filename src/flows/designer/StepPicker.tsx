@@ -9,6 +9,7 @@ import { ChevronRight, Lock, Search } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { usePlatform } from '@/platform'
+import { useOnePerson } from '@/portal/personal/onePerson'
 import { GROUPS, KINDS, kindInfo, noteRecent, recentKinds, type PickerGroup } from './palette'
 import { useDesignerData } from './context'
 import { useDesigner } from './store'
@@ -16,6 +17,8 @@ import { addStep } from './actions'
 import { toIdentifier, type Slot } from './model'
 
 const ACTION_KINDS = new Set(['http', 'email'])
+/** PA Studio (one person): plain wording for the notification steps */
+const ONE_PERSON_BLURB: Record<string, string> = { notify: 'Send yourself a notification (the bell, and email if you want).', email: 'Send an email through your mail connection.' }
 
 /** a free connection reference name for a connection (the connection's name as an identifier) */
 export function refFor(connections: Record<string, string>, connectionId: string, name: string): string {
@@ -34,12 +37,15 @@ export function StepPicker({ open, slot, index, onClose }: { open: boolean; slot
   const [openConn, setOpenConn] = useState<string | null>(null)
   useEffect(() => { if (open) { setQ(''); setGroup('All'); setOpenConn(null) } }, [open])
   const approvalsOff = data.catalog && data.catalog.approvals === false
+  // PA Studio (one person): no Approvals group; a new Notify step goes to me (the server needs a "to")
+  const onePerson = useOnePerson()
+  const me = usePlatform((p) => p.session?.user.id ?? p.currentUserId)
   const kinds = useMemo(() => {
     const known = new Set((data.catalog?.steps ?? []).map((k) => k.kind as string))
-    const list = Object.entries(KINDS).filter(([k]) => !data.catalog || known.has(k))
+    const list = Object.entries(KINDS).filter(([k, v]) => (!data.catalog || known.has(k)) && !(onePerson && v.group === 'Approvals'))
     const s = q.trim().toLowerCase()
     return list.filter(([k, v]) => !s || `${v.title} ${v.blurb} ${k} ${v.group}`.toLowerCase().includes(s))
-  }, [q, data.catalog])
+  }, [q, data.catalog, onePerson])
   const recent = recentKinds()
   const actionConns = useMemo(() => allConns.filter((c) => ACTION_KINDS.has(c.connector)), [allConns])
   const usable = new Map((data.usable ?? []).map((c) => [c.id, c]))
@@ -48,7 +54,7 @@ export function StepPicker({ open, slot, index, onClose }: { open: boolean; slot
   const pick = (kind: string, title: string, extra: Record<string, unknown> = {}) => {
     if (!slot) return
     noteRecent(kind)
-    addStep(slot, index, kind, title, extra)
+    addStep(slot, index, kind, title, onePerson && kind === 'notify' && me ? { to: `"${me}"`, ...extra } : extra)
     onClose()
   }
   const pickAction = (connId: string, connName: string, actionId: string, title: string, kind: string) => {
@@ -78,14 +84,14 @@ export function StepPicker({ open, slot, index, onClose }: { open: boolean; slot
         </DialogHeader>
         <div className="flex max-h-[60vh] min-h-[320px]">
           <nav className="w-40 shrink-0 border-r border-border p-2 text-sm" aria-label="Step groups">
-            {(['All', 'Recent', ...GROUPS] as const).map((g) => (
+            {(['All', 'Recent', ...GROUPS] as const).filter((g) => !(onePerson && g === 'Approvals')).map((g) => (
               <button key={g} type="button" className={cn('block w-full rounded px-2 py-1 text-left', group === g ? 'bg-accent font-medium' : 'hover:bg-accent/50')} onClick={() => setGroup(g)} data-testid={`picker-group-${g}`}>{g}</button>
             ))}
           </nav>
           <div className="min-w-0 flex-1 overflow-auto p-3" data-no-canvas-wheel>
             {showGroups.map((g) => {
               if (g === 'Recent') {
-                const items = recent.filter((k) => !k.startsWith('action:') && KINDS[k] && (!s || `${KINDS[k].title} ${KINDS[k].blurb}`.toLowerCase().includes(s)))
+                const items = recent.filter((k) => !k.startsWith('action:') && KINDS[k] && !(onePerson && KINDS[k].group === 'Approvals') && (!s || `${KINDS[k].title} ${KINDS[k].blurb}`.toLowerCase().includes(s)))
                 if (!items.length) return null
                 return (
                   <section key={g} className="mb-3">
@@ -144,13 +150,14 @@ export function StepPicker({ open, slot, index, onClose }: { open: boolean; slot
 
 function KindButton({ kind, onPick, off }: { kind: string; onPick(): void; off?: boolean }) {
   const v = kindInfo(kind)
+  const onePerson = useOnePerson()
   const Icon = v.icon
   return (
     <button type="button" className="flex items-start gap-2 rounded-md border border-border p-2 text-left hover:border-primary hover:bg-accent/40" onClick={onPick} data-testid={`pick-${kind}`}>
       <span className={cn('flex size-7 shrink-0 items-center justify-center rounded', v.tone)}><Icon className="size-4" /></span>
       <span className="min-w-0">
         <span className="flex items-center gap-1 text-sm font-medium">{v.title}{off && <span className="rounded bg-amber-500/15 px-1 text-[10px] font-medium text-amber-700 dark:text-amber-300" title="Approvals are not available on this server yet: runs fail at this step until they are.">needs approvals</span>}</span>
-        <span className="line-clamp-2 text-[11px] text-muted-foreground">{v.blurb}</span>
+        <span className="line-clamp-2 text-[11px] text-muted-foreground">{(onePerson && ONE_PERSON_BLURB[kind]) || v.blurb}</span>
       </span>
     </button>
   )

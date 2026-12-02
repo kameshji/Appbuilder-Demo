@@ -29,6 +29,7 @@ import { diffShares, highlight, isEmptyDiff, type WantedShare } from './logic'
 import { renderInto } from './dom'
 import { noteRecordRefs } from './sanitize'
 import './notes.css'
+import { useOnePerson } from '@/portal/personal/onePerson'
 
 const VIEWS: { value: NotesView; label: string }[] = [
   { value: 'all', label: 'Recent' }, { value: 'pinned', label: 'Pinned' }, { value: 'shared', label: 'Shared with me' }, { value: 'records', label: 'About records' }, { value: 'mine', label: 'Mine' },
@@ -63,10 +64,11 @@ function Marked({ text, q }: { text: string; q: string }) {
 
 export function NotesPage() {
   const server = usePlatform((s) => s.mode) === 'server'
+  const onePerson = useOnePerson()
   if (!server) {
     return (
       <div className="mx-auto max-w-3xl p-6" data-testid="notes-page">
-        <PageHeader icon={StickyNote} title="Notes" subtitle="Rich-text notes, private or shared." />
+        <PageHeader icon={StickyNote} title="Notes" subtitle={onePerson ? 'Rich-text notes.' : 'Rich-text notes, private or shared.'} />
         <Empty icon={StickyNote} title="Notes need the server" description="Notes are kept in the database with their sharing. Run the local server (PostgreSQL) to use them; demo mode has no notes." />
       </div>
     )
@@ -76,6 +78,7 @@ export function NotesPage() {
 
 function NotesServer() {
   const { toast } = useToast()
+  const onePerson = useOnePerson()
   const me = usePlatform((s) => s.currentUserId)
   const phone = useMedia('(max-width: 767px)')
   const online = useConnectivity((s) => s.status) === 'online'
@@ -147,7 +150,7 @@ function NotesServer() {
         <Button className="h-11 shrink-0 md:h-9" disabled={creating || !online} onClick={() => void create()} data-testid="notes-new">{creating ? <Loader2 className="animate-spin" /> : <Plus />}New</Button>
       </div>
       <div className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1" role="radiogroup" aria-label="Which notes" data-testid="notes-views">
-        {VIEWS.map((v) => (
+        {VIEWS.filter((v) => !onePerson || v.value !== 'shared').map((v) => (
           <button key={v.value} type="button" role="radio" aria-checked={view === v.value} onClick={() => setView(v.value)} data-testid={`notes-view-${v.value}`}
             className={cn('h-11 shrink-0 rounded-md px-3 text-xs font-medium md:h-7', view === v.value ? 'bg-accent text-accent-foreground' : 'text-muted-foreground hover:bg-muted')}>{v.label}</button>
         ))}
@@ -155,7 +158,7 @@ function NotesServer() {
       <button type="button" className="text-left text-xs text-primary underline-offset-2 hover:underline disabled:opacity-50" disabled={!online} onClick={() => setAboutOpen(true)} data-testid="notes-new-about">New note about a record...</button>
       <div className="min-h-0 flex-1 overflow-y-auto" data-testid="notes-list">
         {items === null ? <div className="flex justify-center p-6"><Loader2 className="size-5 animate-spin text-muted-foreground" /></div>
-          : items.length === 0 ? <Empty icon={StickyNote} title={debounced ? 'No notes match' : 'No notes here'} description={debounced ? 'Try other words. Search looks at the titles and the text of the notes you can open.' : view === 'shared' ? 'Notes that someone shares with you or your teams show up here.' : 'Write a note with New. Notes are private until you share them.'} className="mt-2" />
+          : items.length === 0 ? <Empty icon={StickyNote} title={debounced ? 'No notes match' : 'No notes here'} description={debounced ? 'Try other words. Search looks at the titles and the text of the notes you can open.' : view === 'shared' ? 'Notes that someone shares with you or your teams show up here.' : onePerson ? 'Write a note with New.' : 'Write a note with New. Notes are private until you share them.'} className="mt-2" />
             : groups.map((g) => (
               <div key={g.key}>
                 {g.title && <div className="mt-2 px-1 text-xs font-semibold text-muted-foreground">{g.title}</div>}
@@ -169,8 +172,8 @@ function NotesServer() {
                     {n.snippet && <div className="line-clamp-2 text-xs text-muted-foreground"><Marked text={n.snippet} q={debounced} /></div>}
                     <div className="mt-0.5 flex flex-wrap gap-x-2 text-[11px] text-muted-foreground">
                       <span>edited {n.modifiedOn ? fmtRelative(n.modifiedOn) : ''}</span>
-                      {!n.mine && n.ownerName && <span>by {n.ownerName}</span>}
-                      {n.sharedWithMe && <span>shared ({n.sharedWithMe === 'edit' ? 'can edit' : 'can read'})</span>}
+                      {!onePerson && !n.mine && n.ownerName && <span>by {n.ownerName}</span>}
+                      {!onePerson && n.sharedWithMe && <span>shared ({n.sharedWithMe === 'edit' ? 'can edit' : 'can read'})</span>}
                       {n.regarding?.label && view !== 'records' && <span className="truncate">{n.regarding.tableName}: {n.regarding.label}</span>}
                       {n.files > 0 && <span className="inline-flex items-center gap-0.5"><Paperclip className="size-3" />{n.files}</span>}
                     </div>
@@ -184,7 +187,7 @@ function NotesServer() {
 
   return (
     <div className="mx-auto flex h-full max-w-6xl flex-col gap-3 overflow-hidden p-3 sm:p-6" data-testid="notes-page">
-      {!(phone && openId) && <PageHeader icon={StickyNote} title="Notes" subtitle="Rich-text notes, private until you share them. Notes belong to this environment." />}
+      {!(phone && openId) && <PageHeader icon={StickyNote} title="Notes" subtitle={onePerson ? 'Rich-text notes about anything, or about a record.' : 'Rich-text notes, private until you share them. Notes belong to this environment.'} />}
       {!online && (
         <div className="flex items-center gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm" role="status" data-testid="notes-offline">
           <WifiOff className="size-4 shrink-0" />Notes need a connection. You are offline: notes cannot be opened or changed until the connection is back. Nothing you typed before is lost while the note stays open.
@@ -207,6 +210,7 @@ function NotesServer() {
 
 function NotePanel({ id, me, phone, online, onBack, onChanged, onDeleted }: { id: string; me: string | null; phone: boolean; online: boolean; onBack(): void; onChanged(): void; onDeleted(): void }) {
   const { toast } = useToast()
+  const onePerson = useOnePerson()
   const [d, setD] = useState<NoteDetail | null>(null)
   const [missing, setMissing] = useState(false)
   const [subject, setSubject] = useState('')
@@ -315,7 +319,7 @@ function NotePanel({ id, me, phone, online, onBack, onChanged, onDeleted }: { id
       const x = await notesApi.get(id)
       setD(x)
       // the file changed the note's version: take it when the text there is what this tab last saved
-      if (!auto.current?.rebase({ subject: x.note.Subject, body: x.note.Body, version: x.version })) toast('Someone changed this note meanwhile: choose which version to keep.', 'info')
+      if (!auto.current?.rebase({ subject: x.note.Subject, body: x.note.Body, version: x.version })) toast(onePerson ? 'This note was changed in another window: choose which version to keep.' : 'Someone changed this note meanwhile: choose which version to keep.', 'info')
       void refreshFiles(attachmentIds(x.note.Files))
       return ref.id
     } catch (e) {
@@ -326,6 +330,7 @@ function NotePanel({ id, me, phone, online, onBack, onChanged, onDeleted }: { id
 
   const onMention = async (p: PersonOption): Promise<boolean> => {
     if (p.id === me) return true
+    if (onePerson) return false
     try {
       const r = await notesApi.readers(id, [p.id])
       if (r.readers.includes(p.id)) return true
@@ -348,7 +353,7 @@ function NotePanel({ id, me, phone, online, onBack, onChanged, onDeleted }: { id
     return (
       <div className="flex min-w-0 flex-1 flex-col gap-3" data-testid="note-missing">
         {phone && <Button variant="ghost" className="h-11 w-fit" onClick={onBack}><ArrowLeft />Notes</Button>}
-        <Empty icon={StickyNote} title="Note not found" description="It was deleted, or it is not shared with you." />
+        <Empty icon={StickyNote} title="Note not found" description={onePerson ? 'It was deleted.' : 'It was deleted, or it is not shared with you.'} />
       </div>
     )
   }
@@ -368,7 +373,7 @@ function NotePanel({ id, me, phone, online, onBack, onChanged, onDeleted }: { id
         </span>
         <Button variant="ghost" size="icon-sm" className="size-11 md:size-8" aria-label={d.pinned ? 'Unpin' : 'Pin'} title={d.pinned ? 'Unpin' : 'Pin to the top of your notes'} data-testid="note-pin"
           onClick={() => notesApi.pin(id, !d.pinned).then((r) => { setD({ ...d, pinned: r.pinned }); onChanged() }).catch((e) => toast(errMsg(e), 'error'))}>{d.pinned ? <PinOff /> : <Pin />}</Button>
-        {d.isOwner && <Button variant="ghost" size="sm" className="h-11 md:h-8" onClick={() => setShareOpen(true)} data-testid="note-share"><Share2 />Share{d.shares.length ? ` (${d.shares.length})` : ''}</Button>}
+        {d.isOwner && !onePerson && <Button variant="ghost" size="sm" className="h-11 md:h-8" onClick={() => setShareOpen(true)} data-testid="note-share"><Share2 />Share{d.shares.length ? ` (${d.shares.length})` : ''}</Button>}
         <Button variant="ghost" size="icon-sm" className="size-11 md:size-8" aria-label="Print or save as PDF" title="Print or save as PDF" onClick={() => window.print()} data-testid="note-print"><Printer /></Button>
         {saveTpl.available && online && <Button variant="ghost" size="icon-sm" className="size-11 md:size-8" aria-label="Save as template" title="Save as template" data-testid="note-save-template"
           onClick={() => { void Promise.resolve(auto.current?.flush()).catch(() => undefined).then(() => saveTpl.open('note', id, subject || 'Note')) }}><LayoutTemplate /></Button>}
@@ -378,9 +383,9 @@ function NotePanel({ id, me, phone, online, onBack, onChanged, onDeleted }: { id
         <input className="note-title shrink-0 bg-transparent px-3 pt-3 text-xl font-semibold outline-none md:px-4" value={subject} readOnly={!editable} aria-label="Title" placeholder="Title" maxLength={250} data-testid="note-title"
           onChange={(e) => { setSubject(e.target.value); auto.current?.change({ subject: e.target.value }) }} />
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 pb-1 text-xs text-muted-foreground md:px-4">
-          <span>{d.note.owner === me ? 'Your note' : `${d.ownerName ?? 'Someone'}'s note`}{!d.canEdit ? ' (you can read it)' : ''}</span>
+          {!onePerson && <span>{d.note.owner === me ? 'Your note' : `${d.ownerName ?? 'Someone'}'s note`}{!d.canEdit ? ' (you can read it)' : ''}</span>}
           {d.regarding && <span data-testid="note-about">About {d.regarding.label ? `${d.regarding.tableName}: ${d.regarding.label}` : 'a record you cannot open'}</span>}
-          {d.shares.length > 0 && <span className="inline-flex items-center gap-1"><UsersRound className="size-3" />shared with {d.shares.map((s) => s.name ?? 'someone').join(', ')}</span>}
+          {!onePerson && d.shares.length > 0 && <span className="inline-flex items-center gap-1"><UsersRound className="size-3" />shared with {d.shares.map((s) => s.name ?? 'someone').join(', ')}</span>}
         </div>
         <NoteEditor key={`${id}:${epoch}`} handle={editor} html={body} editable={editable} imageUrl={imageUrl} recordLabel={recordLabel}
           onChange={(h) => { setBody(h); auto.current?.change({ body: h }) }} onImage={upload} onMention={onMention} onError={(m) => toast(m, 'error')} />
@@ -428,7 +433,7 @@ function NotePanel({ id, me, phone, online, onBack, onChanged, onDeleted }: { id
         </DialogContent>
       </Dialog>
       {saveTpl.dialog}
-      <ConfirmDialog open={confirmDelete} onOpenChange={setConfirmDelete} title="Delete this note?" description="The note, its files and who it is shared with are deleted for everyone who can open it."
+      <ConfirmDialog open={confirmDelete} onOpenChange={setConfirmDelete} title="Delete this note?" description={onePerson ? 'The note and its files are deleted.' : 'The note, its files and who it is shared with are deleted for everyone who can open it.'}
         onConfirm={async () => { try { auto.current?.stop(); await notesApi.remove(id); onDeleted() } catch (e) { toast(errMsg(e), 'error') } }} />
     </section>
   )
@@ -447,12 +452,13 @@ function ConflictDialog({ base, mine, theirs, imageUrl, recordLabel, onChoose }:
 }) {
   const merged = useMemo(() => mergeNotes(base.body, mine.body, theirs.body), [base.body, mine.body, theirs.body])
   const subject = mine.subject !== base.subject ? mine.subject : theirs.subject
+  const onePerson = useOnePerson()
   return (
     <Dialog open onOpenChange={() => undefined}>
       <DialogContent showCloseButton={false} className="max-h-[92dvh] overflow-y-auto sm:max-w-2xl" data-testid="note-conflict" onInteractOutside={(e) => e.preventDefault()}>
         <DialogHeader>
           <DialogTitle>This note was changed somewhere else</DialogTitle>
-          <DialogDescription>{theirs.by ? `${theirs.by} saved` : 'Someone (or another tab) saved'} this note after you started editing. Nothing was overwritten: choose which text to keep.</DialogDescription>
+          <DialogDescription>{onePerson ? 'Another window saved' : theirs.by ? `${theirs.by} saved` : 'Someone (or another tab) saved'} this note after you started editing. Nothing was overwritten: choose which text to keep.</DialogDescription>
         </DialogHeader>
         <div className="grid gap-3 md:grid-cols-2">
           <div className="grid gap-1"><div className="text-xs font-medium">Your text</div><NoteView html={mine.body} imageUrl={imageUrl} recordLabel={recordLabel} testId="note-conflict-mine" /></div>

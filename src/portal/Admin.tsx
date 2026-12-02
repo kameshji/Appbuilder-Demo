@@ -33,6 +33,7 @@ import { NotificationAdmin } from './AdminNotifications'
 import { WhatsappAdminSection } from './AdminWhatsapp'
 import { ChatAdminSection } from './AdminChat'
 import { AdminLicence } from './AdminLicence'
+import { useOnePerson } from './personal/onePerson'
 
 export type AdminSection = 'environments' | 'users' | 'security' | 'email' | 'whatsapp' | 'chat' | 'service-accounts' | 'departments' | 'teams' | 'orgchart' | 'licences' | 'audit' | 'jobs' | 'flows' | 'events' | 'backups' | 'logs' | 'usage' | 'updates'
 interface SectionDef { key: AdminSection; label: string; icon: LucideIcon; soon?: boolean }
@@ -58,17 +59,21 @@ export const ADMIN_SECTIONS: SectionDef[] = [
   { key: 'updates', label: 'Updates', icon: PackageCheck },
 ]
 export const isAdminSection = (s: string | undefined): s is AdminSection => !!s && ADMIN_SECTIONS.some((x) => x.key === s)
+/** PA Studio (one person): what one computer needs; outgoing email included (e-mail steps, snapshots, a new sign-in e-mail); nothing about people, environments or licences */
+const ONE_PERSON_SECTIONS: readonly AdminSection[] = ['email', 'jobs', 'flows', 'events', 'backups', 'logs', 'usage', 'updates']
 
 export function AdminConsole({ section }: { section?: string }) {
-  const current: AdminSection = isAdminSection(section) ? section : 'environments'
+  const onePerson = useOnePerson()
+  const sections = onePerson ? ADMIN_SECTIONS.filter((s) => ONE_PERSON_SECTIONS.includes(s.key)) : ADMIN_SECTIONS
+  const current: AdminSection = sections.find((s) => s.key === section)?.key ?? (onePerson ? 'backups' : 'environments')
   return (
     <div data-testid="page-admin">
-      <PageHeader icon={ShieldHalf} title="Admin console" subtitle="Environments, people, licences and the audit trail of this install." />
+      <PageHeader icon={ShieldHalf} title="Admin console" subtitle={onePerson ? 'Backups, jobs and logs of this computer.' : 'Environments, people, licences and the audit trail of this install.'} />
       {/* backup health (install administrators): the last good backup's age, failures, what is running */}
       {current !== 'backups' && <div className="mb-4"><BackupHealthBanner compact /></div>}
       <div className="grid grid-cols-[200px_minmax(0,1fr)] items-start gap-6">
         <nav aria-label="Admin console" className="sticky top-0 grid gap-0.5" data-testid="admin-nav">
-          {ADMIN_SECTIONS.map((s) => (
+          {sections.map((s) => (
             <button
               key={s.key}
               type="button"
