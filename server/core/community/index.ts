@@ -18,6 +18,7 @@
  *   POST   /personal/community/profile    { name?, headline?, about?, skills?, links?, visibility?, listed? }
  *   GET    /personal/community/people?q=  find people;  GET /personal/community/people/:handle  one profile
  *   GET    /personal/community/connections;  POST the same { handle, note? };  POST .../accept | ignore | remove { handle }
+ *   conversations (direct messages): conversations.ts
  *   GET    /personal/community/blocks;  POST the same { handle };  POST .../remove { handle }
  *   POST   /personal/community/check      ask the gateway now
  *   DELETE /personal/community            leave: delete the account
@@ -31,6 +32,7 @@ import { asHttp, forgetGatewayRegistration, gatewayDevice, withLicence, type Gat
 import { GatewayError, type PlatformAccount, type PlatformEvent, type PlatformProfile, type ProfileChange } from '../cloud/gateway-client.ts'
 import { communityAvailable, communityConsent, communityEndpoint, personalFor, setCommunityConsent } from '../personal/edition.ts'
 import { errText, log } from '../util.ts'
+import { conversationRoutes, forgetConversationKeys } from './conversations.ts'
 
 export const COMMUNITY_FILE_NAME = 'community.json'
 export const DEFAULT_PULSE_MS = 30_000
@@ -108,7 +110,7 @@ const kept = (a: PlatformAccount): CommunityAccount => ({ id: a.id, handle: a.ha
 /* ------------------------------------------------------------------ talking to the gateway */
 
 /** what the gateway said, as this server's own error (the person reads the message) */
-function asOurs(e: unknown): never {
+export function asOurs(e: unknown): never {
   if (e instanceof GatewayError) {
     if (e.code === 'bad_handle') throw new HttpError(400, 'invalid', e.message, 'handle')
     if (e.code === 'handle_taken') throw new HttpError(409, 'conflict', e.message, 'handle')
@@ -116,6 +118,7 @@ function asOurs(e: unknown): never {
     if (e.code === 'not_found') throw new HttpError(404, 'not-found', e.message)
     if (e.code === 'rate_limited') throw new HttpError(429, 'rate_limited', e.message)
     if (e.code === 'too_many_requests') throw new HttpError(409, 'conflict', e.message)
+    if (e.code === 'not_connected') throw new HttpError(403, 'denied', e.message)
     if (e.code === 'no_account') throw new HttpError(403, 'community_not_joined', 'The community is off until you join it.')
     if (e.code === 'account_suspended') throw new HttpError(403, 'denied', 'Your account is suspended. Write to support to learn why.')
     if (e.status === 0) throw new HttpError(503, 'cloud_unavailable', 'The community could not be reached. Try again when this computer is online.')
@@ -127,7 +130,7 @@ function asOurs(e: unknown): never {
  * One call as this computer. The gateway forgets a device it has not seen for a long time: then the computer registers
  * again (the account belongs to the licence, so nothing is lost) and the call is made once more.
  */
-async function asDevice<T>(services: CoreServices, fn: (d: GatewayDevice) => Promise<T>): Promise<T> {
+export async function asDevice<T>(services: CoreServices, fn: (d: GatewayDevice) => Promise<T>): Promise<T> {
   const endpoint = communityEndpoint(services)
   const once = async () => { const d = await gatewayDevice(services, endpoint); return withLicence(services, d, () => fn(d)) }
   try {
@@ -147,27 +150,36 @@ async function ticketOf(services: CoreServices, s: State): Promise<string> {
   return t.ticket
 }
 
+/** a read with this computer's ticket (the pulse, the events, an open conversation); a ticket that ended is replaced once */
+export async function readWithTicket<T>(services: CoreServices, fn: (ticket: string, d: GatewayDevice) => Promise<T>): Promise<T> {
+  const s = stateOf(services)
+  const d = await gatewayDevice(services, communityEndpoint(services))
+  try {
+    return await fn(await ticketOf(services, s), d)
+  } catch (e) {
+    // ended early (the gateway's clock, a new registration): one new ticket, once
+    if (!(e instanceof GatewayError) || e.code !== 'ticket_invalid') throw e
+    s.ticket = null
+    return fn(await ticketOf(services, s), d)
+  }
+}
+
+/** the person's account while joined, or null */
+export function communityAccount(services: CoreServices): CommunityAccount | null {
+  return communityConsent(services) ? stateOf(services).file.account : null
+}
+
 /** the pulse, and the events when something is pending. Returns how many events were taken. */
 async function checkOnce(services: CoreServices): Promise<number> {
   const s = stateOf(services)
   if (!communityConsent(services) || !s.file.account) return 0
-  const endpoint = communityEndpoint(services)
+  communityEndpoint(services)
   // joined with a copy that knew no profile parts yet: they are fetched once
   if (!s.file.profile) {
     const mine = await asDevice(services, (d) => d.client.pfMine())
     if (mine) { s.file.account = kept(mine.account); s.file.profile = mine.profile; save(s) }
   }
-  const withTicket = async <T>(fn: (ticket: string, d: GatewayDevice) => Promise<T>): Promise<T> => {
-    const d = await gatewayDevice(services, endpoint)
-    try {
-      return await fn(await ticketOf(services, s), d)
-    } catch (e) {
-      // ended early (the gateway's clock, a new registration): one new ticket, once
-      if (!(e instanceof GatewayError) || e.code !== 'ticket_invalid') throw e
-      s.ticket = null
-      return fn(await ticketOf(services, s), d)
-    }
-  }
+  const withTicket = <T>(fn: (ticket: string, d: GatewayDevice) => Promise<T>): Promise<T> => readWithTicket(services, fn)
   const pulse = await withTicket((t, d) => d.client.pfPulse(t))
   s.pending = pulse.lastEvent > s.file.seen
   if (!s.pending) {
@@ -348,6 +360,8 @@ export function communityRoutes(router: Router, services: CoreServices): void {
   router.add('POST', '/personal/community/blocks', asked(async (_ctx, handle) => { await asDevice(services, (d) => d.client.pfBlock(handle)); return { blocked: handle } }), people)
   router.add('POST', '/personal/community/blocks/remove', asked(async (_ctx, handle) => { await asDevice(services, (d) => d.client.pfUnblock(handle)); return { unblocked: handle } }), people)
 
+  conversationRoutes(router, services)
+
   router.add('POST', '/personal/community/check', async () => {
     personal()
     communityEndpoint(services)
@@ -366,6 +380,7 @@ export function communityRoutes(router: Router, services: CoreServices): void {
       }
     }
     setCommunityConsent(services, null)
+    forgetConversationKeys(services)
     s.file = emptyFile()
     s.ticket = null
     s.pending = false

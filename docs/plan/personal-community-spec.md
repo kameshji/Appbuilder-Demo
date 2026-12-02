@@ -1,6 +1,6 @@
 # PA Studio: Community, Circles and chat (plan, revision 2, 2 Dec 2026)
 
-Status (2 Dec 2026): C0, C1 and C2 are built; C3 to C7 are planned. Branch `claude/personal-edition-1f0fd5`. Builds on `personal-spec.md`,
+Status (2 Dec 2026): C0 to C3 are built; C4 to C7 are planned. Branch `claude/personal-edition-1f0fd5`. Builds on `personal-spec.md`,
 `personal-gateway-spec.md` (the PHP gateway) and `personal-one-person-audit.md` (multi-person UI shown today).
 
 Revision 2 (owner, 2 Dec 2026): everything stays on the PHP hosting; a pending flag per profile; an open conversation
@@ -292,3 +292,39 @@ pulse of the computer becomes 15 seconds in the foreground when conversations ar
 C5 or C6); public apps and posts on the profile (C5, C6); listed Circles in the search (C4); our own moderation
 screen to suspend an account (C6; the gateway already honours `status = suspended`, but a suspended account's search
 row is only removed when that screen is built: until then the search query itself leaves suspended accounts out).
+
+**C3 (2 Dec 2026).**
+- Gateway: `gateway/site/app/conversation.php`, tables `pf_device_keys`, `pf_conversations`, `pf_conv_members`,
+  `pf_conv_keys`, `pf_messages`. One Conversation class; only the kind `dm` exists so far (channels come with C4).
+- **Changed from section 5.4:** a device has a second key, for encryption only (ECDH P-256), signed with its identity
+  key. The identity key (Ed25519) cannot be used for encryption without a library on Android and in a web page; ECDH
+  P-256, HKDF and AES-256-GCM exist everywhere. Signing in is unchanged: still the one device key, no password.
+- A conversation has ONE key (per epoch), handed to each member device sealed for that device, instead of sealing
+  every message once per device. It is made once (the first opener), handed on only by a device that holds it and
+  never replaced by a hand-over. A new epoch (for a Circle when a member leaves) is the same call with `create`.
+- A message: sealed on the device with the conversation key; the seal covers the conversation, the sender, the epoch
+  and the message's own id. The gateway numbers the messages; a message sent twice is stored once.
+- One event per stretch of unread messages (`pf_conv_members.notified`), not one per message.
+- The open conversation: `GET /v1/pf/conversations/{id}/messages?after=N` with the ticket: one HMAC, one small write
+  to the brake, one indexed read that is also the membership check. The brake (`rate_ticket`, 90 a minute per device)
+  lets one read a second through and not two. The computer adds its own rule (700 ms between reads of a conversation)
+  so a screen that asks too fast never reaches the gateway.
+- A direct message needs a connection: no longer connected, it stays readable and takes nothing new; blocked, it is
+  gone from both lists. A deleted account's sealed text is removed.
+- Computer: `server/core/community/seal.ts` (the sealing), `conversations.ts` (keys and routes under
+  `/personal/community/conversations`). Keys are kept in `<workspace>/community-keys.json`, each sealed with the
+  workspace's secret key. The screens get plain text from the computer's own server only.
+- The 2 minute pause and "End conversation" are the screen's rule (`src/portal/personal/communityChat.ts`), tested as
+  a pure state machine.
+- Tests: `server/core/cloud/conversation.php.test.ts` (10), `server/core/community/seal.test.ts` (3),
+  `server/core/community/community-messages.integration.test.ts` (8).
+
+**What the sealing does not give (to be said to users as it is):** the list of a person's devices comes from the
+gateway. Whoever controls the gateway could add a device and be handed a key. Sealing protects everything that is
+stored (a copy of the database, the hosting company, a break-in that reads files); it is not a protection against the
+operator acting on purpose. Closing that needs people to compare device codes with each other; not built.
+
+**Not in C3:** the suite's chat screens were NOT re-pointed (section 4): they are built around channels, threads and
+mentions of many people in one install; a small Messages tab in Community was less code and less risk. Editing a
+message, attachments, "read" marks shown to the other person, typing signs. Messages are not kept on the computer:
+they are read from the gateway when a conversation is opened. The phone (C7).

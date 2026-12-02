@@ -44,6 +44,13 @@ export interface PersonCard { handle: string; name: string; headline: string; re
 export interface Person extends PersonCard { about: string; skills: string[]; links: string[]; since?: string; note?: string }
 export interface ConnectionLists { connections: (PersonCard & { since: string })[]; incoming: (PersonCard & { note: string; at: string })[]; outgoing: (PersonCard & { at: string })[] }
 
+/** conversations (gateway/site/app/conversation.php): everything in `body` and `mine` is sealed (community/seal.ts) */
+export interface SealedMessage { seq: number; sender: string; clientId: string; epoch: number; body: string; at: string; deleted: boolean }
+export interface ConversationState { id: string; kind: string; epoch: number; lastSeq: number; readSeq: number; with: { handle: string; name: string; headline: string } | null; open: boolean }
+export interface ConversationListed { id: string; kind: string; epoch: number; lastSeq: number; readSeq: number; unread: number; lastAt: string; with: { handle: string; name: string; headline: string }; last: SealedMessage | null }
+export interface MemberDevice { id: string; account: string; publicKey: string; boxKey: string | null; boxSignature: string | null; hasKey: boolean }
+export interface ConversationKeys { conversation: ConversationState; mine: string | null; devices: MemberDevice[] }
+
 export interface GatewayClientOptions {
   /** the gateway's address (https, no trailing slash), from cloudEndpoint() */
   endpoint: string
@@ -111,6 +118,17 @@ export function gatewayClient(o: GatewayClientOptions) {
     /** the account with the profile's parts; null: the licence has no account yet */
     pfMine: async () => { const r = await call<{ account?: PlatformAccount; profile?: PlatformProfile }>('GET', '/v1/pf/account', undefined, [404]); return r.status === 404 ? null : { account: r.data.account!, profile: r.data.profile! } },
     pfProfile: async (a: ProfileChange) => (await call<{ account: PlatformAccount; profile: PlatformProfile }>('POST', '/v1/pf/profile', a)).data,
+    /* conversations (conversation.php) */
+    pfBoxKey: async (key: string, signature: string) => { await call('POST', '/v1/pf/boxkey', { key, signature }) },
+    pfConversations: async () => (await call<{ conversations: ConversationListed[] }>('GET', '/v1/pf/conversations')).data.conversations,
+    pfOpenConversation: async (handle: string) => (await call<{ conversation: ConversationState }>('POST', '/v1/pf/conversations', { handle })).data.conversation,
+    pfConversationKeys: async (id: string) => (await call<ConversationKeys>('GET', `/v1/pf/conversations/${id}/keys`)).data,
+    pfPutConversationKeys: async (id: string, epoch: number, keys: Record<string, string>, create: boolean) => (await call<{ epoch: number; stored: number }>('POST', `/v1/pf/conversations/${id}/keys`, { epoch, keys, create })).data,
+    pfSend: async (id: string, m: { clientId: string; epoch: number; body: string }) => (await call<{ seq: number; at: string; stored: boolean }>('POST', `/v1/pf/conversations/${id}/messages`, m)).data,
+    pfMarkRead: async (id: string, upTo: number) => (await call<{ readSeq: number }>('POST', `/v1/pf/conversations/${id}/read`, { upTo })).data,
+    pfDeleteMessage: async (id: string, seq: number) => { await call('POST', `/v1/pf/conversations/${id}/messages/${seq}/delete`, {}) },
+    /** with a ticket: what an open conversation asks once a second (after), and its history (before) */
+    pfMessages: (ticket: string, id: string, at: { after: number } | { before: number }) => read<{ messages: SealedMessage[]; more: boolean }>(ticket, `/v1/pf/conversations/${id}/messages?${'after' in at ? `after=${at.after}` : `before=${at.before}`}`),
     /* people, connections, blocks (people.php) */
     pfPeople: async (q: string) => (await call<{ people: PersonCard[]; more: boolean }>('GET', `/v1/pf/people?q=${encodeURIComponent(q)}`)).data,
     pfPerson: async (handle: string) => (await call<{ person: Person }>('GET', `/v1/pf/people/${encodeURIComponent(handle)}`)).data.person,
