@@ -48,14 +48,14 @@ describe.skipIf(!havePhp)('people at the gateway (PHP): profiles, search, connec
   it('the profile: about, skills and links are checked and kept; each part is shown to everybody or to connections', async () => {
     const a = await k.person('profile_parts', 'Profile Parts')
     const own = (await k.send(a.pc, 'GET', '/v1/pf/account')).data.profile
-    expect(own).toEqual({ about: '', skills: [], links: [], listed: true, visibility: { about: 'public', skills: 'public', links: 'public' } })
+    expect(own).toEqual({ photo: null, about: '', skills: [], links: [], listed: true, visibility: { about: 'public', skills: 'public', links: 'public' } })
     const up = await k.send(a.pc, 'POST', '/v1/pf/profile', {
       about: '  I build stock apps.\r\n\r\n\r\n\r\nSince 2019.\u0007  ', skills: ['Inventory', ' billing ', 'inventory', 'C#', 'node.js'],
       links: ['https://example.com/me', 'https://example.org/x?y=1'], visibility: { links: 'connections' },
     })
     expect(code(up)).toBe('200 ok')
     expect(up.data.profile).toEqual({
-      about: 'I build stock apps.\n\nSince 2019.', skills: ['inventory', 'billing', 'c#', 'node.js'], links: ['https://example.com/me', 'https://example.org/x?y=1'],
+      photo: null, about: 'I build stock apps.\n\nSince 2019.', skills: ['inventory', 'billing', 'c#', 'node.js'], links: ['https://example.com/me', 'https://example.org/x?y=1'],
       listed: true, visibility: { about: 'public', skills: 'public', links: 'connections' },
     })
     // only what is sent changes
@@ -130,7 +130,7 @@ describe.skipIf(!havePhp)('people at the gateway (PHP): profiles, search, connec
     const a = await k.person('conn_asker', 'Conn Asker')
     const b = await k.person('conn_asked', 'Conn Asked')
     await k.send(b.pc, 'POST', '/v1/pf/profile', { about: 'Private about', skills: ['open'], links: ['https://example.com/b'], visibility: { about: 'connections', links: 'connections' } })
-    expect((await k.view(a.pc, 'conn_asked')).data.person).toEqual({ handle: 'conn_asked', name: 'Conn Asked', headline: '', relation: 'none', about: '', skills: ['open'], links: [] })
+    expect((await k.view(a.pc, 'conn_asked')).data.person).toEqual({ handle: 'conn_asked', name: 'Conn Asked', headline: '', relation: 'none', about: '', skills: ['open'], links: [], photo: null })
     expect(code(await k.send(a.pc, 'POST', '/v1/pf/connections', { handle: 'conn_asker' }))).toBe('400 bad_request')
     expect(code(await k.send(a.pc, 'POST', '/v1/pf/connections', { handle: 'nobody_here' }))).toBe('404 not_found')
     expect(code(await k.send(a.pc, 'POST', '/v1/pf/connections', { handle: 'conn_asked', note: 7 }))).toBe('400 bad_request')
@@ -251,7 +251,7 @@ describe.skipIf(!havePhp)('people at the gateway (PHP): profiles, search, connec
 
 describe.skipIf(!havePhp)('people at the gateway (PHP): the brakes', () => {
   it('searches a minute, new requests a day, and requests waiting for an answer are limited per account', async () => {
-    const gw = await startTestGateway([SECRET, `'rate_search' => 2`, `'connect_per_day' => 3`, `'connect_pending_max' => 2`])
+    const gw = await startTestGateway([SECRET, `'rate_search' => 2`, `'connect_per_day' => 3`, `'connect_per_day_new' => 3`, `'connect_pending_max' => 2`])
     const k = peopleKit(() => gw)
     try {
       const me = await k.person('eager_one', 'Eager One')

@@ -81,7 +81,7 @@ function pp_list(string $stored): array
 function pp_own(GwDb $db, string $accountId): array
 {
     $p = pp_profile_row($db, $accountId);
-    return ['about' => $p['about'], 'skills' => pp_list($p['skills']), 'links' => pp_list($p['links']), 'listed' => (int) $p['listed'] === 1,
+    return ['photo' => po_photo($db, $accountId), 'about' => $p['about'], 'skills' => pp_list($p['skills']), 'links' => pp_list($p['links']), 'listed' => (int) $p['listed'] === 1,
         'visibility' => ['about' => $p['about_vis'], 'skills' => $p['skills_vis'], 'links' => $p['links_vis']]];
 }
 
@@ -283,7 +283,8 @@ function pp_route(GwDb $db, array $config, array $req, int $now, array $device, 
 
     if ($m === 'GET' && preg_match('#^/v1/pf/people/([^/]{1,40})$#', $path, $mm)) {
         $brake('pv', 'rate_profile');
-        return [200, ['person' => pp_profile_view(pp_find($db, $me, rawurldecode($mm[1])))]];
+        $found = pp_find($db, $me, rawurldecode($mm[1]));
+        return [200, ['person' => pp_profile_view($found) + ['photo' => po_photo($db, $found['account']['account_id'])]]];
     }
 
     if ($path === '/v1/pf/connections' && $m === 'GET') {
@@ -354,7 +355,7 @@ function pp_route(GwDb $db, array $config, array $req, int $now, array $device, 
                 $db->run('UPDATE pf_connections SET state = ? WHERE a = ? AND b = ? AND state = ?', ['ignored', $a, $b, 'closed']);
                 return [200, ['relation' => 'outgoing']];
             }
-            $brake('pc', 'connect_per_day', 86400000);
+            $brake('pc', po_is_new($config, $account, $now) ? 'connect_per_day_new' : 'connect_per_day', 86400000);
             $waiting = (int) $db->one('SELECT COUNT(*) AS n FROM pf_connections WHERE asked_by = ? AND state = ?', [$me, 'pending'])['n'];
             if ($waiting >= (int) $config['connect_pending_max']) throw new GwError(409, 'too_many_requests', 'Too many requests are waiting for an answer. Take some back first.');
             $myHandle = $account['handle'];

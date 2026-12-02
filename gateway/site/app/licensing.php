@@ -392,6 +392,9 @@ function gl_command(GwDb $db, array $config, array $b, int $now, string $actor, 
             $limit = is_int($b['limit'] ?? null) ? max(1, min(500, $b['limit'])) : 50;
             return [200, ['licences' => array_map('gl_view', $db->all('SELECT * FROM lic_licences ORDER BY created_at DESC LIMIT ' . $limit))]];
     }
+    // the moderation queue of the platform (moderation.php)
+    $mod = pm_command($db, $b, $now);
+    if ($mod !== null) return $mod[2] === null ? [$mod[0], $mod[1]] : $out($mod[2], null, $mod[3], $mod[1]);
     throw new GwError(400, 'bad_request', 'Unknown command.');
 }
 

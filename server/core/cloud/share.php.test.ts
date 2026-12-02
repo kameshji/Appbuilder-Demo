@@ -80,7 +80,7 @@ describe.skipIf(!havePhp)('working together at the gateway (PHP): tasks, shared 
   const k = shareKit(() => gw)
   beforeAll(async () => {
     gw = await startTestGateway([`'ticket_secret' => '${randomBytes(32).toString('base64')}'`, `'rate_ticket' => 100000`, `'rate_circle' => 100000`, `'rate_package' => 100000`, `'rate_search' => 100000`, `'connect_per_day' => 100000`,
-      `'package_total_bytes' => 3000`, `'listing_limits' => ['personal-free' => 1, 'personal-hero' => 3]`, `'listing_reports_hide' => 2`])
+      `'package_total_bytes' => 3000`, `'listing_limits' => ['personal-free' => 1, 'personal-hero' => 3]`, `'reports_hide' => 2`])
   }, 30_000)
   afterAll(() => gw?.stop())
 

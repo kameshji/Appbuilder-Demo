@@ -92,7 +92,6 @@ function px_forget_account(GwDb $db, string $accountId): void
 {
     $db->run('DELETE FROM pf_tasks WHERE sender = ? OR assignee = ?', [$accountId, $accountId]);
     $db->run('DELETE FROM pf_packages WHERE account_id = ?', [$accountId]);
-    $db->run('DELETE FROM pf_reports WHERE reporter = ? OR ref IN (SELECT listing_id FROM pf_listings WHERE account_id = ?)', [$accountId, $accountId]);
     $db->run('DELETE FROM pf_listings WHERE account_id = ?', [$accountId]);
     $db->run('DELETE FROM gw_rate WHERE bucket IN (?, ?)', ['px:' . $accountId, 'pl:' . $accountId]);
 }
@@ -313,10 +312,7 @@ function px_route(GwDb $db, array $config, array $req, int $now, array $device, 
         if ($reason === null || mb_strlen($reason, 'UTF-8') < 5) throw new GwError(400, 'bad_request', 'Say in a few words what is wrong with it.');
         $db->transaction(function () use ($db, $config, $me, $l, $reason, $now) {
             // one report per person and listing; enough different people hide it until somebody of ours has looked
-            $db->run('DELETE FROM pf_reports WHERE reporter = ? AND kind = ? AND ref = ?', [$me, 'listing', $l['listing_id']]);
-            $db->run('INSERT INTO pf_reports (id, at, reporter, kind, ref, reason, state) VALUES (?, ?, ?, ?, ?, ?, ?)', [bin2hex(random_bytes(12)), $now, $me, 'listing', $l['listing_id'], $reason, 'new']);
-            $n = (int) $db->one('SELECT COUNT(*) AS n FROM pf_reports WHERE kind = ? AND ref = ?', ['listing', $l['listing_id']])['n'];
-            if ($n >= (int) $config['listing_reports_hide']) $db->run('UPDATE pf_listings SET status = ? WHERE listing_id = ?', ['hidden', $l['listing_id']]);
+            pm_file($db, $config, $me, 'listing', $l['listing_id'], $l['account_id'], $reason, '', $now);
         });
         return [200, ['ok' => true]];
     }
