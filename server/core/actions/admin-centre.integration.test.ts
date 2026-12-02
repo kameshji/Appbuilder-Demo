@@ -104,7 +104,7 @@ describe.skipIf(!PG_URL || !havePhp)('Admin Centre package (PostgreSQL, PHP lice
     expect(doc.connections).toEqual([expect.objectContaining({ name: CONNECTION_NAME, connector: 'http', settings: SHIPPED_SETTINGS })])
     expect(doc.connections[0].settings.allowedHosts).toBe('cloud.pothipath.com')
     expect(yaml).not.toMatch(/allowPrivateNetwork|abo_[A-Za-z0-9_-]{20}|secret_sealed|127\.0\.0\.1/)
-    expect(doc.connections[0].actions.map((a: any) => a.id).sort()).toEqual(['audit', 'cancel', 'create', 'delete', 'delete-order', 'list', 'messages', 'orders', 'plan', 'release', 'reservations', 'resume', 'revoke', 'show', 'stamp', 'stats', 'suspend', 'unreserve', 'updates', 'updates-for-life'])
+    expect(doc.connections[0].actions.map((a: any) => a.id).sort()).toEqual(['audit', 'cancel', 'create', 'delete', 'delete-order', 'list', 'messages', 'mod-queue', 'mod-resolve', 'orders', 'plan', 'release', 'reservations', 'resume', 'revoke', 'show', 'stamp', 'stats', 'suspend', 'unreserve', 'updates', 'updates-for-life'])
     // within the Free edition's limits (25 tables, 10 flows)
     expect(doc.tables).toHaveLength(TABLES.length)
     expect(TABLES.length).toBeLessThanOrEqual(25)
@@ -133,7 +133,7 @@ describe.skipIf(!PG_URL || !havePhp)('Admin Centre package (PostgreSQL, PHP lice
     expect(kinds.filter((k: string) => k === 'flow')).toHaveLength(3)
     // the package's custom actions are now on the owner's connection; its settings and secret are untouched
     const acts = (await h.admin.get(`/connections/${conn.data.id}/actions`)).data.items.map((a: { id: string }) => a.id)
-    expect(acts).toHaveLength(21)
+    expect(acts).toHaveLength(23)
     const sealed = await h.q<any>('SELECT secret_sealed, settings FROM env_default.ab_connections WHERE id = $1', [conn.data.id])
     expect(sealed[0].secret_sealed).toMatch(/^v1:/)
     for (const f of (await h.admin.get('/flows')).data.items) {
@@ -153,6 +153,8 @@ describe.skipIf(!PG_URL || !havePhp)('Admin Centre package (PostgreSQL, PHP lice
     sql(`INSERT INTO lic_orders (order_id, email, edition, licence_id, reservation_id, reservation_made, amount, currency, created_at, refunded_at) VALUES ('o1', 'a@example.com', 'hero', 'lic_a', NULL, 0, '29.99', 'USD', ${now}, NULL), ('o2', 'b@example.com', 'hero', 'lic_b', NULL, 0, '29.99', 'USD', ${now - 86400000 * 2}, NULL)`)
     sql(`INSERT INTO lic_checkins (id, at, licence_id, install_id, version, outcome) VALUES ('c1', ${now}, 'lic_a', 'i1', '1.1.0', 'ok'), ('c2', ${now}, 'lic_a', 'i2', '1.1.0', 'ok')`)
     sql(`INSERT INTO lic_reservations (id, edition, email, name, note, created_at, token_hash, confirmed_at, place) VALUES ('res_1', 'hero', 'r@example.com', 'Ravi', 'founding', ${now}, 'x', ${now}, 1)`)
+    // a community report waiting in the moderation queue (a reported message: the text is what the reporter's computer opened)
+    sql(`INSERT INTO pf_reports (id, at, reporter, kind, ref, target, reason, evidence, state, resolution, resolved_at) VALUES ('rep1', ${now}, '', 'message', 'cnv_x:1', '', 'A threat', 'Pay me or else', 'new', '', 0)`)
     sql(`INSERT INTO lic_messages (id, kind, email, topic, message, meta, created_at) VALUES ('m1', 'contact', 'm@example.com', 'help', 'Hello there', NULL, ${now})`)
     const d = await runFlow(FLOW_REFRESH_NOW)
     expect(d.response).toMatchObject({ Ok: true })
@@ -170,6 +172,7 @@ describe.skipIf(!PG_URL || !havePhp)('Admin Centre package (PostgreSQL, PHP lice
     expect(Math.abs(new Date(res[0].ConfirmedAt).getTime() - now)).toBeLessThan(60_001)
     expect((await rows('Orders')).map((r: any) => [r.OrderId, Number(r.Amount), r.Currency]).sort()).toEqual([['o1', 29.99, 'USD'], ['o2', 29.99, 'USD']])
     expect(await rows('Messages')).toEqual([expect.objectContaining({ MessageId: 'm1', Message: 'Hello there', Email: 'm@example.com' })])
+    expect(await rows('Reports')).toEqual([expect.objectContaining({ ReportId: 'rep1', Kind: 'message', Reason: 'A threat', Content: 'Pay me or else', Reports: 1, Hidden: 'No' })])
     // a second refresh replaces the rows (no duplicates)
     await runFlow(FLOW_REFRESH_NOW)
     expect(await rows('Orders')).toHaveLength(2)
@@ -227,6 +230,14 @@ describe.skipIf(!PG_URL || !havePhp)('Admin Centre package (PostgreSQL, PHP lice
     expect((await show(lic)).keys.every((k: any) => k.revoked_at !== null)).toBe(true)
   })
 
+  it('Reports: a decision made in the Admin Centre reaches the licence server and empties the queue', async () => {
+    expect(await command({ Command: 'mod-resolve', ReportId: 'rep1', Action: 'dismiss' })).toMatchObject({ Ok: true, Message: 'Done: dismiss.' })
+    expect(await rows('Reports')).toEqual([])
+    expect((await signed({ cmd: 'mod-queue', state: 'done' })).reports).toMatchObject([{ id: 'rep1', state: 'done', resolution: 'dismiss' }])
+    expect((await rows('AuditLog')).map((x: any) => x.Command)).toContain('mod-dismiss')
+    expect(await command({ Command: 'mod-resolve', ReportId: 'nothing', Action: 'hide' })).toMatchObject({ Ok: false })
+  })
+
   it('Free a place, Delete an order', async () => {
     expect(await command({ Command: 'unreserve', ReservationId: 'res_1' })).toMatchObject({ Ok: true })
     expect(await rows('Reservations')).toEqual([])
@@ -277,7 +288,7 @@ describe.skipIf(!PG_URL || !havePhp)('Admin Centre package (PostgreSQL, PHP lice
     const def = a.data.definition
     const known = new Set([...fs.readFileSync(path.join(root, 'docs', 'reference', 'ui-components.md'), 'utf8').matchAll(/^Type: `(\w+)`/gm)].map((m) => m[1]))
     const screens = def.screens.map((s: any) => s.name)
-    expect(screens).toEqual(['OverviewScreen', 'LicencesScreen', 'CreateScreen', 'PlacesScreen', 'OrdersScreen', 'MessagesScreen', 'AuditScreen'])
+    expect(screens).toEqual(['OverviewScreen', 'LicencesScreen', 'CreateScreen', 'PlacesScreen', 'OrdersScreen', 'MessagesScreen', 'ReportsScreen', 'AuditScreen'])
     expect(def.dataSources.sort()).toEqual(TABLES.map((t) => t.name).sort())
     const problems: string[] = []
     const flowNames = new Set<string>()

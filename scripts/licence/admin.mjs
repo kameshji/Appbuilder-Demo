@@ -22,6 +22,9 @@
  *   node scripts/licence/admin.mjs token-new --out <file> [--label text]    an owner token for POST /v1/owner, written to the file only
  *   node scripts/licence/admin.mjs token-list | token-revoke <tok_...>
  *   node scripts/licence/admin.mjs messages [--limit n]                         feedback and support requests, newest first
+ *   node scripts/licence/admin.mjs mod-queue [--done] [--limit n]               community reports waiting for a decision (or decided)
+ *   node scripts/licence/admin.mjs mod-resolve <report id> <dismiss|hide|restore|suspend|unsuspend> [--note text]
+ *   node scripts/licence/admin.mjs mod-account <handle>                         one community account: how it stands, reports about it
  *
  * Options: --url <https://...> (default: the address in gateway/deploy.local.json), --admin-key <file>.
  * A licence file holds an install key: give it only to the person it is for.
@@ -69,6 +72,9 @@ switch (cmd) {
   case 'list': body = { cmd, limit: flags.limit ? Number(flags.limit) : undefined }; break
   case 'reservations': body = { cmd }; break
   case 'messages': body = { cmd, limit: flags.limit ? Number(flags.limit) : undefined }; break
+  case 'mod-queue': body = { cmd, state: flags.done ? 'done' : 'new', limit: flags.limit ? Number(flags.limit) : undefined }; break
+  case 'mod-resolve': body = { cmd, id: need(a1, 'report id'), action: need(a2, 'action'), note: flags.note }; break
+  case 'mod-account': body = { cmd, handle: need(a1, 'handle') }; break
   case 'orders': body = { cmd }; break
   case 'unreserve': body = { cmd, reservationId: need(a1, 'reservation (rsv_...)') }; break
   case 'delete-order': body = { cmd, orderId: need(a1, 'order') }; break

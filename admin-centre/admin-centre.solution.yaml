@@ -1,15 +1,15 @@
 kind: appbuilder/solution
 packageVersion: 1
-exportedOn: '2026-11-30T03:08:03.452Z'
+exportedOn: '2026-12-02T13:26:17.860Z'
 solution:
-  id: sol_7c9c20a2f3c9
+  id: sol_d01d6871d1d9
   name: AdminCentre
   displayName: Admin Centre
   publisher: Pothipath
   version: 1.0.0
   description: 'Run the PA Studio licence server from a dashboard and buttons: numbers, licences, places, orders, messages and the audit log.'
 apps:
-  - id: app_163c9c6517d3
+  - id: app_8adf972c25c8
     name: Admin Centre
     definition:
       name: Admin Centre
@@ -43,7 +43,7 @@ apps:
                 X: =760
                 'Y': =20
                 Text: ="Overview"
-                Width: =154
+                Width: =136
                 Height: =40
                 OnSelect: =Navigate(OverviewScreen)
               children: []
@@ -51,10 +51,10 @@ apps:
               name: OvNav1
               type: Button
               props:
-                X: =922
+                X: =902
                 'Y': =20
                 Text: ="Licences"
-                Width: =154
+                Width: =136
                 Height: =40
                 OnSelect: =Navigate(LicencesScreen)
               children: []
@@ -62,10 +62,10 @@ apps:
               name: OvNav2
               type: Button
               props:
-                X: =1084
+                X: =1044
                 'Y': =20
                 Text: ="Create licence"
-                Width: =154
+                Width: =136
                 Height: =40
                 OnSelect: =Navigate(CreateScreen)
               children: []
@@ -73,10 +73,10 @@ apps:
               name: OvNav3
               type: Button
               props:
-                X: =1246
+                X: =1186
                 'Y': =20
                 Text: ="Places"
-                Width: =154
+                Width: =136
                 Height: =40
                 OnSelect: =Navigate(PlacesScreen)
               children: []
@@ -84,10 +84,10 @@ apps:
               name: OvNav4
               type: Button
               props:
-                X: =1408
+                X: =1328
                 'Y': =20
                 Text: ="Orders"
-                Width: =154
+                Width: =136
                 Height: =40
                 OnSelect: =Navigate(OrdersScreen)
               children: []
@@ -95,10 +95,10 @@ apps:
               name: OvNav5
               type: Button
               props:
-                X: =1570
+                X: =1470
                 'Y': =20
                 Text: ="Messages"
-                Width: =154
+                Width: =136
                 Height: =40
                 OnSelect: =Navigate(MessagesScreen)
               children: []
@@ -106,10 +106,21 @@ apps:
               name: OvNav6
               type: Button
               props:
-                X: =1732
+                X: =1612
+                'Y': =20
+                Text: ="Reports"
+                Width: =136
+                Height: =40
+                OnSelect: =Navigate(ReportsScreen)
+              children: []
+            - id: ac_OvNav7
+              name: OvNav7
+              type: Button
+              props:
+                X: =1754
                 'Y': =20
                 Text: ="Audit log"
-                Width: =154
+                Width: =136
                 Height: =40
                 OnSelect: =Navigate(AuditScreen)
               children: []
@@ -312,7 +323,7 @@ apps:
                 X: =760
                 'Y': =20
                 Text: ="Overview"
-                Width: =154
+                Width: =136
                 Height: =40
                 OnSelect: =Navigate(OverviewScreen)
               children: []
@@ -320,10 +331,10 @@ apps:
               name: LiNav1
               type: Button
               props:
-                X: =922
+                X: =902
                 'Y': =20
                 Text: ="Licences"
-                Width: =154
+                Width: =136
                 Height: =40
                 OnSelect: =Navigate(LicencesScreen)
               children: []
@@ -331,10 +342,10 @@ apps:
               name: LiNav2
               type: Button
               props:
-                X: =1084
+                X: =1044
                 'Y': =20
                 Text: ="Create licence"
-                Width: =154
+                Width: =136
                 Height: =40
                 OnSelect: =Navigate(CreateScreen)
               children: []
@@ -342,10 +353,10 @@ apps:
               name: LiNav3
               type: Button
               props:
-                X: =1246
+                X: =1186
                 'Y': =20
                 Text: ="Places"
-                Width: =154
+                Width: =136
                 Height: =40
                 OnSelect: =Navigate(PlacesScreen)
               children: []
@@ -353,10 +364,10 @@ apps:
               name: LiNav4
               type: Button
               props:
-                X: =1408
+                X: =1328
                 'Y': =20
                 Text: ="Orders"
-                Width: =154
+                Width: =136
                 Height: =40
                 OnSelect: =Navigate(OrdersScreen)
               children: []
@@ -364,10 +375,10 @@ apps:
               name: LiNav5
               type: Button
               props:
-                X: =1570
+                X: =1470
                 'Y': =20
                 Text: ="Messages"
-                Width: =154
+                Width: =136
                 Height: =40
                 OnSelect: =Navigate(MessagesScreen)
               children: []
@@ -375,10 +386,21 @@ apps:
               name: LiNav6
               type: Button
               props:
-                X: =1732
+                X: =1612
+                'Y': =20
+                Text: ="Reports"
+                Width: =136
+                Height: =40
+                OnSelect: =Navigate(ReportsScreen)
+              children: []
+            - id: ac_LiNav7
+              name: LiNav7
+              type: Button
+              props:
+                X: =1754
                 'Y': =20
                 Text: ="Audit log"
-                Width: =154
+                Width: =136
                 Height: =40
                 OnSelect: =Navigate(AuditScreen)
               children: []
@@ -684,7 +706,7 @@ apps:
                 X: =760
                 'Y': =20
                 Text: ="Overview"
-                Width: =154
+                Width: =136
                 Height: =40
                 OnSelect: =Navigate(OverviewScreen)
               children: []
@@ -692,10 +714,10 @@ apps:
               name: CrNav1
               type: Button
               props:
-                X: =922
+                X: =902
                 'Y': =20
                 Text: ="Licences"
-                Width: =154
+                Width: =136
                 Height: =40
                 OnSelect: =Navigate(LicencesScreen)
               children: []
@@ -703,10 +725,10 @@ apps:
               name: CrNav2
               type: Button
               props:
-                X: =1084
+                X: =1044
                 'Y': =20
                 Text: ="Create licence"
-                Width: =154
+                Width: =136
                 Height: =40
                 OnSelect: =Navigate(CreateScreen)
               children: []
@@ -714,10 +736,10 @@ apps:
               name: CrNav3
               type: Button
               props:
-                X: =1246
+                X: =1186
                 'Y': =20
                 Text: ="Places"
-                Width: =154
+                Width: =136
                 Height: =40
                 OnSelect: =Navigate(PlacesScreen)
               children: []
@@ -725,10 +747,10 @@ apps:
               name: CrNav4
               type: Button
               props:
-                X: =1408
+                X: =1328
                 'Y': =20
                 Text: ="Orders"
-                Width: =154
+                Width: =136
                 Height: =40
                 OnSelect: =Navigate(OrdersScreen)
               children: []
@@ -736,10 +758,10 @@ apps:
               name: CrNav5
               type: Button
               props:
-                X: =1570
+                X: =1470
                 'Y': =20
                 Text: ="Messages"
-                Width: =154
+                Width: =136
                 Height: =40
                 OnSelect: =Navigate(MessagesScreen)
               children: []
@@ -747,10 +769,21 @@ apps:
               name: CrNav6
               type: Button
               props:
-                X: =1732
+                X: =1612
+                'Y': =20
+                Text: ="Reports"
+                Width: =136
+                Height: =40
+                OnSelect: =Navigate(ReportsScreen)
+              children: []
+            - id: ac_CrNav7
+              name: CrNav7
+              type: Button
+              props:
+                X: =1754
                 'Y': =20
                 Text: ="Audit log"
-                Width: =154
+                Width: =136
                 Height: =40
                 OnSelect: =Navigate(AuditScreen)
               children: []
@@ -889,7 +922,7 @@ apps:
                 X: =760
                 'Y': =20
                 Text: ="Overview"
-                Width: =154
+                Width: =136
                 Height: =40
                 OnSelect: =Navigate(OverviewScreen)
               children: []
@@ -897,10 +930,10 @@ apps:
               name: PlNav1
               type: Button
               props:
-                X: =922
+                X: =902
                 'Y': =20
                 Text: ="Licences"
-                Width: =154
+                Width: =136
                 Height: =40
                 OnSelect: =Navigate(LicencesScreen)
               children: []
@@ -908,10 +941,10 @@ apps:
               name: PlNav2
               type: Button
               props:
-                X: =1084
+                X: =1044
                 'Y': =20
                 Text: ="Create licence"
-                Width: =154
+                Width: =136
                 Height: =40
                 OnSelect: =Navigate(CreateScreen)
               children: []
@@ -919,10 +952,10 @@ apps:
               name: PlNav3
               type: Button
               props:
-                X: =1246
+                X: =1186
                 'Y': =20
                 Text: ="Places"
-                Width: =154
+                Width: =136
                 Height: =40
                 OnSelect: =Navigate(PlacesScreen)
               children: []
@@ -930,10 +963,10 @@ apps:
               name: PlNav4
               type: Button
               props:
-                X: =1408
+                X: =1328
                 'Y': =20
                 Text: ="Orders"
-                Width: =154
+                Width: =136
                 Height: =40
                 OnSelect: =Navigate(OrdersScreen)
               children: []
@@ -941,10 +974,10 @@ apps:
               name: PlNav5
               type: Button
               props:
-                X: =1570
+                X: =1470
                 'Y': =20
                 Text: ="Messages"
-                Width: =154
+                Width: =136
                 Height: =40
                 OnSelect: =Navigate(MessagesScreen)
               children: []
@@ -952,10 +985,21 @@ apps:
               name: PlNav6
               type: Button
               props:
-                X: =1732
+                X: =1612
+                'Y': =20
+                Text: ="Reports"
+                Width: =136
+                Height: =40
+                OnSelect: =Navigate(ReportsScreen)
+              children: []
+            - id: ac_PlNav7
+              name: PlNav7
+              type: Button
+              props:
+                X: =1754
                 'Y': =20
                 Text: ="Audit log"
-                Width: =154
+                Width: =136
                 Height: =40
                 OnSelect: =Navigate(AuditScreen)
               children: []
@@ -1068,7 +1112,7 @@ apps:
                 X: =760
                 'Y': =20
                 Text: ="Overview"
-                Width: =154
+                Width: =136
                 Height: =40
                 OnSelect: =Navigate(OverviewScreen)
               children: []
@@ -1076,10 +1120,10 @@ apps:
               name: OrNav1
               type: Button
               props:
-                X: =922
+                X: =902
                 'Y': =20
                 Text: ="Licences"
-                Width: =154
+                Width: =136
                 Height: =40
                 OnSelect: =Navigate(LicencesScreen)
               children: []
@@ -1087,10 +1131,10 @@ apps:
               name: OrNav2
               type: Button
               props:
-                X: =1084
+                X: =1044
                 'Y': =20
                 Text: ="Create licence"
-                Width: =154
+                Width: =136
                 Height: =40
                 OnSelect: =Navigate(CreateScreen)
               children: []
@@ -1098,10 +1142,10 @@ apps:
               name: OrNav3
               type: Button
               props:
-                X: =1246
+                X: =1186
                 'Y': =20
                 Text: ="Places"
-                Width: =154
+                Width: =136
                 Height: =40
                 OnSelect: =Navigate(PlacesScreen)
               children: []
@@ -1109,10 +1153,10 @@ apps:
               name: OrNav4
               type: Button
               props:
-                X: =1408
+                X: =1328
                 'Y': =20
                 Text: ="Orders"
-                Width: =154
+                Width: =136
                 Height: =40
                 OnSelect: =Navigate(OrdersScreen)
               children: []
@@ -1120,10 +1164,10 @@ apps:
               name: OrNav5
               type: Button
               props:
-                X: =1570
+                X: =1470
                 'Y': =20
                 Text: ="Messages"
-                Width: =154
+                Width: =136
                 Height: =40
                 OnSelect: =Navigate(MessagesScreen)
               children: []
@@ -1131,10 +1175,21 @@ apps:
               name: OrNav6
               type: Button
               props:
-                X: =1732
+                X: =1612
+                'Y': =20
+                Text: ="Reports"
+                Width: =136
+                Height: =40
+                OnSelect: =Navigate(ReportsScreen)
+              children: []
+            - id: ac_OrNav7
+              name: OrNav7
+              type: Button
+              props:
+                X: =1754
                 'Y': =20
                 Text: ="Audit log"
-                Width: =154
+                Width: =136
                 Height: =40
                 OnSelect: =Navigate(AuditScreen)
               children: []
@@ -1234,7 +1289,7 @@ apps:
                 X: =760
                 'Y': =20
                 Text: ="Overview"
-                Width: =154
+                Width: =136
                 Height: =40
                 OnSelect: =Navigate(OverviewScreen)
               children: []
@@ -1242,10 +1297,10 @@ apps:
               name: MsNav1
               type: Button
               props:
-                X: =922
+                X: =902
                 'Y': =20
                 Text: ="Licences"
-                Width: =154
+                Width: =136
                 Height: =40
                 OnSelect: =Navigate(LicencesScreen)
               children: []
@@ -1253,10 +1308,10 @@ apps:
               name: MsNav2
               type: Button
               props:
-                X: =1084
+                X: =1044
                 'Y': =20
                 Text: ="Create licence"
-                Width: =154
+                Width: =136
                 Height: =40
                 OnSelect: =Navigate(CreateScreen)
               children: []
@@ -1264,10 +1319,10 @@ apps:
               name: MsNav3
               type: Button
               props:
-                X: =1246
+                X: =1186
                 'Y': =20
                 Text: ="Places"
-                Width: =154
+                Width: =136
                 Height: =40
                 OnSelect: =Navigate(PlacesScreen)
               children: []
@@ -1275,10 +1330,10 @@ apps:
               name: MsNav4
               type: Button
               props:
-                X: =1408
+                X: =1328
                 'Y': =20
                 Text: ="Orders"
-                Width: =154
+                Width: =136
                 Height: =40
                 OnSelect: =Navigate(OrdersScreen)
               children: []
@@ -1286,10 +1341,10 @@ apps:
               name: MsNav5
               type: Button
               props:
-                X: =1570
+                X: =1470
                 'Y': =20
                 Text: ="Messages"
-                Width: =154
+                Width: =136
                 Height: =40
                 OnSelect: =Navigate(MessagesScreen)
               children: []
@@ -1297,10 +1352,21 @@ apps:
               name: MsNav6
               type: Button
               props:
-                X: =1732
+                X: =1612
+                'Y': =20
+                Text: ="Reports"
+                Width: =136
+                Height: =40
+                OnSelect: =Navigate(ReportsScreen)
+              children: []
+            - id: ac_MsNav7
+              name: MsNav7
+              type: Button
+              props:
+                X: =1754
                 'Y': =20
                 Text: ="Audit log"
-                Width: =154
+                Width: =136
                 Height: =40
                 OnSelect: =Navigate(AuditScreen)
               children: []
@@ -1339,6 +1405,242 @@ apps:
                 Height: =940
                 Default: =If(IsBlank(MessagesTable.Selected), "", MessagesTable.Selected.Email & Char(10) & MessagesTable.Selected.Topic & Char(10) & Char(10) & MessagesTable.Selected.Message & Char(10) & Char(10) & MessagesTable.Selected.Meta)
               children: []
+        - id: ac_ReportsScreen
+          name: ReportsScreen
+          type: Screen
+          props:
+            Fill: =RGBA(248, 250, 252, 1)
+          children:
+            - id: ac_RpTitle
+              name: RpTitle
+              type: Label
+              props:
+                X: =32
+                'Y': =20
+                Size: =26
+                Text: ="Reports"
+                Width: =700
+                Height: =40
+                FontWeight: =FontWeight.Bold
+              children: []
+            - id: ac_RpNav0
+              name: RpNav0
+              type: Button
+              props:
+                X: =760
+                'Y': =20
+                Text: ="Overview"
+                Width: =136
+                Height: =40
+                OnSelect: =Navigate(OverviewScreen)
+              children: []
+            - id: ac_RpNav1
+              name: RpNav1
+              type: Button
+              props:
+                X: =902
+                'Y': =20
+                Text: ="Licences"
+                Width: =136
+                Height: =40
+                OnSelect: =Navigate(LicencesScreen)
+              children: []
+            - id: ac_RpNav2
+              name: RpNav2
+              type: Button
+              props:
+                X: =1044
+                'Y': =20
+                Text: ="Create licence"
+                Width: =136
+                Height: =40
+                OnSelect: =Navigate(CreateScreen)
+              children: []
+            - id: ac_RpNav3
+              name: RpNav3
+              type: Button
+              props:
+                X: =1186
+                'Y': =20
+                Text: ="Places"
+                Width: =136
+                Height: =40
+                OnSelect: =Navigate(PlacesScreen)
+              children: []
+            - id: ac_RpNav4
+              name: RpNav4
+              type: Button
+              props:
+                X: =1328
+                'Y': =20
+                Text: ="Orders"
+                Width: =136
+                Height: =40
+                OnSelect: =Navigate(OrdersScreen)
+              children: []
+            - id: ac_RpNav5
+              name: RpNav5
+              type: Button
+              props:
+                X: =1470
+                'Y': =20
+                Text: ="Messages"
+                Width: =136
+                Height: =40
+                OnSelect: =Navigate(MessagesScreen)
+              children: []
+            - id: ac_RpNav6
+              name: RpNav6
+              type: Button
+              props:
+                X: =1612
+                'Y': =20
+                Text: ="Reports"
+                Width: =136
+                Height: =40
+                OnSelect: =Navigate(ReportsScreen)
+              children: []
+            - id: ac_RpNav7
+              name: RpNav7
+              type: Button
+              props:
+                X: =1754
+                'Y': =20
+                Text: ="Audit log"
+                Width: =136
+                Height: =40
+                OnSelect: =Navigate(AuditScreen)
+              children: []
+            - id: ac_RpAnswer
+              name: RpAnswer
+              type: Label
+              props:
+                X: =32
+                'Y': =1036
+                Text: '=If(IsBlank(Answer), "", If(Answer.Ok, "Done: ", "Not done: ") & Answer.Message)'
+                Color: =If(IsBlank(Answer) || Answer.Ok, RGBA(21, 128, 61, 1), RGBA(185, 28, 28, 1))
+                Width: =1400
+                Height: =28
+              children: []
+            - id: ac_ReportsTable
+              name: ReportsTable
+              type: DataTable
+              props:
+                X: =32
+                'Y': =80
+                Items: =SortByColumns(LicReports, "At", SortOrder.Ascending)
+                Width: =1100
+                Height: =880
+                Columns: ="At:Reported, Kind:About a, TargetHandle:Whose, Reports:Reporters, Hidden:Hidden now, Reason:Reason"
+                PageSize: =15
+                Searchable: =true
+              children: []
+            - id: ac_RpText
+              name: RpText
+              type: TextArea
+              props:
+                X: =1160
+                'Y': =80
+                Rows: =28
+                Width: =728
+                Height: =880
+                Default: '=If(IsBlank(ReportsTable.Selected), "Choose a report.", "About a " & ReportsTable.Selected.Kind & " of @" & ReportsTable.Selected.TargetHandle & " (" & ReportsTable.Selected.TargetName & ", account " & ReportsTable.Selected.TargetStatus & ")" & Char(10) & "Reported by @" & ReportsTable.Selected.ReporterHandle & ": " & ReportsTable.Selected.Reason & Char(10) & Char(10) & If(ReportsTable.Selected.Kind = "message", "The message, as the reporter''s computer opened it (we cannot read messages ourselves):", "What it says:") & Char(10) & ReportsTable.Selected.Content)'
+              children: []
+            - id: ac_RpDismiss
+              name: RpDismiss
+              type: Button
+              props:
+                X: =32
+                'Y': =980
+                Text: ="Dismiss"
+                Width: =170
+                Height: =40
+                OnSelect: '=Set(Pending, {Title: "Dismiss this report?", Text: "Nothing is wrong with it. What reports alone had hidden is shown again.", Inputs: {Command: "mod-resolve", ReportId: ReportsTable.Selected.ReportId, Action: "dismiss"}})'
+                DisplayMode: =If(IsBlank(ReportsTable.Selected), DisplayMode.Disabled, DisplayMode.Edit)
+              children: []
+            - id: ac_RpHide
+              name: RpHide
+              type: Button
+              props:
+                X: =214
+                'Y': =980
+                Text: ="Hide it"
+                Width: =170
+                Height: =40
+                OnSelect: '=Set(Pending, {Title: "Hide this?", Text: "A post, a comment or a public template is hidden from everybody but its maker, who is told. An account cannot be hidden: suspend it.", Inputs: {Command: "mod-resolve", ReportId: ReportsTable.Selected.ReportId, Action: "hide"}})'
+                DisplayMode: =If(IsBlank(ReportsTable.Selected), DisplayMode.Disabled, DisplayMode.Edit)
+              children: []
+            - id: ac_RpRestore
+              name: RpRestore
+              type: Button
+              props:
+                X: =396
+                'Y': =980
+                Text: ="Show it again"
+                Width: =170
+                Height: =40
+                OnSelect: '=Set(Pending, {Title: "Show this again?", Text: "It becomes visible again and its maker is told.", Inputs: {Command: "mod-resolve", ReportId: ReportsTable.Selected.ReportId, Action: "restore"}})'
+                DisplayMode: =If(IsBlank(ReportsTable.Selected), DisplayMode.Disabled, DisplayMode.Edit)
+              children: []
+            - id: ac_RpSuspend
+              name: RpSuspend
+              type: Button
+              props:
+                X: =578
+                'Y': =980
+                Text: ="Suspend account"
+                Width: =170
+                Height: =40
+                OnSelect: '=Set(Pending, {Title: "Suspend the account of @" & ReportsTable.Selected.TargetHandle & "?", Text: "The person can do nothing in the community and is not found until you lift it. They are told.", Inputs: {Command: "mod-resolve", ReportId: ReportsTable.Selected.ReportId, Action: "suspend"}})'
+                DisplayMode: =If(IsBlank(ReportsTable.Selected), DisplayMode.Disabled, DisplayMode.Edit)
+              children: []
+            - id: ac_RpUnsuspend
+              name: RpUnsuspend
+              type: Button
+              props:
+                X: =760
+                'Y': =980
+                Text: ="Lift suspension"
+                Width: =170
+                Height: =40
+                OnSelect: '=Set(Pending, {Title: "Lift the suspension of @" & ReportsTable.Selected.TargetHandle & "?", Text: "The account works again.", Inputs: {Command: "mod-resolve", ReportId: ReportsTable.Selected.ReportId, Action: "unsuspend"}})'
+                DisplayMode: =If(IsBlank(ReportsTable.Selected), DisplayMode.Disabled, DisplayMode.Edit)
+              children: []
+            - id: ac_RpConfirm
+              name: RpConfirm
+              type: Dialog
+              props:
+                X: =720
+                'Y': =360
+                Open: =!IsBlank(Pending)
+                Title: =Pending.Title
+                Width: =480
+                Height: =240
+                OnClose: =Set(Pending, Blank())
+                Description: =Pending.Text
+              children:
+                - id: ac_RpConfirmYes
+                  name: RpConfirmYes
+                  type: Button
+                  props:
+                    X: =24
+                    'Y': =150
+                    Text: ="Yes, do it"
+                    Width: =200
+                    Height: =40
+                    OnSelect: '=RunFlow("Licence server command", Pending.Inputs, {Wait: true, Timeout: 30, Result: "Answer"}); Set(Pending, Blank()); Notify("Sent to the licence server", NotificationType.Information)'
+                  children: []
+                - id: ac_RpConfirmNo
+                  name: RpConfirmNo
+                  type: Button
+                  props:
+                    X: =248
+                    'Y': =150
+                    Text: ="Keep it"
+                    Width: =200
+                    Height: =40
+                    OnSelect: =Set(Pending, Blank())
+                  children: []
         - id: ac_AuditScreen
           name: AuditScreen
           type: Screen
@@ -1364,7 +1666,7 @@ apps:
                 X: =760
                 'Y': =20
                 Text: ="Overview"
-                Width: =154
+                Width: =136
                 Height: =40
                 OnSelect: =Navigate(OverviewScreen)
               children: []
@@ -1372,10 +1674,10 @@ apps:
               name: AuNav1
               type: Button
               props:
-                X: =922
+                X: =902
                 'Y': =20
                 Text: ="Licences"
-                Width: =154
+                Width: =136
                 Height: =40
                 OnSelect: =Navigate(LicencesScreen)
               children: []
@@ -1383,10 +1685,10 @@ apps:
               name: AuNav2
               type: Button
               props:
-                X: =1084
+                X: =1044
                 'Y': =20
                 Text: ="Create licence"
-                Width: =154
+                Width: =136
                 Height: =40
                 OnSelect: =Navigate(CreateScreen)
               children: []
@@ -1394,10 +1696,10 @@ apps:
               name: AuNav3
               type: Button
               props:
-                X: =1246
+                X: =1186
                 'Y': =20
                 Text: ="Places"
-                Width: =154
+                Width: =136
                 Height: =40
                 OnSelect: =Navigate(PlacesScreen)
               children: []
@@ -1405,10 +1707,10 @@ apps:
               name: AuNav4
               type: Button
               props:
-                X: =1408
+                X: =1328
                 'Y': =20
                 Text: ="Orders"
-                Width: =154
+                Width: =136
                 Height: =40
                 OnSelect: =Navigate(OrdersScreen)
               children: []
@@ -1416,10 +1718,10 @@ apps:
               name: AuNav5
               type: Button
               props:
-                X: =1570
+                X: =1470
                 'Y': =20
                 Text: ="Messages"
-                Width: =154
+                Width: =136
                 Height: =40
                 OnSelect: =Navigate(MessagesScreen)
               children: []
@@ -1427,10 +1729,21 @@ apps:
               name: AuNav6
               type: Button
               props:
-                X: =1732
+                X: =1612
+                'Y': =20
+                Text: ="Reports"
+                Width: =136
+                Height: =40
+                OnSelect: =Navigate(ReportsScreen)
+              children: []
+            - id: ac_AuNav7
+              name: AuNav7
+              type: Button
+              props:
+                X: =1754
                 'Y': =20
                 Text: ="Audit log"
-                Width: =154
+                Width: =136
                 Height: =40
                 OnSelect: =Navigate(AuditScreen)
               children: []
@@ -1470,13 +1783,14 @@ apps:
         - LicReservations
         - LicOrders
         - LicMessages
+        - LicReports
         - LicAuditLog
         - LicLicenceFiles
         - LicInstalls
       formatVersion: 2
 tables:
   - schema:
-      id: tbl_99fe54858514
+      id: tbl_48a023d753b2
       name: LicSummary
       columns:
         - name: id
@@ -1540,14 +1854,14 @@ tables:
         - name: SuperHeroLeft
           type: number
           displayName: Super Hero places left
-      createdOn: '2026-11-30T03:08:02.080Z'
-      modifiedOn: '2026-11-30T03:08:02.080Z'
+      createdOn: '2026-12-02T13:26:16.337Z'
+      modifiedOn: '2026-12-02T13:26:16.337Z'
       description: The licence server totals now (one row, replaced on every refresh).
       displayName: Summary
       primaryColumn: RefreshedOn
     events: []
   - schema:
-      id: tbl_04cf5630eb44
+      id: tbl_31f925c30b24
       name: LicDailyStats
       columns:
         - name: id
@@ -1599,14 +1913,14 @@ tables:
         - name: Messages
           type: number
           displayName: Messages
-      createdOn: '2026-11-30T03:08:02.156Z'
-      modifiedOn: '2026-11-30T03:08:02.156Z'
+      createdOn: '2026-12-02T13:26:16.429Z'
+      modifiedOn: '2026-12-02T13:26:16.429Z'
       description: One row per day (India time) for the last 30 days.
       displayName: Daily stats
       primaryColumn: Day
     events: []
   - schema:
-      id: tbl_fac525ea48b7
+      id: tbl_f82076093d42
       name: LicPlans
       columns:
         - name: id
@@ -1640,14 +1954,14 @@ tables:
         - name: Count
           type: number
           displayName: Count
-      createdOn: '2026-11-30T03:08:02.208Z'
-      modifiedOn: '2026-11-30T03:08:02.208Z'
+      createdOn: '2026-12-02T13:26:16.489Z'
+      modifiedOn: '2026-12-02T13:26:16.489Z'
       description: Licences by plan and state.
       displayName: Plans
       primaryColumn: Plan
     events: []
   - schema:
-      id: tbl_b8186e1d374d
+      id: tbl_31336492a949
       name: LicPlaces
       columns:
         - name: id
@@ -1684,14 +1998,14 @@ tables:
         - name: Left
           type: number
           displayName: Left
-      createdOn: '2026-11-30T03:08:02.262Z'
-      modifiedOn: '2026-11-30T03:08:02.262Z'
+      createdOn: '2026-12-02T13:26:16.551Z'
+      modifiedOn: '2026-12-02T13:26:16.551Z'
       description: Founding places per edition.
       displayName: Places
       primaryColumn: Edition
     events: []
   - schema:
-      id: tbl_92ef7eab80c7
+      id: tbl_21bb5fdb05a9
       name: LicLicences
       columns:
         - name: id
@@ -1737,14 +2051,14 @@ tables:
         - name: CreatedAt
           type: datetime
           displayName: Created
-      createdOn: '2026-11-30T03:08:02.324Z'
-      modifiedOn: '2026-11-30T03:08:02.324Z'
+      createdOn: '2026-12-02T13:26:16.616Z'
+      modifiedOn: '2026-12-02T13:26:16.616Z'
       description: The latest licences.
       displayName: Licences
       primaryColumn: LicenceId
     events: []
   - schema:
-      id: tbl_03a7a5c181c5
+      id: tbl_3f9a81aad31e
       name: LicReservations
       columns:
         - name: id
@@ -1793,14 +2107,14 @@ tables:
         - name: ConfirmedAt
           type: datetime
           displayName: Confirmed
-      createdOn: '2026-11-30T03:08:02.386Z'
-      modifiedOn: '2026-11-30T03:08:02.386Z'
+      createdOn: '2026-12-02T13:26:16.678Z'
+      modifiedOn: '2026-12-02T13:26:16.678Z'
       description: Confirmed founding place reservations.
       displayName: Reservations
       primaryColumn: ReservationId
     events: []
   - schema:
-      id: tbl_b5c9e171207e
+      id: tbl_04d59d391f2f
       name: LicOrders
       columns:
         - name: id
@@ -1849,14 +2163,14 @@ tables:
         - name: RefundedAt
           type: datetime
           displayName: Refunded
-      createdOn: '2026-11-30T03:08:02.434Z'
-      modifiedOn: '2026-11-30T03:08:02.434Z'
+      createdOn: '2026-12-02T13:26:16.741Z'
+      modifiedOn: '2026-12-02T13:26:16.741Z'
       description: Payments received (the latest 500).
       displayName: Orders
       primaryColumn: OrderId
     events: []
   - schema:
-      id: tbl_a48f587de345
+      id: tbl_ca384b2f137f
       name: LicMessages
       columns:
         - name: id
@@ -1902,14 +2216,79 @@ tables:
         - name: CreatedAt
           type: datetime
           displayName: Received
-      createdOn: '2026-11-30T03:08:02.495Z'
-      modifiedOn: '2026-11-30T03:08:02.495Z'
+      createdOn: '2026-12-02T13:26:16.803Z'
+      modifiedOn: '2026-12-02T13:26:16.803Z'
       description: Contact form messages and other notes from the website.
       displayName: Messages
       primaryColumn: MessageId
     events: []
   - schema:
-      id: tbl_e8b4ff688cb5
+      id: tbl_75ed869ca2e4
+      name: LicReports
+      columns:
+        - name: id
+          type: text
+          system: true
+          displayName: Id
+        - name: createdOn
+          type: datetime
+          system: true
+          displayName: Created on
+        - name: modifiedOn
+          type: datetime
+          system: true
+          displayName: Modified on
+        - name: createdBy
+          type: lookup
+          system: true
+          displayName: Created by
+          lookupTable: Users
+        - name: owner
+          type: lookup
+          system: true
+          displayName: Owner
+          lookupTable: Users
+        - name: ReportId
+          type: text
+          displayName: Report id
+        - name: At
+          type: datetime
+          displayName: Reported
+        - name: Kind
+          type: text
+          displayName: About a
+        - name: Reason
+          type: multiline
+          displayName: Reason
+        - name: Content
+          type: multiline
+          displayName: What it says
+        - name: TargetHandle
+          type: text
+          displayName: Whose
+        - name: TargetName
+          type: text
+          displayName: Name
+        - name: TargetStatus
+          type: text
+          displayName: Account
+        - name: ReporterHandle
+          type: text
+          displayName: Reported by
+        - name: Reports
+          type: number
+          displayName: Reporters
+        - name: Hidden
+          type: text
+          displayName: Hidden now
+      createdOn: '2026-12-02T13:26:16.865Z'
+      modifiedOn: '2026-12-02T13:26:16.865Z'
+      description: 'The community''s moderation queue: reports waiting for a decision (one row per report).'
+      displayName: Reports
+      primaryColumn: ReportId
+    events: []
+  - schema:
+      id: tbl_5cfa693e8d3d
       name: LicAuditLog
       columns:
         - name: id
@@ -1949,14 +2328,14 @@ tables:
         - name: Details
           type: multiline
           displayName: Details
-      createdOn: '2026-11-30T03:08:02.543Z'
-      modifiedOn: '2026-11-30T03:08:02.543Z'
+      createdOn: '2026-12-02T13:26:16.928Z'
+      modifiedOn: '2026-12-02T13:26:16.928Z'
       description: 'The licence server''s audit log: every owner command.'
       displayName: Audit log
       primaryColumn: At
     events: []
   - schema:
-      id: tbl_31c53093140d
+      id: tbl_85d739694080
       name: LicLicenceFiles
       columns:
         - name: id
@@ -1993,14 +2372,14 @@ tables:
         - name: FileJson
           type: multiline
           displayName: Licence file
-      createdOn: '2026-11-30T03:08:02.605Z'
-      modifiedOn: '2026-11-30T03:08:02.605Z'
+      createdOn: '2026-12-02T13:26:16.991Z'
+      modifiedOn: '2026-12-02T13:26:16.991Z'
       description: 'Licence files made here (each holds an install key: keep them private).'
       displayName: Licence files
       primaryColumn: LicenceId
     events: []
   - schema:
-      id: tbl_9c920984bdd4
+      id: tbl_f2553e0649c8
       name: LicInstalls
       columns:
         - name: id
@@ -2043,15 +2422,15 @@ tables:
         - name: Released
           type: boolean
           displayName: Released
-      createdOn: '2026-11-30T03:08:02.671Z'
-      modifiedOn: '2026-11-30T03:08:02.671Z'
+      createdOn: '2026-12-02T13:26:17.054Z'
+      modifiedOn: '2026-12-02T13:26:17.054Z'
       description: The installs of the licence last shown.
       displayName: Installs
       primaryColumn: LicenceId
     events: []
 roles: []
 connections:
-  - id: conn_05b64386ab5d
+  - id: conn_ae2231b23254
     name: Licence server
     connector: http
     settings:
@@ -2396,6 +2775,156 @@ connections:
         idempotent: true
         sideEffect: none
         description: The latest messages.
+      - id: mod-queue
+        http:
+          path: /v1/owner
+          method: POST
+          sample:
+            reports:
+              - at: '2026-12-02T10:00:00Z'
+                id: r1
+                ref: pst_1
+                kind: post
+                state: new
+                reason: Spam
+                target:
+                  id: acc_2
+                  name: Ravi Kumar
+                  handle: ravi_k
+                  status: active
+                  createdAt: '2026-11-01T10:00:00Z'
+                content:
+                  text: Buy now
+                  hidden: false
+                reports: 1
+                reporter:
+                  id: acc_1
+                  name: Asha Rao
+                  handle: asha_rao
+                  status: active
+                  createdAt: '2026-11-01T10:00:00Z'
+                resolution: ''
+            waiting: 1
+          bodyTemplate:
+            cmd: mod-queue
+            limit: '{{limit}}'
+        title: Reports waiting
+        inputs:
+          type: object
+          required:
+            - limit
+          properties:
+            limit:
+              type: integer
+        origin: custom
+        outputs:
+          type: object
+          properties:
+            reports:
+              type: array
+              items:
+                type: object
+                properties:
+                  at:
+                    type: string
+                  id:
+                    type: string
+                  ref:
+                    type: string
+                  kind:
+                    type: string
+                  state:
+                    type: string
+                  reason:
+                    type: string
+                  target:
+                    type: object
+                    properties:
+                      id:
+                        type: string
+                      name:
+                        type: string
+                      handle:
+                        type: string
+                      status:
+                        type: string
+                      createdAt:
+                        type: string
+                  content:
+                    type: object
+                    properties:
+                      text:
+                        type: string
+                      hidden:
+                        type: boolean
+                  reports:
+                    type: number
+                  reporter:
+                    type: object
+                    properties:
+                      id:
+                        type: string
+                      name:
+                        type: string
+                      handle:
+                        type: string
+                      status:
+                        type: string
+                      createdAt:
+                        type: string
+                  resolution:
+                    type: string
+            waiting:
+              type: number
+        timeoutMs: 30000
+        idempotent: true
+        sideEffect: none
+        description: The community reports that wait for a decision, oldest first.
+      - id: mod-resolve
+        http:
+          path: /v1/owner
+          method: POST
+          sample:
+            action: hide
+            report: r1
+          bodyTemplate:
+            id: '{{reportId}}'
+            cmd: mod-resolve
+            note: '{{note}}'
+            action: '{{action}}'
+        title: Decide a report
+        inputs:
+          type: object
+          required:
+            - reportId
+            - action
+          properties:
+            note:
+              type:
+                - string
+                - 'null'
+            action:
+              enum:
+                - dismiss
+                - hide
+                - restore
+                - suspend
+                - unsuspend
+              type: string
+            reportId:
+              type: string
+        origin: custom
+        outputs:
+          type: object
+          properties:
+            action:
+              type: string
+            report:
+              type: string
+        timeoutMs: 30000
+        idempotent: false
+        sideEffect: external
+        description: 'dismiss, hide, restore, suspend or unsuspend: one decision for every open report about the same thing.'
       - id: orders
         http:
           path: /v1/owner
@@ -3205,7 +3734,7 @@ connections:
         description: Updates included for life.
 files: []
 flows:
-  - id: flow_93b600dac2ce
+  - id: flow_92e8417512a6
     name: Refresh admin data now
     description: Reads the licence server (numbers, licences, reservations, orders, messages, audit log) and replaces the rows of the Admin Centre tables. The Refresh buttons and the schedule run it.
     runAs: owner
@@ -3250,6 +3779,15 @@ flows:
             type: none
           action: orders
           inputs: {}
+          connection: lic
+        - id: mod
+          kind: action
+          name: Mod
+          retry:
+            type: none
+          action: mod-queue
+          inputs:
+            limit: '200'
           connection: lic
         - id: msgs
           kind: action
@@ -3596,6 +4134,48 @@ flows:
                 CreatedAt: If(IsBlank(M.created_at), Blank(), DateAdd(DateTimeValue("1970-01-01T00:00:00Z"), Value(Text(M.created_at)) / 60000, "Minutes"))
                 MessageId: M.id
           concurrency: 10
+        - id: oldLicReports
+          top: 5000
+          kind: data.list
+          name: OldLicReports
+          table: LicReports
+          select:
+            - id
+        - as: OldLicReportsRow
+          id: clearLicReports
+          kind: forEach
+          name: ClearLicReports
+          items: Steps.OldLicReports.Output
+          steps:
+            - id: delLicReports
+              kind: data.delete
+              name: DeleteLicReportsRow
+              rowId: OldLicReportsRow.id
+              table: LicReports
+          concurrency: 20
+        - as: Rp
+          id: fillLicReports
+          kind: forEach
+          name: FillLicReports
+          items: Steps.Mod.Output.reports
+          steps:
+            - id: addLicReports
+              kind: data.create
+              name: AddLicReportsRow
+              table: LicReports
+              values:
+                At: DateTimeValue(Rp.at)
+                Kind: Coalesce(Text(Rp.kind), "")
+                Hidden: If(Text(Rp.content.hidden) = "true", "Yes", "No")
+                Reason: Coalesce(Text(Rp.reason), "")
+                Content: Coalesce(Text(Rp.content.text), "")
+                Reports: Value(Text(Rp.reports))
+                ReportId: Rp.id
+                TargetName: Coalesce(Text(Rp.target.name), "")
+                TargetHandle: Coalesce(Text(Rp.target.handle), "")
+                TargetStatus: Coalesce(Text(Rp.target.status), "")
+                ReporterHandle: Coalesce(Text(Rp.reporter.handle), "")
+          concurrency: 10
         - id: oldLicAuditLog
           top: 5000
           kind: data.list
@@ -3648,11 +4228,11 @@ flows:
         onError: fail
     connections:
       - ref: lic
-        connectionId: conn_05b64386ab5d
+        connectionId: conn_ae2231b23254
         connectionName: Licence server
         connector: http
     runRoles: []
-  - id: flow_c3021ca9113d
+  - id: flow_0d90c8bf57c1
     name: Refresh admin data
     description: 'Every 30 minutes: runs "Refresh admin data now".'
     runAs: owner
@@ -3675,7 +4255,7 @@ flows:
         onError: fail
     connections: []
     runRoles: []
-  - id: flow_232822c34a72
+  - id: flow_dfe1c08d020b
     name: Licence server command
     description: Runs one owner command on the licence server (the Admin Centre app's buttons), answers the result or the licence server's error, then refreshes the tables.
     runAs: owner
@@ -3705,6 +4285,10 @@ flows:
           - name: ReservationId
             type: text
           - name: OrderId
+            type: text
+          - name: ReportId
+            type: text
+          - name: Action
             type: text
       steps:
         - id: cmd
@@ -4111,6 +4695,32 @@ flows:
                         - failed
                         - timedOut
               value: delete-order
+            - steps:
+                - id: do_mod_resolve
+                  kind: action
+                  name: Do_mod_resolve
+                  retry:
+                    type: none
+                  action: mod-resolve
+                  inputs:
+                    note: Trigger.Inputs.Note
+                    action: Trigger.Inputs.Action
+                    reportId: Trigger.Inputs.ReportId
+                  connection: lic
+                - id: ok_mod_resolve
+                  body: '{Ok: true, Message: "Done: " & Trigger.Inputs.Action & "."}'
+                  kind: respond
+                  name: Ok_mod_resolve
+                - id: no_mod_resolve
+                  body: '{Ok: false, Message: IfError(Text(ParseJSON(Mid(Steps.Do_mod_resolve.Error, Find("{", Steps.Do_mod_resolve.Error))).error.message), Steps.Do_mod_resolve.Error)}'
+                  kind: respond
+                  name: Failed_mod_resolve
+                  runAfter:
+                    - step: do_mod_resolve
+                      when:
+                        - failed
+                        - timedOut
+              value: mod-resolve
           default:
             - id: unknown
               body: '{Ok: false, Message: "Unknown command: " & Trigger.Inputs.Command}'
@@ -4133,14 +4743,14 @@ flows:
         onError: fail
     connections:
       - ref: lic
-        connectionId: conn_05b64386ab5d
+        connectionId: conn_ae2231b23254
         connectionName: Licence server
         connector: http
     runRoles: []
 approvalPolicies: []
 printTemplates: []
 dashboards:
-  - id: dsh_b542fff6d42f1e05
+  - id: dsh_9f73c620f9acda5e
     name: Licence server
     def:
       range: last30

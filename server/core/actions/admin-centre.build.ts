@@ -54,6 +54,10 @@ export const TABLES: { name: string; displayName: string; description: string; c
   { name: 'LicMessages', displayName: 'Messages', description: 'Contact form messages and other notes from the website.', columns: [
     c('MessageId', 'Message id'), c('Kind', 'Kind'), c('Email', 'Email'), c('Topic', 'Topic'), c('Message', 'Message', 'multiline'), c('Meta', 'Details', 'multiline'), c('CreatedAt', 'Received', 'datetime'),
   ] },
+  { name: 'LicReports', displayName: 'Reports', description: 'The community\'s moderation queue: reports waiting for a decision (one row per report).', columns: [
+    c('ReportId', 'Report id'), c('At', 'Reported', 'datetime'), c('Kind', 'About a'), c('Reason', 'Reason', 'multiline'), c('Content', 'What it says', 'multiline'),
+    c('TargetHandle', 'Whose'), c('TargetName', 'Name'), c('TargetStatus', 'Account'), c('ReporterHandle', 'Reported by'), n('Reports', 'Reporters'), c('Hidden', 'Hidden now'),
+  ] },
   { name: 'LicAuditLog', displayName: 'Audit log', description: 'The licence server\'s audit log: every owner command.', columns: [
     c('At', 'At', 'datetime'), c('Actor', 'By'), c('Command', 'Command'), c('LicenceId', 'Licence'), c('Details', 'Details', 'multiline'),
   ] },
@@ -96,6 +100,11 @@ export const ACTIONS = [
     sample: { orders: [{ order_id: 'o1', email: 'a@example.com', edition: 'hero', licence_id: 'lic_1', amount: '29.99', currency: 'USD', created_at: 1764460800000, refunded_at: null }] } }),
   owner({ id: 'messages', title: 'List messages', description: 'The latest messages.', read: true, inputs: { limit: S('integer') }, body: { cmd: 'messages', limit: '{{limit}}' },
     sample: { messages: [{ id: 'm1', kind: 'contact', email: 'a@example.com', topic: 'help', message: 'Hello', meta: null, created_at: 1764460800000 }] } }),
+  owner({ id: 'mod-queue', title: 'Reports waiting', description: 'The community reports that wait for a decision, oldest first.', read: true, inputs: { limit: S('integer') }, body: { cmd: 'mod-queue', limit: '{{limit}}' },
+    sample: { waiting: 1, reports: [{ id: 'r1', at: '2026-12-02T10:00:00Z', kind: 'post', ref: 'pst_1', reason: 'Spam', state: 'new', resolution: '', reports: 1,
+      reporter: { id: 'acc_1', handle: 'asha_rao', name: 'Asha Rao', status: 'active', createdAt: '2026-11-01T10:00:00Z' }, target: { id: 'acc_2', handle: 'ravi_k', name: 'Ravi Kumar', status: 'active', createdAt: '2026-11-01T10:00:00Z' }, content: { text: 'Buy now', hidden: false } }] } }),
+  owner({ id: 'mod-resolve', title: 'Decide a report', description: 'dismiss, hide, restore, suspend or unsuspend: one decision for every open report about the same thing.', inputs: { reportId: S('string'), action: { type: 'string', enum: ['dismiss', 'hide', 'restore', 'suspend', 'unsuspend'] }, note: S('string') },
+    body: { cmd: 'mod-resolve', id: '{{reportId}}', action: '{{action}}', note: '{{note}}' }, optional: ['note'], sample: { report: 'r1', action: 'hide' } }),
   owner({ id: 'audit', title: 'Audit log', description: 'The latest owner commands.', read: true, inputs: { limit: S('integer') }, body: { cmd: 'audit', limit: '{{limit}}' },
     sample: { audit: [{ at: 1764460800000, admin: 'tok_1', command: 'create', licence_id: 'lic_1', details: '{}' }] } }),
   owner({ id: 'create', title: 'Create a licence', description: 'A new licence and its licence file (it holds an install key).', inputs: { plan: { type: 'string', enum: PLANS }, note: S('string') }, body: { cmd: 'create', plan: '{{plan}}', note: '{{note}}' }, optional: ['note'],
@@ -151,6 +160,7 @@ export function refreshNowFlow(connectionId: string) {
       act('list', 'List', 'list', { limit: '500' }),
       act('res', 'Res', 'reservations', {}),
       act('orders', 'OrderList', 'orders', {}),
+      act('mod', 'Mod', 'mod-queue', { limit: '200' }),
       act('msgs', 'Msgs', 'messages', { limit: '200' }),
       act('audit', 'Audit', 'audit', { limit: '200' }),
       { id: 'rev', name: 'AddUpRevenue', kind: 'forEach', items: `${st}.revenue`, as: 'Cur', steps: [
@@ -178,6 +188,9 @@ export function refreshNowFlow(connectionId: string) {
       fill('LicOrders', 'Steps.OrderList.Output.orders', 'O', { OrderId: 'O.order_id', Email: txt('O.email'), Edition: txt('O.edition'), LicenceId: txt('O.licence_id'), Amount: num('O.amount'), Currency: txt('O.currency'), CreatedAt: ms('O.created_at'), RefundedAt: ms('O.refunded_at') }),
       ...clear('LicMessages'),
       fill('LicMessages', 'Steps.Msgs.Output.messages', 'M', { MessageId: 'M.id', Kind: txt('M.kind'), Email: txt('M.email'), Topic: txt('M.topic'), Message: txt('M.message'), Meta: txt('M.meta'), CreatedAt: ms('M.created_at') }),
+      ...clear('LicReports'),
+      fill('LicReports', 'Steps.Mod.Output.reports', 'Rp', { ReportId: 'Rp.id', At: 'DateTimeValue(Rp.at)', Kind: txt('Rp.kind'), Reason: txt('Rp.reason'), Content: txt('Rp.content.text'),
+        TargetHandle: txt('Rp.target.handle'), TargetName: txt('Rp.target.name'), TargetStatus: txt('Rp.target.status'), ReporterHandle: txt('Rp.reporter.handle'), Reports: num('Rp.reports'), Hidden: 'If(Text(Rp.content.hidden) = "true", "Yes", "No")' }),
       ...clear('LicAuditLog'),
       fill('LicAuditLog', 'Steps.Audit.Output.audit', 'A', { At: ms('A.at'), Actor: txt('A.admin'), Command: txt('A.command'), LicenceId: txt('A.licence_id'), Details: txt('A.details') }),
       { id: 'done', name: 'Done', kind: 'respond', body: `{Ok: true, Message: "Refreshed: " & Text(${num(`${st}.totals.licences`)}) & " licences, " & Text(${num(`${st}.totals.orders`)}) & " orders."}` },
@@ -220,7 +233,7 @@ export function commandFlow(connectionId: string) {
     trigger: { type: 'manual', from: 'any', inputs: [
       { name: 'Command', type: 'text', required: true }, { name: 'LicenceId', type: 'text' }, { name: 'Plan', type: 'text' }, { name: 'Note', type: 'text' },
       { name: 'UpdatesUntil', type: 'date' }, { name: 'NoticeDays', type: 'number' }, { name: 'Message', type: 'text' },
-      { name: 'InstallId', type: 'text' }, { name: 'ReservationId', type: 'text' }, { name: 'OrderId', type: 'text' },
+      { name: 'InstallId', type: 'text' }, { name: 'ReservationId', type: 'text' }, { name: 'OrderId', type: 'text' }, { name: 'ReportId', type: 'text' }, { name: 'Action', type: 'text' },
     ] },
     steps: [
       { id: 'cmd', name: 'Command', kind: 'switch', on: `${I}.Command`, cases: [
@@ -243,6 +256,7 @@ export function commandFlow(connectionId: string) {
         ]),
         commandCase('unreserve', { reservationId: `${I}.ReservationId` }, '"The place is free again."'),
         commandCase('delete-order', { orderId: `${I}.OrderId` }, '"The order " & ' + `${I}.OrderId` + ' & " is deleted."'),
+        commandCase('mod-resolve', { reportId: `${I}.ReportId`, action: `${I}.Action`, note: `${I}.Note` }, '"Done: " & ' + `${I}.Action` + ' & "."'),
       ], default: [{ id: 'unknown', name: 'Unknown', kind: 'respond', body: '{Ok: false, Message: "Unknown command: " & Trigger.Inputs.Command}' }] },
       { id: 'refresh', name: 'RefreshTables', kind: 'callFlow', flow: FLOW_REFRESH_NOW, inputs: {}, runAfter: [{ step: 'cmd', when: ['succeeded', 'failed'] }] },
     ],
@@ -300,13 +314,13 @@ const ask = (title: string, text: string, inputs: string) => `Set(Pending, {Titl
 
 const SCREENS = [
   { name: 'OverviewScreen', label: 'Overview' }, { name: 'LicencesScreen', label: 'Licences' }, { name: 'CreateScreen', label: 'Create licence' },
-  { name: 'PlacesScreen', label: 'Places' }, { name: 'OrdersScreen', label: 'Orders' }, { name: 'MessagesScreen', label: 'Messages' }, { name: 'AuditScreen', label: 'Audit log' },
+  { name: 'PlacesScreen', label: 'Places' }, { name: 'OrdersScreen', label: 'Orders' }, { name: 'MessagesScreen', label: 'Messages' }, { name: 'ReportsScreen', label: 'Reports' }, { name: 'AuditScreen', label: 'Audit log' },
 ]
 
 function chrome(key: string, title: string): Node[] {
   return [
     label(`${key}Title`, 32, 20, 700, `=${q(title)}`, { Height: 40, Size: 26, FontWeight: '=FontWeight.Bold' }),
-    ...SCREENS.map((s, i) => button(`${key}Nav${i}`, 760 + i * 162, 20, 154, s.label, `Navigate(${s.name})`)),
+    ...SCREENS.map((s, i) => button(`${key}Nav${i}`, 760 + i * 142, 20, 136, s.label, `Navigate(${s.name})`)),
     label(`${key}Answer`, 32, 1036, 1400, '=If(IsBlank(Answer), "", If(Answer.Ok, "Done: ", "Not done: ") & Answer.Message)', { Color: '=If(IsBlank(Answer) || Answer.Ok, RGBA(21, 128, 61, 1), RGBA(185, 28, 28, 1))' }),
   ]
 }
@@ -404,6 +418,20 @@ export function adminApp() {
     node('TextArea', 'MsText', { X: 1160, Y: 80, Width: 728, Height: 940, Default: '=If(IsBlank(MessagesTable.Selected), "", MessagesTable.Selected.Email & Char(10) & MessagesTable.Selected.Topic & Char(10) & Char(10) & MessagesTable.Selected.Message & Char(10) & Char(10) & MessagesTable.Selected.Meta)', Rows: 30 }),
   ])
 
+  const decide = (name: string, x: number, text: string, action: string, title: string, about: string) =>
+    button(name, x, 980, 170, text, ask(title, about, `{Command: "mod-resolve", ReportId: ReportsTable.Selected.ReportId, Action: "${action}"}`), { DisplayMode: '=If(IsBlank(ReportsTable.Selected), DisplayMode.Disabled, DisplayMode.Edit)', Y: 980 })
+  const reports = node('Screen', 'ReportsScreen', { Fill: '=RGBA(248, 250, 252, 1)' }, [
+    ...chrome('Rp', 'Reports'),
+    table('ReportsTable', 32, 80, 1100, 880, 'SortByColumns(LicReports, "At", SortOrder.Ascending)', 'At:Reported, Kind:About a, TargetHandle:Whose, Reports:Reporters, Hidden:Hidden now, Reason:Reason'),
+    node('TextArea', 'RpText', { X: 1160, Y: 80, Width: 728, Height: 880, Rows: 28, Default: '=If(IsBlank(ReportsTable.Selected), "Choose a report.", "About a " & ReportsTable.Selected.Kind & " of @" & ReportsTable.Selected.TargetHandle & " (" & ReportsTable.Selected.TargetName & ", account " & ReportsTable.Selected.TargetStatus & ")" & Char(10) & "Reported by @" & ReportsTable.Selected.ReporterHandle & ": " & ReportsTable.Selected.Reason & Char(10) & Char(10) & If(ReportsTable.Selected.Kind = "message", "The message, as the reporter\'s computer opened it (we cannot read messages ourselves):", "What it says:") & Char(10) & ReportsTable.Selected.Content)' }),
+    decide('RpDismiss', 32, 'Dismiss', 'dismiss', '"Dismiss this report?"', '"Nothing is wrong with it. What reports alone had hidden is shown again."'),
+    decide('RpHide', 214, 'Hide it', 'hide', '"Hide this?"', '"A post, a comment or a public template is hidden from everybody but its maker, who is told. An account cannot be hidden: suspend it."'),
+    decide('RpRestore', 396, 'Show it again', 'restore', '"Show this again?"', '"It becomes visible again and its maker is told."'),
+    decide('RpSuspend', 578, 'Suspend account', 'suspend', '"Suspend the account of @" & ReportsTable.Selected.TargetHandle & "?"', '"The person can do nothing in the community and is not found until you lift it. They are told."'),
+    decide('RpUnsuspend', 760, 'Lift suspension', 'unsuspend', '"Lift the suspension of @" & ReportsTable.Selected.TargetHandle & "?"', '"The account works again."'),
+    confirmDialog('Rp'),
+  ])
+
   const audit = node('Screen', 'AuditScreen', { Fill: '=RGBA(248, 250, 252, 1)' }, [
     ...chrome('Au', 'Audit log'),
     table('AuditTable', 32, 80, 1856, 940, 'SortByColumns(LicAuditLog, "At", SortOrder.Descending)', 'At:At, Command:Command, LicenceId:Licence, Actor:By, Details:Details'),
@@ -413,7 +441,7 @@ export function adminApp() {
     formatVersion: 2, name: APP_NAME, width: 1920, height: 1080, scaleMode: 'responsive', theme: { mode: 'light' },
     dataSources: TABLES.map((t) => t.name),
     appProps: { OnStart: '=Set(Answer, Blank()); Set(Pending, Blank())' },
-    screens: [overview, licences, create, places, orders, messages, audit],
+    screens: [overview, licences, create, places, orders, messages, reports, audit],
   }
 }
 
