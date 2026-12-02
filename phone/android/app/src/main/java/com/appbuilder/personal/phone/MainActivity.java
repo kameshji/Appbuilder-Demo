@@ -70,6 +70,8 @@ public class MainActivity extends Activity {
     /** requests to the cloud gateway: on their own thread, so a slow internet never holds up the computer at home */
     private final ExecutorService cloudIo = Executors.newSingleThreadExecutor();
     private Cloud cloud;
+    /** the community away from home: the same gateway, device and key as the cloud (Community) */
+    private Community community;
     /** the update notice (AppUpdate, D91) */
     private AppUpdate updates;
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -83,7 +85,9 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         vault = new Vault(this);
-        cloud = new Cloud(vault, new GatewayHttp(), System::currentTimeMillis);
+        GatewayHttp gatewayHttp = new GatewayHttp();
+        cloud = new Cloud(vault, gatewayHttp, System::currentTimeMillis);
+        community = new Community(cloud, vault, gatewayHttp, System::currentTimeMillis);
         if (BuildConfig.DEBUG) WebView.setWebContentsDebuggingEnabled(true);
         if (vault.paired()) connect();
         else showSetup("");
@@ -381,6 +385,7 @@ public class MainActivity extends Activity {
                 vault.contact(System.currentTimeMillis());
                 ui.post(() -> { if (at == screen) showWeb(origin, pin, r.sessionCookie); });
                 enrolForCloud(origin, pin, r.sessionCookie);
+                enrolForCommunity(origin, pin, r.sessionCookie);
             } catch (Exception e) {
                 // the computer did not answer: start from what this phone kept, when it has it and may
                 String page = startWithoutComputer();
@@ -410,6 +415,23 @@ public class MainActivity extends Activity {
     }
 
     /**
+     * At home, with this phone's session: ask the computer to register this phone at the gateway as a device of its
+     * own, so the community works away from home too. The computer answers only when the person joined the community;
+     * otherwise nothing happens and nothing is kept. The answer carries no key and no secret: the gateway's address,
+     * the ids and the account. Asked again while the account is not here (the answer also brings it anew).
+     */
+    private void enrolForCommunity(String origin, String pin, String cookie) {
+        try {
+            if (cloud.hasDevice() && community.hasAccount()) return;
+            String publicKey = cloud.newPublicKey();
+            PinnedClient.Answer r = PinnedClient.post(origin, pin, "/personal/community/phone", new JSONObject().put("publicKey", publicKey).toString(), cookie);
+            if (r.status == 200) cloud.enrolDevice(r.body);
+        } catch (Exception e) {
+            // tried again at the next start at home
+        }
+    }
+
+    /**
      * The pages' requests for the cloud. A page can only say "I have something" (AppbuilderPhone.cloud(), no
      * arguments); the app then asks the MAIN page for the requests and gives the answers to the main page. Nothing a
      * frame inside a page can call carries an entry or an answer.
@@ -423,9 +445,12 @@ public class MainActivity extends Activity {
                 if (!(v instanceof String) || ((String) v).isEmpty()) return;
                 org.json.JSONArray requests = new org.json.JSONArray((String) v);
                 for (int i = 0; i < requests.length() && i < 50; i++) {
-                    String request = requests.getJSONObject(i).toString();
+                    JSONObject asked = requests.getJSONObject(i);
+                    String request = asked.toString();
+                    // the community away from home goes the same way: asked by the main page only, answered to it only
+                    boolean forCommunity = "community".equals(asked.optString("type"));
                     cloudIo.execute(() -> {
-                        String answer = cloud.handle(request);
+                        String answer = forCommunity ? community.handle(request) : cloud.handle(request);
                         ui.post(() -> {
                             if (at != screen || view != web) return;
                             // the answer is JSON made by the app (JSONObject): a value, never code

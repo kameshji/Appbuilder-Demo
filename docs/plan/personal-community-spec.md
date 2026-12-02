@@ -452,26 +452,34 @@ comes in two parts, and this is the first.
 - Tests: `server/core/community/phone.test.ts` (4), one more block in `server/core/devices/devices.integration.test.ts`,
   check H8 in `scripts/exit-check/personal-p7.mjs` (a second browser at phone size).
 
-### C7 part 2, NOT built: the community on the phone away from home
+### C7 part 2, built on 2 Dec 2026: the community on the phone away from home
 
-What the phone needs to read and answer when it cannot reach the computer. Found while reading the phone app:
+- **A device of its own, in every edition.** At home, the phone app asks the computer to register the phone's own
+  key at the gateway (`POST /personal/community/phone`, `server/core/community/phone.ts`). The computer answers with
+  the gateway's address and the ids: no key, no secret. Removing the phone on the computer removes it at the gateway.
+  The gateway needed no change: a phone its computer added is a device of the same licence, so of the same account,
+  with its own "seen" mark, its own encryption key and its own copy of each conversation key.
+- **The Android app** (`phone/android`): `CommunitySeal.java` is the sealing of `seal.ts` again (ECDH P-256, HKDF,
+  AES-256-GCM, with what Android has, no library); `Community.java` does the calls with the phone's own device key
+  and keeps the box key and the conversation keys in the keystore-sealed store. A channel it has no key for gets a
+  key of its own; a direct message it has no key for stays locked until the computer or the other person opens it.
+- **The pages never see a key.** They ask through the channel that existed for cloud sync (the main page only):
+  a request of type `community` with the same paths and answers as the computer's routes
+  (`src/phone/cloud-bridge.ts`, `src/portal/personal/communityTransport.ts`). One transport: the computer at home,
+  the bridge when the phone cannot reach it.
+- **Away from home works:** the account and notices, messages (direct and channels), tasks (list, give, done or
+  decline), Circles (list, accept, decline, leave), people (find, profile, connect, accept, block), reports. **Waits
+  until home:** the feed, pictures, and everything that stays on the computer anyway.
+- **Both sealings read each other:** `server/core/community/phone-vectors.test.ts` makes values with seal.ts that the
+  Android tests open, and opens what the Android tests sealed.
+- Tests: Android unit tests (`CommunitySealTest` 4, `CommunityTest` 9, with a gateway played in memory),
+  `server/core/cloud/phone-community.php.test.ts` (2, the real PHP gateway), `phone-vectors.test.ts` (2).
 
-1. **A device of its own at the gateway, in every edition.** Today the computer registers a phone at the gateway
-   only for cloud sync (Hero and Super Hero, after consent): `POST /personal/cloud/sync/phone`. The community needs
-   the same registration without the sync key, also in Free. To check first: that `POST /v1/devices` is allowed for
-   every platform plan.
-2. **The sealing in Java** (`Community.java` beside `Cloud.java`): the box key (ECDH P-256, made on the phone, kept
-   in the keystore by `Vault`, signed with the phone's device key), HKDF and AES-256-GCM exactly as
-   `server/core/community/seal.ts`; proven with test vectors made by seal.ts. `Ed25519.java`, `CloudCrypto.java`
-   and `GatewayHttp.java` already sign and send requests.
-3. **The calls:** pulse and events with a ticket, conversations and channel messages (read, send, mark read), tasks
-   (list, set status), Circles (list, accept, decline, leave), profile (read), search, connect and accept. A channel
-   the phone has no key for: it starts a key of its own, as the computer does. A direct message it has no key for
-   stays locked until the computer or the other person opens it.
-4. **The pages never see a key.** They ask through the channel that exists (`src/phone/cloud-bridge.ts`,
-   `AppbuilderPhone.cloud()`, `Cloud.handle`): a new request type `community`. The Community pages get one data
-   source with two ends: the computer's routes at home, the bridge away from home.
-5. **Proof:** JUnit tests against a fake gateway and the seal.ts vectors; the emulator exit check
-   (`scripts/exit-check/personal-p7-android.mjs`, never a real phone).
-Not in the first phone version (plan, section 10): push notifications, making Circles, sharing, the feed away from
-home (it can follow once the calls above work).
+**Not proven yet, and why:** the phone app against a REAL gateway on a device or emulator. The app reaches the
+gateway over https with a certificate from an authority only, and the live gateway is not deployed; a test gateway
+on this computer has no such certificate. So the path is proven in pieces (the Java against a played gateway, the
+gateway against phone devices, the two sealings against each other), not end to end. First thing to do once the
+gateway is deployed: pair an emulator, leave "home", send and read a message.
+**Not in this version:** push notifications (the app learns of new things while it is open), the feed and pictures
+away from home, tasks landing in the phone's own task list while away (they show in Community; they land in Tasks
+on the computer).

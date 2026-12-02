@@ -100,6 +100,26 @@ export async function cloudSend(entry: CloudEntry): Promise<CloudSent> {
   return { ok: false, reason, message: typeof a.message === 'string' ? a.message : 'The cloud cannot be reached now.' }
 }
 
+/* ------------------------------------------------------------------ the community */
+
+/**
+ * The answer to one community request. ok: the app got an answer; `status` and `data` are what the computer's route
+ * of that name answers (for an error status `data` is `{ error: { code, message } }`). Not ok: the app could not ask.
+ */
+export type CommunityAnswer = { ok: true; status: number; data: unknown } | { ok: false; reason: 'offline' | 'not_enrolled' | 'refused'; message: string }
+
+/**
+ * One call of the Community page, made by the app while the computer cannot be reached. `path` is the part after
+ * /personal/community ('' for the view, '/conversations/cnv_x/messages'); the app refuses what only works at home
+ * with status 403.
+ */
+export async function communityRequest(method: 'GET' | 'POST', path: string, query?: Record<string, string>, body?: unknown): Promise<CommunityAnswer> {
+  const a = await ask('community', { method, path, query: query ?? {}, ...(body !== undefined ? { body } : {}) })
+  if (a.ok === true && typeof a.status === 'number') return { ok: true, status: a.status, data: a.data }
+  const reason = a.reason === 'not_enrolled' || a.reason === 'refused' ? a.reason : 'offline'
+  return { ok: false, reason, message: typeof a.message === 'string' ? a.message : 'The cloud cannot be reached now.' }
+}
+
 /* ------------------------------------------------------------------ the computer's answers */
 
 /** answers collected and not yet used, by their number in the phone's mailbox */

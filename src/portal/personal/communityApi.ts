@@ -5,10 +5,11 @@
  * Conversations (package C3) have their shapes and calls here; their rules are in communityChat. Circles (package
  * C4) have their shapes and calls here too; their rules are in circleRules. Working together (package C5: tasks,
  * shared templates, public templates) has its shapes and calls here; its rules are in shareRules. Posts, pictures and
- * reports (package C6) have their shapes and calls here; their rules are in postRules.
+ * reports (package C6) have their shapes and calls here; their rules are in postRules. Every call takes the one way
+ * of communityTransport (package C7: the computer, or the phone app away from home).
  */
 import type { OwnTemplate } from '@/templates/own'
-import { idCall } from '../identityApi'
+import { awayNow, communityCall, AWAY_REFUSED } from './communityTransport'
 import { moderationText, reportBody, type ReportTarget } from './postRules'
 
 /* ------------------------------------------------------------------ shapes */
@@ -121,68 +122,69 @@ export interface Picture { mime: string; data: string }
 
 /* ------------------------------------------------------------------ calls */
 
-const AT = '/personal/community'
+/** every call goes one way (communityTransport): to the computer, or through the phone app away from home. Paths are the part after /personal/community. */
+const AT = ''
 const one = (handle: string) => encodeURIComponent(handle)
 
-export const fetchView = () => idCall<CommunityView>('GET', AT)
-export const joinCommunity = (handle: string, name: string, headline: string) => idCall<CommunityView>('POST', `${AT}/join`, { handle, name, headline })
-export const checkNow = () => idCall<CommunityView>('POST', `${AT}/check`, {})
-export const leaveCommunity = () => idCall<CommunityView>('DELETE', AT)
-export const saveProfile = (p: ProfileInput) => idCall<CommunityView>('POST', `${AT}/profile`, p)
-export const findPeople = (q: string) => idCall<FoundPeople>('GET', `${AT}/people?q=${encodeURIComponent(q)}`)
-export const fetchPerson = (handle: string) => idCall<{ person: Person }>('GET', `${AT}/people/${one(handle)}`)
-export const fetchConnections = () => idCall<ConnectionLists>('GET', `${AT}/connections`)
-export const askToConnect = (handle: string, note: string) => idCall<{ relation: Relation }>('POST', `${AT}/connections`, note ? { handle, note } : { handle })
-export const answerConnection = (what: 'accept' | 'ignore' | 'remove', handle: string) => idCall<{ relation: Relation }>('POST', `${AT}/connections/${what}`, { handle })
-export const fetchBlocked = () => idCall<{ blocked: BlockedPerson[] }>('GET', `${AT}/blocks`)
-export const blockPerson = (handle: string) => idCall<unknown>('POST', `${AT}/blocks`, { handle })
-export const unblockPerson = (handle: string) => idCall<unknown>('POST', `${AT}/blocks/remove`, { handle })
+export const fetchView = () => communityCall<CommunityView>('GET', AT)
+export const joinCommunity = (handle: string, name: string, headline: string) => communityCall<CommunityView>('POST', `${AT}/join`, { handle, name, headline })
+export const checkNow = () => communityCall<CommunityView>('POST', `${AT}/check`, {})
+export const leaveCommunity = () => communityCall<CommunityView>('DELETE', AT)
+export const saveProfile = (p: ProfileInput) => communityCall<CommunityView>('POST', `${AT}/profile`, p)
+export const findPeople = (q: string) => communityCall<FoundPeople>('GET', `${AT}/people?q=${encodeURIComponent(q)}`)
+export const fetchPerson = (handle: string) => communityCall<{ person: Person }>('GET', `${AT}/people/${one(handle)}`)
+export const fetchConnections = () => communityCall<ConnectionLists>('GET', `${AT}/connections`)
+export const askToConnect = (handle: string, note: string) => communityCall<{ relation: Relation }>('POST', `${AT}/connections`, note ? { handle, note } : { handle })
+export const answerConnection = (what: 'accept' | 'ignore' | 'remove', handle: string) => communityCall<{ relation: Relation }>('POST', `${AT}/connections/${what}`, { handle })
+export const fetchBlocked = () => communityCall<{ blocked: BlockedPerson[] }>('GET', `${AT}/blocks`)
+export const blockPerson = (handle: string) => communityCall<unknown>('POST', `${AT}/blocks`, { handle })
+export const unblockPerson = (handle: string) => communityCall<unknown>('POST', `${AT}/blocks/remove`, { handle })
 
 const talk = (id: string) => `${AT}/conversations/${encodeURIComponent(id)}`
-export const fetchConversations = () => idCall<{ conversations: ListedConversation[] }>('GET', `${AT}/conversations`)
-export const openConversation = (handle: string) => idCall<{ conversation: OpenConversation }>('POST', `${AT}/conversations`, { handle })
+export const fetchConversations = () => communityCall<{ conversations: ListedConversation[] }>('GET', `${AT}/conversations`)
+export const openConversation = (handle: string) => communityCall<{ conversation: OpenConversation }>('POST', `${AT}/conversations`, { handle })
 /** `after`: what came since that message (oldest first); `before`: the page of history in front of that message */
-export const fetchMessages = (id: string, from: { after: number } | { before: number }) => idCall<MessagePage>('GET', `${talk(id)}/messages?${'after' in from ? `after=${from.after}` : `before=${from.before}`}`)
+export const fetchMessages = (id: string, from: { after: number } | { before: number }) => communityCall<MessagePage>('GET', `${talk(id)}/messages?${'after' in from ? `after=${from.after}` : `before=${from.before}`}`)
 /** `clientId` is made once per message and sent again unchanged when a send is tried again, so it never doubles */
-export const sendMessage = (id: string, text: string, clientId: string) => idCall<{ seq: number; at: string; clientId: string }>('POST', `${talk(id)}/messages`, { text, clientId })
-export const markRead = (id: string, upTo: number) => idCall<unknown>('POST', `${talk(id)}/read`, { upTo })
-export const deleteMessage = (id: string, seq: number) => idCall<unknown>('POST', `${talk(id)}/messages/${seq}/delete`, {})
+export const sendMessage = (id: string, text: string, clientId: string) => communityCall<{ seq: number; at: string; clientId: string }>('POST', `${talk(id)}/messages`, { text, clientId })
+export const markRead = (id: string, upTo: number) => communityCall<unknown>('POST', `${talk(id)}/read`, { upTo })
+export const deleteMessage = (id: string, seq: number) => communityCall<unknown>('POST', `${talk(id)}/messages/${seq}/delete`, {})
 
 
-export const giveTask = (id: string, task: { assignee: string; title: string; details?: string; due?: string }) => idCall<{ seq: number; at: string; clientId: string }>('POST', `${talk(id)}/tasks`, task)
-export const setTaskStatus = (id: string, seq: number, status: TaskStatus) => idCall<{ status: TaskStatus; updatedAt: string }>('POST', `${talk(id)}/messages/${seq}/status`, { status })
+export const giveTask = (id: string, task: { assignee: string; title: string; details?: string; due?: string }) => communityCall<{ seq: number; at: string; clientId: string }>('POST', `${talk(id)}/tasks`, task)
+export const setTaskStatus = (id: string, seq: number, status: TaskStatus) => communityCall<{ status: TaskStatus; updatedAt: string }>('POST', `${talk(id)}/messages/${seq}/status`, { status })
 /** for me and from me; asking also keeps my own Tasks in step */
-export const fetchTasks = () => idCall<{ tasks: SharedTask[] }>('GET', `${AT}/tasks`)
-export const shareTemplate = (id: string, templateId: string) => idCall<{ seq: number; at: string; package: string }>('POST', `${talk(id)}/assets`, { templateId })
+export const fetchTasks = () => communityCall<{ tasks: SharedTask[] }>('GET', `${AT}/tasks`)
+export const shareTemplate = (id: string, templateId: string) => communityCall<{ seq: number; at: string; package: string }>('POST', `${talk(id)}/assets`, { templateId })
 /** what somebody shared becomes one of my templates */
-export const takeShared = (id: string, seq: number) => idCall<{ template: OwnTemplate }>('POST', `${talk(id)}/messages/${seq}/take`, {})
-export const fetchSharing = () => idCall<Sharing>('GET', `${AT}/sharing`)
-export const findListings = (q: string) => idCall<{ listings: Listing[] }>('GET', `${AT}/listings?q=${encodeURIComponent(q)}`)
-export const listingsOf = (handle: string) => idCall<{ listings: Listing[] }>('GET', `${AT}/listings?of=${one(handle)}`)
+export const takeShared = (id: string, seq: number) => communityCall<{ template: OwnTemplate }>('POST', `${talk(id)}/messages/${seq}/take`, {})
+export const fetchSharing = () => communityCall<Sharing>('GET', `${AT}/sharing`)
+export const findListings = (q: string) => communityCall<{ listings: Listing[] }>('GET', `${AT}/listings?q=${encodeURIComponent(q)}`)
+export const listingsOf = (handle: string) => communityCall<{ listings: Listing[] }>('GET', `${AT}/listings?of=${one(handle)}`)
 const listing = (id: string) => `${AT}/listings/${encodeURIComponent(id)}`
-export const makePublic = (templateId: string, summary?: string) => idCall<{ listing: MyListing }>('POST', `${AT}/listings`, summary ? { templateId, summary } : { templateId })
+export const makePublic = (templateId: string, summary?: string) => communityCall<{ listing: MyListing }>('POST', `${AT}/listings`, summary ? { templateId, summary } : { templateId })
 /** `templateId`: the package is sent again from the template as it is now */
-export const updateListing = (id: string, change: { summary?: string; templateId?: string }) => idCall<{ listing: MyListing }>('POST', `${listing(id)}/update`, change)
-export const takeDownListing = (id: string) => idCall<{ ok: true }>('POST', `${listing(id)}/delete`, {})
-export const installListing = (id: string) => idCall<{ template: OwnTemplate }>('POST', `${listing(id)}/install`, {})
+export const updateListing = (id: string, change: { summary?: string; templateId?: string }) => communityCall<{ listing: MyListing }>('POST', `${listing(id)}/update`, change)
+export const takeDownListing = (id: string) => communityCall<{ ok: true }>('POST', `${listing(id)}/delete`, {})
+export const installListing = (id: string) => communityCall<{ template: OwnTemplate }>('POST', `${listing(id)}/install`, {})
 
 const before = (stamp?: number) => (stamp === undefined ? '' : `before=${stamp}`)
 const post = (id: string) => `${AT}/posts/${encodeURIComponent(id)}`
 export const fetchFeed = (scope: FeedScope, stamp?: number) => {
   const q = [scope === 'public' ? 'scope=public' : '', before(stamp)].filter(Boolean).join('&')
-  return idCall<PostPage>('GET', `${AT}/feed${q ? `?${q}` : ''}`)
+  return communityCall<PostPage>('GET', `${AT}/feed${q ? `?${q}` : ''}`)
 }
-export const fetchPostsOf = (handle: string, stamp?: number) => idCall<PostPage>('GET', `${AT}/posts?of=${one(handle)}${stamp === undefined ? '' : `&${before(stamp)}`}`)
-export const sendPost = (p: PostInput) => idCall<{ post: Post }>('POST', `${AT}/posts`, p)
-export const fetchPost = (id: string) => idCall<{ post: Post; comments: PostComment[] }>('GET', post(id))
-export const likePost = (id: string, like: boolean) => idCall<{ likes: number; liked: boolean }>('POST', `${post(id)}/${like ? 'like' : 'unlike'}`, {})
-export const sendComment = (id: string, body: string) => idCall<{ comment: PostComment }>('POST', `${post(id)}/comments`, { body })
-export const deletePost = (id: string) => idCall<unknown>('POST', `${post(id)}/delete`, {})
-export const deleteComment = (id: string) => idCall<unknown>('POST', `${AT}/comments/${encodeURIComponent(id)}/delete`, {})
+export const fetchPostsOf = (handle: string, stamp?: number) => communityCall<PostPage>('GET', `${AT}/posts?of=${one(handle)}${stamp === undefined ? '' : `&${before(stamp)}`}`)
+export const sendPost = (p: PostInput) => communityCall<{ post: Post }>('POST', `${AT}/posts`, p)
+export const fetchPost = (id: string) => communityCall<{ post: Post; comments: PostComment[] }>('GET', post(id))
+export const likePost = (id: string, like: boolean) => communityCall<{ likes: number; liked: boolean }>('POST', `${post(id)}/${like ? 'like' : 'unlike'}`, {})
+export const sendComment = (id: string, body: string) => communityCall<{ comment: PostComment }>('POST', `${post(id)}/comments`, { body })
+export const deletePost = (id: string) => communityCall<unknown>('POST', `${post(id)}/delete`, {})
+export const deleteComment = (id: string) => communityCall<unknown>('POST', `${AT}/comments/${encodeURIComponent(id)}/delete`, {})
 /** `image`: the new photo as base64, or null to remove it */
-export const savePhoto = (image: string | null) => idCall<{ photo: string | null }>('POST', `${AT}/photo`, { image })
+export const savePhoto = (image: string | null) => communityCall<{ photo: string | null }>('POST', `${AT}/photo`, { image })
 /** `hidden`: with this report the thing is hidden for everybody */
-export const sendReport = (target: ReportTarget, reason: string) => idCall<{ ok: true; hidden?: boolean }>('POST', `${AT}/reports`, reportBody(target, reason))
+export const sendReport = (target: ReportTarget, reason: string) => communityCall<{ ok: true; hidden?: boolean }>('POST', `${AT}/reports`, reportBody(target, reason))
 
 const PICTURES_KEPT = 150
 const pictures = new Map<string, Promise<Picture>>()
@@ -190,7 +192,9 @@ const pictures = new Map<string, Promise<Picture>>()
 export function fetchPicture(id: string): Promise<Picture> {
   const have = pictures.get(id)
   if (have) return have
-  const asked = idCall<Picture>('GET', `${AT}/pictures/${encodeURIComponent(id)}`)
+  // away from home pictures are not fetched (the screens show initials); nothing is asked and nothing is kept
+  if (awayNow()) return Promise.reject(new Error(AWAY_REFUSED))
+  const asked = communityCall<Picture>('GET', `${AT}/pictures/${encodeURIComponent(id)}`)
   if (pictures.size >= PICTURES_KEPT) pictures.delete(pictures.keys().next().value as string)
   pictures.set(id, asked)
   asked.catch(() => { if (pictures.get(id) === asked) pictures.delete(id) })
@@ -198,21 +202,21 @@ export function fetchPicture(id: string): Promise<Picture> {
 }
 
 const circle = (id: string) => `${AT}/circles/${encodeURIComponent(id)}`
-export const fetchCircles = () => idCall<CircleLists>('GET', `${AT}/circles`)
+export const fetchCircles = () => communityCall<CircleLists>('GET', `${AT}/circles`)
 /** listed Circles only */
-export const findCircles = (q: string) => idCall<{ circles: FoundCircle[] }>('GET', `${AT}/circles?q=${encodeURIComponent(q)}`)
-export const makeCircle = (c: CircleInput) => idCall<{ circle: CircleFull }>('POST', `${AT}/circles`, c)
-export const fetchCircle = (id: string) => idCall<{ circle: CircleFull | CircleBrief }>('GET', circle(id))
-export const saveCircle = (id: string, c: Partial<CircleInput>) => idCall<{ circle: CircleFull }>('POST', circle(id), c)
+export const findCircles = (q: string) => communityCall<{ circles: FoundCircle[] }>('GET', `${AT}/circles?q=${encodeURIComponent(q)}`)
+export const makeCircle = (c: CircleInput) => communityCall<{ circle: CircleFull }>('POST', `${AT}/circles`, c)
+export const fetchCircle = (id: string) => communityCall<{ circle: CircleFull | CircleBrief }>('GET', circle(id))
+export const saveCircle = (id: string, c: Partial<CircleInput>) => communityCall<{ circle: CircleFull }>('POST', circle(id), c)
 /** by the person: 'decline' also takes back their own request to join */
-export const answerCircle = (id: string, what: 'decline' | 'request' | 'leave' | 'delete') => idCall<{ ok: true }>('POST', `${circle(id)}/${what}`, {})
-export const acceptCircle = (id: string) => idCall<{ circle: CircleFull }>('POST', `${circle(id)}/accept`, {})
+export const answerCircle = (id: string, what: 'decline' | 'request' | 'leave' | 'delete') => communityCall<{ ok: true }>('POST', `${circle(id)}/${what}`, {})
+export const acceptCircle = (id: string) => communityCall<{ circle: CircleFull }>('POST', `${circle(id)}/accept`, {})
 /** about one person; 'reject' also cancels an invitation, 'owner' hands the Circle over */
 export type CirclePersonCall = 'invite' | 'approve' | 'reject' | 'remove' | 'ban' | 'unban' | 'owner'
-export const circlePerson = (id: string, what: CirclePersonCall, handle: string) => idCall<{ circle: CircleFull }>('POST', `${circle(id)}/${what}`, { handle })
-export const circleRole = (id: string, handle: string, role: 'admin' | 'member') => idCall<{ circle: CircleFull }>('POST', `${circle(id)}/role`, { handle, role })
-export const addChannel = (id: string, name: string, post: CircleChannel['post']) => idCall<{ circle: CircleFull }>('POST', `${circle(id)}/channels`, { name, post })
-export const saveChannel = (id: string, channelId: string, c: { name?: string; post?: CircleChannel['post']; archived?: boolean }) => idCall<{ circle: CircleFull }>('POST', `${circle(id)}/channels/${encodeURIComponent(channelId)}`, c)
+export const circlePerson = (id: string, what: CirclePersonCall, handle: string) => communityCall<{ circle: CircleFull }>('POST', `${circle(id)}/${what}`, { handle })
+export const circleRole = (id: string, handle: string, role: 'admin' | 'member') => communityCall<{ circle: CircleFull }>('POST', `${circle(id)}/role`, { handle, role })
+export const addChannel = (id: string, name: string, post: CircleChannel['post']) => communityCall<{ circle: CircleFull }>('POST', `${circle(id)}/channels`, { name, post })
+export const saveChannel = (id: string, channelId: string, c: { name?: string; post?: CircleChannel['post']; archived?: boolean }) => communityCall<{ circle: CircleFull }>('POST', `${circle(id)}/channels/${encodeURIComponent(channelId)}`, c)
 
 /* ------------------------------------------------------------------ joining */
 

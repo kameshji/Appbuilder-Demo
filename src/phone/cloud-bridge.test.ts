@@ -3,7 +3,7 @@
  * went to the cloud (offline/outbox.ts "parked"). The app is played by this test.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cloudAvailable, cloudEnrolled, cloudOutcomeFor, cloudSend, resetCloudBridge, type CloudOutcome } from './cloud-bridge'
+import { cloudAvailable, cloudEnrolled, cloudOutcomeFor, cloudSend, communityRequest, resetCloudBridge, type CloudOutcome } from './cloud-bridge'
 import { MemoryKV } from './offline/kv'
 import { codecFor, toBase64Url } from './offline/codec'
 import { Outbox, type SendRequest, type SendResult } from './offline/outbox'
@@ -146,5 +146,43 @@ describe('the outbox with items in the cloud', () => {
     await o.flush()
     expect(sends).toEqual(['b'])
     expect(o.list()[0]).toMatchObject({ status: 'waiting', cloud: true, rev: 1 })
+  })
+})
+
+describe('a call of the Community page through the phone app', () => {
+  it('is not available in a plain browser', async () => {
+    expect(await communityRequest('GET', '')).toMatchObject({ ok: false, reason: 'offline' })
+  })
+
+  it('queues the request with its id, method, path, query and body, and hands back the status and the data', async () => {
+    const seen = fakeApp((r) => (r.method === 'GET' ? { ok: true, status: 200, data: { messages: [], more: false } } : { ok: true, status: 201, data: { seq: 7 } }))
+    expect(await communityRequest('GET', '/conversations/cnv_x/messages', { after: '3' })).toEqual({ ok: true, status: 200, data: { messages: [], more: false } })
+    expect(await communityRequest('POST', '/conversations/cnv_x/messages', undefined, { text: 'hello', clientId: 'c1' })).toEqual({ ok: true, status: 201, data: { seq: 7 } })
+    expect(seen[0]).toMatchObject({ type: 'community', method: 'GET', path: '/conversations/cnv_x/messages', query: { after: '3' } })
+    expect(typeof seen[0].id).toBe('string')
+    expect('body' in seen[0]).toBe(false)
+    expect(seen[1]).toMatchObject({ type: 'community', method: 'POST', path: '/conversations/cnv_x/messages', query: {}, body: { text: 'hello', clientId: 'c1' } })
+    expect(seen[1].id).not.toBe(seen[0].id)
+  })
+
+  it('hands an error status over as the computer answers it', async () => {
+    fakeApp(() => ({ ok: true, status: 403, data: { error: { code: 'denied', message: 'This works when the phone reaches your computer.' } } }))
+    expect(await communityRequest('GET', '/feed')).toEqual({ ok: true, status: 403, data: { error: { code: 'denied', message: 'This works when the phone reaches your computer.' } } })
+  })
+
+  it('says why the app could not ask, and counts an answer without a status as no answer', async () => {
+    fakeApp((r) => (r.path === '/tasks' ? { ok: false, reason: 'not_enrolled', message: 'Set up cloud sync on the computer.' } : r.path === '/circles' ? { ok: false, reason: 'something new' } : { ok: true }))
+    expect(await communityRequest('GET', '/tasks')).toEqual({ ok: false, reason: 'not_enrolled', message: 'Set up cloud sync on the computer.' })
+    expect(await communityRequest('GET', '/circles')).toEqual({ ok: false, reason: 'offline', message: 'The cloud cannot be reached now.' })
+    expect(await communityRequest('GET', '')).toMatchObject({ ok: false, reason: 'offline' })
+  })
+
+  it('gives up when the app does not answer in time, and takes the request back', async () => {
+    vi.useFakeTimers()
+    win.AppbuilderPhone = { cloud() {} }
+    const asked = communityRequest('GET', '')
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(await asked).toEqual({ ok: false, reason: 'offline', message: 'The cloud did not answer.' })
+    expect(win.__appbuilderCloudOut?.()).toBe('')
   })
 })

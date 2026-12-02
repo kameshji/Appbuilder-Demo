@@ -21,7 +21,7 @@ import {
   type FeedScope, type MyListing, type Post, type PostComment, type PostPage, type Visibility,
 } from './communityApi'
 import { ADD_ON_COMPUTER, offered } from './phoneRules'
-import { useOnPhone } from './useOnPhone'
+import { useAwayFromHome, useOnPhone } from './useOnPhone'
 import { COMMENT_MAX, POST_LINK_MAX, POST_MAX, POST_PICTURE_SIDE, addPage, agoText, commentProblem, commentsLabel, isHttpsLink, lastStamp, likeLabel, postProblem, type ReportTarget } from './postRules'
 import { assetKindLabel } from './shareRules'
 
@@ -292,6 +292,8 @@ export function PostList({ load, stamp = 0, empty, heading, quiet = false, skip,
 /** the posts of one person, on their profile; nothing is drawn when they show none */
 export function PersonPosts({ handle, onOpenPerson }: { handle: string; onOpenPerson(handle: string): void }) {
   const load = useCallback((before?: number) => fetchPostsOf(handle, before), [handle])
+  // away from home posts are not read
+  if (useAwayFromHome()) return null
   return <PostList load={load} quiet empty={null} className="mt-5" heading={<h3 className="mb-1.5 text-xs font-medium text-muted-foreground" data-testid="community-person-posts">Posts</h3>} onOpenPerson={onOpenPerson} />
 }
 
@@ -382,6 +384,8 @@ export function FeedTab({ focus, onOpenPerson }: { focus: string | null; onOpenP
   const [pinned, setPinned] = useState<Post | null>(null)
   const load = useCallback((before?: number) => fetchFeed(scope, before), [scope])
   const reporting = useReport()
+  // away from home nothing is posted (the tab itself is not offered then either)
+  const away = useAwayFromHome()
 
   useEffect(() => {
     setPinned(null)
@@ -393,7 +397,7 @@ export function FeedTab({ focus, onOpenPerson }: { focus: string | null; onOpenP
 
   return (
     <div data-testid="community-feed">
-      <Composer onPosted={() => { toast('Posted.', 'success'); setStamp((s) => s + 1) }} />
+      {!away && <Composer onPosted={() => { toast('Posted.', 'success'); setStamp((s) => s + 1) }} />}
       {pinned && (
         <section className="mb-4" data-testid="post-focus">
           <h2 className="mb-2 text-sm font-semibold">Your post</h2>

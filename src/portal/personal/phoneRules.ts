@@ -10,14 +10,15 @@ export type CommunityTab = (typeof COMMUNITY_TABS)[number]
 /** the tabs of a phone, in its own order: answering first; no Public templates */
 export const PHONE_TABS = ['messages', 'circles', 'tasks', 'feed', 'people', 'connections', 'notices', 'profile'] as const satisfies readonly CommunityTab[]
 
-export const communityTabs = (onPhone: boolean): readonly CommunityTab[] => (onPhone ? PHONE_TABS : COMMUNITY_TABS)
+/** `away`: the phone cannot reach the computer; the feed waits until it is home */
+export const communityTabs = (onPhone: boolean, away = false): readonly CommunityTab[] => (onPhone ? (away ? PHONE_TABS.filter((t) => t !== 'feed') : PHONE_TABS) : COMMUNITY_TABS)
 /** the tabs of a phone out of any list of tabs, in the phone's order */
 export const phoneTabs = <T extends string>(tabs: readonly T[]): T[] => (PHONE_TABS as readonly string[]).filter((t) => (tabs as readonly string[]).includes(t)) as T[]
 /** the tab the page opens with */
 export const firstTab = (onPhone: boolean): CommunityTab => (onPhone ? 'messages' : 'feed')
 /** the tab a value names; one this session does not have gives `fallback`, or the first tab */
-export function asTab(value: string, onPhone: boolean, fallback?: CommunityTab): CommunityTab {
-  const tabs = communityTabs(onPhone)
+export function asTab(value: string, onPhone: boolean, fallback?: CommunityTab, away = false): CommunityTab {
+  const tabs = communityTabs(onPhone, away)
   return tabs.find((t) => t === value) ?? (fallback && tabs.includes(fallback) ? fallback : firstTab(onPhone))
 }
 

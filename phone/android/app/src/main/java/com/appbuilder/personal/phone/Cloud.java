@@ -78,10 +78,69 @@ final class Cloud {
         pendingSeed = null;
     }
 
-    /** at home, before asking the computer to enrol this phone: a new key for the gateway; returns its public half */
+    /**
+     * At home, before asking the computer to enrol this phone: this phone's key for the gateway; returns its public
+     * half. The key it has already is kept (a phone that uses the community and is set up for cloud sync later stays
+     * the same device at the gateway); a new one is made only when there is none.
+     */
     String newPublicKey() {
-        pendingSeed = CloudCrypto.random(32);
+        byte[] have = seed();
+        pendingSeed = have != null ? have : CloudCrypto.random(32);
         return CloudCrypto.b64u(Ed25519.publicKey(pendingSeed));
+    }
+
+    /* ------------------------------------------------------------------ what the community uses (Community.java) */
+
+    /** this phone is a device of the gateway: address, id and key are here. The sync key is NOT needed for this. */
+    boolean hasDevice() {
+        return gatewayAddress(store.get("cloud.gateway")) && !store.get("cloud.device").isEmpty() && seed() != null;
+    }
+
+    /** this phone's id at the gateway; "" when it is no device */
+    String device() {
+        return store.get("cloud.device");
+    }
+
+    /** this phone says with its device key: this box key is mine (CommunitySeal) */
+    String signBoxKey(String boxPublicKey) {
+        return CommunitySeal.signBoxKey(seed(), boxPublicKey);
+    }
+
+    /**
+     * The computer's answer to POST /personal/community/phone (over the pinned connection at home):
+     * { gateway, device, computer, account: { id, handle, name } }. The phone becomes a device of the gateway for the
+     * community; nothing of cloud sync is made, needed or changed by it. false: not usable.
+     */
+    boolean enrolDevice(String answerJson) {
+        try {
+            if (pendingSeed == null) return false;
+            JSONObject o = new JSONObject(answerJson);
+            String gateway = o.optString("gateway");
+            String device = o.optString("device");
+            JSONObject account = o.optJSONObject("account");
+            if (!gatewayAddress(gateway) || account == null) return false;
+            // the computer must have registered the key made here, and no other
+            if (!device.equals(CloudCrypto.deviceId(CloudCrypto.b64u(Ed25519.publicKey(pendingSeed)))) || device.equals(o.optString("computer"))) return false;
+            String id = account.isNull("id") ? "" : account.optString("id");
+            String handle = account.optString("handle");
+            if (id.isEmpty() || id.length() > 80 || !handle.matches("[a-z][a-z0-9_]{2,29}")) return false;
+            // cloud sync is set up with another gateway: that stays as it is, and the community waits
+            if (enrolled() && !gateway.equals(store.get("cloud.gateway"))) return false;
+            store.put("cloud.gateway", gateway);
+            store.put("cloud.device", device);
+            if (!CloudCrypto.b64u(pendingSeed).equals(store.secret("cloud.seed"))) store.putSecret("cloud.seed", CloudCrypto.b64u(pendingSeed));
+            String name = account.isNull("name") ? "" : account.optString("name");
+            store.put("community.account", new JSONObject().put("id", id).put("handle", handle).put("name", name).toString());
+            pendingSeed = null;
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /** a read with a ticket: no signature (the ticket says which device and account, and only reads) */
+    Answer read(String ticket, String uri) throws Exception {
+        return http.call("GET", store.get("cloud.gateway") + uri, new String[] { "X-Ab-Ticket", ticket }, new byte[0]);
     }
 
     /** an https address and nothing else: no login, no path, no query */
@@ -129,7 +188,8 @@ final class Cloud {
         }
     }
 
-    private Answer call(String method, String uri, String json) throws Exception {
+    /** one request signed with this phone's device key; json null: no body */
+    Answer call(String method, String uri, String json) throws Exception {
         byte[] body = json == null ? new byte[0] : json.getBytes(StandardCharsets.UTF_8);
         String gateway = store.get("cloud.gateway");
         String[] s = CloudCrypto.signRequest(seed(), gateway, method, uri, body, clock.now());

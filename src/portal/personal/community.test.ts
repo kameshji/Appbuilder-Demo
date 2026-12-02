@@ -1,4 +1,8 @@
 import { describe, expect, it } from 'vitest'
+import { PlatformError } from '@/platform'
+import type { CommunityAnswer } from '@/phone/cloud-bridge'
+import { asTab, communityTabs } from './phoneRules'
+import { AWAY_LINE, AWAY_OFFLINE, AWAY_REFUSED, bridgeResult, communityRoute, isAway, isNetworkFailure, makeCommunityCall, splitPath, type Situation } from './communityTransport'
 import {
   HANDLE_RE, circleEvent, connectionEvent, dayText, eventOpensConnections, eventText, handleFromName, isWebLink, joinProblem, linksProblem, messageEvent, newestCircleEvent, newestConnectionEvent,
   newestMessageEvent, newestTaskEvent, taskEvent, parseLinks, parseSkills, partingWords, profileProblem, relationAction, searchProblem, skillsProblem, tidyHandle,
@@ -745,5 +749,119 @@ describe('the Community page on a paired phone', () => {
     const { ADD_ON_COMPUTER, JOIN_ON_COMPUTER } = await import('./phoneRules')
     expect(JOIN_ON_COMPUTER).toBe('Join the community on your computer first. Then your messages, tasks and Circles show up here.')
     expect(ADD_ON_COMPUTER).toBe('Add it on the computer.')
+  })
+})
+
+describe('the way a community call takes (the computer, or the phone app away from home)', () => {
+  const home: Situation = { onPhone: true, reachable: true, bridge: true }
+  const away: Situation = { onPhone: true, reachable: false, bridge: true }
+  const netDown = () => new PlatformError('unavailable', 'The server cannot be reached.')
+  /** a transport whose parts are played here; `log` is what was asked of whom */
+  function transport(s: Situation, computer: () => Promise<unknown>, answer: CommunityAnswer = { ok: true, status: 200, data: { via: 'app' } }) {
+    const log: unknown[][] = []
+    let unreachable = 0
+    const call = makeCommunityCall({
+      situation: () => s,
+      computer: (method, path, body) => { log.push(['computer', method, path, body]); return computer() },
+      bridge: (method, path, query, body) => { log.push(['app', method, path, query, body]); return Promise.resolve(answer) },
+      noteUnreachable: () => { unreachable++ },
+    })
+    return { call, log, unreachable: () => unreachable }
+  }
+
+  it('goes through the app only on a phone that cannot reach the computer and has the app around it', () => {
+    expect(communityRoute(away)).toBe('bridge')
+    expect(communityRoute(home)).toBe('computer')
+    expect(communityRoute({ onPhone: false, reachable: false, bridge: true })).toBe('computer')
+    expect(communityRoute({ onPhone: true, reachable: false, bridge: false })).toBe('computer')
+    expect(communityRoute({ onPhone: false, reachable: true, bridge: false })).toBe('computer')
+    expect(isAway(away)).toBe(true)
+    expect(isAway(home)).toBe(false)
+  })
+
+  it('takes a path apart into the path and its query', () => {
+    expect(splitPath('')).toEqual({ path: '', query: {} })
+    expect(splitPath('/conversations/cnv_x/messages?after=12')).toEqual({ path: '/conversations/cnv_x/messages', query: { after: '12' } })
+    expect(splitPath('/people?q=asha%20rao')).toEqual({ path: '/people', query: { q: 'asha rao' } })
+    expect(splitPath('/feed?scope=public&before=5')).toEqual({ path: '/feed', query: { scope: 'public', before: '5' } })
+  })
+
+  it('turns the answer of the app into the same result or the same kind of error', () => {
+    expect(bridgeResult({ ok: true, status: 200, data: { tasks: [] } })).toEqual({ tasks: [] })
+    expect(bridgeResult({ ok: true, status: 201, data: { seq: 3 } })).toEqual({ seq: 3 })
+    const failed = (a: CommunityAnswer): PlatformError => { try { bridgeResult(a) } catch (e) { return e as PlatformError } throw new Error('no error') }
+    const refused = failed({ ok: true, status: 403, data: { error: { code: 'denied', message: AWAY_REFUSED } } })
+    expect(refused).toBeInstanceOf(PlatformError)
+    expect([refused.code, refused.message]).toEqual(['denied', 'This works when the phone reaches your computer.'])
+    expect(failed({ ok: true, status: 403, data: { error: { code: 'community_not_joined', message: 'Join first.' } } }).code).toBe('community_not_joined')
+    expect(failed({ ok: true, status: 400, data: { error: { code: 'invalid', message: 'Type a title.', field: 'title' } } })).toMatchObject({ code: 'invalid', message: 'Type a title.', field: 'title' })
+    const bare = failed({ ok: true, status: 404, data: null })
+    expect([bare.code, bare.message]).toEqual(['not-found', 'The server answered 404'])
+    expect(failed({ ok: true, status: 500, data: 'text' }).code).toBe('storage')
+    const offline = failed({ ok: false, reason: 'offline', message: 'The cloud did not answer.' })
+    expect([offline.code, offline.message]).toEqual(['unavailable', 'No connection. Try again when the phone is online.'])
+    expect(failed({ ok: false, reason: 'not_enrolled', message: 'Set up cloud sync on the computer.' }).message).toBe('Set up cloud sync on the computer.')
+    expect(failed({ ok: false, reason: 'refused', message: 'Too large.' })).toMatchObject({ code: 'denied', message: 'Too large.' })
+  })
+
+  it('tells a computer that gave no answer from one that answered with an error', () => {
+    expect(isNetworkFailure(netDown())).toBe(true)
+    expect(isNetworkFailure(new PlatformError('unavailable', 'The community cannot be reached now.'))).toBe(false)
+    expect(isNetworkFailure(new PlatformError('denied', 'No.'))).toBe(false)
+    expect(isNetworkFailure(new Error('The server cannot be reached.'))).toBe(false)
+  })
+
+  it('asks the computer at home and on the computer, and hands its errors on unchanged', async () => {
+    const t = transport(home, () => Promise.resolve({ via: 'computer' }))
+    expect(await t.call('GET', '/people?q=asha')).toEqual({ via: 'computer' })
+    expect(t.log).toEqual([['computer', 'GET', '/people?q=asha', undefined]])
+    const denied = new PlatformError('denied', 'No.')
+    const t2 = transport(home, () => Promise.reject(denied))
+    await expect(t2.call('POST', '/check', {})).rejects.toBe(denied)
+    expect(t2.log.length).toBe(1)
+    // the computer itself, and a phone without the app: a network failure stays what it is
+    for (const s of [{ onPhone: false, reachable: true, bridge: true }, { onPhone: true, reachable: true, bridge: false }, { onPhone: true, reachable: false, bridge: false }]) {
+      const t3 = transport(s, () => Promise.reject(netDown()))
+      await expect(t3.call('GET', '')).rejects.toMatchObject({ code: 'unavailable', message: 'The server cannot be reached.' })
+      expect(t3.log.map((l) => l[0])).toEqual(['computer'])
+      expect(t3.unreachable()).toBe(0)
+    }
+  })
+
+  it('asks the app away from home: the path, the query and the body, and nothing of the computer', async () => {
+    const t = transport(away, () => Promise.reject(new Error('not asked')))
+    expect(await t.call('GET', '/conversations/cnv_x/messages?after=4')).toEqual({ via: 'app' })
+    expect(await t.call('POST', '/conversations/cnv_x/messages', { text: 'hi', clientId: 'c1' })).toEqual({ via: 'app' })
+    expect(await t.call('GET', '')).toEqual({ via: 'app' })
+    expect(t.log).toEqual([
+      ['app', 'GET', '/conversations/cnv_x/messages', { after: '4' }, undefined],
+      ['app', 'POST', '/conversations/cnv_x/messages', {}, { text: 'hi', clientId: 'c1' }],
+      ['app', 'GET', '', {}, undefined],
+    ])
+    const t2 = transport(away, () => Promise.reject(new Error('not asked')), { ok: true, status: 403, data: { error: { code: 'denied', message: AWAY_REFUSED } } })
+    await expect(t2.call('GET', '/feed')).rejects.toMatchObject({ code: 'denied', message: AWAY_REFUSED })
+    // what the app has no request for is refused without asking it
+    await expect(t2.call('DELETE', '')).rejects.toMatchObject({ code: 'denied', message: AWAY_REFUSED })
+    expect(t2.log.length).toBe(1)
+  })
+
+  it('tries a call once more through the app when the computer gives no answer on a phone', async () => {
+    const t = transport(home, () => Promise.reject(netDown()))
+    expect(await t.call('GET', '/tasks')).toEqual({ via: 'app' })
+    expect(t.log).toEqual([['computer', 'GET', '/tasks', undefined], ['app', 'GET', '/tasks', {}, undefined]])
+    expect(t.unreachable()).toBe(1)
+    const t2 = transport(home, () => Promise.reject(netDown()), { ok: false, reason: 'offline', message: 'The cloud did not answer.' })
+    await expect(t2.call('GET', '/tasks')).rejects.toMatchObject({ code: 'unavailable', message: AWAY_OFFLINE })
+    expect(t2.log.length).toBe(2)
+  })
+
+  it('leaves the feed out of the tabs of a phone away from home, and nowhere else', () => {
+    expect(communityTabs(true, true)).toEqual(['messages', 'circles', 'tasks', 'people', 'connections', 'notices', 'profile'])
+    expect(communityTabs(true)).toContain('feed')
+    expect(communityTabs(false, true)).toEqual(communityTabs(false))
+    expect(asTab('feed', true, 'profile', true)).toBe('profile')
+    expect(asTab('feed', true, 'profile')).toBe('feed')
+    expect(asTab('tasks', true, undefined, true)).toBe('tasks')
+    expect(AWAY_LINE).toBe('Away from your computer: messages, tasks, Circles and people work. The feed and pictures wait until you are home.')
   })
 })
