@@ -351,7 +351,7 @@ export function createServices(config: ServerConfig, opts: { env?: NodeJS.Proces
       await db.close().catch(() => {})
       throw new HttpError(422, 'invalid', friendlyConnectionError(e, settings, password))
     }
-    const meta = withPeopleLimit(withTableLimit(withTableCache(watchSessions(createMetaStore(db, secrets)), db), () => creationLimits()?.tables ?? null), () => creationLimits()?.people ?? null)
+    const meta = withPeopleLimit(withTableLimit(withTableCache(watchSessions(createMetaStore(db, secrets)), db), () => creationLimits()?.tables ?? null, db), () => creationLimits()?.people ?? null, db)
     const install = createInstallStore(db)
     let migration: MigrationSummary | undefined
     // a server upgrade: an install backup of the database as it is, before the first migration step (package J)

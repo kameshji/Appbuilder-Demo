@@ -22,9 +22,8 @@ import type { Ctx, Services, SqlDb, UserContext } from '../contracts.ts'
 import { HttpError } from '../contracts.ts'
 import type { CoreServices } from '../services.ts'
 import { currentEnvironment } from '../env-context.ts'
-import { limitMessage } from '../limits.ts'
 import { personalFor } from '../personal/edition.ts'
-import { boardName, sceneText } from '../whiteboards/index.ts'
+import { addWhiteboard, boardName, sceneText } from '../whiteboards/index.ts'
 import type { Flows } from '../flows/index.ts'
 import type { FlowDoc } from '../flows/store.ts'
 import { exportFlows } from '../flows/alm.ts'
@@ -444,13 +443,8 @@ export async function useOwn(s: Services, ctx: Ctx, id: string, b: Record<string
         if (!personalFor(s).personal) throw notFound('Whiteboards are not available here.')
         const name = boardName(wanted || `${t.name} (copy)`.slice(0, 120))
         const scene = sceneText(it.scene)
-        const max = personalFor(s).entitlements.whiteboards
         const wbId = s.uid('wb')
-        const r = await db(s).query<{ id: string }>(
-          `INSERT INTO ${T('ab_whiteboards')} (id, name, scene, owner_id) SELECT $1, $2, $3, $4 WHERE $5::int IS NULL OR (SELECT count(*) FROM ${T('ab_whiteboards')}) < $5::int RETURNING id`,
-          [wbId, name, scene, u.user.id, max],
-        )
-        if (!r.length) throw new HttpError(403, 'limit_reached', limitMessage('whiteboards', max ?? 0))
+        await addWhiteboard(db(s), { id: wbId, name, scene, ownerId: u.user.id }, personalFor(s).entitlements.whiteboards)
         made = { id: wbId, name }
         break
       }

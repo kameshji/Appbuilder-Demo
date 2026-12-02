@@ -229,8 +229,19 @@ describe.skipIf(!PG_URL)('Appbuilder Personal: activation, editions, limits, the
     expect((await h.admin.post(`/tables/${ids[0]}/columns`, { displayName: 'Note', type: 'text' })).status).toBe(200)
     expect((await h.admin.post(`/data/${ids[0]}/rows`, { values: { Title: 'rows are not limited' } })).status).toBe(200)
     expect((await h.admin.del(`/tables/${ids[1]}`)).status).toBe(200)
-    expect((await table('again')).status).toBe(200)
+    const again = await table('again')
+    expect(again.status).toBe(200)
     expect((await table('over2')).status).toBe(403)
+    // several at once for the last free place, round after round: one gets it, never two
+    const tableCount = async () => ((await h.admin.get('/workspace')).data.tables as { id: string }[]).filter((t) => !isSystemTableId(t.id)).length
+    let freed = again.data.id as string
+    for (let round = 0; round < 4; round++) {
+      expect((await h.admin.del(`/tables/${freed}`)).status).toBe(200)
+      const race = await Promise.all(Array.from({ length: 5 }, (_x, i) => table(`Race${round}x${i}`)))
+      expect(race.map((r) => r.status).sort(), `tables, round ${round}: ${JSON.stringify(race.map((r) => r.data?.error?.message))}`).toEqual([200, 403, 403, 403, 403])
+      expect(await tableCount(), `tables, round ${round}`).toBe(max)
+      freed = race.find((r) => r.status === 200)!.data.id
+    }
 
     // flows
     const fmax = ENTITLEMENTS.free.flows!
@@ -241,8 +252,17 @@ describe.skipIf(!PG_URL)('Appbuilder Personal: activation, editions, limits, the
     }
     const fover = await h.admin.post('/flows', FLOW('One too many'))
     expect([fover.status, code(fover)]).toEqual([403, 'limit_reached'])
-    expect((await h.q<{ n: number }>(`SELECT count(*)::int AS n FROM env_default.ab_flows`))[0]!.n).toBe(fmax)
-  }, 120_000)
+    const flowCount = async () => (await h.q<{ n: number }>(`SELECT count(*)::int AS n FROM env_default.ab_flows`))[0]!.n
+    expect(await flowCount()).toBe(fmax)
+    // several at once for the last free place, round after round: one gets it, never two
+    for (let round = 0; round < 6; round++) {
+      const one = (await h.q<{ id: string }>(`SELECT id FROM env_default.ab_flows ORDER BY created_on DESC, id LIMIT 1`))[0]!.id
+      expect((await h.admin.del(`/flows/${one}`)).status).toBe(200)
+      const race = await Promise.all(Array.from({ length: 6 }, (_x, i) => h.admin.post('/flows', FLOW(`Race ${round}.${i}`))))
+      expect(race.map((r) => r.status).sort(), `flows, round ${round}: ${JSON.stringify(race.map((r) => r.data?.error?.message))}`).toEqual([200, 403, 403, 403, 403, 403])
+      expect(await flowCount(), `flows, round ${round}`).toBe(fmax)
+    }
+  }, 180_000)
 
   it('a forgotten password: reset with the licence this copy runs on (only on this computer); another licence and a weak password are refused; every sign-in is ended', async () => {
     expect(h.app.router.routes().find((r) => r.key === 'POST /personal/reset-password')?.opts).toMatchObject({ auth: 'none', loopbackOnly: true })

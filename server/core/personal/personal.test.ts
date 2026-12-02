@@ -7,7 +7,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
-import type { MetaStore } from '../contracts.ts'
+import type { MetaStore, SqlDb } from '../contracts.ts'
 import type { TableDef } from '../../../src/platform/contracts.ts'
 import { GRACE_MS, PERSONAL_GRACE_MS, graceFor, isPersonalPlan } from '../licence/answer.ts'
 import { withPeopleLimit, withTableLimit } from '../limits.ts'
@@ -126,19 +126,30 @@ describe('consent storage', () => {
   })
 })
 
+/** the database of the limit wrappers: a transaction that takes the creation lock (limits.ts) */
+function fakeDb() {
+  const locks: unknown[] = []
+  const db = { query: async (_sql: string, params?: unknown[]) => { locks.push(params?.[0]); return [] }, tx: async <T>(fn: (d: SqlDb) => Promise<T>) => fn(db) } as unknown as SqlDb
+  return { db, locks }
+}
+
 describe('the limit on tables', () => {
   const sys = SYSTEM_TABLES[0]!.id
   function fake(limit: () => number | null) {
     const rows: TableDef[] = []
     const meta = { tables: { list: async () => rows.slice(), upsert: async (t: TableDef) => { const i = rows.findIndex((x) => x.id === t.id); if (i >= 0) rows[i] = t; else rows.push(t) } } } as unknown as MetaStore
-    return { meta: withTableLimit(meta, limit), rows }
+    const { db, locks } = fakeDb()
+    return { meta: withTableLimit(meta, limit, db), rows, locks }
   }
   const t = (id: string) => ({ id, name: id }) as TableDef
 
   it('refuses a new table beyond the limit; existing tables can still change; system tables never count', async () => {
-    const { meta, rows } = fake(() => 2)
+    const { meta, rows, locks } = fake(() => 2)
     await meta.tables.upsert(t(sys))
+    expect(locks).toEqual([])
     await meta.tables.upsert(t('t1'))
+    // a new table is counted and stored behind the creation lock of its environment
+    expect(locks).toEqual(['ab.limit:env_default:tables'])
     await meta.tables.upsert(t('t2'))
     await expect(meta.tables.upsert(t('t3'))).rejects.toMatchObject({ status: 403, code: 'limit_reached', message: expect.stringMatching(/allows 2 tables/) })
     await meta.tables.upsert({ ...t('t1'), name: 'renamed' } as TableDef)
@@ -146,6 +157,7 @@ describe('the limit on tables', () => {
     await meta.tables.upsert(t(SYSTEM_TABLES[1]!.id))
     expect(rows.map((r) => r.id)).toEqual([sys, 't1', 't2', SYSTEM_TABLES[1]!.id])
     expect(rows[1]!.name).toBe('renamed')
+    expect(locks).toHaveLength(3) // t1, t2, the refused t3: changes and system tables take no lock
   })
   it('no limit: nothing is counted or refused; the limit is read at each call (an upgrade applies at once)', async () => {
     let max: number | null = 1
@@ -214,7 +226,7 @@ describe('the licence stamped into a copy', () => {
 describe('one person', () => {
   it('a second person is refused; service accounts of flows are not people', async () => {
     const rows: { id: string; kind?: string }[] = []
-    const meta = withPeopleLimit({ users: { list: async () => rows.slice(), insert: async (u: { id: string; kind?: string }) => { rows.push(u) } } } as unknown as MetaStore, () => 1)
+    const meta = withPeopleLimit({ users: { list: async () => rows.slice(), insert: async (u: { id: string; kind?: string }) => { rows.push(u) } } } as unknown as MetaStore, () => 1, fakeDb().db)
     const user = (id: string, kind?: 'service') => ({ id, name: id, email: `${id}@example.test`, roleIds: [], passwordHash: null, ...(kind ? { kind } : {}) }) as Parameters<MetaStore['users']['insert']>[0]
     await meta.users.insert(user('svc1', 'service'))
     await meta.users.insert(user('me'))

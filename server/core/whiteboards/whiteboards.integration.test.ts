@@ -159,11 +159,20 @@ describe.skipIf(!PG_URL)('whiteboards in Appbuilder Personal (PostgreSQL)', () =
     const over = await h.admin.post('/whiteboards', { name: 'One too many' })
     expect([over.status, code(over)]).toEqual([403, 'limit_reached'])
     expect(over.data.error.message).toMatch(new RegExp(`allows ${max} whiteboards`))
-    // two at once for the last free place: one gets it
-    expect((await h.admin.del(`/whiteboards/${ids[0]}`)).status).toBe(200)
-    const race = await Promise.all([h.admin.post('/whiteboards', { name: 'Race A' }), h.admin.post('/whiteboards', { name: 'Race B' })])
-    expect(race.map((r) => r.status).sort()).toEqual([200, 403])
-    expect((await h.q<{ n: number }>(`SELECT count(*)::int AS n FROM env_default.ab_whiteboards`))[0]!.n).toBe(max)
+    // several at once for the free places, round after round: exactly as many get one as there are places, never more
+    const stored = async () => (await h.q<{ n: number }>(`SELECT count(*)::int AS n FROM env_default.ab_whiteboards`))[0]!.n
+    let free = [ids[0]!]
+    for (let round = 0; round < 12; round++) {
+      const places = round % 4 === 3 ? 2 : 1
+      if (places === 2) free.push((await h.admin.get('/whiteboards')).data.whiteboards.find((b: { id: string }) => !free.includes(b.id)).id)
+      for (const id of free) expect((await h.admin.del(`/whiteboards/${id}`)).status).toBe(200)
+      const race = await Promise.all(Array.from({ length: 8 }, (_x, i) => h.admin.post('/whiteboards', { name: `Race ${round}.${i}` })))
+      const won = race.filter((r) => r.status === 200)
+      expect(race.map((r) => r.status).sort(), `round ${round}`).toEqual([...Array(places).fill(200), ...Array(8 - places).fill(403)])
+      for (const r of race) if (r.status !== 200) expect(code(r), `round ${round}`).toBe('limit_reached')
+      expect(await stored(), `round ${round}`).toBe(max)
+      free = [won[0]!.data.id]
+    }
     // existing boards can still be saved at the limit
     const any = (await h.admin.get('/whiteboards')).data.whiteboards[0]
     expect((await put(any.id, { version: any.version, name: 'Still editable' })).status).toBe(200)

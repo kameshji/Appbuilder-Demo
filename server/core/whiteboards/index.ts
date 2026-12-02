@@ -17,7 +17,7 @@ import { HttpError } from '../contracts.ts'
 import type { Ctx, Router, SqlDb } from '../contracts.ts'
 import type { CoreServices } from '../services.ts'
 import { currentEnvironment } from '../env-context.ts'
-import { limitMessage } from '../limits.ts'
+import { creationLock, limitMessage } from '../limits.ts'
 import { personalFor } from '../personal/edition.ts'
 
 export { WHITEBOARD_TABLES, whiteboardsEnvironmentDdl } from './ddl.ts'
@@ -80,6 +80,24 @@ export function boardName(v: unknown): string {
 interface Row { id: string; name: string; version: number; modified_on: unknown; created_on: unknown; bytes?: number; scene?: string }
 const summary = (r: Row) => ({ id: r.id, name: r.name, version: r.version, createdOn: iso(r.created_on), modifiedOn: iso(r.modified_on), ...(r.bytes !== undefined ? { bytes: Number(r.bytes) } : {}) })
 
+/**
+ * A new board, refused beyond the licence's limit (`max`; null = no limit). The count and the insert run in one
+ * transaction behind the creation lock (limits.ts): several windows at once cannot take more than the free places.
+ * Joins the caller's transaction when there is one.
+ */
+export function addWhiteboard(d: SqlDb, b: { id: string; name: string; scene: string; ownerId: string }, max: number | null): Promise<Row> {
+  return d.tx(async (t) => {
+    if (max !== null) await creationLock(t, 'whiteboards', currentEnvironment().schema)
+    const rows = await t.query<Row>(
+      `INSERT INTO ${T()} (id, name, scene, owner_id) SELECT $1, $2, $3, $4 WHERE $5::int IS NULL OR (SELECT count(*) FROM ${T()}) < $5::int
+       RETURNING id, name, version, created_on, modified_on`,
+      [b.id, b.name, b.scene, b.ownerId, max],
+    )
+    if (!rows.length) throw new HttpError(403, 'limit_reached', limitMessage('whiteboards', max ?? 0))
+    return rows[0]!
+  })
+}
+
 export function whiteboardRoutes(router: Router, services: CoreServices): void {
   const db = (): SqlDb => {
     // Personal only: in the suite these routes do not exist
@@ -103,16 +121,7 @@ export function whiteboardRoutes(router: Router, services: CoreServices): void {
   router.add('POST', '/whiteboards', async (ctx) => {
     const d = db()
     const name = boardName(body(ctx).name)
-    const max = limit()
-    const id = services.uid('wb')
-    // the count and the insert in one statement: two windows cannot both take the last free place
-    const rows = await d.query<Row>(
-      `INSERT INTO ${T()} (id, name, scene, owner_id) SELECT $1, $2, $3, $4 WHERE $5::int IS NULL OR (SELECT count(*) FROM ${T()}) < $5::int
-       RETURNING id, name, version, created_on, modified_on`,
-      [id, name, EMPTY_SCENE, ctx.user!.user.id, max],
-    )
-    if (!rows.length) throw new HttpError(403, 'limit_reached', limitMessage('whiteboards', max ?? 0))
-    return summary(rows[0]!)
+    return summary(await addWhiteboard(d, { id: services.uid('wb'), name, scene: EMPTY_SCENE, ownerId: ctx.user!.user.id }, limit()))
   }, { auth: 'user' })
 
   router.add('GET', '/whiteboards/:id', async (ctx) => {

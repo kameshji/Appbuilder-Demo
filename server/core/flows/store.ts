@@ -6,7 +6,7 @@
  */
 import type { MetaStore, SqlDb } from '../contracts.ts'
 import { HttpError } from '../contracts.ts'
-import { limitMessage } from '../limits.ts'
+import { creationLock, limitMessage } from '../limits.ts'
 import { currentEnvironment } from '../env-context.ts'
 import {
   DEFAULT_SETTINGS, type FlowConnectionRef, type FlowDef, type FlowDefinition, type FlowHealth, type FlowVersionInfo, type RunAs, type RunStatus,
@@ -107,23 +107,30 @@ export function createFlowStore(deps: { db(): SqlDb | null; meta(): MetaStore; l
     const now = new Date()
     const { name, description, runAs, ...def } = f.doc
     const version = f.version ?? 1
-    // Appbuilder Personal: the licence's limit on flows (every way a flow is created ends here)
+    const store = async (): Promise<void> => {
+      try {
+        await db().exec(
+          `INSERT INTO ${T('ab_flows')} (id, name, description, definition, enabled, version, owner_id, run_as, solution_id, created_by, created_on, modified_by, modified_on)
+           VALUES ($1, $2, $3, $4::jsonb, $5, $6, $7, $8::jsonb, $9, $10, $11, $10, $11)`,
+          [f.id, name, description ?? null, JSON.stringify(def), f.enabled, version, f.ownerId, JSON.stringify(runAs), f.solutionId ?? null, f.by, now],
+        )
+      } catch (e) {
+        if ((e as { code?: string }).code === '23505') throw new HttpError(409, 'conflict', `A flow named "${name}" already exists.`, 'name')
+        throw e
+      }
+      await db().exec(`INSERT INTO ${T('ab_flow_versions')} (flow_id, version, doc, saved_by, saved_on, note) VALUES ($1, $2, $3::jsonb, $4, $5, $6) ON CONFLICT DO NOTHING`, [f.id, version, JSON.stringify(f.doc), f.by, now, f.note ?? null])
+    }
+    // Appbuilder Personal: the licence's limit on flows (every way a flow is created ends here). The count and the
+    // insert run behind the creation lock (limits.ts), held until the transaction ends: two at once cannot both take
+    // the last free place.
     const max = deps.limit?.() ?? null
-    if (max !== null) {
+    if (max === null) return store()
+    await db().tx(async () => {
+      await creationLock(db(), 'flows', currentEnvironment().schema)
       const n = (await db().query<{ n: number }>(`SELECT count(*)::int AS n FROM ${T('ab_flows')}`))[0]?.n ?? 0
       if (n >= max) throw new HttpError(403, 'limit_reached', limitMessage('flows', max))
-    }
-    try {
-      await db().exec(
-        `INSERT INTO ${T('ab_flows')} (id, name, description, definition, enabled, version, owner_id, run_as, solution_id, created_by, created_on, modified_by, modified_on)
-         VALUES ($1, $2, $3, $4::jsonb, $5, $6, $7, $8::jsonb, $9, $10, $11, $10, $11)`,
-        [f.id, name, description ?? null, JSON.stringify(def), f.enabled, version, f.ownerId, JSON.stringify(runAs), f.solutionId ?? null, f.by, now],
-      )
-    } catch (e) {
-      if ((e as { code?: string }).code === '23505') throw new HttpError(409, 'conflict', `A flow named "${name}" already exists.`, 'name')
-      throw e
-    }
-    await db().exec(`INSERT INTO ${T('ab_flow_versions')} (flow_id, version, doc, saved_by, saved_on, note) VALUES ($1, $2, $3::jsonb, $4, $5, $6) ON CONFLICT DO NOTHING`, [f.id, version, JSON.stringify(f.doc), f.by, now, f.note ?? null])
+      await store()
+    })
   }
 
   /** a new version of the definition (version + 1, a version row); joins the caller's transaction */
