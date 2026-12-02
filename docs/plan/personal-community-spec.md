@@ -1,215 +1,246 @@
-# PA Studio: Community, Circles and chat (plan, 2 Dec 2026)
+# PA Studio: Community, Circles and chat (plan, revision 2, 2 Dec 2026)
 
 Status: plan only, nothing built. Branch `claude/personal-edition-1f0fd5`. Builds on `personal-spec.md`,
-`personal-gateway-spec.md` (the PHP gateway) and `personal-one-person-audit.md` (what multi-person UI is shown today).
+`personal-gateway-spec.md` (the PHP gateway) and `personal-one-person-audit.md` (multi-person UI shown today).
 
-## 1. The idea in one paragraph
+Revision 2 (owner, 2 Dec 2026): everything stays on the PHP hosting; a pending flag per profile; an open conversation
+refreshes every second and ends on a click or after inactivity; customer data stays on the device, only platform data
+is in the cloud; one mechanism per job, no duplicates.
 
-PA Studio stays **one person per install** (the computer and their own phone). What changes: every person also gets a
-**platform account** at our gateway, so they can find other professionals, connect with them, talk, and work together
-in **Circles**. In short: a professional network (like LinkedIn) with an apps marketplace, where the "work" people share
-is what they build in PA Studio. It is a platform: we run the directory, the relay and the rules; people run their own
-data on their own devices. The future **Enterprise** edition uses the **same accounts**, so a person keeps one identity
-whether they work alone, in Circles, or inside a company.
+## 1. The idea
 
-## 2. Words
+PA Studio stays **one person per install** (the computer and their own phone). Every person also gets a **platform
+account** at our gateway, to find other professionals, connect, talk, and work together in **Circles**: a professional
+network with an apps marketplace. It is a platform: we run the directory, the relay and the rules; people keep their
+own data on their own devices. The later **Enterprise** edition uses the **same accounts**.
+
+## 2. Where data lives (the rule everything else follows)
+
+| On the person's devices only | At the gateway (cloud) |
+|---|---|
+| Apps, tables and their rows, files, notes, whiteboards, automations, dashboards, connections and their keys, backups | Platform account and profile, connections, Circles and their members, messages, tasks sent to another person, posts, listings of public apps |
+
+- The gateway never receives workspace data by itself. Something leaves the device only when the person **shares** it
+  (to a Circle, a connection or as public), and the screen says so at that moment.
+- What is private at the gateway (direct messages, private Circle messages, tasks, shared packages) is stored **sealed**:
+  only member devices can open it. What is public (profile, posts, public listings) is stored readable.
+- Cloud sync / cloud flows / cloud backup of the gateway spec are a separate, paid feature and are not part of this.
+
+## 3. Words
 
 | Word | Meaning |
 |---|---|
-| Install | One copy of PA Studio on one computer, with its paired phones. One local sign-in. |
-| Platform account | The person's identity at our gateway: `@handle`, name, headline, photo. One per person, across Personal and Enterprise. |
-| Connection | Two accounts that both agreed to connect (request, then accept). Needed before a direct message. |
-| Circle | A named group of accounts that talk and share regularly. Has members, admins and an owner. |
-| Channel | A conversation inside a Circle (`#general`, `#tasks`, ...), like Discord. |
-| Post | A public update on a person's profile or in the feed, like LinkedIn. |
-| Organisation | (Enterprise, later) a company that has accounts as its people. Same accounts, same Circle class underneath. |
+| Install | One copy of PA Studio on one computer with its paired phones. One local sign-in. |
+| Platform account | The person's identity at the gateway: `@handle`, name, headline, photo. One per person, in Personal and Enterprise. |
+| Connection | Two accounts that both agreed (request, accept). Needed before a direct message. |
+| Conversation | An ordered list of messages with a member list. A direct message is a conversation of two; a channel is a conversation of a Circle. **One class for both.** |
+| Circle | A named group of accounts with an owner, admins, members, settings and channels. |
+| Post | A public update on a profile and in the feed. |
 
-## 3. What stays, goes and changes in this version
+## 4. What goes, changes and stays in the product
 
-### 3.1 Goes (the install's own multi-person machinery; there is only one local person)
-From the audit, removed from the screens AND refused by the server in Personal:
-- Local users (add, invite, reset codes, sessions of others), security roles, teams, departments, org chart, service accounts, environments beyond one, licence seats.
-- Table security per role, row ownership and record sharing, "run as" / "who may run it" on flows, connection Access tab, dashboard viewer roles, approvals.
-- The suite's local chat, presence, mentions, follows, "Share to chat".
-- Settings: Mode at start, Presence, Administration links; wording about "an administrator" and "other people".
+**Goes** (refused by the server in Personal and gone from the screens): local users, roles, teams, departments, org chart,
+service accounts, extra environments, licence seats, table security per role, row ownership and record sharing,
+"run as" / "who may run it", connection Access tab, dashboard viewer roles, approvals, presence, the Admin console's
+people sections, wording about "an administrator".
 
-### 3.2 Changes (the same need, now met by the Community instead of local users)
-| Today (local, multi-user) | In PA Studio |
+**Re-pointed, not rebuilt** (the screen parts exist; they get the platform as their source instead of local users):
+| Existing part | Becomes |
 |---|---|
-| Assign a task to a local user | Assign a task to a **Circle member** (they see it on their computer and phone) |
-| Share a note / row with a local user | Share an **asset** to a **Circle** (or a connection) |
-| Local chat | **Circle channels** and **direct messages** through the gateway |
-| Notify a person in a flow | Notify me, or post to a Circle channel |
-| "Created by / Owner" columns | Hidden; a row shared in from a Circle shows "from @handle" |
+| Chat dock and chat screens (`ChatDock`, chat UI) | Conversations: direct messages and Circle channels |
+| People picker (tasks, notes, flows) | Picks from my connections and Circle members |
+| Share dialog (notes, rows, dashboards) | "Share to a Circle / a connection" (sends a sealed package) |
+| Task "Assign to", task comments | Assign to a Circle member; comments travel with the task |
+| Notification centre | Shows platform events (message, task, request, invite) |
+| "Save as template" package format | The one package format for every shared or public asset |
 
-### 3.3 Stays
-Sign out, change password, passkeys, phone pairing, local sync, backups, TV/kiosk dashboard links, everything one person builds.
+**Stays:** sign out, change password, passkeys, phone pairing, local sync, backups, kiosk dashboard links.
 
-### 3.4 New
-Platform account and profile, search people, connections, direct messages, posts/feed, Circles with channels,
-asset sharing in a Circle, app visibility (public / private), phone inbox (messages + tasks assigned to me).
+## 5. The gateway side: four building blocks, used by everything
 
-## 4. The Circle class
+No feature gets its own pipeline. Everything below is built from these four, next to what the gateway already has
+(`gw_devices` and the signed-request check `gw_authenticate`, `gw_rate` limits, `gw_log`, the signed licence answer).
 
-One class on the gateway; every Circle is an object with its own settings. Enterprise organisations later reuse it.
+### 5.1 Account and devices
+- `pf_accounts`: id, handle, name, headline, photo, status, the licence it came from. An account is made from a
+  verified e-mail (the sign-up that already issues licences) and is linked to an install once.
+- A device proves itself with the key it **already has** for the gateway (`gw_devices`): no password, no second key.
+  `gw_devices` gets one column: the account it belongs to. The computer adds its phones as it does today.
+- **Writes** (send, connect, change a Circle) use the existing signed request (signature, time, nonce used once).
+- **Reads that repeat** (the pulse and the open conversation, below) use a **short ticket**: the device signs once and
+  gets a ticket valid 10 minutes, bound to that device (an HMAC made by the gateway; nothing stored). Reason: the signed
+  request writes a nonce row on every call, which is right for writes and wasteful once a second. A ticket can only read
+  what that device may read; it cannot write.
+
+### 5.2 The event log and the pending flag
+- `pf_events`: one row per thing a person must learn about (account, number, kind, reference). Kinds: message, task,
+  connection request, Circle invite, asset shared, moderation notice. Numbers rise per account.
+- **The pending flag.** `pf_accounts.last_event` holds the newest number; each device row holds the number it has seen.
+  **Pending = last_event is greater than what this device has seen.** It is kept per device because a person has a
+  computer and a phone: one shared yes/no would be cleared by the phone before the computer saw it.
+- **Pulse:** `GET /v1/pf/pulse` with the ticket answers in one indexed read: `{ pending, last_event }`. It is the only
+  thing an idle device asks: every 15 s while the window is in front, every 60 s in the background, every 30 s on the
+  phone while the app is open. Only when pending is set does the device fetch the events. No pending, no other request.
+
+### 5.3 Conversation (one class: direct messages and channels)
+- `pf_conversations` (id, kind dm | channel, circle or null, sealed yes/no), `pf_conversation_members` (account, the
+  number read up to, muted), `pf_messages` (conversation, number, sender, body, at, edited, deleted).
+- A message is stored **once**, whatever the number of members. Sending it raises `last_event` for the other members
+  in one statement.
+- **Active conversation.** While a conversation is open on screen, the device asks
+  `GET /v1/pf/conversations/:id?after=<number>` **once a second** with the ticket: one indexed read, an empty answer
+  when nothing is new. It **ends** when the person clicks **End conversation**, closes the screen, or after
+  **2 minutes without typing, sending or receiving** (then a line says "Paused. Click to continue" and the device is
+  back on the pulse). At most one active conversation per device; the server refuses a faster rate (`gw_rate`).
+- No typing indicators, no "online" dots in the first version: they would double the requests for little use.
+
+### 5.4 Sealing (private content the gateway cannot read)
+- Direct message: sealed for each device of both people (libsodium boxes; the device keys exist).
+- Sealed channel: a Circle key, handed to each member device sealed for it, **replaced when a member leaves or is
+  removed**, so they cannot open anything new.
+- Shared package and task: sealed the same way as a message of the conversation they are sent in.
+- A report of abuse in a sealed conversation carries the reported messages, opened by the reporter's device. We read
+  nothing else.
+
+## 6. The Circle class
+
+One class; every Circle is an object with its own settings. Enterprise organisations will be the same class with
+company settings.
 
 ```
 Circle
-  id, handle (@circle-name), name, description, icon
-  owner            account (exactly one; can transfer)
-  admins           accounts (owner is always one)
+  id, handle, name, description, icon
+  owner            one account (can hand over)
+  admins           accounts (the owner is always one)
   members          accounts
   settings
-    visibility     private (invite only, hidden from search) | listed (found in search, join by request)
-    join           invite | request (an admin accepts) | link (an invite link, expires)
+    visibility     private (invite only, not in search) | listed (in search, join by request)
+    join           invite | request | link (expires)
     whoCanInvite   admins | members
-    whoCanPost     everyone | admins            (per channel too)
-    whoCanShare    admins | members             (assets into the Circle)
-    taskAssign     admins | members             (who may assign tasks to whom)
-    memberLimit    by edition (see 10)
-  channels         [{ id, name, kind: text | announcements | tasks, whoCanPost }]
+    whoCanShare    admins | members         (assets)
+    whoCanAssign   admins | members         (tasks)
+    sealed         yes (default for private) | no (listed Circles may be open)
+    memberLimit    by edition
+  channels         conversations: { name, kind: text | announcements | tasks, whoCanPost: everyone | admins }
 
-  methods
-    addMember / removeMember / leave
-    promoteAdmin / demoteAdmin / transferOwner
+  methods  (each is one signed call, one permission check, one audit row)
+    addMember / removeMember / leave / promoteAdmin / demoteAdmin / transferOwner
     invite / acceptInvite / requestJoin / approveJoin / rejectJoin
     createChannel / renameChannel / archiveChannel
-    post(channel, message) / edit / delete / react / pin
-    shareAsset(asset, terms) / unshareAsset / listAssets
-    assignTask(member, task) / updateTask
-    mute(member) / ban(member) / report(message)
+    shareAsset / unshareAsset / assignTask
+    mute / ban / report
     archive / delete
 ```
 
-Rules that hold for every Circle: only admins change settings and members; the owner cannot be removed; a removed
-member loses access to the Circle's channels and shared assets at once (already copied assets: see 6).
+Rules for every Circle: only admins change settings and members; the owner cannot be removed; a removed member loses
+the channels and the shared assets at once. Posting, editing, reacting and pinning are methods of **Conversation**, not
+of Circle: a channel inherits them, so nothing is written twice.
 
-## 5. Messages and the real-time question
+## 7. Tasks and assets across people
 
-**Constraint (gateway spec, section 2):** our PHP hosting cannot keep connections open. There is no tunnel and no
-WebSocket: everything is store and forward. So chat works by **polling**:
-- An open chat asks for new messages every 2 to 3 seconds; in the background every 20 to 60 seconds; the phone app on
-  its own timer. A message appears within about 3 seconds in an open chat. That is acceptable for work talk, not for
-  Discord-like voice or typing indicators.
-- If the owner wants true real-time later, a small always-on relay (a VPS running Node, WebSocket) can be added in front
-  of the same data. Decision C2.
+Both travel as **messages of a special kind** in a conversation, so they need no tables or calls of their own beyond a
+status:
+- **Task:** assigned in a Circle's tasks channel or to a connection. It lands in the assignee's own Tasks (computer and
+  phone) as "from @handle". Status and comments go back the same way. `pf_tasks` holds only: message, assignee, status.
+- **Asset:** an app, table structure (rows only if the person ticks it), automation, dashboard, print template,
+  whiteboard, note or template, as one sealed package. Terms set by the sharer: `copy` or `use while member`.
+  A live table that several people edit is not in this version (Enterprise).
+- **Marketplace purchases** can be shared only as far as the seller's terms allow (`none` or `circle, n seats`); the
+  gateway counts the seats.
 
-**Encryption.**
-- **Direct messages and private Circles: end-to-end encrypted.** Each device has a key pair (it already has one for
-  cloud sync). A message is sealed for each recipient device (sodium sealed boxes; for Circles a group key, rotated when
-  a member leaves). The gateway stores only sealed bytes and who-to-whom metadata.
-- **Posts, profiles, listed Circle names and public apps: not encrypted** (they are meant to be public, and search and
-  moderation need to read them).
-- Consequence to accept: we cannot read private messages, so a report of abuse in a private chat must include the
-  reported messages (the reporter's device sends them, unsealed, with the report). Decision C3.
+## 8. Visibility of apps and assets
 
-## 6. Sharing assets in a Circle
+| Status | Who sees it | Where it is stored |
+|---|---|---|
+| Private (default) | Only me | Only on my devices |
+| Circle | Members of the Circles it is shared to | Sealed package at the gateway |
+| Public | On my profile and in search; anyone may install it, or buy it if it is on the marketplace | Readable package at the gateway |
 
-An asset is anything built or obtained in PA Studio: an app, a table (structure, optionally rows), an automation, a
-dashboard, a print template, a whiteboard, a note, or a template from the marketplace.
+Public is not the same as selling: the marketplace keeps its own terms and review. A public listing passes automatic
+checks and has a report button.
 
-- **Own assets:** shared as a sealed package (the same package format as "save as template"). Members install a copy.
-  The terms are set by the sharer: `copy` (member keeps a copy) or `use while member` (removed when they leave).
-- **Live data** (rows of a table that several members edit): first version shares a snapshot, not a live table. A live
-  shared table is a sync problem of its own; later (Enterprise).
-- **Marketplace purchases:** a person may only share what the seller's licence allows. Each marketplace asset gets a
-  `shareable: none | circle(n seats)` term; the gateway counts seats. Without this we would let one purchase serve a
-  whole Circle. Decision C5.
-- Tasks assigned to a member arrive in their Tasks with "from @handle in Circle X"; status changes go back.
+## 9. Profiles, search, connections, posts
 
-## 7. Apps: public and private
+- **Profile:** handle, name, headline, photo, about, skills, links, public apps, posts. Each field public or connections only.
+- **Search:** handle, name, headline, skills; listed Circles. Blocked and private never appear. Rate limited so the
+  directory cannot be copied.
+- **Connections:** request with a note, accept or ignore, remove, block. Direct messages only between connections.
+- **Posts:** text, link, image, an app card; like, comment, share; a feed of connections and followed Circles.
+- **Professional by rule:** real name, one account per person, report and block on every profile, post, comment and
+  message, limits on new accounts, our moderation queue in the owner's admin centre.
 
-Every app (and every asset) gets a visibility:
-| Status | Who sees it |
-|---|---|
-| Private (default) | Only me |
-| Circle | Members of the Circles it is shared to |
-| Public | Listed on my profile; anyone can view the listing and request or install it (free) or buy it (marketplace) |
+## 10. Phone app (first version)
 
-"Public" is not the same as "on the marketplace": selling needs the seller terms and review that exist for the marketplace.
-Public listings are reviewed (automatic checks + report button) before they show in search. Decision C6.
+Inbox (direct messages and channels: read, reply), tasks assigned to me (open, done, comment), profile, search, my
+Circles. The same pulse, the same active-conversation rule, the phone's own device key. No push in the first version
+(the app learns of new things while it is open). Making Circles, sharing assets and admin work stay on the computer.
 
-## 8. Profiles, search, connections, posts
+## 11. Security, as rules the code must keep
 
-- **Profile:** handle, name, headline, photo, about, skills, links, public apps, posts. Each field public or connections-only.
-- **Search:** by handle, name, headline, skills; Circles that are listed. Results show only what each profile allows.
-- **Connections:** request with an optional note, accept or ignore, remove, block. Direct messages only between connections
-  (a message request without connection: decision C4, default no).
-- **Posts:** text, link, image, an app card. Like, comment, share. A feed of connections and followed Circles.
-  Keep it professional: no anonymous accounts, real name required, report and block on every post, comment and message,
-  rate limits on new accounts.
+1. No password travels to the gateway. Devices sign; tickets are short, read-only and bound to a device.
+2. Every write: signature, time window, nonce once, a size limit, a rate limit, and a permission check **at the gateway**
+   (never trusted from the device). Every Circle method leaves an audit row.
+3. All SQL through prepared statements (as today). All text shown in the product is escaped; links and images in posts
+   go through an allow-list; no HTML from other people is ever rendered.
+4. Private content is sealed on the device; keys never leave devices; the Circle key is replaced on every leave.
+5. The gateway answers only what the asker may see: a private profile, a blocked person, a Circle one is not in, look
+   exactly like "not found".
+6. Uploads (photos, post images, packages): type checked by content, size limited, stored outside the web folder,
+   served with a fixed content type.
+7. Deleting the account deletes its platform data at the gateway; messages already delivered to other people's devices
+   stay there (stated in the consent text).
+8. Each rule above has a test in the gateway's PHP test suite before the feature that needs it ships.
+9. An outside security review before real users (already required by the main spec).
 
-## 9. Phone app essentials (first version)
+## 12. Editions (default, owner may change)
 
-- **Inbox:** direct messages and Circle channels (read, reply), tasks assigned to me (open, mark done, comment).
-- Notifications: polled while the app runs; no push in the first version (push needs Firebase; decision C7).
-- Profile view and search; Circles list. Creating Circles, sharing assets and admin work stay on the computer.
-- The phone uses the same platform account through its own device key; no new password.
-
-## 10. Editions
-
-Default proposal (decision C1):
 | | Free | Hero | Super Hero |
 |---|---|---|---|
-| Platform account, profile, search, connections, direct messages, posts | yes | yes | yes |
+| Account, profile, search, connections, direct messages, posts | yes | yes | yes |
 | Join Circles | 3 | 20 | unlimited |
-| Own Circles (as owner) | 0 | 3 | 20 |
+| Own Circles | 0 | 3 | 20 |
 | Members per owned Circle | n/a | 25 | 100 |
 | Share own assets into a Circle | no | yes | yes |
-| Public apps on profile | 1 | 10 | unlimited |
+| Public apps on the profile | 1 | 10 | unlimited |
 
-Free having the community changes the rule "Free uses no cloud": the community is account data, not workspace data,
-but it is still our server. The consent text has to say so.
+Free then uses our server for the community (not for workspace data). The consent text must say so.
 
-## 11. Where the data lives (gateway, MySQL)
+## 13. Build order
 
-New tables at the gateway, next to the licensing ones:
-`pf_accounts` (handle, name, headline, photo ref, licence link, status), `pf_account_devices` (public keys),
-`pf_profiles` (fields + visibility), `pf_connections` (a, b, state, at), `pf_blocks`,
-`pf_circles` (settings JSON), `pf_circle_members` (role, joined, muted), `pf_channels`,
-`pf_messages` (conversation, sender, sealed body or plain body, at, edited, deleted),
-`pf_posts`, `pf_comments`, `pf_reactions`, `pf_assets` (owner, kind, visibility, sealed package ref, terms),
-`pf_asset_shares` (asset, circle or account, seats), `pf_tasks` (assigner, assignee, circle, sealed body, status),
-`pf_reports`, `pf_audit`.
-
-Accounts: the gateway is the home of accounts for both editions. An install links its local sign-in to one platform
-account once (sign in at the gateway, the device key is registered). Enterprise later adds `pf_orgs` and `pf_org_members`
-on the same accounts, built on the Circle class with company settings.
-
-## 12. Build order (each with a test that proves it)
-
-| # | Package | Proves it |
+| # | Package | What proves it |
 |---|---|---|
-| C0 | Remove the local multi-person UI and add the server's one-person gate (section 3.1) | Personal refuses a second user, roles, teams, shares, local chat (route test); UI tests show none of them |
-| C1 | Platform account: create, link an install and its phone, profile, handle rules | PHP tests: sign-up, link with device signature, a stolen key is refused |
-| C2 | Search and connections, block | PHP tests incl. a blocked or private profile never appears |
-| C3 | Direct messages, end-to-end sealed, polling inbox on computer and phone | The gateway's stored bytes cannot be opened without a device key (test) |
-| C4 | Circle class: members, admins, settings, invites, channels | Every method's permission rule has a test (member cannot promote, etc.) |
-| C5 | Circle chat (channels) with group keys rotated on leave | A removed member cannot open new messages (test) |
-| C6 | Tasks assigned across a Circle (computer + phone) | Assign, see on phone, done flows back |
-| C7 | Asset sharing in a Circle (own assets; marketplace terms) | Unshareable purchase refused; "use while member" removed on leave |
-| C8 | App visibility public/private/circle; public listing on profile | Private app never listed (test) |
-| C9 | Posts, feed, comments, reactions, reports, moderation queue for us | Report reaches the owner's admin centre; rate limits |
-| C10 | Phone: inbox, tasks, profile, search | Exit check on the Android build |
+| C0 | One-person gate on the server; multi-person options removed or re-pointed off (section 4) | Route tests: Personal refuses a second user, roles, teams, shares; screen tests show none |
+| C1 | Gateway core: accounts, device link, ticket, event log, pulse | PHP tests: link with a signature; a ticket cannot write, expires, is bound to its device; pending is per device |
+| C2 | Profile, search, connections, block | A blocked or private profile never appears |
+| C3 | Conversation class + sealing + direct messages; the chat screens re-pointed; active mode (1 s, end, 2 min pause) | Stored bytes cannot be opened without a device key; the rate is refused above 1 a second; pause after inactivity |
+| C4 | Circle class with channels and the replaced key on leave | Every method's permission has a test; a removed member opens nothing new |
+| C5 | Tasks and assets as message kinds; visibility private / Circle / public | Task round trip computer to phone; unshareable purchase refused; a private app is never listed |
+| C6 | Posts, feed, reports, moderation queue | A report reaches the admin centre; limits on new accounts |
+| C7 | Phone: inbox, tasks, profile, search | Exit check on the Android build |
 
-C0 is independent and can start now. C1 to C3 is the first release that is visibly "community".
+C0 can start now. C1 to C3 is the first release that is visibly "community".
 
-## 13. Decisions for the owner
+## 14. Decisions
 
-| | Question | Default if not answered |
+Decided (owner, 2 Dec 2026): PHP hosting only; pending flag; 1 second refresh while a conversation is open, ended by a
+click or inactivity; workspace data stays on the device.
+
+| | Still open | Default |
 |---|---|---|
-| C1 | Editions table (section 10) | As proposed |
-| C2 | Chat latency: polling on the PHP host (~3 s) or add an always-on relay (VPS) for real-time | Polling first |
-| C3 | Private messages end-to-end encrypted (we cannot read them; reports carry the messages) | Yes |
-| C4 | Message requests from people you are not connected with | No |
-| C5 | Marketplace assets shareable in Circles only by seller's terms with seats | Yes |
-| C6 | Public apps reviewed before they show in search | Automatic checks + reports, no manual review |
-| C7 | Push notifications on the phone (needs Firebase, a Google account of ours) | Not in the first version |
-| C8 | Handle rules: real name required, handle unique, minimum age 18 | Yes |
-| C9 | Where the gateway's data lies, retention, deletion on request, grievance contact: **a lawyer** (a social platform has its own legal duties, e.g. intermediary rules in India and elsewhere) | Nothing public goes live before this |
-| C10 | Our own moderation: who reviews reports, how fast | The owner, from the admin centre |
+| C1 | Editions table (section 12) | As proposed |
+| C3 | Private messages sealed so that we cannot read them (reports carry the messages) | Yes |
+| C4 | Messages from people one is not connected with | No |
+| C5 | Marketplace assets shareable in Circles only by the seller's terms, with seats | Yes |
+| C6 | Public apps: automatic checks and reports, no manual review | Yes |
+| C7 | Push notifications on the phone (needs Firebase and a Google account of ours) | Not in the first version |
+| C8 | Real name, unique handle, minimum age 18 | Yes |
+| C9 | Where the data lies, retention, deletion, grievance contact, terms of use: **a lawyer**. A social platform has legal duties of its own (intermediary rules in India and elsewhere) | Nothing public goes live before this |
+| C10 | Who reviews reports and how fast | The owner, from the admin centre |
+| C11 | Inactivity before an open conversation pauses | 2 minutes |
 
-## 14. What this plan does not know
-Whether the shared host can take the polling load (each open chat is one request every 2 to 3 seconds per person):
-measure on the host before C3 ships; the relay of C2 is the way out. Image storage size on the host (profile photos,
-post images): a limit per account until measured.
+## 15. What this plan does not know
+
+Whether the shared host accepts one request a second from every open conversation (hosts limit processes and requests
+per account). The pulse and the conversation read are each one indexed query to keep them as light as PHP allows, but
+the limit must be **measured on the host before C3 ships**; if it is too low, the rate becomes 2 or 3 seconds, which
+is a setting, not a redesign. Storage for photos and packages on the host: a limit per account until measured.
