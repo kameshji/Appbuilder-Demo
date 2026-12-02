@@ -37,6 +37,7 @@ require __DIR__ . '/kelviq.php';
 require __DIR__ . '/razorpay.php';
 require __DIR__ . '/platform.php';
 require __DIR__ . '/people.php';
+require __DIR__ . '/conversation.php';
 
 const GW_TIME_WINDOW_MS = 300000;
 const GW_ANSWER_MAX_AGE_MS = 900000;
@@ -89,7 +90,9 @@ function gw_config(string $path): array
         // the platform (platform.php): plans that may have an account, the ticket for repeated reads, how long events are kept
         'platform_plans' => ['personal-free', 'personal-hero', 'personal-superhero'], 'ticket_secret' => '', 'ticket_ttl_ms' => 600000, 'rate_ticket' => 90, 'pf_event_keep_ms' => 90 * 86400000,
         // people (people.php), per account: searches and profile views a minute, new requests a day, requests waiting for an answer
-        'rate_search' => 30, 'rate_profile' => 120, 'connect_per_day' => 20, 'connect_pending_max' => 50];
+        'rate_search' => 30, 'rate_profile' => 120, 'connect_per_day' => 20, 'connect_pending_max' => 50,
+        // conversations (conversation.php): messages a minute per account
+        'rate_message' => 60];
 }
 
 /** a name as people typed it: no control characters, at most 80 characters */
@@ -270,7 +273,7 @@ function gw_route(GwDb $db, array $config, array $req, int $now, array &$seen): 
     if ($licensing !== null) return $licensing;
 
     // reads with a ticket (platform.php): no signature, no nonce
-    $read = pf_ticket_route($db, $config, $req, $now, $seen);
+    $read = pf_ticket_route($db, $config, $req, $now, $seen) ?? pc_ticket_route($db, $config, $req, $now, $seen);
     if ($read !== null) return $read;
 
     if ($path === '/v1/register' && $m === 'POST') {
