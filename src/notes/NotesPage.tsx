@@ -150,7 +150,7 @@ function NotesServer() {
         <Button className="h-11 shrink-0 md:h-9" disabled={creating || !online} onClick={() => void create()} data-testid="notes-new">{creating ? <Loader2 className="animate-spin" /> : <Plus />}New</Button>
       </div>
       <div className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1" role="radiogroup" aria-label="Which notes" data-testid="notes-views">
-        {VIEWS.filter((v) => !onePerson || v.value !== 'shared').map((v) => (
+        {VIEWS.filter((v) => !onePerson || (v.value !== 'shared' && v.value !== 'mine')).map((v) => (
           <button key={v.value} type="button" role="radio" aria-checked={view === v.value} onClick={() => setView(v.value)} data-testid={`notes-view-${v.value}`}
             className={cn('h-11 shrink-0 rounded-md px-3 text-xs font-medium md:h-7', view === v.value ? 'bg-accent text-accent-foreground' : 'text-muted-foreground hover:bg-muted')}>{v.label}</button>
         ))}

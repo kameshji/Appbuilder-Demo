@@ -4,6 +4,10 @@
  * for apps, data models and solutions; upgrade for Linked installs with a newer version). Solution templates (P3-M1):
  * "Remove sample data", "Switch on these flows" (administrators), what an install depends on and what depends on it,
  * and the local changes of every component kind on the upgrade screen.
+ *
+ * PA Studio (Appbuilder Personal) is delivered without built-in templates for now: there the page has no "Built in"
+ * tab and does not ask for the catalogue. It shows the person's own templates, and the templates installed earlier
+ * (when there are any) so that they can still be uninstalled.
  */
 import { useEffect, useMemo, useState } from 'react'
 import { AppWindow, Boxes, Eraser, Package, Pencil, Workflow, CheckCircle2, LayoutTemplate, Network, PanelsTopLeft, RefreshCw, Search, ShieldAlert, ShieldCheck, Trash2, type LucideIcon } from 'lucide-react'
@@ -336,6 +340,7 @@ function Detail({ summary, onUse, onStatus }: { summary: TemplateSummary; onUse(
 /** the person's own templates: status badge and selector, edit, delete, use (published only) */
 function MineSection({ items, onChanged }: { items: OwnTemplate[] | null; onChanged(): void }) {
   const { toast, fail } = useToast()
+  const onePerson = useOnePerson()
   const [q, setQ] = useState('')
   const [edit, setEdit] = useState<OwnTemplate | null>(null)
   const [use, setUse] = useState<OwnTemplate | null>(null)
@@ -368,7 +373,9 @@ function MineSection({ items, onChanged }: { items: OwnTemplate[] | null; onChan
   return (
     <div className="grid gap-3" data-testid="tpl-mine">
       {items.length === 0 ? (
-        <Empty icon={LayoutTemplate} title="No templates of your own yet" description="Open the menu of an app, table, automation, dashboard, print template, whiteboard, note or connection and choose Save as template." />
+        onePerson
+          ? <Empty icon={LayoutTemplate} title="You have no templates yet" description="Save an app, table, automation, dashboard or note as a template from its menu." />
+          : <Empty icon={LayoutTemplate} title="No templates of your own yet" description="Open the menu of an app, table, automation, dashboard, print template, whiteboard, note or connection and choose Save as template." />
       ) : (
         <>
           <div className="relative w-72">
@@ -438,15 +445,18 @@ export function TemplatesPage() {
   const isAdmin = usePlatform((s) => !!s.session?.privileges.isAdmin)
   const loadMine = () => { void fetchOwnTemplates().then(setMine, (e) => { setMine([]); fail(e) }) }
   const load = () => {
-    void fetchCatalogue().then((l) => { setItems(l); setSel((s) => s ?? l[0]?.id ?? null) }, (e) => { setItems([]); fail(e) })
+    // PA Studio: no built-in catalogue for now
+    if (onePerson) setItems([])
+    else void fetchCatalogue().then((l) => { setItems(l); setSel((s) => s ?? l[0]?.id ?? null) }, (e) => { setItems([]); fail(e) })
     void fetchInstalled().then(setInstalled, () => setInstalled([]))
     loadMine()
   }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { if (mode === 'server') load() }, [mode])
+  useEffect(() => { if (mode === 'server') load() }, [mode, onePerson])
   const shown = useMemo(() => (items ?? []).filter((t) => (kind === 'all' || t.kind === kind) && (!q.trim() || `${t.name} ${t.description} ${t.tags.join(' ')}`.toLowerCase().includes(q.trim().toLowerCase()))), [items, kind, q])
   const current = (items ?? []).find((t) => t.id === sel) ?? null
   if (mode !== 'server') return <Empty icon={LayoutTemplate} title="Templates need the server" description="The catalogue installs into an environment on the server; it is not available in the demo." />
+  const showBuiltin = !onePerson && tab === 'builtin'
   const startUse = (t: TemplateSummary) => (t.kind === 'component' || t.kind === 'screen' ? setInStudio(t) : setUse(t.id))
   const setStatus = async (t: TemplateSummary, status: TemplateStatus) => {
     try {
@@ -458,12 +468,13 @@ export function TemplatesPage() {
   }
   return (
     <div className="grid gap-4 p-6" data-testid="templates-page">
-      <PageHeader title="Templates" icon={LayoutTemplate} subtitle="Your own templates and the built-in ones. Each has a status: only published templates can be used and show in the Marketplace." />
-      <div className="flex gap-1.5" role="tablist">
+      <PageHeader title="Templates" icon={LayoutTemplate} subtitle={onePerson ? 'The templates you saved from your own work. Each has a status: only published templates can be used and show in the Marketplace.' : 'Your own templates and the built-in ones. Each has a status: only published templates can be used and show in the Marketplace.'} />
+      {!onePerson && <div className="flex gap-1.5" role="tablist">
         <Button size="sm" role="tab" aria-selected={tab === 'mine'} variant={tab === 'mine' ? 'default' : 'outline'} onClick={() => setTab('mine')} data-testid="tpl-tab-mine">Mine{mine ? ` (${mine.length})` : ''}</Button>
         <Button size="sm" role="tab" aria-selected={tab === 'builtin'} variant={tab === 'builtin' ? 'default' : 'outline'} onClick={() => setTab('builtin')} data-testid="tpl-tab-builtin">Built in{items ? ` (${items.length})` : ''}</Button>
-      </div>
-      {tab === 'mine' ? <MineSection items={mine} onChanged={loadMine} /> : (
+      </div>}
+      {!showBuiltin && <MineSection items={mine} onChanged={loadMine} />}
+      {showBuiltin && (
       <>
       <div className="flex flex-wrap items-center gap-2">
         {(['all', ...TEMPLATE_KINDS] as const).map((k) => (
@@ -493,6 +504,10 @@ export function TemplatesPage() {
           {current ? <Detail summary={current} onUse={() => startUse(current)} onStatus={(st) => void setStatus(current, st)} /> : <div />}
         </div>
       )}
+      </>
+      )}
+      {/* PA Studio: only what was installed earlier (nothing new can be installed), so that it is not stranded */}
+      {(showBuiltin || (onePerson && installed.length > 0)) && (
       <div className="grid gap-2" data-testid="tpl-installed">
         <h2 className="text-sm font-semibold">{onePerson ? 'Installed templates' : 'Installed in this environment'}</h2>
         {installed.length === 0 ? <p className="text-sm text-muted-foreground">No template was used here yet.</p> : (
@@ -520,7 +535,6 @@ export function TemplatesPage() {
           </div>
         )}
       </div>
-      </>
       )}
       <UseTemplateDialog open={!!use} onOpenChange={(o) => !o && setUse(null)} templateId={use} onInstalled={() => load()} />
       <OpenInStudioDialog template={inStudio} onClose={() => setInStudio(null)} />

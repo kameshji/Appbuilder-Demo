@@ -6,6 +6,10 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 import { CONNECTOR_PRESETS, PRESET_CATEGORIES, searchPresets, type ConnectorPreset, type PresetCategory } from './connectorPresets'
+import { isOnePerson } from './personal/onePerson'
+
+/** PA Studio has no admin console: outgoing email is set in Settings */
+const placeOf = (note: string): string => (isOnePerson() ? note.replaceAll('Admin console > Email', 'Settings > Email').replaceAll("the install's mail relay", 'the outgoing email of PA Studio') : note)
 
 export const CONNECTOR_INFO: Record<ConnectorKind, { label: string; icon: LucideIcon }> = {
   mysql: { label: 'MySQL / MariaDB', icon: Database },
@@ -95,7 +99,7 @@ export function PresetNote({ preset, hosts, onChange }: { preset: ConnectorPrese
       </div>
       <p>Paste only your own <strong>{preset.secret.label}</strong>. Every other field is filled in, and you can change any of them.</p>
       {hosts !== undefined && <p>Allowed hosts: <code className="font-mono" data-testid="preset-hosts">{hosts || 'the host of the base address'}</code></p>}
-      {preset.note && <p className="text-muted-foreground">{preset.note}</p>}
+      {preset.note && <p className="text-muted-foreground">{placeOf(preset.note)}</p>}
       <div className="flex flex-wrap gap-3">
         <a href={preset.keyUrl} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-1 text-primary underline-offset-2 hover:underline" data-testid="preset-key-link"><ExternalLink className="size-3" /> Get your key</a>
         <a href={preset.docsUrl} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-1 text-primary underline-offset-2 hover:underline"><ExternalLink className="size-3" /> API docs</a>

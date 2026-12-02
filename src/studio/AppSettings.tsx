@@ -11,6 +11,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { cn } from '@/lib/utils'
 import { sizeError as checkSize } from '@/runtime/sizes'
 import { SizePicker } from '@/portal/SizePicker'
+import { useOnePerson } from '@/portal/personal/onePerson'
 
 const PRIMARIES = ['', '#4f46e5', '#2563eb', '#0891b2', '#059669', '#d97706', '#dc2626', '#db2777', '#7c3aed', '#18181b']
 
@@ -43,6 +44,7 @@ export function AppSettingsDialog() {
 }
 
 function SettingsBody({ app }: { app: AppDef }) {
+  const onePerson = useOnePerson()
   const [name, setName] = useState(app.name)
   const [size, setSize] = useState({ w: app.width, h: app.height })
   const [scale, setScale] = useState<'responsive' | 'fit'>(app.scaleMode ?? 'responsive')
@@ -154,7 +156,7 @@ function SettingsBody({ app }: { app: AppDef }) {
             <span className="block text-xs font-medium">Available offline</span>
             <span className="block text-[11px] text-muted-foreground">
               Tables whose rows are kept on the phone (encrypted) for lookups, dropdowns and lists without a connection. They download when the
-              app opens online, as the signed-in user (their permissions apply), up to the row limit ({DEFAULT_OFFLINE_ROWS.toLocaleString('en-US')} if
+              app opens online{onePerson ? '' : ', as the signed-in user (their permissions apply)'}, up to the row limit ({DEFAULT_OFFLINE_ROWS.toLocaleString('en-US')} if
               blank, at most {MAX_OFFLINE_ROWS.toLocaleString('en-US')}). The filter is a condition the server can run, for example{' '}
               <code className="font-mono">Status &lt;&gt; "Closed"</code>.
             </span>

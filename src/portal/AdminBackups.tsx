@@ -28,7 +28,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Empty, Field, Panel, Segmented, errMsg, fmtDate, fmtRelative, useToast } from './kit'
 import { useCaps } from './security'
 import { fmtBytes } from './AdminEnvironments'
-import { useOnePerson } from './personal/onePerson'
+import { isOnePerson, useOnePerson } from './personal/onePerson'
 import {
   backupNow, browseBackup, deleteBackup, downloadBackup, fetchBackupHealth, fetchBackupSettings, fetchBackups, fetchContents, isBackupRefusal, needsPassphrase, needsReauth,
   planTableRestore, reauthenticate, restoreBackup, restoreTables, runRestoreTest, saveBackupSettings, updateBackup, uploadBackup, verifyBackup, waitForOp, downloadEnvironmentData } from './backupApi'
@@ -48,7 +48,7 @@ const PHASE: Record<string, string> = {
 }
 
 const pct = (p?: { done: number; total: number }) => (p && p.total > 0 ? Math.min(100, Math.round((p.done / p.total) * 100)) : null)
-const scopeLabel = (b: BackupInfo) => (b.kind === 'install' ? 'Whole install' : b.environmentName ?? b.environmentId ?? 'Environment')
+const scopeLabel = (b: BackupInfo) => (b.kind === 'install' ? (isOnePerson() ? 'All your data' : 'Whole install') : b.environmentName ?? b.environmentId ?? 'Environment')
 
 function ServerOnly() {
   return <Empty icon={Archive} title="Backups need the server" description="Backups are made by the Appbuilder server from its PostgreSQL database and workspace folder. The browser-only demo keeps everything in this browser: export packages to keep a copy." />
@@ -205,7 +205,8 @@ export function BackupsSection({ title }: { title: Title }) {
 
 function OpProgress({ op }: { op: BackupOp }) {
   const p = pct(op.progress)
-  const label = op.kind === 'restore' ? `Restoring ${op.mode === 'new' ? `as a new environment (${op.targetEnvironment})` : `"${op.targetEnvironment}" in place`}` : op.kind === 'restore-tables' ? 'Restoring tables' : op.kind === 'restore-test' ? 'Restore test' : 'Checking a backup'
+  const onePerson = useOnePerson()
+  const label = op.kind === 'restore' ? onePerson ? 'Restoring' : `Restoring ${op.mode === 'new' ? `as a new environment (${op.targetEnvironment})` : `"${op.targetEnvironment}" in place`}` : op.kind === 'restore-tables' ? 'Restoring tables' : op.kind === 'restore-test' ? 'Restore test' : 'Checking a backup'
   return (
     <Panel className="mb-3 p-3" data-testid={`backup-op-${op.id}`}>
       <div className="mb-1.5 flex items-center gap-2 text-sm"><Spinner className="size-3.5" /> <span className="font-medium">{label}</span><span className="text-xs text-muted-foreground">{PHASE[op.phase ?? ''] ?? op.phase}{op.progress?.message ? `: ${op.progress.message}` : ''}</span></div>
@@ -282,7 +283,7 @@ function BackupList({ items, onRestore, onChanged, withReauth }: { items: Backup
           </tbody>
         </table>
       </Panel>
-      <p className="mt-2 text-xs text-muted-foreground">Archives are kept in the backup folder on the server (Settings). A backup on the same disk does not survive a disk failure: set an off-site folder, or copy them elsewhere with rclone or restic (see the administrator guide).</p>
+      <p className="mt-2 text-xs text-muted-foreground">Archives are kept in the backup folder on the server (Settings). A backup on the same disk does not survive a disk failure: set an off-site folder, or copy them elsewhere with rclone or restic{onePerson ? '' : ' (see the administrator guide)'}.</p>
       <Dialog open={!!del} onOpenChange={(o) => !o && setDel(null)}>
         <DialogContent showCloseButton={false}>
           <DialogHeader>
@@ -400,7 +401,7 @@ function BackupNowDialog({ open, onOpenChange, onStarted }: { open: boolean; onO
                 <span className="block text-xs text-muted-foreground">
                   {includeKey
                     ? 'The archive can then restore saved connection passwords, keys and the mail password on a new machine; anyone holding the file can read them too. Encrypt it, and store it like a password.'
-                    : 'Without the key, a restore on a new machine gets all data, users and apps, but every saved secret (connection passwords and keys, the mail password, two-step verification) must be entered again, unless you kept workspace/.secret-key separately.'}
+                    : onePerson ? 'Without the key, a restore on a new machine gets all data and apps, but every saved secret (connection passwords and keys, the mail password, two-step verification) must be entered again, unless you kept workspace/.secret-key separately.' : 'Without the key, a restore on a new machine gets all data, users and apps, but every saved secret (connection passwords and keys, the mail password, two-step verification) must be entered again, unless you kept workspace/.secret-key separately.'}
                 </span>
               </span>
             </label>
@@ -424,13 +425,14 @@ type Mode = 'new' | 'in-place' | 'tables'
 function RestoreDialog({ backup, onClose }: { backup: BackupInfo; onClose(): void }) {
   const envs = usePlatform((s) => s.environments)
   const currentId = usePlatform((s) => s.environmentId)
+  const onePerson = useOnePerson()
   const { fail, toast } = useToast()
   const [pass, setPass] = useState<string | undefined>(undefined)
   const [askPass, setAskPass] = useState(false)
   const [contents, setContents] = useState<BackupContents | null>(null)
   const [error, setError] = useState('')
   const [envId, setEnvId] = useState('')
-  const [mode, setMode] = useState<Mode>('new')
+  const [mode, setMode] = useState<Mode>(onePerson ? 'in-place' : 'new')
   const [name, setName] = useState('')
   const [type, setType] = useState<'sandbox' | 'developer' | 'production'>('sandbox')
   const [keepSecrets, setKeepSecrets] = useState(false)
@@ -455,11 +457,11 @@ function RestoreDialog({ backup, onClose }: { backup: BackupInfo; onClose(): voi
       const first = c.environments[0]
       setEnvId(first?.id ?? '')
       setName(first ? `${first.name} (restored ${c.createdOn.slice(0, 10)})` : '')
-      setTarget(first?.id ?? '')
+      setTarget(onePerson ? currentId ?? '' : first?.id ?? '')
     } catch (e) {
       if (needsPassphrase(e)) { setAskPass(true); if (p) throw e } else setError(errMsg(e))
     }
-  }, [backup.id])
+  }, [backup.id, onePerson, currentId])
   useEffect(() => { void load() }, [load])
   useEffect(() => { setPlan(null); setAck(false) }, [picked, tableMode, envId])
 
@@ -472,7 +474,7 @@ function RestoreDialog({ backup, onClose }: { backup: BackupInfo; onClose(): voi
     setOp(o)
     const end = await waitForOp(o.id, setOp)
     setOp(end)
-    if (end.state === 'succeeded') toast(mode === 'tables' ? 'Tables restored' : mode === 'new' ? `Restored as "${String(end.result?.name ?? end.targetEnvironment)}"` : `"${targetEnv?.name ?? target}" restored`, 'success')
+    if (end.state === 'succeeded') toast(mode === 'tables' ? 'Tables restored' : mode === 'new' ? `Restored as "${String(end.result?.name ?? end.targetEnvironment)}"` : onePerson ? 'Restored' : `"${targetEnv?.name ?? target}" restored`, 'success')
   }
   const start = async (proceedWithoutBackup = false) => {
     setBusy(true)
@@ -502,7 +504,7 @@ function RestoreDialog({ backup, onClose }: { backup: BackupInfo; onClose(): voi
     <Dialog open onOpenChange={(o) => !o && !running && onClose()}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl" data-testid="restore-dialog">
         <DialogHeader>
-          <DialogTitle>Restore from {backup.kind === 'install' ? 'the install backup' : `the backup of ${backup.environmentName ?? backup.environmentId}`} of {fmtDate(backup.createdOn)}</DialogTitle>
+          <DialogTitle>Restore from {backup.kind === 'install' ? (onePerson ? 'the backup' : 'the install backup') : `the backup of ${backup.environmentName ?? backup.environmentId}`} of {fmtDate(backup.createdOn)}</DialogTitle>
           <DialogDescription>{backup.fileName}{backup.sizeBytes ? ` · ${fmtBytes(backup.sizeBytes)}` : ''}</DialogDescription>
         </DialogHeader>
         {askPass && <PassphraseInline onSubmit={(p) => load(p)} />}
@@ -512,11 +514,11 @@ function RestoreDialog({ backup, onClose }: { backup: BackupInfo; onClose(): voi
         {contents && (
           <div className="grid gap-4">
             <div className="grid grid-cols-[1fr_auto] items-end gap-3">
-              <Field label="Environment in the backup">
+              {(!onePerson || contents.environments.length > 1) && <Field label={onePerson ? 'Part of the backup' : 'Environment in the backup'}>
                 <select value={envId} onChange={(e) => setEnvId(e.target.value)} className="h-8 w-full rounded-md border border-input bg-background px-2 text-sm" data-testid="restore-source-env">
                   {contents.environments.map((e) => <option key={e.id} value={e.id}>{e.name} ({e.tables.length} tables, {e.attachments.count} attachments)</option>)}
                 </select>
-              </Field>
+              </Field>}
               <span className="pb-1.5 text-xs text-muted-foreground">Made by {contents.app.version} · schema {contents.app.schemaVersion} · {contents.method === 'pg_dump' ? 'pg_dump' : 'built-in exporter'}</span>
             </div>
             {env && (
@@ -541,9 +543,9 @@ function RestoreDialog({ backup, onClose }: { backup: BackupInfo; onClose(): voi
               <div className="grid gap-2" role="radiogroup" aria-label="How to restore" data-testid="restore-mode">
                 {([
                   ['new', 'As a new environment (recommended)', 'Nothing that exists is changed. Look at the data there, copy what you need, or make it the one people use.'],
-                  ['in-place', 'In place, over an existing environment', 'Replaces its tables, rows, apps, roles, files and audit log with the backup. A safety backup of what is there now is taken first.'],
-                  ['tables', `Selected tables into ${currentEnv?.name ?? 'this environment'}`, 'Brings back the rows of chosen tables, as new tables or replacing the rows of the existing ones.'],
-                ] as const).map(([v, label, hint]) => (
+                  ['in-place', onePerson ? 'Everything' : 'In place, over an existing environment', onePerson ? 'Replaces your tables, rows, apps and files with the backup. A safety backup of what is there now is taken first.' : 'Replaces its tables, rows, apps, roles, files and audit log with the backup. A safety backup of what is there now is taken first.'],
+                  ['tables', onePerson ? 'Selected tables' : `Selected tables into ${currentEnv?.name ?? 'this environment'}`, 'Brings back the rows of chosen tables, as new tables or replacing the rows of the existing ones.'],
+                ] as const).filter(([v]) => !onePerson || v !== 'new').map(([v, label, hint]) => (
                   <label key={v} className={cn('flex cursor-pointer items-start gap-2 rounded-md border p-2.5 text-sm', mode === v ? 'border-primary bg-primary/5' : 'border-border')}>
                     <input type="radio" name="restore-mode" value={v} checked={mode === v} onChange={() => setMode(v)} className="mt-0.5" data-testid={`restore-mode-${v}`} />
                     <span><span className="font-medium">{label}</span><span className="block text-xs text-muted-foreground">{hint}</span></span>
@@ -563,16 +565,18 @@ function RestoreDialog({ backup, onClose }: { backup: BackupInfo; onClose(): voi
             )}
             {mode === 'in-place' && (
               <div className="grid gap-3">
-                <Field label="Environment to replace">
+                {!onePerson && <Field label="Environment to replace">
                   <select value={target} onChange={(e) => { setTarget(e.target.value); setTyped('') }} className="h-8 w-full rounded-md border border-input bg-background px-2 text-sm" data-testid="restore-target">
                     {envs.filter((e) => !e.state || e.state === 'ready').map((e) => <option key={e.id} value={e.id}>{e.name} ({ENVIRONMENT_TYPE_LABEL[e.type]}){e.id === envId ? ' - the same environment' : ''}</option>)}
                   </select>
-                </Field>
+                </Field>}
                 <div className="flex items-start gap-2 rounded-md border border-rose-500/40 bg-rose-500/10 p-2.5 text-xs text-rose-900 dark:text-rose-100">
                   <TriangleAlert className="mt-px size-3.5 shrink-0" />
-                  <span>Everything in <b>{targetEnv?.name}</b> is replaced by the backup of {fmtDate(contents.createdOn)}: changes made since then are gone (they stay in the safety backup taken first). While it runs, nobody can use it: requests answer "being restored". The database part is one transaction: if it fails, the environment keeps its data.</span>
+                  {onePerson
+                    ? <span>Everything is replaced by the backup of {fmtDate(contents.createdOn)}: changes made since then are gone (they stay in the safety backup taken first). While it runs, PA Studio cannot be used. The database part is one transaction: if it fails, your data stays as it is.</span>
+                    : <span>Everything in <b>{targetEnv?.name}</b> is replaced by the backup of {fmtDate(contents.createdOn)}: changes made since then are gone (they stay in the safety backup taken first). While it runs, nobody can use it: requests answer "being restored". The database part is one transaction: if it fails, the environment keeps its data.</span>}
                 </div>
-                <Field label={`Type the name of the environment (${targetEnv?.name ?? ''}) to confirm`} htmlFor="restore-confirm"><Input id="restore-confirm" value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" data-testid="restore-confirm-name" /></Field>
+                <Field label={onePerson ? `Type ${targetEnv?.name ?? ''} to confirm` : `Type the name of the environment (${targetEnv?.name ?? ''}) to confirm`} htmlFor="restore-confirm"><Input id="restore-confirm" value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" data-testid="restore-confirm-name" /></Field>
               </div>
             )}
             {mode === 'tables' && (
@@ -594,7 +598,7 @@ function RestoreDialog({ backup, onClose }: { backup: BackupInfo; onClose(): voi
                 {op.state === 'running' && <Progress value={pct(op.progress) ?? 5} />}
                 {op.error && <p className="text-xs text-destructive">{op.error}</p>}
                 {op.backupFailed && <Button size="sm" variant="destructive" className="mt-2" onClick={() => void start(true)} data-testid="restore-without-backup">Restore without a safety backup</Button>}
-                {op.state === 'succeeded' && op.result?.environment ? <p className="text-xs text-muted-foreground">Open it with the environment picker (top right).</p> : null}
+                {op.state === 'succeeded' && op.result?.environment && !onePerson ? <p className="text-xs text-muted-foreground">Open it with the environment picker (top right).</p> : null}
               </Panel>
             )}
           </div>
@@ -603,7 +607,7 @@ function RestoreDialog({ backup, onClose }: { backup: BackupInfo; onClose(): voi
           <Button variant="outline" onClick={onClose} disabled={running}>{op?.state === 'succeeded' ? 'Close' : 'Cancel'}</Button>
           {op?.state !== 'succeeded' && (
             <Button onClick={() => void start()} disabled={!ready || busy} variant={mode === 'in-place' || plan?.destructive ? 'destructive' : 'default'} data-testid="restore-start">
-              {busy || running ? <Spinner /> : <ArchiveRestore />} {mode === 'tables' && !plan ? 'Review plan' : mode === 'in-place' ? `Replace ${targetEnv?.name ?? ''}` : 'Restore'}
+              {busy || running ? <Spinner /> : <ArchiveRestore />} {mode === 'tables' && !plan ? 'Review plan' : mode === 'in-place' ? (onePerson ? 'Replace everything' : `Replace ${targetEnv?.name ?? ''}`) : 'Restore'}
             </Button>
           )}
         </DialogFooter>
@@ -729,6 +733,7 @@ function ScheduleRow({ label, value, onSave, testId }: { label: ReactNode; value
 
 function ScheduleTab() {
   const [s, save] = useSettings()
+  const onePerson = useOnePerson()
   const envs = usePlatform((x) => x.environments)
   const [ret, setRet] = useState<BackupSettings['retention'] | null>(null)
   useEffect(() => { if (s) setRet(s.retention) }, [s])
@@ -742,9 +747,9 @@ function ScheduleTab() {
     <div className="grid gap-4" data-testid="backup-schedule">
       <Panel className="p-4">
         <h3 className="mb-1 text-sm font-semibold">Schedules</h3>
-        <p className="mb-2 text-xs text-muted-foreground">Backups run as jobs of the Default environment. A slot missed while the server was off runs once when it starts again.</p>
-        <ScheduleRow testId="schedule-install" label={<><b>Whole install</b><span className="block text-xs text-muted-foreground">Accounts, settings and every environment</span></>} value={s.install} onSave={(v) => void save({ install: v })} />
-        {envs.filter((e) => !e.state || e.state === 'ready').map((e) => {
+        <p className="mb-2 text-xs text-muted-foreground">{onePerson ? 'A slot missed while PA Studio was off runs once when it starts again.' : 'Backups run as jobs of the Default environment. A slot missed while the server was off runs once when it starts again.'}</p>
+        <ScheduleRow testId="schedule-install" label={onePerson ? <><b>All your data</b><span className="block text-xs text-muted-foreground">Tables, apps, files and settings</span></> : <><b>Whole install</b><span className="block text-xs text-muted-foreground">Accounts, settings and every environment</span></>} value={s.install} onSave={(v) => void save({ install: v })} />
+        {!onePerson && envs.filter((e) => !e.state || e.state === 'ready').map((e) => {
           const v = s.environments[e.id]
           return v ? (
             <ScheduleRow key={e.id} testId={`schedule-env-${e.id}`} label={<><b>{e.name}</b><span className="block text-xs text-muted-foreground">This environment only <button type="button" className="underline" onClick={() => void save({ environments: { [e.id]: null } })}>remove</button></span></>} value={v} onSave={(x) => void save({ environments: { [e.id]: x } })} />
@@ -752,7 +757,7 @@ function ScheduleTab() {
             <div key={e.id} className="flex items-center justify-between border-b border-border py-2 text-sm last:border-0"><span>{e.name} <span className="text-xs text-muted-foreground">(in the install backup)</span></span><Button size="xs" variant="ghost" onClick={() => void save({ environments: { [e.id]: { enabled: true } } })}>Add its own schedule</Button></div>
           )
         })}
-        <label className="mt-3 flex items-start gap-2 text-sm"><Switch checked={s.install.includeKey} onCheckedChange={(v) => void save({ install: { includeKey: v } })} className="mt-0.5" /><span>Scheduled install backups include the encryption key<span className="block text-xs text-muted-foreground">Then they can restore saved passwords on a new machine, and anyone with an archive can read them. {s.passphraseSaved ? 'They are encrypted with the saved passphrase.' : 'Save a passphrase (Settings) to encrypt them.'}</span></span></label>
+        <label className="mt-3 flex items-start gap-2 text-sm"><Switch checked={s.install.includeKey} onCheckedChange={(v) => void save({ install: { includeKey: v } })} className="mt-0.5" /><span>{onePerson ? 'Scheduled backups include the encryption key' : 'Scheduled install backups include the encryption key'}<span className="block text-xs text-muted-foreground">Then they can restore saved passwords on a new machine, and anyone with an archive can read them. {s.passphraseSaved ? 'They are encrypted with the saved passphrase.' : 'Save a passphrase (Settings) to encrypt them.'}</span></span></label>
       </Panel>
       <Panel className="p-4">
         <h3 className="mb-1 text-sm font-semibold">Retention</h3>
@@ -767,7 +772,7 @@ function ScheduleTab() {
       </Panel>
       <Panel className="p-4">
         <h3 className="mb-1 flex items-center gap-1.5 text-sm font-semibold"><FlaskConical className="size-4" /> Restore test</h3>
-        <p className="mb-2 text-xs text-muted-foreground">Restores the newest good backup into temporary schemas, compares every table's rows with the manifest, and drops them. A failure is sent to install administrators.</p>
+        <p className="mb-2 text-xs text-muted-foreground">Restores the newest good backup into temporary schemas, compares every table's rows with the manifest, and drops them. {onePerson ? 'You get a notification when it fails.' : 'A failure is sent to install administrators.'}</p>
         <ScheduleRow testId="schedule-restore-test" label="Scheduled restore test" value={s.restoreTest} onSave={(v) => void save({ restoreTest: v })} />
         <RestoreTestNow />
       </Panel>
@@ -798,6 +803,7 @@ function RestoreTestNow() {
 
 function SettingsTab() {
   const [s, save] = useSettings()
+  const onePerson = useOnePerson()
   const [folder, setFolder] = useState('')
   const [bin, setBin] = useState('')
   const [off, setOff] = useState('')
@@ -814,7 +820,7 @@ function SettingsTab() {
   return (
     <div className="grid gap-4" data-testid="backup-settings">
       <Panel className="p-4">
-        <label className="flex items-start gap-2 text-sm"><Switch checked={s.enabled} onCheckedChange={(v) => void save({ enabled: v }, v ? 'Automatic backups are on' : 'Automatic backups are off')} className="mt-0.5" data-testid="backup-enabled" /><span><b>Automatic backups</b><span className="block text-xs text-muted-foreground">Schedules, and the backups taken before solution upgrades, environment deletes, restores and server upgrades. "Back up now" always works.</span></span></label>
+        <label className="flex items-start gap-2 text-sm"><Switch checked={s.enabled} onCheckedChange={(v) => void save({ enabled: v }, v ? 'Automatic backups are on' : 'Automatic backups are off')} className="mt-0.5" data-testid="backup-enabled" /><span><b>Automatic backups</b><span className="block text-xs text-muted-foreground">{onePerson ? 'Schedules, and the backups taken before solution upgrades, restores and upgrades of PA Studio.' : 'Schedules, and the backups taken before solution upgrades, environment deletes, restores and server upgrades.'} "Back up now" always works.</span></span></label>
       </Panel>
       <Panel className="grid gap-3 p-4">
         <h3 className="text-sm font-semibold">Where</h3>
@@ -824,7 +830,7 @@ function SettingsTab() {
             <Button size="sm" variant="outline" disabled={s.folderFromEnv} onClick={() => void save({ folder: folder.trim() || null })}>Save</Button>
           </div>
         </Field>
-        <Field label="Off-site copy" hint="A second folder, for example a NAS share, a USB disk or a cloud-sync folder: every finished backup is copied there and checked. For real off-site storage use rclone or restic on that folder (see the administrator guide).">
+        <Field label="Off-site copy" hint={`A second folder, for example a NAS share, a USB disk or a cloud-sync folder: every finished backup is copied there and checked. For real off-site storage use rclone or restic on that folder${onePerson ? '' : ' (see the administrator guide)'}.`}>
           <div className="flex items-center gap-2">
             <Switch checked={s.offsite.enabled} onCheckedChange={(v) => void save({ offsite: { enabled: v, folder: off.trim() || null } })} aria-label="Copy off-site" />
             <Input value={off} onChange={(e) => setOff(e.target.value)} placeholder={'\\\\nas\\backups\\appbuilder or /mnt/nas/appbuilder'} className="font-mono text-xs" data-testid="backup-offsite" />
@@ -859,19 +865,19 @@ function SettingsTab() {
         {([
           ['beforeUpgrade', 'Before a solution upgrade in place (import or deploy)'],
           ['beforeDelete', 'Before an environment is deleted'],
-          ['beforeRestore', 'Before an environment is restored in place'],
-          ['beforeMigration', 'Before the server upgrades the database (new Appbuilder version)'],
-        ] as const).map(([k, label]) => (
+          ['beforeRestore', onePerson ? 'Before everything is restored from a backup' : 'Before an environment is restored in place'],
+          ['beforeMigration', onePerson ? 'Before a new version of PA Studio upgrades the database' : 'Before the server upgrades the database (new Appbuilder version)'],
+        ] as const).filter(([k]) => !onePerson || k !== 'beforeDelete').map(([k, label]) => (
           <label key={k} className="flex items-center gap-2 text-sm"><Switch checked={s.snapshots[k]} onCheckedChange={(v) => void save({ snapshots: { [k]: v } })} aria-label={label} data-testid={`snapshot-${k}`} /> {label}</label>
         ))}
         <p className="text-xs text-muted-foreground">If such a backup fails, the change stops and you can go on without it or cancel.</p>
       </Panel>
       <Panel className="p-4">
-        <Field label="Warn when the last good install backup is older than (hours)" hint="Install administrators get a notification, at most once a day.">
+        <Field label={onePerson ? 'Warn when the last good backup is older than (hours)' : 'Warn when the last good install backup is older than (hours)'} hint={onePerson ? 'You get a notification, at most once a day.' : 'Install administrators get a notification, at most once a day.'}>
           <div className="flex gap-2"><Input type="number" min={1} max={1440} value={stale} onChange={(e) => setStale(e.target.value)} className="h-8 w-24" /><Button size="sm" variant="outline" onClick={() => void save({ staleHours: Number(stale) })}>Save</Button></div>
         </Field>
       </Panel>
-      <p className="flex items-center gap-1.5 text-xs text-muted-foreground"><HardDriveUpload className="size-3.5" /> Disaster recovery onto a new machine: <code className="rounded bg-muted px-1">node server/main.ts restore &lt;archive&gt;</code> (administrator guide, Disaster recovery). <Clock className="ml-2 size-3.5" /> Times use the server's time zone ({s.timeZone}).</p>
+      <p className="flex items-center gap-1.5 text-xs text-muted-foreground"><HardDriveUpload className="size-3.5" /> Disaster recovery onto a new machine: <code className="rounded bg-muted px-1">node server/main.ts restore &lt;archive&gt;</code>{onePerson ? '.' : ' (administrator guide, Disaster recovery).'} <Clock className="ml-2 size-3.5" /> Times use the server's time zone ({s.timeZone}).</p>
     </div>
   )
 }

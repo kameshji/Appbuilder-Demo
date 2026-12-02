@@ -20,6 +20,7 @@ import { RANGE_PRESETS } from '@/dashboards/dates'
 import type { RangePreset } from '@/dashboards/dates'
 import { errMsg, fmtDate, fmtRelative, useToast } from '../kit'
 import { useCaps } from '../security'
+import { useOnePerson } from '../personal/onePerson'
 import { dashboardsApi } from './api'
 import type { NewViewToken, ViewTokenInfo } from './api'
 import { sel } from './ConditionBuilder'
@@ -50,6 +51,7 @@ async function copyText(text: string): Promise<boolean> {
 
 export function ViewTokensSheet({ info, onClose }: { info: DashboardInfo; onClose(): void }) {
   const caps = useCaps()
+  const onePerson = useOnePerson()
   const users = usePlatform((s) => s.users)
   const services = users.filter((u) => (u as { kind?: string }).kind === 'service' && (u as { status?: string }).status !== 'disabled')
   const { toast } = useToast()
@@ -104,6 +106,8 @@ export function ViewTokensSheet({ info, onClose }: { info: DashboardInfo; onClos
     } catch (e) { toast(errMsg(e), 'error') }
   }
   const address = created ? kioskAddress(location.origin, location.pathname, created.token, createdCycle) : ''
+  // PA Studio: the server's advice to pick a service account as an administrator does not apply to one person
+  const warnings = (created?.warnings ?? []).filter((w) => !onePerson || !/administrator|service account/i.test(w))
   const copy = async (what: 'address' | 'token') => {
     if (!created) return
     if (await copyText(what === 'address' ? address : created.token)) setCopied(what)
@@ -119,18 +123,24 @@ export function ViewTokensSheet({ info, onClose }: { info: DashboardInfo; onClos
         <SheetHeader className="border-b">
           <SheetTitle className="flex items-center gap-2"><KeyRound className="size-4" /> TV and kiosk screens</SheetTitle>
           <SheetDescription>
+            {onePerson ? <>
+              A view token lets one screen (a TV, a wall display) show this dashboard without signing in. Whoever has the screen's address sees
+              this dashboard as you see it, from anywhere PA Studio can be reached, until the token is revoked or expires. It opens nothing else:
+              no other dashboard, no apps, no data API.
+            </> : <>
             A view token lets one screen (a TV, a wall display) show this dashboard without anyone signing in. Whoever has the screen's address sees
             what the token's account sees, from anywhere this server can be reached, until the token is revoked or expires. It opens nothing else:
             no other dashboard, no apps, no data API.
+            </>}
           </SheetDescription>
         </SheetHeader>
         <div className="min-h-0 flex-1 overflow-auto">
           {created ? (
             <section className="grid gap-3 border-b bg-card p-4" data-testid="token-created" aria-label="The new token">
               <h3 className="text-sm font-semibold">"{created.label}" is ready. Copy the address now: it is shown only this once.</h3>
-              {created.warnings.length > 0 && (
+              {warnings.length > 0 && (
                 <ul className="grid gap-2" data-testid="token-warnings">
-                  {created.warnings.map((w) => (
+                  {warnings.map((w) => (
                     <li key={w} className="flex items-start gap-2 rounded-md border border-amber-500/50 bg-amber-500/10 px-3 py-2 text-sm text-amber-900 dark:text-amber-200" role="alert">
                       <ShieldAlert className="mt-0.5 size-4 shrink-0" />{w}
                     </li>
@@ -162,7 +172,7 @@ export function ViewTokensSheet({ info, onClose }: { info: DashboardInfo; onClos
                     {expiry === 'date' && <Input type="date" className="h-8 w-40" value={expiryDate} onChange={(e) => setExpiryDate(e.target.value)} aria-label="Expiry date" data-testid="token-expiry-date" />}
                   </div></label>
               </div>
-              <label className="grid gap-1 text-xs"><span className="font-medium text-muted-foreground">Show the dashboard as</span>
+              {!onePerson && <label className="grid gap-1 text-xs"><span className="font-medium text-muted-foreground">Show the dashboard as</span>
                 <select className={sel} value={viewAs} onChange={(e) => setViewAs(e.target.value)} disabled={!caps.isAdmin} data-testid="token-viewas">
                   <option value="">Me: the screen shows exactly what I see</option>
                   {caps.isAdmin && services.map((u) => <option key={u.id} value={u.id}>Service account: {u.name}</option>)}
@@ -172,7 +182,7 @@ export function ViewTokensSheet({ info, onClose }: { info: DashboardInfo; onClos
                     ? 'Each tile runs with this account\'s own row and column security, checked on every refresh. As an administrator you see every row: for a screen in a shared place choose a service account with a narrow role (it must be able to open this dashboard).'
                     : 'Each tile runs with your own row and column security, checked on every refresh. Only administrators can choose a service account.'}
                 </span>
-              </label>
+              </label>}
               <fieldset className="grid gap-2 rounded-md border p-3 text-xs" data-testid="token-cycle">
                 <legend className="px-1 font-medium text-muted-foreground">Cycling (optional)</legend>
                 <label className="flex items-center gap-2"><input type="checkbox" checked={cycleOn} onChange={(e) => setCycleOn(e.target.checked)} data-testid="token-cycle-on" /> Rotate this screen through date ranges and / or pages of tiles</label>
@@ -202,12 +212,12 @@ export function ViewTokensSheet({ info, onClose }: { info: DashboardInfo; onClos
             {loadError ? <p className="text-sm text-destructive" role="alert">{loadError}</p> : !items ? <Spinner /> : !items.length ? <p className="text-sm text-muted-foreground">None yet.</p> : (
               <div className="overflow-x-auto rounded-md border">
                 <table className="w-full text-xs" data-testid="token-list">
-                  <thead><tr className="border-b bg-muted/50 text-left text-muted-foreground"><th className="px-2 py-1.5">Label</th><th className="px-2 py-1.5">Shows it as</th><th className="px-2 py-1.5">Created</th><th className="px-2 py-1.5">Expires</th><th className="px-2 py-1.5">Last used</th><th className="px-2 py-1.5">Status</th><th /></tr></thead>
+                  <thead><tr className="border-b bg-muted/50 text-left text-muted-foreground"><th className="px-2 py-1.5">Label</th>{!onePerson && <th className="px-2 py-1.5">Shows it as</th>}<th className="px-2 py-1.5">Created</th><th className="px-2 py-1.5">Expires</th><th className="px-2 py-1.5">Last used</th><th className="px-2 py-1.5">Status</th><th /></tr></thead>
                   <tbody>
                     {items.map((t) => (
                       <tr key={t.id} className="border-b align-top last:border-0" data-testid={`token-row-${t.id}`}>
                         <td className="px-2 py-1.5"><div className="font-medium">{t.label}</div><div className="font-mono text-[10.5px] text-muted-foreground" title="The public part of the token, to tell tokens apart">{t.prefix}...</div></td>
-                        <td className="px-2 py-1.5">{t.viewAs.name ?? t.viewAs.userId}{t.viewAs.kind === 'service' && <Badge variant="outline" className="ml-1">service account</Badge>}</td>
+                        {!onePerson && <td className="px-2 py-1.5">{t.viewAs.name ?? t.viewAs.userId}{t.viewAs.kind === 'service' && <Badge variant="outline" className="ml-1">service account</Badge>}</td>}
                         <td className="px-2 py-1.5" title={fmtDate(t.createdOn)}>{fmtRelative(t.createdOn)}</td>
                         <td className="px-2 py-1.5">{t.expiresOn ? fmtDate(t.expiresOn) : 'never'}</td>
                         <td className="px-2 py-1.5">{t.lastUsedOn ? fmtRelative(t.lastUsedOn) : 'never'}</td>
@@ -229,7 +239,7 @@ export function ViewTokensSheet({ info, onClose }: { info: DashboardInfo; onClos
                 </table>
               </div>
             )}
-            <p className="mt-3 text-xs text-muted-foreground">The tokens and every view-as choice are in the audit log. A token stops when it is revoked or expires, when its account is disabled, and when that account can no longer open this dashboard.</p>
+            <p className="mt-3 text-xs text-muted-foreground">{onePerson ? 'A token stops when it is revoked or expires.' : 'The tokens and every view-as choice are in the audit log. A token stops when it is revoked or expires, when its account is disabled, and when that account can no longer open this dashboard.'}</p>
           </section>
         </div>
       </SheetContent>

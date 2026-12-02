@@ -17,6 +17,7 @@ import { assemble, buildBatch } from '@/dashboards/viewer'
 import type { TileData } from '@/dashboards/viewer'
 import type { QueryPlan } from '@/platform/query'
 import { errMsg, useToast } from '../kit'
+import { useOnePerson } from '../personal/onePerson'
 import { dashboardsApi, DEFAULT_SETTINGS } from './api'
 import type { DashboardSettings, PinView } from './api'
 import { Tile } from './DashboardsPage'
@@ -50,6 +51,7 @@ async function computePins(pins: PinView[], settings: DashboardSettings): Promis
 }
 
 export function PinnedTiles({ title = 'My dashboard' }: { title?: string }) {
+  const onePerson = useOnePerson()
   const [pins, setPins] = useState<PinView[] | null>(null)
   const [settings, setSettings] = useState<DashboardSettings>(DEFAULT_SETTINGS)
   const [data, setData] = useState<Record<string, TileData>>({})
@@ -100,7 +102,7 @@ export function PinnedTiles({ title = 'My dashboard' }: { title?: string }) {
     <section aria-label={title} className="mb-7" data-testid="pinned-tiles">
       <div className="mb-2.5 flex items-center gap-2">
         <h2 className="flex items-center gap-1.5 text-sm font-semibold"><Pin className="size-3.5 text-muted-foreground" /> {title}</h2>
-        <span className="text-xs text-muted-foreground">Tiles you pinned, with the rows your own access allows.</span>
+        <span className="text-xs text-muted-foreground">{onePerson ? 'Tiles you pinned.' : 'Tiles you pinned, with the rows your own access allows.'}</span>
         <Button size="icon-sm" variant="ghost" className="ml-auto" aria-label="Refresh pinned tiles" onClick={() => void refresh()} disabled={busy} data-testid="pinned-refresh">{busy ? <Spinner /> : <RefreshCw />}</Button>
       </div>
       <div className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-3" data-testid="pinned-grid">

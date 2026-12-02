@@ -2,6 +2,9 @@
  * The Marketplace (docs/dev/templates.md "Marketplace"): every PUBLISHED template ready to use, built in and the
  * person's own, as a card grid with search and a kind filter. Draft and inactive templates are managed on the
  * Templates page and never show here. Online templates from others come later; there are no payments.
+ *
+ * PA Studio (Appbuilder Personal) is delivered without built-in templates for now: there the catalogue is not asked
+ * for, the page shows the templates the person published, and "coming later" while there are none.
  */
 import { useEffect, useMemo, useState } from 'react'
 import { LayoutTemplate, Search, Store, type LucideIcon } from 'lucide-react'
@@ -18,6 +21,7 @@ import { fetchCatalogue, fetchOwnTemplates } from './api'
 import { UseTemplateDialog } from './UseTemplateDialog'
 import { UseOwnTemplateDialog } from './OwnTemplateDialogs'
 import { KIND_ICON, OpenInStudioDialog } from './TemplatesPage'
+import { useOnePerson } from '@/portal/personal/onePerson'
 
 /** one card of the grid, built in or own */
 interface Card { key: string; source: 'builtin' | 'mine'; kindLabel: string; name: string; description: string; contains: string[]; icon: LucideIcon; builtin?: TemplateSummary; own?: OwnTemplate }
@@ -27,6 +31,7 @@ const filterKey = (c: Card): string => c.kindLabel
 export function MarketplacePage() {
   const { fail } = useToast()
   const mode = usePlatform((s) => s.mode)
+  const onePerson = useOnePerson()
   const [builtin, setBuiltin] = useState<TemplateSummary[] | null>(null)
   const [mine, setMine] = useState<OwnTemplate[] | null>(null)
   const [q, setQ] = useState('')
@@ -36,10 +41,11 @@ export function MarketplacePage() {
   const [useOwn, setUseOwn] = useState<OwnTemplate | null>(null)
   useEffect(() => {
     if (mode !== 'server') return
-    void fetchCatalogue().then(setBuiltin, (e) => { setBuiltin([]); fail(e) })
+    if (onePerson) setBuiltin([])
+    else void fetchCatalogue().then(setBuiltin, (e) => { setBuiltin([]); fail(e) })
     void fetchOwnTemplates().then(setMine, () => setMine([]))
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode])
+  }, [mode, onePerson])
   const cards = useMemo<Card[]>(() => [
     ...(mine ?? []).filter((t) => t.status === 'published').map((t): Card => ({ key: `own:${t.id}`, source: 'mine', kindLabel: OWN_KIND_LABEL[t.kind as OwnTemplateKind], name: t.name, description: t.description, contains: t.contains, icon: LayoutTemplate, own: t })),
     ...(builtin ?? []).filter((t) => (t.status ?? 'published') === 'published' && t.integrity !== 'damaged' && !t.tooNew)
@@ -54,7 +60,7 @@ export function MarketplacePage() {
   }
   return (
     <div className="grid gap-4 p-6" data-testid="marketplace-page">
-      <PageHeader title="Marketplace" icon={Store} subtitle="Templates ready to use: the built-in ones and the ones you published. Online templates from others are coming later." />
+      <PageHeader title="Marketplace" icon={Store} subtitle={onePerson ? 'The templates you published, ready to use. Online templates from others are coming later.' : 'Templates ready to use: the built-in ones and the ones you published. Online templates from others are coming later.'} />
       <div className="flex flex-wrap items-center gap-2">
         {['all', ...kinds].map((k) => (
           <Button key={k} size="sm" variant={kind === k ? 'default' : 'outline'} onClick={() => setKind(k)} data-testid={`mkt-kind-${k}`}>{k === 'all' ? 'All' : k}</Button>
@@ -65,7 +71,9 @@ export function MarketplacePage() {
         </div>
       </div>
       {!builtin || !mine ? <div className="grid place-items-center py-10"><Spinner /></div> : cards.length === 0 ? (
-        <Empty icon={Store} title="Nothing to use yet" description="Publish a template on the Templates page to see it here." />
+        onePerson
+          ? <Empty icon={Store} title="Online templates are coming later" description="Until then, the templates you publish on the Templates page show here." />
+          : <Empty icon={Store} title="Nothing to use yet" description="Publish a template on the Templates page to see it here." />
       ) : (
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" data-testid="mkt-grid">
           {shown.length === 0 && <p className="text-sm text-muted-foreground">No template matches.</p>}

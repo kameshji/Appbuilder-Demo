@@ -18,6 +18,7 @@ import { ChatButton } from '@/chat/ChatDock'
 import { StudioPeople } from './live'
 import { CheckOnPhone } from './CheckOnPhone'
 import { NotificationBell } from '@/portal/Notifications'
+import { useOnePerson } from '@/portal/personal/onePerson'
 
 function SaveIndicator() {
   const envLocked = usePlatform((st) => !!st.environments.find((e) => e.id === st.environmentId)?.locked)
@@ -54,6 +55,7 @@ export function CommandBar() {
   const canUndo = useStore((s) => s.history.past.length > 0) && !readOnly
   const canRedo = useStore((s) => s.history.future.length > 0) && !readOnly
   const { theme, toggle: toggleTheme } = useTheme()
+  const onePerson = useOnePerson()
 
   return (
     // a container: with the chat dock open the bar can be narrower than the window, so labels collapse on its own width
@@ -115,9 +117,9 @@ export function CommandBar() {
       </Button>
 
       <div className="ml-auto flex items-center gap-1.5">
-        <EnvironmentBadge className="mr-1 @max-[1180px]/cmd:hidden" />
+        {!onePerson && <EnvironmentBadge className="mr-1 @max-[1180px]/cmd:hidden" />}
         <NotificationBell />
-        <ChatButton />
+        {!onePerson && <ChatButton />}
         <Button variant="ghost" size="icon-sm" title="Toggle Studio theme" data-testid="theme-toggle" onClick={toggleTheme}>
           {theme === 'dark' ? <Sun /> : <Moon />}
         </Button>

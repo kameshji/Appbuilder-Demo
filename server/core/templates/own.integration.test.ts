@@ -3,14 +3,17 @@
  * the sandbox PostgreSQL (APPBUILDER_TEST_DB):
  *  - every kind is saved as a template (app, table, flow, dashboard, print template, whiteboard, note, connection);
  *  - status rules: own templates start as drafts, a draft or inactive template is refused (409) and a published one is
- *    used; a built-in template set inactive is refused by plan and install, listed with its status, and published again;
+ *    used;
  *  - an app template carries its tables: used after the tables were deleted it creates them (without the rows), used
  *    again it reuses them; a flow arrives turned off;
  *  - a connection template carries no secret, token, password or key.
+ * The status of a built-in template is checked in the suite (PA Studio has no built-in templates for now, see
+ * personal-builtin.integration.test.ts): set inactive it is refused by plan and install, listed with its status, and
+ * published again.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { PG_URL, SKIP_PG } from '../testdb.ts'
-import type { Client, KernelHarness } from '../kernel-testkit.ts'
+import { startHarness, type Client, type KernelHarness } from '../kernel-testkit.ts'
 import { setQuiet } from '../util.ts'
 import { runInEnvironment } from '../env-context.ts'
 import { startPersonalHarness, type PersonalHarness } from '../personal/testkit.ts'
@@ -122,22 +125,6 @@ describe.skipIf(!PG_URL)(PG_URL ? 'own templates (PostgreSQL)' : `own templates 
     expect(ok(await A.get(`/whiteboards/${used.created.id}`)).scene.elements).toHaveLength(1)
   })
 
-  it('built-in templates: published by default, set inactive refuses plan and install, published again works', async () => {
-    const items = ok(await A.get('/templates')).items
-    expect(items.length).toBeGreaterThan(0)
-    expect(items.every((t: any) => t.status === 'published')).toBe(true)
-    const id = items.find((t: any) => t.kind === 'dataModel')?.id ?? items[0].id
-    expect(ok(await A.req('PUT', `/templates/${id}/status`, { status: 'inactive' }))).toEqual({ id, status: 'inactive' })
-    expect(ok(await A.get('/templates')).items.find((t: any) => t.id === id).status).toBe('inactive')
-    expect((await A.post(`/templates/${id}/plan`, {})).status).toBe(409)
-    expect((await A.post(`/templates/${id}/install`, {})).status).toBe(409)
-    expect((await A.req('PUT', `/templates/${id}/status`, { status: 'nope' })).status).toBe(422)
-    expect((await A.req('PUT', '/templates/no-such-template/status', { status: 'draft' })).status).toBe(404)
-    ok(await A.req('PUT', `/templates/${id}/status`, { status: 'published' }))
-    expect((await A.post(`/templates/${id}/plan`, {})).status).toBe(200)
-    expect(await h.q(`SELECT * FROM ${S}.ab_template_status`)).toEqual([])
-  })
-
   it('an app template creates the tables that are missing (without rows) and reuses them the next time', async () => {
     ok(await A.del(`/tables/${ids.orders}`))
     ok(await A.del(`/tables/${ids.customers}`))
@@ -184,5 +171,33 @@ describe.skipIf(!PG_URL)(PG_URL ? 'own templates (PostgreSQL)' : `own templates 
     ok(await A.del(`/templates/own/${tpl.note}`))
     expect((await A.post(`/templates/own/${tpl.note}/use`, {})).status).toBe(404)
     expect(ok(await A.get('/templates/own')).items).toHaveLength(7)
+  })
+})
+
+describe.skipIf(!PG_URL)(PG_URL ? 'the status of built-in templates (the suite, PostgreSQL)' : `built-in template status ${SKIP_PG}`, { timeout: 300_000 }, () => {
+  let h: KernelHarness
+  let A: Client
+  const ok = (r: { status: number; data: any }, status = 200) => { expect(r.status, JSON.stringify(r.data)).toBe(status); return r.data }
+
+  beforeAll(async () => {
+    h = await startHarness('owntplb')
+    A = h.admin
+  }, 180_000)
+  afterAll(async () => { await h?.close() }, 120_000)
+
+  it('built-in templates: published by default, set inactive refuses plan and install, published again works', async () => {
+    const items = ok(await A.get('/templates')).items
+    expect(items.length).toBeGreaterThan(0)
+    expect(items.every((t: any) => t.status === 'published')).toBe(true)
+    const id = items.find((t: any) => t.kind === 'dataModel')?.id ?? items[0].id
+    expect(ok(await A.req('PUT', `/templates/${id}/status`, { status: 'inactive' }))).toEqual({ id, status: 'inactive' })
+    expect(ok(await A.get('/templates')).items.find((t: any) => t.id === id).status).toBe('inactive')
+    expect((await A.post(`/templates/${id}/plan`, {})).status).toBe(409)
+    expect((await A.post(`/templates/${id}/install`, {})).status).toBe(409)
+    expect((await A.req('PUT', `/templates/${id}/status`, { status: 'nope' })).status).toBe(422)
+    expect((await A.req('PUT', '/templates/no-such-template/status', { status: 'draft' })).status).toBe(404)
+    ok(await A.req('PUT', `/templates/${id}/status`, { status: 'published' }))
+    expect((await A.post(`/templates/${id}/plan`, {})).status).toBe(200)
+    expect(await h.q(`SELECT * FROM ${S}.ab_template_status`)).toEqual([])
   })
 })

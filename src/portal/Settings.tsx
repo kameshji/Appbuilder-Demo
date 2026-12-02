@@ -8,10 +8,10 @@
  * src/platform/preferences.ts.
  */
 import { beforeSignOut, wipeDeviceData } from '@/phone/offline'
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react'
 import {
   ArrowLeft, BadgeCheck, Bell, Check, Database, Download, ExternalLink, FileText, Info, KeyRound, Languages, LogOut, MessagesSquare, Monitor, Moon,
-  ArrowUpCircle, Palette, PenTool, ShieldHalf, Sun, Trash2, UserRound, X, type LucideIcon,
+  Activity, Archive, ArrowUpCircle, ListChecks, Mail, Palette, PenTool, ScrollText, ShieldHalf, Sun, Trash2, UserRound, Workflow, X, Zap, type LucideIcon,
 } from 'lucide-react'
 import { platform, usePlatform } from '@/platform'
 import type { StatusServerInfo } from '@/platform/http'
@@ -38,6 +38,7 @@ import type { ShellMode } from './modules'
 import { EditionSection } from './personal/EditionSection'
 import { UpdatesSection } from './personal/updates'
 import { useOnePerson } from './personal/onePerson'
+import { AdminSectionBody, ONE_PERSON_ADMIN, isAdminSection, type AdminSection } from './Admin'
 import { Badge } from '@/components/ui/badge'
 import {
   ChangeEmailDialog, CodeInput, RecoveryCodesDialog, SessionList, SignInHistoryDialog, TotpEnrolDialog, isCancelled, useReauth,
@@ -47,8 +48,14 @@ import {
   startEmailCodes, type SecurityState, type SessionEntry,
 } from './identityApi'
 
-export type SettingsSection = 'profile' | 'edition' | 'updates' | 'appearance' | 'region' | 'notifications' | 'chat' | 'studio' | 'data' | 'admin' | 'about'
-interface SectionDef { key: SettingsSection; label: string; icon: LucideIcon; need?: 'maker' | 'admin'; personal?: true }
+/** PA Studio has no admin console: what one computer needs (ONE_PERSON_ADMIN, Admin.tsx) are sections here */
+type ComputerSection = Extract<AdminSection, 'backups' | 'email' | 'jobs' | 'flows' | 'events' | 'logs' | 'usage'>
+export type SettingsSection = 'profile' | 'edition' | 'updates' | 'appearance' | 'region' | 'notifications' | 'chat' | 'studio' | 'data' | 'admin' | 'about' | ComputerSection
+interface SectionDef { key: SettingsSection; label: string; icon: LucideIcon; need?: 'maker' | 'admin'; personal?: true; /** a heading above this entry in the list */ heading?: string }
+const COMPUTER: Record<ComputerSection, { label: string; icon: LucideIcon }> = {
+  backups: { label: 'Backups', icon: Archive }, email: { label: 'Email', icon: Mail }, jobs: { label: 'Jobs', icon: ListChecks }, flows: { label: 'Automation runs', icon: Workflow },
+  events: { label: 'Event runs', icon: Zap }, logs: { label: 'Logs', icon: ScrollText }, usage: { label: 'Usage', icon: Activity },
+}
 const SECTIONS: SectionDef[] = [
   { key: 'profile', label: 'Profile', icon: UserRound },
   { key: 'edition', label: 'Edition', icon: BadgeCheck, personal: true },
@@ -61,12 +68,13 @@ const SECTIONS: SectionDef[] = [
   { key: 'data', label: 'Data and privacy', icon: Database },
   { key: 'admin', label: 'Administration', icon: ShieldHalf, need: 'admin' },
   { key: 'about', label: 'About', icon: Info },
+  ...(ONE_PERSON_ADMIN as readonly ComputerSection[]).map((key, i): SectionDef => ({ key, ...COMPUTER[key], need: 'admin', personal: true, ...(i === 0 ? { heading: 'This computer' } : {}) })),
 ]
 
 /** the sections this user sees, in order */
 export function settingsSections(caps: { isAdmin: boolean; isMaker: boolean }, personal = false): SettingsSection[] {
-  // Appbuilder Personal: its Edition section; no Chat section (one person)
-  return SECTIONS.filter((s) => (personal ? s.key !== 'chat' : !s.personal) && (!s.need || (s.need === 'admin' ? caps.isAdmin : caps.isMaker || caps.isAdmin))).map((s) => s.key)
+  // Appbuilder Personal: its Edition section and the computer's sections; no Chat section and no admin console (one person)
+  return SECTIONS.filter((s) => (personal ? s.key !== 'chat' && s.key !== 'admin' : !s.personal) && (!s.need || (s.need === 'admin' ? caps.isAdmin : caps.isMaker || caps.isAdmin))).map((s) => s.key)
 }
 
 /* ------------------------------------------------------------------ building blocks */
@@ -138,9 +146,9 @@ export function SettingsPage({ section, mode }: { section?: string; mode: ShellM
       </header>
       <div className="flex min-h-0 flex-1">
         <nav aria-label="Settings sections" data-testid="settings-nav" className="flex w-60 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-border bg-card/60 p-2.5">
-          {SECTIONS.filter((s) => visible.includes(s.key)).map((s) => (
+          {SECTIONS.filter((s) => visible.includes(s.key)).map((s) => (<Fragment key={s.key}>
+            {s.heading && <div className="mt-3 px-2.5 pb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{s.heading}</div>}
             <button
-              key={s.key}
               type="button"
               data-testid={`settings-nav-${s.key}`}
               aria-current={current === s.key ? 'page' : undefined}
@@ -153,11 +161,12 @@ export function SettingsPage({ section, mode }: { section?: string; mode: ShellM
               <s.icon className="size-4 shrink-0" />
               <span className="truncate">{s.label}</span>
             </button>
-          ))}
+          </Fragment>))}
         </nav>
         <main className="min-w-0 flex-1 overflow-y-auto bg-canvas">
-          <div className="mx-auto w-full max-w-3xl px-8 py-7" data-testid={`settings-section-${current}`}>
-            <h2 className="mb-5 text-xl font-semibold tracking-tight">{SECTIONS.find((s) => s.key === current)!.label}</h2>
+          <div className={cn('mx-auto w-full px-8 py-7', isAdminSection(current) ? 'max-w-6xl' : 'max-w-3xl')} data-testid={`settings-section-${current}`}>
+            {/* a section of the computer brings its own title and actions (Admin.tsx) */}
+            {isAdminSection(current) ? <AdminSectionBody current={current} /> : <h2 className="mb-5 text-xl font-semibold tracking-tight">{SECTIONS.find((s) => s.key === current)!.label}</h2>}
             {current === 'profile' && <ProfileSection />}
             {current === 'edition' && <EditionSection />}
             {current === 'updates' && <UpdatesSection />}
@@ -661,7 +670,6 @@ function DataSection() {
 /* ------------------------------------------------------------------ admin links */
 
 function AdminLinksSection() {
-  const onePerson = useOnePerson()
   const links: { label: string; text: string; route: Route }[] = [
     { label: 'Environments', text: 'The built-in Default environment and what is planned.', route: { page: 'admin', id: 'environments' } },
     { label: 'Users', text: 'Add or invite people, reset codes, sessions, two-step verification, roles.', route: { page: 'admin', id: 'users' } },
@@ -673,14 +681,9 @@ function AdminLinksSection() {
     { label: 'Security roles', text: 'Table, column and row access per role.', route: { page: 'roles' } },
     { label: 'Connections', text: 'Databases, data files and Google Sheets.', route: { page: 'connections' } },
   ]
-  // PA Studio (one person): nothing about people, environments or licences
-  const shown: typeof links = onePerson
-    ? [{ label: 'Backups', text: 'Make, check and restore backups of all your data.', route: { page: 'admin', id: 'backups' } }, ...links.filter((l) => l.label === 'Connections'),
-      { label: 'Email', text: 'Outgoing email for e-mail steps, dashboard snapshots and a new sign-in e-mail; test email; delivery log.', route: { page: 'admin', id: 'email' } }]
-    : links
   return (
     <Group title="Admin console" testId="settings-admin-links">
-      {shown.map((l) => (
+      {links.map((l) => (
         <Row key={l.label} title={l.label} description={l.text}>
           <Button size="sm" variant="outline" onClick={() => go(l.route)} data-testid={`settings-admin-${l.label.toLowerCase().replace(/\s+/g, '-')}`}>Open <ExternalLink /></Button>
         </Row>

@@ -349,7 +349,7 @@ function ConnectionDialog({ open, onOpenChange, connection, onSaved }: { open: b
               )}
               {kind === 'email' && (
                 <div className="grid gap-3" data-testid="email-settings">
-                  <p className="text-xs text-muted-foreground">Sends through the install's mail relay (Admin console &gt; Email). Addresses on the suppression list are skipped.</p>
+                  <p className="text-xs text-muted-foreground">{onePerson ? 'Sends through the outgoing email of PA Studio (Settings > Email).' : "Sends through the install's mail relay (Admin console > Email)."} Addresses on the suppression list are skipped.</p>
                   <div className="grid grid-cols-2 gap-3">
                     <Field label="Sender name"><Input value={http.fromName ?? ''} onChange={hs('fromName')} placeholder="Orders desk" data-testid="email-from-name" /></Field>
                     <Field label="Reply-to"><Input value={http.replyTo ?? ''} onChange={hs('replyTo')} placeholder="orders@example.com" /></Field>

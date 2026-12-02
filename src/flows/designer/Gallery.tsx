@@ -2,6 +2,9 @@
  * "New flow": a gallery of working templates (src/flows/templates/*.json, validated by a test against the server
  * validator) and blank flows by trigger. Picking a template asks for its parameters (tables, columns of the right type,
  * values) and creates the flow (turned off) with them; the designer opens on it.
+ *
+ * PA Studio (Appbuilder Personal) is delivered without built-in templates for now (new ones are added later): there
+ * the gallery offers the blank flows only (galleryTemplates). The files and their test stay; the suite is unchanged.
  */
 import { useEffect, useMemo, useState } from 'react'
 import { ArrowLeft, Sparkles } from 'lucide-react'
@@ -18,6 +21,9 @@ import { inputCls, Labeled } from './fields'
 
 const loaded = import.meta.glob<FlowTemplate>('../templates/*.json', { eager: true, import: 'default' })
 export const TEMPLATES: FlowTemplate[] = Object.values(loaded).sort((a, b) => a.title.localeCompare(b.title))
+const NO_TEMPLATES: FlowTemplate[] = []
+/** the templates the gallery offers: all of them in the suite, none in PA Studio (one person per install) */
+export const galleryTemplates = (onePerson: boolean): FlowTemplate[] => (onePerson ? NO_TEMPLATES : TEMPLATES)
 
 const BLANK: { type: string; title: string; blurb: string; trigger: Record<string, unknown> }[] = [
   { type: 'table', title: 'When a row changes', blurb: 'Added, changed or deleted rows of a table.', trigger: { type: 'table', table: '', on: ['create'] } },
@@ -38,14 +44,14 @@ export function NewFlowGallery({ open, onClose, onCreated, intent }: { open: boo
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const [q, setQ] = useState('')
-  // PA Studio (one person): templates that need approvals are not offered
   const onePerson = useOnePerson()
+  const offered = galleryTemplates(onePerson)
   useEffect(() => { if (open) flowsApi.catalog().then(setCatalog).catch(() => setCatalog(null)) }, [open])
   useEffect(() => {
     if (!open) return
     setErr(null)
     setQ('')
-    const t = intent?.templateId ? TEMPLATES.find((x) => x.id === intent.templateId) ?? null : null
+    const t = intent?.templateId ? offered.find((x) => x.id === intent.templateId) ?? null : null
     choose(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, intent?.templateId])
@@ -75,15 +81,15 @@ export function NewFlowGallery({ open, onClose, onCreated, intent }: { open: boo
   }
   const shown = useMemo(() => {
     const s = q.trim().toLowerCase()
-    return TEMPLATES.filter((t) => !(onePerson && t.needs?.includes('approvals')) && (!s || `${t.title} ${t.description} ${t.category}`.toLowerCase().includes(s)))
-  }, [q, onePerson])
+    return offered.filter((t) => !s || `${t.title} ${t.description} ${t.category}`.toLowerCase().includes(s))
+  }, [q, offered])
   const missing = picked ? missingParams(picked, values) : []
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) onClose() }}>
       <DialogContent className="sm:max-w-4xl" data-testid="new-flow-gallery">
         <DialogHeader>
           <DialogTitle>{picked ? picked.title : 'New flow'}</DialogTitle>
-          <DialogDescription>{picked ? picked.description : 'Start from a working template, or from a blank flow with the trigger you need. New flows start turned off.'}</DialogDescription>
+          <DialogDescription>{picked ? picked.description : offered.length ? 'Start from a working template, or from a blank flow with the trigger you need. New flows start turned off.' : 'Start from a blank flow with the trigger you need. New flows start turned off.'}</DialogDescription>
         </DialogHeader>
         {!picked ? (
           <div className="grid max-h-[65vh] gap-4 overflow-auto">
@@ -96,7 +102,7 @@ export function NewFlowGallery({ open, onClose, onCreated, intent }: { open: boo
                 })}
               </div>
             </section>
-            <section>
+            {offered.length > 0 && <section>
               <div className="mb-2 flex items-center gap-2">
                 <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Templates</h3>
                 <input className="ml-auto h-7 w-56 rounded border border-border bg-background px-2 text-xs" placeholder="Search templates" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search templates" />
@@ -115,7 +121,7 @@ export function NewFlowGallery({ open, onClose, onCreated, intent }: { open: boo
                   )
                 })}
               </div>
-            </section>
+            </section>}
             {err && <p className="text-sm text-destructive">{err}</p>}
           </div>
         ) : (
@@ -174,7 +180,7 @@ export function FlowsWalkthrough({ onNew }: { onNew(): void }) {
       <h2 className="text-base font-semibold">Automate work with flows</h2>
       <p className="mb-4 text-sm text-muted-foreground">A flow does work for you when something happens. It runs on the server, and every run is recorded.</p>
       <ol className="mb-4 grid gap-3 md:grid-cols-3">{steps.map(([t, d]) => <li key={t} className="rounded-lg bg-muted/50 p-3"><div className="text-sm font-medium">{t}</div><div className="text-xs text-muted-foreground">{d}</div></li>)}</ol>
-      <Button onClick={onNew} data-testid="walkthrough-new"><Sparkles className="size-4" />Start from a template</Button>
+      <Button onClick={onNew} data-testid="walkthrough-new"><Sparkles className="size-4" />{onePerson ? 'New flow' : 'Start from a template'}</Button>
     </div>
   )
 }

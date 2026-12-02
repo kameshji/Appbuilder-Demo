@@ -156,7 +156,13 @@ describe('Appbuilder Personal navigation', () => {
     expect(settingsSections(admin)).not.toContain('updates')
     expect(settingsSections(admin, true)).toContain('updates')
     expect(settingsSections({ isAdmin: false, isMaker: true }, true)).not.toContain('updates')
-    expect(settingsSections(admin, true).filter((s) => s !== 'edition' && s !== 'updates')).toEqual(settingsSections(admin).filter((s) => s !== 'chat'))
+    // no admin console in Personal: what one computer needs are sections of Settings (administrators only)
+    const computer = ['backups', 'email', 'jobs', 'flows', 'events', 'logs', 'usage']
+    expect(settingsSections(admin, true)).not.toContain('admin')
+    expect(settingsSections(admin, true).slice(-computer.length)).toEqual(computer)
+    expect(settingsSections(admin).filter((s) => computer.includes(s))).toEqual([])
+    expect(settingsSections({ isAdmin: false, isMaker: true }, true).filter((s) => computer.includes(s))).toEqual([])
+    expect(settingsSections(admin, true).filter((s) => s !== 'edition' && s !== 'updates' && !computer.includes(s))).toEqual(settingsSections(admin).filter((s) => s !== 'chat' && s !== 'admin'))
   })
   it('what the Edition page says about limits and updates', () => {
     expect(limitText(5, 'tables')).toBe('5 tables')

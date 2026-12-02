@@ -37,6 +37,7 @@ import {
 import { defaultDrillParams, describeDrill, drillFields, paramNameOf } from '@/dashboards/drill'
 import type { AppMeta } from '@/platform'
 import { errMsg } from '../kit'
+import { useOnePerson } from '../personal/onePerson'
 import { canRun } from '../workspace'
 import { dashboardsApi } from './api'
 import { ConditionBuilder, sel } from './ConditionBuilder'
@@ -58,6 +59,7 @@ const CARTESIAN: TileKind[] = ['bar', 'line', 'area', 'combo', 'pie', 'donut', '
 
 export function TileEditor({ def, tile: initial, range, calendar, onApply, onClose, renderTile }: TileEditorProps) {
   const tables = usePlatform((s) => s.tables)
+  const onePerson = useOnePerson()
   const columnsOf = useCallback((t: string): EditorColumn[] | null => {
     const d = tables.find((x) => x.name.toLowerCase() === t.toLowerCase() || x.id === t) ?? platform.tables.get(t)
     return d ? editorColumns(d.columns) : null
@@ -125,7 +127,7 @@ export function TileEditor({ def, tile: initial, range, calendar, onApply, onClo
         onInteractOutside={(e) => e.preventDefault()}>
         <SheetHeader className="border-b">
           <SheetTitle>{initial ? 'Edit tile' : 'Add a tile'}</SheetTitle>
-          <SheetDescription>Choose what the tile shows. The preview uses the dashboard's date range ({rangeLabel(r)}) and your own access.</SheetDescription>
+          <SheetDescription>Choose what the tile shows. The preview uses the dashboard's date range ({rangeLabel(r)}){onePerson ? '' : ' and your own access'}.</SheetDescription>
         </SheetHeader>
         <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
           {/* preview: on top at tablet width, on the right on a computer */}
@@ -647,6 +649,7 @@ function VisualEditor({ tile, q, up, labelOfCol, valueLabel }: { tile: TileDef; 
 
 /** drill-through: clicking a point or a row opens an app, passing values of the clicked row as parameters (Param("name") in the app) */
 function DrillEditor({ tile, apps, up }: { tile: TileDef; apps: AppMeta[]; up(f: (t: TileDef) => TileDef): void }) {
+  const onePerson = useOnePerson()
   const d = tile.drill
   const fields = drillFields(tile)
   const labelOf = (f: string) => fields.find((x) => x.field === f)?.label ?? f
@@ -673,7 +676,7 @@ function DrillEditor({ tile, apps, up }: { tile: TileDef; apps: AppMeta[]; up(f:
     return setDrill(t, n)
   })
   return (
-    <Section title="When someone clicks" hint="A click on a point of a chart or a row of a table can open an app. A tile without points (a KPI, a gauge) gets an Open button instead.">
+    <Section title={onePerson ? 'When you click' : 'When someone clicks'} hint="A click on a point of a chart or a row of a table can open an app. A tile without points (a KPI, a gauge) gets an Open button instead.">
       <Check checked={!!d} testId="tile-editor-drill" onChange={(on) => up((t) => {
         if (!on) return setDrill(t, undefined)
         const n = setDrill(t, { appId: apps[0]?.id ?? '', params: defaultDrillParams(t) })

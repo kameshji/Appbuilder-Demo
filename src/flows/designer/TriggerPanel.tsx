@@ -11,6 +11,7 @@ import { cn } from '@/lib/utils'
 import { platform, usePlatform } from '@/platform'
 import type { InputDef, Trigger, TriggerTypeDoc } from '@/platform/flows'
 import { errMsg, fmtDate } from '@/portal/kit'
+import { useOnePerson } from '@/portal/personal/onePerson'
 import { flowsApi, type WebhookInfo } from '../api'
 import { useDesigner } from './store'
 import { useDesignerData } from './context'
@@ -94,6 +95,7 @@ export function TriggerPanel() {
 /** formSubmitted: pick the app (stored by id) and one of its Forms; which saves count (new rows, changes) */
 function FormSubmittedTrigger({ t }: { t: AnyTrigger }) {
   const ro = useDesigner((s) => s.readOnly)
+  const onePerson = useOnePerson()
   const apps = usePlatform((s) => s.apps)
   const appId = (t.app as string) ?? ''
   const [forms, setForms] = useState<string[] | null>(null)
@@ -117,7 +119,7 @@ function FormSubmittedTrigger({ t }: { t: AnyTrigger }) {
   const on = (t.on as string[] | undefined) ?? ['create', 'update']
   return (
     <>
-      <Section title="App and form" hint="Runs for the person who submits, after the save went through (also for a submit saved offline, once it is sent).">
+      <Section title="App and form" hint={onePerson ? 'Runs after the save went through (also for a submit saved offline, once it is sent).' : 'Runs for the person who submits, after the save went through (also for a submit saved offline, once it is sent).'}>
         <Labeled label="App">
           <select className={inputCls} disabled={ro} value={appId} data-testid="trigger-form-app" onChange={(e) => setTrigger((x) => ({ ...x, app: e.target.value, form: '' }))}>
             <option value="">Choose an app</option>
@@ -247,6 +249,7 @@ const INPUT_TYPES: InputDef['type'][] = ['text', 'number', 'boolean', 'date', 'd
 
 function ManualTrigger({ t }: { t: AnyTrigger }) {
   const ro = useDesigner((s) => s.readOnly)
+  const onePerson = useOnePerson()
   const inputs = (t.inputs as InputDef[]) ?? []
   const put = (next: InputDef[], key?: string) => setTrigger((x) => ({ ...x, inputs: next }), key)
   return (
@@ -256,7 +259,7 @@ function ManualTrigger({ t }: { t: AnyTrigger }) {
           <option value="any">Apps, records and the Flows page</option><option value="app">Apps (RunFlow) and the Flows page</option><option value="record">A record</option>
         </select>
       </Section>
-      <Section title="Inputs" hint="What the person or app passes in. Steps read them as Trigger.Inputs.<name>.">
+      <Section title="Inputs" hint={onePerson ? 'What you or an app pass in. Steps read them as Trigger.Inputs.<name>.' : 'What the person or app passes in. Steps read them as Trigger.Inputs.<name>.'}>
         {inputs.map((i, n) => (
           <div key={n} className="grid gap-1 rounded-md border border-border p-2" data-testid={`input-def-${n}`}>
             <div className="flex gap-1">
@@ -266,7 +269,7 @@ function ManualTrigger({ t }: { t: AnyTrigger }) {
             </div>
             <div className="flex items-center gap-3 text-xs">
               <label className="flex items-center gap-1"><input type="checkbox" disabled={ro} checked={!!i.required} onChange={(e) => put(inputs.map((x, j) => (j === n ? { ...x, required: e.target.checked || undefined } : x)))} />Required</label>
-              <input className="h-7 flex-1 rounded border border-input bg-background px-2 text-xs" value={i.description ?? ''} readOnly={ro} placeholder="What it is (shown to people)" onKeyDown={(e) => e.stopPropagation()} onChange={(e) => put(inputs.map((x, j) => (j === n ? { ...x, description: e.target.value || undefined } : x)), `trigger:inputd${n}`)} />
+              <input className="h-7 flex-1 rounded border border-input bg-background px-2 text-xs" value={i.description ?? ''} readOnly={ro} placeholder={onePerson ? 'What it is' : 'What it is (shown to people)'} onKeyDown={(e) => e.stopPropagation()} onChange={(e) => put(inputs.map((x, j) => (j === n ? { ...x, description: e.target.value || undefined } : x)), `trigger:inputd${n}`)} />
             </div>
             {i.type === 'choice' && <input className="h-7 rounded border border-input bg-background px-2 text-xs" value={(i.choices ?? []).join(', ')} readOnly={ro} placeholder="Choices, comma-separated" onKeyDown={(e) => e.stopPropagation()} onChange={(e) => put(inputs.map((x, j) => (j === n ? { ...x, choices: e.target.value.split(',').map((c) => c.trim()).filter(Boolean) } : x)), `trigger:inputc${n}`)} />}
             <FieldError stepId="trigger" field={`inputs[${n}]`} />

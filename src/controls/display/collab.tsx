@@ -326,9 +326,12 @@ const DESIGN_ITEMS: TimelineItem[] = [
   { kind: 'file', id: 'd3', at: new Date(Date.now() - 86_400_000).toISOString(), by: null, byName: 'Asha Rao', data: { FileName: 'drawing-rev2.pdf', SizeBytes: 182_000 } },
   { kind: 'event', id: 'd4', at: new Date(Date.now() - 172_800_000).toISOString(), by: null, byName: 'Ravi Kumar', data: { action: 'created', columns: [] } },
 ]
+/** PA Studio (one person): the same sample without other people */
+const DESIGN_ITEMS_ONE: TimelineItem[] = DESIGN_ITEMS.map((i) => ({ ...i, byName: 'Me', data: i.kind === 'comment' ? { Body: '<p>Called the customer: delivery moved to Friday.</p>' } : i.data }))
 
 function TimelineEntry({ item, onToggle, onDelete, rowId, table, onEdited }: { item: TimelineItem; onToggle(i: TimelineItem): void; onDelete(i: TimelineItem): void; rowId?: string; table?: string; onEdited?(): void }) {
   const who = item.byName ?? 'Someone'
+  const onePerson = useOnePerson() // PA Studio: every entry is mine, so the name is left out
   const [editing, setEditing] = useState(false)
   const meId = usePlatform((s) => s.session?.user.id ?? null)
   const head = (icon: ReactNode, text: ReactNode) => (
@@ -346,7 +349,7 @@ function TimelineEntry({ item, onToggle, onDelete, rowId, table, onEdited }: { i
       <div className="flex gap-2.5" data-testid="timeline-comment" data-id={item.id}>
         <AvatarCircle src="" name={who} size="28px" />
         <div className="min-w-0 flex-1">
-          {head(null, <><span className="font-medium text-foreground">{who}</span>{item.data.EditedOn ? <span data-testid="timeline-edited" title={new Date(String(item.data.EditedOn)).toLocaleString()}> (edited)</span> : ''}</>)}
+          {head(null, <>{!onePerson && <span className="font-medium text-foreground">{who}</span>}{item.data.EditedOn ? <span data-testid="timeline-edited" title={new Date(String(item.data.EditedOn)).toLocaleString()}> (edited)</span> : ''}</>)}
           {editing && rowId ? (
             <EditComment item={item} rowId={rowId} table={table} onDone={(saved) => { setEditing(false); if (saved) onEdited?.() }} />
           ) : (
@@ -369,7 +372,7 @@ function TimelineEntry({ item, onToggle, onDelete, rowId, table, onEdited }: { i
       <div className="flex gap-2.5" data-testid="timeline-activity">
         <span className="mt-0.5 inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-muted"><Icon className="size-3.5" /></span>
         <div className="min-w-0 flex-1">
-          {head(null, <><span className="font-medium text-foreground">{who}</span> added a {String(item.data.Type ?? 'task').toLowerCase()}{item.assignedName ? ` for ${item.assignedName}` : ''}</>)}
+          {head(null, <>{onePerson ? 'Added a ' : <><span className="font-medium text-foreground">{who}</span> added a </>}{String(item.data.Type ?? 'task').toLowerCase()}{item.assignedName && !onePerson ? ` for ${item.assignedName}` : ''}</>)}
           <div className="mt-0.5 flex items-center gap-2 text-sm">
             {item.data.Type === 'Task' && <Checkbox checked={done} onCheckedChange={() => onToggle(item)} aria-label="Done" />}
             {item.data.Type === 'Note' ? <a href={`#u-notes?n=${encodeURIComponent(item.id)}`} className="min-w-0 truncate text-primary hover:underline">{String(item.data.Subject ?? '')}</a> : <span className={cn('min-w-0 truncate', done && 'text-muted-foreground line-through')}>{String(item.data.Subject ?? '')}</span>}
@@ -387,7 +390,7 @@ function TimelineEntry({ item, onToggle, onDelete, rowId, table, onEdited }: { i
       <div className="flex gap-2.5" data-testid="timeline-file">
         <span className="mt-0.5 inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-muted"><Paperclip className="size-3.5" /></span>
         <div className="min-w-0 flex-1">
-          {head(null, <><span className="font-medium text-foreground">{who}</span> attached a file</>)}
+          {head(null, onePerson ? 'Attached a file' : <><span className="font-medium text-foreground">{who}</span> attached a file</>)}
           <div className="mt-0.5 flex items-center gap-2 text-sm">
             <FileText className="size-4 shrink-0 text-muted-foreground" />
             {att ? <a className="truncate text-primary underline-offset-2 hover:underline" href={platform.attachments.url(att)} target="_blank" rel="noreferrer">{String(item.data.FileName ?? 'file')}</a> : <span className="truncate">{String(item.data.FileName ?? 'file')}</span>}
@@ -435,7 +438,7 @@ function TimelineEntry({ item, onToggle, onDelete, rowId, table, onEdited }: { i
   return (
     <div className="flex gap-2.5" data-testid="timeline-event">
       <span className="mt-0.5 inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-muted"><History className="size-3.5" /></span>
-      <div className="min-w-0 flex-1 pt-1.5">{head(null, <><span className="font-medium text-foreground">{who}</span> {item.data.action === 'created' ? 'created this record' : `changed ${cols.join(', ')}`}</>)}</div>
+      <div className="min-w-0 flex-1 pt-1.5">{head(null, onePerson ? (item.data.action === 'created' ? 'Created this record' : `Changed ${cols.join(', ')}`) : <><span className="font-medium text-foreground">{who}</span> {item.data.action === 'created' ? 'created this record' : `changed ${cols.join(', ')}`}</>)}</div>
     </div>
   )
 }
@@ -617,7 +620,7 @@ function RecordTimelineRender({ props, mode, setOutput }: ControlRenderProps) {
     await platform.collab!.deleteComment(i.id).catch(() => {})
     t.reload()
   }
-  const items = design ? DESIGN_ITEMS : t.items
+  const items = design ? (onePerson ? DESIGN_ITEMS_ONE : DESIGN_ITEMS) : t.items
   const page = design ? { following: false, followers: 2, tags: [{ id: 't', name: 'Priority', color: null }], title: 'Sample record' } : t.page
   return (
     <div className="flex size-full flex-col overflow-hidden rounded-lg border bg-card text-card-foreground" data-testid="record-timeline">

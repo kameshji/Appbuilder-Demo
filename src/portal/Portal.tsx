@@ -33,7 +33,7 @@ import { AccountsPage } from './accounts/AccountsPage'
 import { ApprovalsPage } from '@/approvals/ApprovalsPage'
 import { ReportsPage } from './Reports'
 import { PrintTemplatesPage } from '@/print/PrintTemplatesPage'
-import { AdminConsole } from './Admin'
+import { AdminConsole, ONE_PERSON_ADMIN } from './Admin'
 import { DataModel } from './model/DataModel'
 import { FlowsPage } from '@/flows/FlowsPage'
 import { SettingsPage } from './Settings'
@@ -150,6 +150,12 @@ function Frame({ route }: { route: Route }) {
       replaceRoute({ page: 'home' })
       return
     }
+    // PA Studio has no admin console: its pages are sections of Settings
+    if (personal && route.page === 'admin') {
+      const id = 'id' in route ? route.id : ''
+      replaceRoute({ page: 'settings', id: (ONE_PERSON_ADMIN as readonly string[]).includes(id) ? id : 'backups' })
+      return
+    }
     if (!canDev && (DEV_PAGES.has(route.page) || (route.page === 'soon' && !moduleByKey(route.id)?.modes.includes('user')))) {
       replaceRoute({ page: 'u' })
       return
@@ -182,7 +188,7 @@ function Frame({ route }: { route: Route }) {
   const studio = route.page === 'studio' ? route.id : null
   const settings = route.page === 'settings'
   let page = null
-  if (studio || settings || gone) page = null
+  if (studio || settings || gone || (personal && route.page === 'admin')) page = null
   else if (route.page === 'soon') page = <ComingSoon moduleKey={route.id} mode={routed} />
   else if (builtin === 'tasks') page = <TasksPage />
   else if (builtin === 'mentions') page = <MentionsPage />

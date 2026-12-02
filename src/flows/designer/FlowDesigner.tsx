@@ -17,6 +17,7 @@ import { usePlatform } from '@/platform'
 import { useLiveTopic } from '@/platform/useLive'
 import type { FlowDef, ValidationProblem } from '@/platform/flows'
 import { errMsg, fmtDate, fmtRelative, useToast } from '@/portal/kit'
+import { useOnePerson } from '@/portal/personal/onePerson'
 import { useStudioLive, useStudioLock, takeOver } from '@/studio/live'
 import { useEnvironmentLocked } from '@/studio/Studio'
 import { flowsApi, type FlowError, type FlowInput } from '../api'
@@ -67,6 +68,7 @@ function DesignerBody({ flowId, initial, readOnly: roProp, onSaved, onCancel, on
   const mode = usePlatform((s) => s.mode)
   const lock = useStudioLock(flowId ?? '__new_flow', envLocked || !!roProp || !flowId)
   const holder = useStudioLive((s) => s.holder)
+  const onePerson = useOnePerson()
   const readOnly = !!roProp || envLocked || (!!flowId && mode === 'server' && lock !== 'edit')
   const roRef = useRef(readOnly)
   roRef.current = readOnly
@@ -227,7 +229,7 @@ function DesignerBody({ flowId, initial, readOnly: roProp, onSaved, onCancel, on
       {envLocked && <div className="flex items-center gap-2 border-b border-rose-500/30 bg-rose-500/10 px-3 py-1.5 text-xs text-rose-800 dark:text-rose-200" role="status" data-testid="designer-locked"><Lock className="size-3.5" /><span><b>Read-only.</b> This production environment is locked: flows change only by deploying a solution into it.</span></div>}
       {!envLocked && !roProp && flowId && mode === 'server' && lock === 'readonly' && (
         <div className="flex items-center gap-2 border-b border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs" role="status" data-testid="designer-readonly">
-          <Eye className="size-3.5" /><span><b>Read-only.</b> {holder?.name ?? 'Another maker'} is editing this flow.</span>
+          <Eye className="size-3.5" /><span><b>Read-only.</b> {onePerson ? 'This flow is open for editing in another window.' : <>{holder?.name ?? 'Another maker'} is editing this flow.</>}</span>
           <Button size="sm" variant="outline" className="ml-auto h-6 text-xs" onClick={() => void takeOver(flowId)}>Take over editing</Button>
         </div>
       )}

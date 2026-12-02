@@ -25,11 +25,15 @@
  *   POST   /templates/own/:id/use                     { name? }: a copy of the asset (published templates only)
  *
  * Only a published template can be planned, installed or used: 409 otherwise.
+ *
+ * PA Studio (Appbuilder Personal) ships without built-in templates for now (builtinRefusal below): its catalogue is
+ * empty and a built-in id is an unknown template. Own templates and what was installed earlier work as everywhere.
  */
 import type { Ctx, Router, Services } from '../contracts.ts'
 import { HttpError } from '../contracts.ts'
 import type { SlotBinding, TemplateUseRequest } from '../../../src/templates/format.ts'
 import { assertBuiltinPublished, builtinStatuses, deleteOwn, listOwn, saveOwn, setBuiltinStatus, updateOwn, useOwn } from './own.ts'
+import { personalFor } from '../personal/edition.ts'
 import { describeTemplate, enableInstallFlows, installTemplate, listCatalogue, listInstalls, planTemplate, planUninstall, planUpgrade, removeSampleData, uninstallTemplate, upgradeTemplate } from './service.ts'
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
@@ -80,7 +84,23 @@ const choicesOf = (v: unknown): Record<string, 'keep' | 'replace'> => {
   return out
 }
 
+/**
+ * PA Studio is delivered without built-in templates for now (the owner's decision; new ones are added later). There
+ * the built-in catalogue is empty: the list has no items, and a built-in id is an unknown template (the 404 of an
+ * unknown id) for describe, plan, install, status and the upgrade of an earlier install. null in the suite, which is
+ * unchanged. The packages and their tests stay in the repository; own templates (own.ts) and the installed-templates
+ * register (list, uninstall, flows, sample data) are not gated.
+ */
+export function builtinRefusal(services: object): HttpError | null {
+  return personalFor(services).personal ? new HttpError(404, 'not-found', 'There is no such template in the catalogue.') : null
+}
+
 export function templateRoutes(router: Router, s: Services): void {
+  /** every route that reads the built-in catalogue starts here */
+  const builtin = (): void => {
+    const refused = builtinRefusal(s)
+    if (refused) throw refused
+  }
   // own templates first: /templates/own is not a template id
   router.add('GET', '/api/v1/templates/own', async () => ({ items: await listOwn(s) }), { auth: 'maker' })
   router.add('POST', '/api/v1/templates/own', async (ctx) => ({ template: await saveOwn(s, ctx, body(ctx)) }), { auth: 'maker' })
@@ -88,17 +108,30 @@ export function templateRoutes(router: Router, s: Services): void {
   router.add('DELETE', '/api/v1/templates/own/:id', async (ctx) => deleteOwn(s, ctx, ctx.params.id), { auth: 'maker' })
   router.add('POST', '/api/v1/templates/own/:id/use', async (ctx) => useOwn(s, ctx, ctx.params.id, body(ctx)), { auth: 'maker', design: true })
   router.add('GET', '/api/v1/templates', async () => {
+    if (builtinRefusal(s)) return { items: [] }
     const st = await builtinStatuses(s)
     return { items: listCatalogue().map((t) => ({ ...t, status: st.get(t.id) ?? 'published' })) }
   }, { auth: 'maker' })
-  router.add('PUT', '/api/v1/templates/:id/status', async (ctx) => setBuiltinStatus(s, ctx, ctx.params.id, body(ctx).status), { auth: 'maker' })
-  router.add('GET', '/api/v1/templates/installed', async () => ({ items: await listInstalls(s) }), { auth: 'maker' })
-  router.add('GET', '/api/v1/templates/:id', async (ctx) => describeTemplate(s, ctx.params.id), { auth: 'maker' })
+  router.add('PUT', '/api/v1/templates/:id/status', async (ctx) => {
+    builtin()
+    return setBuiltinStatus(s, ctx, ctx.params.id, body(ctx).status)
+  }, { auth: 'maker' })
+  router.add('GET', '/api/v1/templates/installed', async () => {
+    const items = await listInstalls(s)
+    // without a catalogue there is no newer version to offer
+    return { items: builtinRefusal(s) ? items.map((r) => ({ ...r, upgradeTo: undefined })) : items }
+  }, { auth: 'maker' })
+  router.add('GET', '/api/v1/templates/:id', async (ctx) => {
+    builtin()
+    return describeTemplate(s, ctx.params.id)
+  }, { auth: 'maker' })
   router.add('POST', '/api/v1/templates/:id/plan', async (ctx) => {
+    builtin()
     await assertBuiltinPublished(s, ctx.params.id)
     return (await planTemplate(s, ctx, ctx.params.id, readUseRequest(body(ctx)))).response
   }, { auth: 'maker' })
   router.add('POST', '/api/v1/templates/:id/install', async (ctx) => {
+    builtin()
     await assertBuiltinPublished(s, ctx.params.id)
     return installTemplate(s, ctx, ctx.params.id, readUseRequest(body(ctx)))
   }, { auth: 'maker', design: true })
@@ -107,8 +140,12 @@ export function templateRoutes(router: Router, s: Services): void {
     const b = body(ctx)
     return uninstallTemplate(s, ctx, ctx.params.iid, { confirm: b.confirm, deleteTables: b.deleteTables === true, confirmText: b.confirmText, proceedWithoutBackup: b.proceedWithoutBackup === true })
   }, { auth: 'maker', design: true })
-  router.add('POST', '/api/v1/templates/installed/:iid/upgrade/plan', async (ctx) => planUpgrade(s, ctx, ctx.params.iid, choicesOf(body(ctx).choices)), { auth: 'maker' })
+  router.add('POST', '/api/v1/templates/installed/:iid/upgrade/plan', async (ctx) => {
+    builtin()
+    return planUpgrade(s, ctx, ctx.params.iid, choicesOf(body(ctx).choices))
+  }, { auth: 'maker' })
   router.add('POST', '/api/v1/templates/installed/:iid/upgrade', async (ctx) => {
+    builtin()
     const b = body(ctx)
     return upgradeTemplate(s, ctx, ctx.params.iid, { confirm: b.confirm, choices: choicesOf(b.choices), proceedWithoutBackup: b.proceedWithoutBackup === true, acceptWidening: b.acceptWidening === true })
   }, { auth: 'maker', design: true })

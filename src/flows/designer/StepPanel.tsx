@@ -110,6 +110,7 @@ function NameEditor({ id, name }: { id: string; name: string }) {
 /** a connection reference of the flow of one connector kind: pick an attached one or attach another usable connection */
 function ConnectionRef({ field, label, kinds, value, onChange, required, stepId }: { field: string; label: string; kinds: string[]; value: string | undefined; onChange(ref: string | undefined): void; required?: boolean; stepId: string }) {
   const data = useDesignerData()
+  const onePerson = useOnePerson()
   const all = usePlatform((s) => s.connections)
   const connections = useDesigner((s) => s.connections)
   const ro = useDesigner((s) => s.readOnly)
@@ -129,7 +130,7 @@ function ConnectionRef({ field, label, kinds, value, onChange, required, stepId 
   return (
     <Labeled label={label} required={required} hint={value && !current ? `The reference "${value}" is not attached to this flow: pick a connection.` : undefined}>
       <select className={inputCls} value={current ?? ''} disabled={ro} onChange={(e) => onPick(e.target.value)} data-testid={`conn-${field}`}>
-        <option value="">{required ? 'Choose a connection' : 'The environment\'s default'}</option>
+        <option value="">{required ? 'Choose a connection' : onePerson ? 'The default' : 'The environment\'s default'}</option>
         {candidates.map((c) => <option key={c.id} value={c.id} disabled={!usable.has(c.id) && current !== c.id}>{c.name}{!usable.has(c.id) && current !== c.id ? ' (needs "use" access)' : ''}</option>)}
       </select>
       <FieldError stepId={stepId} field={field} />
@@ -659,6 +660,7 @@ function listOf(doc: { steps: Step[] }, slot: { parent: string; list: string }):
 
 function AdvancedForm({ s, set }: { s: AnyStep; set(p: Record<string, unknown>, key?: string): void }) {
   const ro = useDesigner((st) => st.readOnly)
+  const onePerson = useOnePerson()
   const retry = (s.retry as RetryPolicy | undefined)
   const [note, setNoteText] = useState(s.description ?? '')
   useEffect(() => setNoteText(s.description ?? ''), [s.description])
@@ -688,7 +690,7 @@ function AdvancedForm({ s, set }: { s: AnyStep; set(p: Record<string, unknown>, 
         </Section>
       )}
       {s.kind === 'until' && <Section title="Time limit of the loop"><DurationPicker minutes={s.timeoutMinutes as number} onChange={(m) => set({ timeoutMinutes: m })} /></Section>}
-      <Section title="Note" hint="For the people who read this flow later. Shown on the card.">
+      <Section title="Note" hint={onePerson ? 'For when you read this flow later. Shown on the card.' : 'For the people who read this flow later. Shown on the card.'}>
         <textarea className="min-h-16 rounded-md border border-input bg-background p-2 text-sm" value={note} readOnly={ro} data-testid="f-note" onKeyDown={(e) => e.stopPropagation()} onChange={(e) => setNoteText(e.target.value)} onBlur={() => { if (note !== (s.description ?? '')) setNote(s.id, note) }} />
       </Section>
       <Section title="Identity"><p className="text-[11px] text-muted-foreground">Step id <code className="font-mono">{s.id}</code> (run after and run history use it). Formulas read it as <code className="font-mono">Steps.{s.name}</code>.</p></Section>

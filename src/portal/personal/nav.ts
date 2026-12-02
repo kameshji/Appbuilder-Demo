@@ -62,7 +62,7 @@ const GROUPS: PersonalNavGroup[] = [
     key: 'device', label: 'This device', items: [
       { key: 'phonesync', label: 'Phone', icon: Smartphone, route: { page: 'u', id: 'phonesync' }, active: 'phonesync' },
       soon('cloud', Cloud, ['hero', 'superhero']),
-      { key: 'backups', label: 'Backups', icon: Archive, route: { page: 'admin', id: 'backups' }, active: 'admin' },
+      { key: 'backups', label: 'Backups', icon: Archive, route: { page: 'settings', id: 'backups' }, active: 'settings' },
     ],
   },
   {

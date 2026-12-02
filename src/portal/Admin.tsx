@@ -33,7 +33,6 @@ import { NotificationAdmin } from './AdminNotifications'
 import { WhatsappAdminSection } from './AdminWhatsapp'
 import { ChatAdminSection } from './AdminChat'
 import { AdminLicence } from './AdminLicence'
-import { useOnePerson } from './personal/onePerson'
 
 export type AdminSection = 'environments' | 'users' | 'security' | 'email' | 'whatsapp' | 'chat' | 'service-accounts' | 'departments' | 'teams' | 'orgchart' | 'licences' | 'audit' | 'jobs' | 'flows' | 'events' | 'backups' | 'logs' | 'usage' | 'updates'
 interface SectionDef { key: AdminSection; label: string; icon: LucideIcon; soon?: boolean }
@@ -59,21 +58,50 @@ export const ADMIN_SECTIONS: SectionDef[] = [
   { key: 'updates', label: 'Updates', icon: PackageCheck },
 ]
 export const isAdminSection = (s: string | undefined): s is AdminSection => !!s && ADMIN_SECTIONS.some((x) => x.key === s)
-/** PA Studio (one person): what one computer needs; outgoing email included (e-mail steps, snapshots, a new sign-in e-mail); nothing about people, environments or licences */
-const ONE_PERSON_SECTIONS: readonly AdminSection[] = ['email', 'jobs', 'flows', 'events', 'backups', 'logs', 'usage', 'updates']
+/**
+ * PA Studio (one person) has no admin console: what one computer needs is in Settings (Settings.tsx), in this order.
+ * Outgoing email is there for e-mail steps, snapshots and a new sign-in e-mail. Nothing about people, environments or
+ * licences; updates have their own Settings section.
+ */
+export const ONE_PERSON_ADMIN: readonly AdminSection[] = ['backups', 'email', 'jobs', 'flows', 'events', 'logs', 'usage']
+
+/** the body of one admin section (the admin console of the suite, and Settings in PA Studio) */
+export function AdminSectionBody({ current }: { current: AdminSection }) {
+  return (
+    <>
+    {current === 'environments' && <EnvironmentsSection title={(t, sub, actions) => <SectionTitle title={t} subtitle={sub} actions={actions} />} />}
+    {current === 'users' && <UsersPanel />}
+    {current === 'security' && <SignInSecuritySection title={(t, sub, actions) => <SectionTitle title={t} subtitle={sub} actions={actions} />} />}
+    {current === 'email' && <><EmailSection title={(t, sub, actions) => <SectionTitle title={t} subtitle={sub} actions={actions} />} /><NotificationAdmin /></>}
+    {current === 'whatsapp' && <WhatsappAdminSection title={(t, sub, actions) => <SectionTitle title={t} subtitle={sub} actions={actions} />} />}
+    {current === 'chat' && <ChatAdminSection title={(t, sub, actions) => <SectionTitle title={t} subtitle={sub} actions={actions} />} />}
+    {current === 'service-accounts' && <ServiceAccountsSection title={(t, sub, actions) => <SectionTitle title={t} subtitle={sub} actions={actions} />} />}
+    {current === 'departments' && <DepartmentsSection />}
+    {current === 'teams' && <TeamsSection />}
+    {current === 'orgchart' && <OrgChartSection />}
+    {current === 'licences' && <AdminLicence />}
+    {current === 'audit' && <AuditSection />}
+    {current === 'jobs' && <JobsSection title={(t, sub, actions) => <SectionTitle title={t} subtitle={sub} actions={actions} />} />}
+    {current === 'flows' && <FlowsAdminSection title={(t, sub, actions) => <SectionTitle title={t} subtitle={sub} actions={actions} />} />}
+    {current === 'events' && <EventRunsSection title={(t, sub, actions) => <SectionTitle title={t} subtitle={sub} actions={actions} />} />}
+    {current === 'backups' && <BackupsSection title={(t, sub, actions) => <SectionTitle title={t} subtitle={sub} actions={actions} />} />}
+    {current === 'logs' && <ServerLogsSection title={(t, sub, actions) => <SectionTitle title={t} subtitle={sub} actions={actions} />} />}
+    {current === 'usage' && <UsageSection title={(t, sub, actions) => <SectionTitle title={t} subtitle={sub} actions={actions} />} />}
+    {current === 'updates' && <UpdatesSection title={(t, sub, actions) => <SectionTitle title={t} subtitle={sub} actions={actions} />} />}
+    </>
+  )
+}
 
 export function AdminConsole({ section }: { section?: string }) {
-  const onePerson = useOnePerson()
-  const sections = onePerson ? ADMIN_SECTIONS.filter((s) => ONE_PERSON_SECTIONS.includes(s.key)) : ADMIN_SECTIONS
-  const current: AdminSection = sections.find((s) => s.key === section)?.key ?? (onePerson ? 'backups' : 'environments')
+  const current: AdminSection = isAdminSection(section) ? section : 'environments'
   return (
     <div data-testid="page-admin">
-      <PageHeader icon={ShieldHalf} title="Admin console" subtitle={onePerson ? 'Backups, jobs and logs of this computer.' : 'Environments, people, licences and the audit trail of this install.'} />
+      <PageHeader icon={ShieldHalf} title="Admin console" subtitle="Environments, people, licences and the audit trail of this install." />
       {/* backup health (install administrators): the last good backup's age, failures, what is running */}
       {current !== 'backups' && <div className="mb-4"><BackupHealthBanner compact /></div>}
       <div className="grid grid-cols-[200px_minmax(0,1fr)] items-start gap-6">
         <nav aria-label="Admin console" className="sticky top-0 grid gap-0.5" data-testid="admin-nav">
-          {sections.map((s) => (
+          {ADMIN_SECTIONS.map((s) => (
             <button
               key={s.key}
               type="button"
@@ -92,25 +120,7 @@ export function AdminConsole({ section }: { section?: string }) {
           ))}
         </nav>
         <section className="min-w-0" data-testid={`admin-section-${current}`}>
-          {current === 'environments' && <EnvironmentsSection title={(t, sub, actions) => <SectionTitle title={t} subtitle={sub} actions={actions} />} />}
-          {current === 'users' && <UsersPanel />}
-          {current === 'security' && <SignInSecuritySection title={(t, sub, actions) => <SectionTitle title={t} subtitle={sub} actions={actions} />} />}
-          {current === 'email' && <><EmailSection title={(t, sub, actions) => <SectionTitle title={t} subtitle={sub} actions={actions} />} /><NotificationAdmin /></>}
-          {current === 'whatsapp' && <WhatsappAdminSection title={(t, sub, actions) => <SectionTitle title={t} subtitle={sub} actions={actions} />} />}
-          {current === 'chat' && <ChatAdminSection title={(t, sub, actions) => <SectionTitle title={t} subtitle={sub} actions={actions} />} />}
-          {current === 'service-accounts' && <ServiceAccountsSection title={(t, sub, actions) => <SectionTitle title={t} subtitle={sub} actions={actions} />} />}
-          {current === 'departments' && <DepartmentsSection />}
-          {current === 'teams' && <TeamsSection />}
-          {current === 'orgchart' && <OrgChartSection />}
-          {current === 'licences' && <AdminLicence />}
-          {current === 'audit' && <AuditSection />}
-          {current === 'jobs' && <JobsSection title={(t, sub, actions) => <SectionTitle title={t} subtitle={sub} actions={actions} />} />}
-          {current === 'flows' && <FlowsAdminSection title={(t, sub, actions) => <SectionTitle title={t} subtitle={sub} actions={actions} />} />}
-          {current === 'events' && <EventRunsSection title={(t, sub, actions) => <SectionTitle title={t} subtitle={sub} actions={actions} />} />}
-          {current === 'backups' && <BackupsSection title={(t, sub, actions) => <SectionTitle title={t} subtitle={sub} actions={actions} />} />}
-          {current === 'logs' && <ServerLogsSection title={(t, sub, actions) => <SectionTitle title={t} subtitle={sub} actions={actions} />} />}
-          {current === 'usage' && <UsageSection title={(t, sub, actions) => <SectionTitle title={t} subtitle={sub} actions={actions} />} />}
-          {current === 'updates' && <UpdatesSection title={(t, sub, actions) => <SectionTitle title={t} subtitle={sub} actions={actions} />} />}
+          <AdminSectionBody current={current} />
         </section>
       </div>
     </div>

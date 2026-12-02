@@ -7,6 +7,7 @@
 import type { Step, InputDef, VariableDef } from '@/platform/flows'
 import type { TableDef, ColumnType } from '@/platform/contracts'
 import { findStep, visibleStepNames, walk, type FlowDoc } from './model'
+import { isOnePerson } from '@/portal/personal/onePerson'
 
 export type ValueType = 'text' | 'number' | 'boolean' | 'date' | 'record' | 'table' | 'any'
 export interface DynToken { group: string; label: string; insert: string; type: ValueType; doc?: string }
@@ -55,7 +56,8 @@ export function rowTokens(group: string, base: string, t: TableDef | undefined, 
       }
     }
   }
-  for (const [n, ty] of SYSTEM) out.push({ group, label: `${o.prefix ? `${o.prefix} ` : ''}${n === 'id' ? 'Row id' : n === 'createdOn' ? 'Created on' : n === 'modifiedOn' ? 'Modified on' : n === 'createdBy' ? 'Created by' : 'Owner'}`, insert: `${base}.${n}`, type: ty })
+  // PA Studio (one person): 'Created by' and 'Owner' are always me, so they are not offered (a formula that has one still works)
+  for (const [n, ty] of isOnePerson() ? SYSTEM.filter(([x]) => x !== 'createdBy' && x !== 'owner') : SYSTEM) out.push({ group, label: `${o.prefix ? `${o.prefix} ` : ''}${n === 'id' ? 'Row id' : n === 'createdOn' ? 'Created on' : n === 'modifiedOn' ? 'Modified on' : n === 'createdBy' ? 'Created by' : 'Owner'}`, insert: `${base}.${n}`, type: ty })
   return out
 }
 
@@ -222,7 +224,7 @@ export function dynamicContent(doc: FlowDoc, stepId: string, ctx: DynContext): D
   out.push(
     { group: 'Flow', label: 'Run id', insert: 'Flow.RunId', type: 'text' }, { group: 'Flow', label: 'Flow name', insert: 'Flow.Name', type: 'text' },
     { group: 'Flow', label: 'Now', insert: 'Now()', type: 'date' }, { group: 'Flow', label: 'Today', insert: 'Today()', type: 'date' },
-    { group: 'Run as', label: 'Name', insert: 'User().FullName', type: 'text' }, { group: 'Run as', label: 'Email', insert: 'User().Email', type: 'text' },
+    { group: isOnePerson() ? 'Me' : 'Run as', label: 'Name', insert: 'User().FullName', type: 'text' }, { group: isOnePerson() ? 'Me' : 'Run as', label: 'Email', insert: 'User().Email', type: 'text' },
   )
   return out
 }

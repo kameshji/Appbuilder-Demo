@@ -12,6 +12,7 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { errMsg, useToast } from '@/portal/kit'
+import { useOnePerson } from '@/portal/personal/onePerson'
 import { plainToNote } from './plain'
 import { notesApi } from './api'
 
@@ -21,6 +22,7 @@ addTimelineAction({ id: 'notes.new', label: 'Note', serverOnly: true, run: ({ ro
 export function QuickNoteButton() {
   const server = usePlatform((s) => s.mode) === 'server'
   const signedIn = !!usePlatform((s) => s.currentUserId)
+  const onePerson = useOnePerson()
   const { toast } = useToast()
   const [open, setOpen] = useState(false)
   const [title, setTitle] = useState('')
@@ -46,7 +48,7 @@ export function QuickNoteButton() {
         <DialogContent className="sm:max-w-md" data-testid="quick-note-dialog">
           <DialogHeader>
             <DialogTitle>Quick note</DialogTitle>
-            <DialogDescription>A private note in Notes. Share it or add formatting there.</DialogDescription>
+            <DialogDescription>{onePerson ? 'A note in Notes. Add formatting there.' : 'A private note in Notes. Share it or add formatting there.'}</DialogDescription>
           </DialogHeader>
           {saved ? (
             <div className="grid gap-3 text-sm" data-testid="quick-note-saved">
