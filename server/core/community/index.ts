@@ -36,6 +36,7 @@ import { conversationRoutes, forgetConversationKeys } from './conversations.ts'
 import { circleRoutes } from './circles.ts'
 import { forgetShared, shareRoutes } from './share.ts'
 import { postRoutes } from './posts.ts'
+import { communityPhoneRoutes, forgetCommunityPhones } from './phone.ts'
 
 export const COMMUNITY_FILE_NAME = 'community.json'
 export const DEFAULT_PULSE_MS = 30_000
@@ -379,6 +380,7 @@ export function communityRoutes(router: Router, services: CoreServices): void {
   circleRoutes(router, services)
   shareRoutes(router, services)
   postRoutes(router, services)
+  communityPhoneRoutes(router, services)
 
   router.add('POST', '/personal/community/check', async () => {
     personal()
@@ -400,6 +402,7 @@ export function communityRoutes(router: Router, services: CoreServices): void {
     setCommunityConsent(services, null)
     forgetConversationKeys(services)
     forgetShared(services)
+    forgetCommunityPhones(services)
     s.file = emptyFile()
     s.ticket = null
     s.pending = false

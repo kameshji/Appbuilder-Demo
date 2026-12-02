@@ -1,0 +1,55 @@
+{
+  "note": "Made by server/core/community/phone-vectors.test.ts with PHONE_VECTORS_WRITE=1. Test values only: these keys protect nothing.",
+  "device": {
+    "id": "dev_cd7cedbf4a6efa4059ad0034",
+    "publicKey": "z2cwWtlQvZrMcsnSqYLG2S7djSl4wLoZDQkuIZdkHAQ"
+  },
+  "box": {
+    "publicKey": "BMXb4mbw-Ri0rGxIDbllp20pvAQIqlFT6gE1iOXEfAgYIxfe9BGEo8bJCH9NVNFuhsUrfdpjzTBkd803HkaYBZ4",
+    "privateKey": "iQwT-Eh7bvpwvcllv2oHQJ4P7mA_qAUoPtxqEEXnt-o",
+    "signature": "ur8iB9FDp_otu_LslAniueKDIZvTT0t8EYblUWTbGp85BaNqTHHsz2GSCRmCCYW30YXJhQzc_0u9YmBmDevBCA"
+  },
+  "conversation": "cnv_0123456789abcdef01234567",
+  "key": {
+    "epoch": 3,
+    "value": "GE8DEqK3un9seJzcFslVUyF-NhakV0lFHDhTJxJyfdI",
+    "sealedForBox": "AQRqUr3sQq_JjxI7TLgTH3Ij_1Fe92kaAjU131_0MCLUpI4ALsTp1a8sI1NxXFKoW8CvZHoUWUuNlF3LaNaFQ7Sxiq-txGFSFE1pfQRClRdyx6welP4XEWKD7W-IqLqXCX1vp60WxIwC9CagQ4kbOgk_S7EY7QW3n8EN2MBV"
+  },
+  "messages": [
+    {
+      "conversation": "cnv_0123456789abcdef01234567",
+      "sender": "acc_000000000000000000000000",
+      "epoch": 3,
+      "clientId": "client-id-number-0",
+      "sealed": "ARrr9hznO1zlwffefvmkM5FEHybC5SlctZpdxPurQ6T04cl0iZk8Q_EbdvACZfU9whTXFEGC8shEpgsa",
+      "content": {
+        "t": "Hello from the computer"
+      }
+    },
+    {
+      "conversation": "cnv_0123456789abcdef01234567",
+      "sender": "acc_000000000000000000000001",
+      "epoch": 3,
+      "clientId": "client-id-number-1",
+      "sealed": "AdqAltfpywI4dmXbsyUUpsC9yQ-oRFXwDIum80Qwi-k8VlHEzQoeXPUiuPJPGo9xVkVJmX33aPNAEOYjm13gH68Zi8uHmpi5juTiG7Y-B-ZVxG7oxSjHQz3Jcc5V3VI",
+      "content": {
+        "t": "Ünïcödé, emoji 🙂 and a \"quote\"\nand a second line"
+      }
+    },
+    {
+      "conversation": "cnv_0123456789abcdef01234567",
+      "sender": "acc_000000000000000000000002",
+      "epoch": 3,
+      "clientId": "client-id-number-2",
+      "sealed": "AeUB0sc6um-esZDvFuuUa7fdYNVUS5Roe047s_4hmux0YLgdnkL60c524s6OISqulQ5gKPafWKBFWUoEZB7mExc7QXtVGBGUmVEmIeun0HcYhyktAN66GDoxR9zxjDy2-iDLN4UGKPCrxhWEvFREaslE_P_UKMCh44VbGp0bIlIamFQEDizLJod8DdRw4CBC",
+      "content": {
+        "t": "Task: Send the list",
+        "task": {
+          "title": "Send the list",
+          "details": "For March",
+          "due": "2027-01-15T00:00:00.000Z"
+        }
+      }
+    }
+  ]
+}
