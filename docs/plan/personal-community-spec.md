@@ -328,3 +328,40 @@ operator acting on purpose. Closing that needs people to compare device codes wi
 mentions of many people in one install; a small Messages tab in Community was less code and less risk. Editing a
 message, attachments, "read" marks shown to the other person, typing signs. Messages are not kept on the computer:
 they are read from the gateway when a conversation is opened. The phone (C7).
+
+### C4, built on 2 Dec 2026: Circles
+
+- **One class at the gateway** (`gateway/site/app/circle.php`): `pf_circles`, `pf_circle_members` (role owner, admin
+  or member; state member, invited, requested or banned), `pf_channels`. Every method is one signed call with one
+  permission check and one row in `pf_audit`.
+- **Who may do what.** Everybody with an account: make a Circle when the plan allows, find listed Circles, ask to
+  join. A member: read, write where the channel allows, leave, invite when the Circle lets members invite. An admin:
+  settings, invite, approve, reject, remove a member, ban, lift a ban, channels. The owner only: make or unmake an
+  admin, remove an admin, hand the Circle over, delete it. The owner cannot leave or be removed. Changes are made on
+  the computer; accepting, declining, asking and leaving work from any device.
+- **Invitations go only to a connection of the inviter.** A private Circle answers "not found" to everybody outside.
+- **Limits by plan** (`circle_limits` in the gateway's settings; section 12): Circles a person may be in, may own,
+  and people per owned Circle (members and open invitations count).
+- **A channel is a conversation** (`kind` channel) whose members are the Circle's members: text or announcements
+  (admins write), archived (read only). Nothing in conversation.php was written twice.
+- **Joining later:** a member is given nothing that was written before they joined (the gateway filters by the time
+  of joining). Their computer starts a key of its own for each channel at once, so nobody has to be online to hand
+  one over.
+- **Leaving** (or removed, or banned): out of every channel in the same transaction, the sealed keys of their
+  devices deleted, and each channel marked `rekey`: it takes no message until a member device has made the next key
+  for the devices that remain. The computer does that by itself with the next message.
+- **Earlier keys** stay on the computer beside the newest one (sealed), and the gateway still gives a device the
+  copy it was given for an earlier epoch (`GET .../keys?epoch=N`), so what was written before a key change stays
+  readable to those who were there.
+- Computer: `server/core/community/circles.ts` (routes under `/personal/community/circles`), keys per epoch in
+  `conversations.ts`. Screens: the Circles tab in Community.
+- Tests: `server/core/cloud/circle.php.test.ts` (7), `server/core/community/community-circles.integration.test.ts` (7).
+
+**Changed from the plan:** every channel is sealed (no open channels for listed Circles yet: one path, less code).
+A Circle has no handle and no icon; it is found by name and description. `whoCanShare` and `whoCanAssign` come with
+C5, where sharing and tasks are built. A blocked person in the same Circle still sees your channel messages (as in
+any group); blocking stops direct messages and invitations.
+
+**Not in C4:** joining by link, muting, reports (C6), archiving a whole Circle, a tasks channel (C5), notices to
+all members when somebody joins or leaves. A computer that was set up again cannot read channel messages from
+before, unless it is still the newest key. The phone (C7).

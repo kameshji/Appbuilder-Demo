@@ -52,6 +52,8 @@ return [
     // 32 random bytes, base64 (php -r "echo base64_encode(random_bytes(32));"). SECRET. Without it no ticket is given.
     // 'ticket_secret' => '<32 bytes, base64: SECRET>',
     // 'platform_plans' => ['personal-free', 'personal-hero', 'personal-superhero'],   // [] : no accounts
+    // Circles, per plan: [circles a person may be in, circles a person may own, people in a circle the person owns]
+    // 'circle_limits' => ['personal-free' => [3, 0, 0], 'personal-hero' => [20, 3, 25], 'personal-superhero' => [1000000, 20, 100]],
     // requests a minute: per device, and per address for requests that were refused before a device was known
     'rate_device' => 240,
     'rate_address' => 60,

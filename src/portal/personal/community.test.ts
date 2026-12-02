@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import {
-  HANDLE_RE, connectionEvent, dayText, eventOpensConnections, eventText, handleFromName, isWebLink, joinProblem, linksProblem, messageEvent, newestConnectionEvent,
+  HANDLE_RE, circleEvent, connectionEvent, dayText, eventOpensConnections, eventText, handleFromName, isWebLink, joinProblem, linksProblem, messageEvent, newestCircleEvent, newestConnectionEvent,
   newestMessageEvent, parseLinks, parseSkills, partingWords, profileProblem, relationAction, searchProblem, skillsProblem, tidyHandle,
-  type CommunityEvent, type ListedConversation, type Msg, type Relation,
+  type CircleChannel, type CircleRole, type CommunityEvent, type ListedConversation, type Msg, type Relation,
 } from './communityApi'
+import {
+  LEFT_NAME, actionWords, canManage, channelNote, channelProblem, circleProblem, circlesBadge, firstChannel, invitable, peopleOf, personActions, senderName, sortChannels,
+  tidyChannel,
+} from './circleRules'
 import {
   ASK_EVERY_MS, DELETED_TEXT, PAUSE_AFTER_MS, UNREADABLE_TEXT, atBottom, chatPhase, dayKey, dayLabel, groupByDay, isClosed, isTooFast, listTime, markDeleted, markSent,
   mergeMessages, messageText, newClientId, newestSeq, noteActivity, noteAsked, oldestSeq, pendingMessage, previewText, readTarget, sendable, shouldAsk,
@@ -375,5 +379,96 @@ describe('the Community page: the list of conversations', () => {
     expect(groups.map((g) => [g.day, g.items.map((m) => m.seq)])).toEqual([['2026-11-29', [1, 2]], ['2026-11-30', [3]], ['2026-12-01', [4]]])
     expect(groups[0].at).toBe(local(2026, 11, 29, 9))
     expect(groupByDay([])).toEqual([])
+  })
+})
+
+describe('the Community page: Circles', () => {
+  const member = (id: string, role: CircleRole) => ({ id, handle: id, name: `Name ${id}`, headline: '', role, since: '' })
+  const people = [member('own', 'owner'), member('adm', 'admin'), member('adm2', 'admin'), member('mem', 'member'), member('mem2', 'member')]
+  const channel = (id: string, more: Partial<CircleChannel> = {}): CircleChannel => ({ id, name: id, post: 'everyone', archived: false, lastSeq: 0, readSeq: 0, unread: 0, lastAt: '', open: true, ...more })
+
+  it('lets the owner do everything with the others, and nothing with themselves', () => {
+    const me = { role: 'owner' as const }
+    expect(personActions(me, people[0], 'own')).toEqual([])
+    expect(personActions(me, people[1], 'own')).toEqual(['makeMember', 'remove', 'ban', 'handOver'])
+    expect(personActions(me, people[3], 'own')).toEqual(['makeAdmin', 'remove', 'ban', 'handOver'])
+  })
+  it('lets an admin remove and ban plain members only', () => {
+    const me = { role: 'admin' as const }
+    expect(personActions(me, people[0], 'adm')).toEqual([])
+    expect(personActions(me, people[1], 'adm')).toEqual([])
+    expect(personActions(me, people[2], 'adm')).toEqual([])
+    expect(personActions(me, people[3], 'adm')).toEqual(['remove', 'ban'])
+  })
+  it('lets a member do nothing with anybody', () => {
+    for (const p of people) expect(personActions({ role: 'member' }, p, 'mem'), p.id).toEqual([])
+  })
+  it('never offers anything for the owner or for a role it does not know', () => {
+    for (const role of ['owner', 'admin', 'member'] as const) expect(personActions({ role }, people[0], 'x'), role).toEqual([])
+    expect(personActions({ role: 'later' as CircleRole }, people[3], 'x')).toEqual([])
+    expect(canManage({ role: 'owner' })).toBe(true)
+    expect(canManage({ role: 'admin' })).toBe(true)
+    expect(canManage({ role: 'member' })).toBe(false)
+  })
+  it('asks before removing, banning and handing over, and not before changing a role', () => {
+    const who = { handle: 'ravi_k', name: 'Ravi K' }
+    expect(actionWords('remove', who, 'Builders')).toMatchObject({ title: 'Remove Ravi K from Builders?', confirm: 'Remove' })
+    expect(actionWords('ban', who, 'Builders')?.sentence).toMatch(/@ravi_k.*cannot come back/)
+    expect(actionWords('handOver', who, 'Builders')?.sentence).toMatch(/@ravi_k becomes the owner/)
+    expect(actionWords('makeAdmin', who, 'Builders')).toBeNull()
+    expect(actionWords('makeMember', who, 'Builders')).toBeNull()
+  })
+  it('names who wrote a message, and says so when they left', () => {
+    expect(senderName(people, 'adm')).toBe('Name adm')
+    expect(LEFT_NAME).toBe('Somebody who left')
+    for (const gone of ['nobody', '', undefined]) expect(senderName(people, gone)).toBe(LEFT_NAME)
+    expect(senderName([], 'adm')).toBe(LEFT_NAME)
+  })
+  it('says why a channel takes nothing from me', () => {
+    expect(channelNote(channel('a'))).toBe('')
+    expect(channelNote(channel('a', { post: 'admins', open: true }))).toBe('')
+    expect(channelNote(channel('a', { post: 'admins', open: false }))).toBe('Only admins write here.')
+    expect(channelNote(channel('a', { archived: true, open: false }))).toBe('This channel is archived.')
+    expect(channelNote(channel('a', { post: 'admins', archived: true, open: false }))).toBe('This channel is archived.')
+    expect(channelNote(channel('a', { open: false }))).toMatch(/right now/)
+  })
+  it('shows archived channels last and opens the first one in use', () => {
+    const list = [channel('old', { archived: true }), channel('general'), channel('news', { post: 'admins' })]
+    expect(sortChannels(list).map((c) => c.id)).toEqual(['general', 'news', 'old'])
+    expect(firstChannel(list)?.id).toBe('general')
+    expect(firstChannel([channel('old', { archived: true })])?.id).toBe('old')
+    expect(firstChannel([])).toBeNull()
+  })
+  it('says what stops making a Circle or a channel', () => {
+    expect(circleProblem('Builders', '')).toBe('')
+    expect(circleProblem(' a ', '')).toMatch(/name/)
+    expect(circleProblem('x'.repeat(60), 'y'.repeat(300))).toBe('')
+    expect(circleProblem('x'.repeat(61), '')).toMatch(/60/)
+    expect(circleProblem('Builders', 'y'.repeat(301))).toMatch(/300/)
+    expect(tidyChannel('# General Talk')).toBe('general-talk')
+    expect(tidyChannel('x'.repeat(40))).toHaveLength(30)
+    for (const ok of ['general', 'q-and-a', 'a', '2026', 'x'.repeat(30)]) expect(channelProblem(ok), ok).toBe('')
+    for (const bad of ['', 'General', 'a b', 'a_b', 'café', 'x'.repeat(31)]) expect(channelProblem(bad), bad).toMatch(/small letters/)
+  })
+  it('counts what is new in my Circles and words the number of people', () => {
+    const card = { name: 'c', about: '', visibility: 'private' as const, members: 2 }
+    expect(circlesBadge(null)).toBe(0)
+    expect(circlesBadge({ circles: [{ ...card, id: 'a', role: 'owner', unread: 3 }, { ...card, id: 'b', role: 'member', unread: 0 }], invitations: [{ ...card, id: 'c', by: null }], requests: [{ ...card, id: 'd' }], limits: { join: 5, own: 1, members: 50 } })).toBe(4)
+    expect(peopleOf(3, 50)).toBe('3 of 50 people')
+  })
+  it('offers only connections who are not in, invited or banned', () => {
+    const mine = [{ handle: 'adm' }, { handle: 'inv' }, { handle: 'ban' }, { handle: 'free' }]
+    expect(invitable(mine, { people, invited: [member('inv', 'member')], banned: [member('ban', 'member')] })).toEqual([{ handle: 'free' }])
+    expect(invitable(mine, { people }).map((p) => p.handle)).toEqual(['inv', 'ban', 'free'])
+  })
+  it('words a notice about a Circle, and opens it', () => {
+    const id = 'crc_0123456789abcdef01234567'
+    expect(eventText(event('invite', id), 'asha_rao')).toBe('Something new in a Circle: an invitation or a request.')
+    expect(circleEvent(event('invite', id))).toBe(id)
+    for (const ref of ['', 'a b', '<b>', '../x']) expect(circleEvent(event('invite', ref)), ref).toBeNull()
+    expect(circleEvent(event('message', id))).toBeNull()
+    expect(messageEvent(event('invite', id))).toBeNull()
+    expect(newestCircleEvent([])).toBe(0)
+    expect(newestCircleEvent([event('invite', id, 4), event('connection', 'request:a_b', 9), event('message', id, 6)])).toBe(6)
   })
 })

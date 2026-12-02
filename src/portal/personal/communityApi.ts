@@ -2,7 +2,8 @@
  * Community (PA Studio): what the Community page knows without drawing anything. The shapes this computer's own
  * server answers with (server/core/community), the calls to it, and the small rules of the page as plain functions:
  * handles, the join form, the profile's skills and links, what a notice says, what one may do with a person.
- * Conversations (package C3) have their shapes and calls here; their rules are in communityChat.
+ * Conversations (package C3) have their shapes and calls here; their rules are in communityChat. Circles (package
+ * C4) have their shapes and calls here too; their rules are in circleRules.
  */
 import { idCall } from '../identityApi'
 
@@ -37,13 +38,43 @@ export interface ConnectionLists {
 export interface BlockedPerson { handle: string; name: string; at: string }
 
 /** one message as this computer's server hands it over: `text` is plain text, null when deleted or not readable here */
-export interface Msg { seq: number; mine: boolean; text: string | null; at: string; deleted: boolean; unreadable?: true }
+export interface Msg { seq: number; mine: boolean; /** the account that wrote it; a channel of a Circle shows the name */ sender?: string; text: string | null; at: string; deleted: boolean; unreadable?: true }
 export interface Peer { handle: string; name: string; headline: string }
 /** a conversation in the list; `open` (false: no longer connected) only when the server says it */
 export interface ListedConversation { id: string; with: Peer; unread: number; lastSeq: number; readSeq: number; lastAt: string; last: Msg | null; open?: boolean }
 /** a conversation that is being looked at; `locked`: this computer cannot open its messages yet */
 export interface OpenConversation { id: string; with: Peer; open: boolean; lastSeq: number; readSeq: number; locked: boolean }
 export interface MessagePage { messages: Msg[]; more: boolean }
+
+/** a Circle: a group of people with channels; a channel is a conversation of the members */
+export type CircleVisibility = 'private' | 'listed'
+export type CircleRole = 'owner' | 'admin' | 'member'
+/** who may invite: only admins (and the owner), or every member */
+export type CircleInvite = 'admins' | 'members'
+export type CircleState = 'member' | 'invited' | 'requested' | null
+export interface CircleCard { id: string; name: string; about: string; visibility: CircleVisibility; members: number }
+export interface MyCircle extends CircleCard { role: CircleRole; unread: number }
+export interface CircleInvitation extends CircleCard { by: { handle: string; name: string } | null }
+export interface CircleLists { circles: MyCircle[]; invitations: CircleInvitation[]; requests: CircleCard[]; limits: { join: number; own: number; members: number } }
+export interface FoundCircle extends CircleCard { state: CircleState }
+export interface CirclePerson { id: string; handle: string; name: string; headline: string; role: CircleRole; since: string }
+/** `post`: who writes ('admins': announcements); `open`: I may write there now */
+export interface CircleChannel { id: string; name: string; post: 'everyone' | 'admins'; archived: boolean; lastSeq: number; readSeq: number; unread: number; lastAt: string; open: boolean }
+/** a Circle as its members see it; `invited`, `requested` and `banned` only for admins and the owner */
+export interface CircleFull extends CircleCard {
+  invite: CircleInvite
+  createdAt: string
+  memberLimit: number
+  me: { state: 'member'; role: CircleRole; canInvite: boolean }
+  people: CirclePerson[]
+  channels: CircleChannel[]
+  invited?: CirclePerson[]
+  requested?: CirclePerson[]
+  banned?: CirclePerson[]
+}
+/** a Circle as somebody sees it who is invited, or who found it listed */
+export interface CircleBrief extends CircleCard { me: { state: 'invited' | 'requested' | null } }
+export interface CircleInput { name: string; about: string; visibility: CircleVisibility; invite: CircleInvite }
 
 /* ------------------------------------------------------------------ calls */
 
@@ -73,6 +104,23 @@ export const fetchMessages = (id: string, from: { after: number } | { before: nu
 export const sendMessage = (id: string, text: string, clientId: string) => idCall<{ seq: number; at: string; clientId: string }>('POST', `${talk(id)}/messages`, { text, clientId })
 export const markRead = (id: string, upTo: number) => idCall<unknown>('POST', `${talk(id)}/read`, { upTo })
 export const deleteMessage = (id: string, seq: number) => idCall<unknown>('POST', `${talk(id)}/messages/${seq}/delete`, {})
+
+const circle = (id: string) => `${AT}/circles/${encodeURIComponent(id)}`
+export const fetchCircles = () => idCall<CircleLists>('GET', `${AT}/circles`)
+/** listed Circles only */
+export const findCircles = (q: string) => idCall<{ circles: FoundCircle[] }>('GET', `${AT}/circles?q=${encodeURIComponent(q)}`)
+export const makeCircle = (c: CircleInput) => idCall<{ circle: CircleFull }>('POST', `${AT}/circles`, c)
+export const fetchCircle = (id: string) => idCall<{ circle: CircleFull | CircleBrief }>('GET', circle(id))
+export const saveCircle = (id: string, c: Partial<CircleInput>) => idCall<{ circle: CircleFull }>('POST', circle(id), c)
+/** by the person: 'decline' also takes back their own request to join */
+export const answerCircle = (id: string, what: 'decline' | 'request' | 'leave' | 'delete') => idCall<{ ok: true }>('POST', `${circle(id)}/${what}`, {})
+export const acceptCircle = (id: string) => idCall<{ circle: CircleFull }>('POST', `${circle(id)}/accept`, {})
+/** about one person; 'reject' also cancels an invitation, 'owner' hands the Circle over */
+export type CirclePersonCall = 'invite' | 'approve' | 'reject' | 'remove' | 'ban' | 'unban' | 'owner'
+export const circlePerson = (id: string, what: CirclePersonCall, handle: string) => idCall<{ circle: CircleFull }>('POST', `${circle(id)}/${what}`, { handle })
+export const circleRole = (id: string, handle: string, role: 'admin' | 'member') => idCall<{ circle: CircleFull }>('POST', `${circle(id)}/role`, { handle, role })
+export const addChannel = (id: string, name: string, post: CircleChannel['post']) => idCall<{ circle: CircleFull }>('POST', `${circle(id)}/channels`, { name, post })
+export const saveChannel = (id: string, channelId: string, c: { name?: string; post?: CircleChannel['post']; archived?: boolean }) => idCall<{ circle: CircleFull }>('POST', `${circle(id)}/channels/${encodeURIComponent(channelId)}`, c)
 
 /* ------------------------------------------------------------------ joining */
 
@@ -176,6 +224,7 @@ export function eventText(e: CommunityEvent, handle: string): string {
   if (e.kind === 'notice' && e.ref === 'welcome') return `Welcome to the community, @${handle}. Your account is ready.`
   if (e.kind === 'notice') return 'A notice from PA Studio.'
   if (e.kind === 'message') return 'You have a new message.'
+  if (e.kind === 'invite') return 'Something new in a Circle: an invitation or a request.'
   const c = connectionEvent(e)
   if (c?.what === 'request') return `@${c.handle} wants to connect.`
   if (c?.what === 'accepted') return `@${c.handle} accepted your request. You are connected.`
@@ -185,8 +234,12 @@ export function eventText(e: CommunityEvent, handle: string): string {
 export const eventOpensConnections = (e: CommunityEvent): boolean => connectionEvent(e)?.what === 'request'
 /** a 'message' notice names its conversation, which "Open" shows on the Messages tab; null when it names none */
 export const messageEvent = (e: CommunityEvent): string | null => (e.kind === 'message' && /^[A-Za-z0-9_-]{1,64}$/.test(e.ref) ? e.ref : null)
+/** an 'invite' notice names its Circle (an invitation, a request to join, or being let in), which "Open" shows on the Circles tab; null when it names none */
+export const circleEvent = (e: CommunityEvent): string | null => (e.kind === 'invite' && /^[A-Za-z0-9_-]{1,64}$/.test(e.ref) ? e.ref : null)
 const newestOf = (events: CommunityEvent[], kind: string): number => events.reduce((m, e) => (e.kind === kind && e.seq > m ? e.seq : m), 0)
 /** the newest notice about connections (0: none); when it moves, the lists of people are read again */
 export const newestConnectionEvent = (events: CommunityEvent[]): number => newestOf(events, 'connection')
 /** the newest notice about a message (0: none); when it moves, the list of conversations is read again */
 export const newestMessageEvent = (events: CommunityEvent[]): number => newestOf(events, 'message')
+/** the newest notice about a Circle or a message (0: none); when it moves, the list of Circles is read again */
+export const newestCircleEvent = (events: CommunityEvent[]): number => Math.max(newestOf(events, 'invite'), newestOf(events, 'message'))

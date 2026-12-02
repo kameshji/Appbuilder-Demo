@@ -5,6 +5,9 @@
  * time and never while the window is hidden; after two minutes without activity it pauses until the person continues.
  * Leaving the view (Back, End conversation, another tab or page) ends it and clears the timer. What the other person
  * wrote is shown as plain text only.
+ * A channel of a Circle (package C4) is the same view with a few things said differently (`ChannelLook`): its own
+ * heading, no Back of its own, the writer's name on every message of somebody else, and a line in place of the
+ * composer where the person may read but not write.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
 import { ArrowLeft, Send } from 'lucide-react'
@@ -82,8 +85,21 @@ function useShown(): boolean {
   return shown
 }
 
-export function ConversationView({ conversation: c, onClose, onRead }: { conversation: OpenConversation; onClose(): void; onRead(id: string): void }) {
+/** what a channel of a Circle shows differently from a conversation of two; without it nothing changes */
+export interface ChannelLook {
+  title: string
+  subtitle?: string
+  /** the name of whoever wrote a message, by the account that sent it */
+  senderName(sender: string | undefined): string
+  /** the person reads here but does not write: this line stands in place of the composer, and new messages still arrive */
+  readOnly?: string
+  /** said when nothing more is written here at all */
+  closedText?: string
+}
+
+export function ConversationView({ conversation: c, onClose, onRead, channel }: { conversation: OpenConversation; onClose(): void; onRead(id: string): void; channel?: ChannelLook }) {
   const id = c.id
+  const title = channel?.title ?? c.with.name
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [loaded, setLoaded] = useState(c.locked)
   const [attempt, setAttempt] = useState(0)
@@ -104,6 +120,7 @@ export function ConversationView({ conversation: c, onClose, onRead }: { convers
   const live = open && !c.locked && loaded
 
   useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
+  useEffect(() => { setOpen(c.open) }, [c.open]) // a channel is archived or brought back while it is shown
 
   // the newest page of the conversation when it opens
   useEffect(() => {
@@ -190,7 +207,7 @@ export function ConversationView({ conversation: c, onClose, onRead }: { convers
   }
   const send = () => {
     const text = sendable(draft)
-    if (!text || !open) return
+    if (!text || !open || channel?.readOnly) return
     const mine = pendingMessage(text, newClientId(), new Date().toISOString())
     stick.current = true
     setMessages((m) => mergeMessages(m, [mine]))
@@ -208,12 +225,12 @@ export function ConversationView({ conversation: c, onClose, onRead }: { convers
   const now = Date.now()
   return (
     <div onClick={touch} data-testid="community-conversation">
-      <Button size="xs" variant="ghost" className="mb-2" onClick={leave} data-testid="community-conversation-back"><ArrowLeft /> Back</Button>
+      {!channel && <Button size="xs" variant="ghost" className="mb-2" onClick={leave} data-testid="community-conversation-back"><ArrowLeft /> Back</Button>}
       <Panel className="p-4">
         <div className="flex items-center gap-3">
           <div className="min-w-0 flex-1">
-            <h2 className="truncate text-sm font-semibold" data-testid="community-conversation-name">{c.with.name}</h2>
-            <div className="truncate text-xs text-muted-foreground">@{c.with.handle}</div>
+            <h2 className="truncate text-sm font-semibold" data-testid="community-conversation-name">{title}</h2>
+            <div className="truncate text-xs text-muted-foreground">{channel ? channel.subtitle : `@${c.with.handle}`}</div>
           </div>
           {live && phase === 'active' && (
             <span role="status" className="inline-flex items-center gap-1.5 text-xs text-muted-foreground" title="New messages show up by themselves." data-testid="community-live">
@@ -237,7 +254,7 @@ export function ConversationView({ conversation: c, onClose, onRead }: { convers
         ) : (
           <>
             <div
-              ref={box} role="log" aria-live="polite" aria-label={`Messages with ${c.with.name}`} tabIndex={0} onScroll={onScroll}
+              ref={box} role="log" aria-live="polite" aria-label={channel ? `Messages in ${title}` : `Messages with ${title}`} tabIndex={0} onScroll={onScroll}
               className="mt-3 h-[min(28rem,55vh)] overflow-y-auto rounded-md border border-border bg-background px-3 py-2 outline-none focus-visible:ring-2 focus-visible:ring-ring/30" data-testid="community-messages"
             >
               {earlier && <div className="mb-2 text-center"><Button size="xs" variant="ghost" disabled={loadingEarlier} onClick={() => void loadEarlier()} data-testid="community-earlier">{loadingEarlier && <Spinner />} Load earlier messages</Button></div>}
@@ -247,8 +264,8 @@ export function ConversationView({ conversation: c, onClose, onRead }: { convers
                   <div className="my-3 flex items-center gap-3 text-[11px] text-muted-foreground"><span className="h-px flex-1 bg-border" />{dayLabel(g.at, now)}<span className="h-px flex-1 bg-border" /></div>
                   {g.items.map((m) => (
                     <Bubble
-                      key={m.clientId ? `c${m.clientId}` : `s${m.seq}`} m={m} name={c.with.name}
-                      onRetry={open && m.clientId ? () => void deliver(m.clientId ?? '', m.text ?? '') : undefined}
+                      key={m.clientId ? `c${m.clientId}` : `s${m.seq}`} m={m} name={channel && !m.mine ? channel.senderName(m.sender) : c.with.name} named={channel !== undefined}
+                      onRetry={open && !channel?.readOnly && m.clientId ? () => void deliver(m.clientId ?? '', m.text ?? '') : undefined}
                       onDelete={m.seq !== null ? () => setToDelete(m.seq) : undefined}
                     />
                   ))}
@@ -257,9 +274,10 @@ export function ConversationView({ conversation: c, onClose, onRead }: { convers
             </div>
             {quiet && <p className="mt-2 text-xs text-muted-foreground" data-testid="community-fetch-error">New messages could not be fetched: {quiet}</p>}
             {error && <p className="mt-2 text-sm text-destructive" role="alert" data-testid="community-conversation-error">{error}</p>}
-            {!open ? <p className="mt-3 text-sm text-muted-foreground" data-testid="community-closed">You are no longer connected, so no new messages can be sent.</p> : (
+            {!open ? <p className="mt-3 text-sm text-muted-foreground" data-testid="community-closed">{channel?.closedText ?? 'You are no longer connected, so no new messages can be sent.'}</p>
+              : channel?.readOnly ? <p className="mt-3 text-sm text-muted-foreground" data-testid="community-read-only">{channel.readOnly}</p> : (
               <form className="mt-3" onSubmit={(e) => { e.preventDefault(); send() }}>
-                <label htmlFor="cm-composer" className="sr-only">Message to {c.with.name}</label>
+                <label htmlFor="cm-composer" className="sr-only">Message to {title}</label>
                 <div className="flex items-end gap-2">
                   <Textarea
                     id="cm-composer" rows={2} value={draft} maxLength={MESSAGE_MAX} placeholder="Write a message" className="max-h-40 resize-none"
@@ -278,7 +296,7 @@ export function ConversationView({ conversation: c, onClose, onRead }: { convers
       </Panel>
       <ConfirmDialog
         open={toDelete !== null} onOpenChange={(o) => { if (!o) setToDelete(null) }} title="Delete message" confirmLabel="Delete"
-        description={<p>Delete this message for both of you? Its text is removed and cannot be brought back.</p>}
+        description={<p>Delete this message for {channel ? 'everybody' : 'both of you'}? Its text is removed and cannot be brought back.</p>}
         onConfirm={async () => {
           if (toDelete === null) return
           await deleteMessage(id, toDelete)
@@ -290,10 +308,11 @@ export function ConversationView({ conversation: c, onClose, onRead }: { convers
 }
 
 /** one message: its text as plain text (line breaks kept, long words wrapped), and under it the time or where it stands */
-function Bubble({ m, name, onRetry, onDelete }: { m: ChatMessage; name: string; onRetry?: () => void; onDelete?: () => void }) {
+function Bubble({ m, name, named, onRetry, onDelete }: { m: ChatMessage; name: string; named?: boolean; onRetry?: () => void; onDelete?: () => void }) {
   const gone = m.deleted || m.unreadable === true
   return (
     <div className={cn('mb-2 flex flex-col', m.mine ? 'items-end' : 'items-start')} data-testid={m.seq !== null ? `community-msg-${m.seq}` : 'community-msg-waiting'}>
+      {named && !m.mine && <div className="mb-0.5 max-w-[80%] truncate px-1 text-[11px] font-medium text-muted-foreground" aria-hidden="true" data-testid={`community-sender-${m.seq}`}>{name}</div>}
       <div className={cn('max-w-[80%] rounded-2xl px-3 py-2 text-sm', gone ? 'border border-dashed border-border italic text-muted-foreground' : m.mine ? 'bg-primary text-primary-foreground' : 'bg-muted')}>
         <span className="sr-only">{m.mine ? 'You: ' : `${name}: `}</span>
         <span className="whitespace-pre-wrap [overflow-wrap:anywhere]">{messageText(m)}</span>

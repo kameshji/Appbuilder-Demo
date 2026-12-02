@@ -91,7 +91,7 @@ export function useChats(newest: number, showTab: () => void): Chats {
     openListed: (c) => void enter(c.with.handle, () => fromListed(c)),
     openById: (id) => void enter(id, async () => {
       const c = list?.find((x) => x.id === id) ?? (await load())?.find((x) => x.id === id)
-      if (!c) { toast('This conversation is no longer in your list.', 'info'); return null }
+      if (!c) { toast('This is not in your direct messages. A channel message is in its Circle: open the Circles tab.', 'info'); return null }
       return fromListed(c)
     }),
     close: () => { if (current) { setCurrent(null); reload() } },

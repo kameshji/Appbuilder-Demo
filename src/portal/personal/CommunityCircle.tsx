@@ -1,0 +1,207 @@
+/**
+ * Community (PA Studio), package C4: one Circle. Its header (name, description, private or listed, how many people),
+ * and under it three parts: the channels (the list on the left, the open channel on the right), the people, and for
+ * admins the settings (both in CommunityCirclePanels). A channel is a conversation of the members, so the open channel
+ * is the conversation view of package C3 with the writer's name on every message: it asks once a second while it is
+ * open, pauses after two minutes, and ends on "End conversation", another channel, another part or leaving the Circle.
+ * The Circle itself is read again every 15 seconds and after each action. The server decides what is allowed; the
+ * screen offers only that (circleRules).
+ */
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { ArrowLeft, Megaphone } from 'lucide-react'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Spinner } from '@/components/ui/spinner'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { cn } from '@/lib/utils'
+import { ConfirmDialog, Panel, errMsg, useToast } from '../kit'
+import { PeoplePanel, SettingsPanel } from './CommunityCirclePanels'
+import { ConversationView } from './CommunityConversation'
+import { answerCircle, fetchCircle, type CircleChannel, type CircleFull, type ConnectionLists, type OpenConversation } from './communityApi'
+import { isClosed } from './communityChat'
+import { ROLE_WORD, VISIBILITY_WORD, canManage, channelNote, firstChannel, peopleOf, senderName, sortChannels } from './circleRules'
+
+const REFRESH_MS = 15_000
+const PARTS = ['channels', 'people', 'settings'] as const
+type Part = (typeof PARTS)[number]
+
+/** does an action on the Circle and shows what the server answered; throws what the server refused */
+export type CircleApply = (work: () => Promise<{ circle: CircleFull }>, done: string) => Promise<void>
+
+export function CircleView({ id, myId, connections, onClose, onRead }: {
+  id: string; myId: string; connections: ConnectionLists['connections'] | null; onClose(): void
+  /** a channel was read: so many unread messages fewer in this Circle */
+  onRead(by: number): void
+}) {
+  const { toast } = useToast()
+  const [circle, setCircle] = useState<CircleFull | null>(null)
+  const [error, setError] = useState('')
+  const [part, setPart] = useState<Part>('channels')
+  // the channel that is open, with where it stood when it was opened
+  const [picked, setPicked] = useState<{ id: string; lastSeq: number; readSeq: number } | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [ask, setAsk] = useState<'leave' | 'delete' | null>(null)
+  const loadNo = useRef(0)
+  const alive = useRef(true)
+  const chose = useRef(false) // the first channel opens by itself once; after that the person chooses
+  const now = useRef<CircleFull | null>(null)
+  now.current = circle
+  const leaving = useRef(onClose)
+  leaving.current = onClose
+
+  /** what the server said last wins: an answer to an action is never overwritten by an older read */
+  const put = useCallback((c: CircleFull) => { loadNo.current++; setCircle(c); setError('') }, [])
+  const load = useCallback(() => {
+    const no = ++loadNo.current
+    void fetchCircle(id).then(
+      (r) => {
+        if (!alive.current || no !== loadNo.current) return
+        if (r.circle.me.state === 'member') { setCircle(r.circle as CircleFull); setError(''); return }
+        toast('You are no longer in this Circle.', 'info')
+        leaving.current()
+      },
+      (e) => {
+        if (!alive.current || no !== loadNo.current) return
+        if (isClosed(e) && now.current) { toast('This Circle is no longer there for you.', 'info'); leaving.current(); return }
+        setError(errMsg(e))
+      },
+    )
+  }, [id, toast])
+  useEffect(() => {
+    alive.current = true
+    load()
+    const t = window.setInterval(() => { if (!document.hidden) load() }, REFRESH_MS)
+    return () => { alive.current = false; window.clearInterval(t) }
+  }, [load])
+
+  const pick = (c: CircleChannel) => setPicked({ id: c.id, lastSeq: c.lastSeq, readSeq: c.readSeq })
+  useEffect(() => {
+    if (!circle || chose.current) return
+    chose.current = true
+    const first = firstChannel(circle.channels)
+    if (first) pick(first)
+  }, [circle])
+
+  const apply = useCallback<CircleApply>(async (work, done) => {
+    setBusy(true)
+    try {
+      const r = await work()
+      if (!alive.current) return
+      put(r.circle)
+      toast(done, 'success')
+    } finally {
+      if (alive.current) setBusy(false)
+    }
+  }, [put, toast])
+  const read = useCallback((channelId: string) => {
+    const was = now.current?.channels.find((c) => c.id === channelId)?.unread ?? 0
+    if (was > 0) onRead(was)
+    setCircle((c) => (c ? { ...c, channels: c.channels.map((ch) => (ch.id === channelId && ch.unread ? { ...ch, unread: 0 } : ch)) } : c))
+  }, [onRead])
+
+  const back = <Button size="xs" variant="ghost" className="mb-2" onClick={onClose} data-testid="circle-back"><ArrowLeft /> Back</Button>
+  if (!circle) {
+    return (
+      <div data-testid="community-circle">
+        {back}
+        {error ? <div><p className="text-sm text-destructive" role="alert" data-testid="circle-error">{error}</p><Button size="sm" variant="outline" className="mt-3" onClick={load}>Try again</Button></div> : <Spinner />}
+      </div>
+    )
+  }
+
+  const me = circle.me
+  const manages = canManage(me)
+  const channels = sortChannels(circle.channels)
+  const channel = picked ? circle.channels.find((c) => c.id === picked.id) ?? null : null
+  const note = channel ? channelNote(channel) : ''
+  const conversation: OpenConversation | null = channel && picked
+    ? { id: channel.id, with: { handle: '', name: `# ${channel.name}`, headline: '' }, open: !channel.archived, locked: false, lastSeq: picked.lastSeq, readSeq: picked.readSeq }
+    : null
+  const waiting = manages ? circle.requested?.length ?? 0 : 0
+  return (
+    <div data-testid="community-circle">
+      {back}
+      <Panel className="mb-4 p-4">
+        <div className="flex flex-wrap items-start gap-3">
+          <div className="min-w-0 flex-1">
+            <h2 className="truncate text-base font-semibold" data-testid="circle-name">{circle.name}</h2>
+            <div className="text-xs text-muted-foreground" data-testid="circle-facts">{VISIBILITY_WORD[circle.visibility] ?? circle.visibility}, {peopleOf(circle.members, circle.memberLimit)}. You: {(ROLE_WORD[me.role] ?? me.role).toLowerCase()}.</div>
+            {circle.about && <p className="mt-1 whitespace-pre-wrap break-words text-sm" data-testid="circle-about">{circle.about}</p>}
+          </div>
+          {me.role === 'owner'
+            ? <Button size="xs" variant="ghost" className="text-muted-foreground" disabled={busy} onClick={() => setAsk('delete')} data-testid="circle-delete">Delete Circle</Button>
+            : <Button size="xs" variant="ghost" className="text-muted-foreground" disabled={busy} onClick={() => setAsk('leave')} data-testid="circle-leave">Leave</Button>}
+        </div>
+      </Panel>
+      {error && <p className="mb-3 text-xs text-muted-foreground" data-testid="circle-error">The Circle could not be read again: {error}</p>}
+
+      <Tabs value={part} onValueChange={(v) => setPart(PARTS.find((p) => p === v) ?? 'channels')} className="gap-4">
+        <TabsList aria-label={circle.name}>
+          <TabsTrigger value="channels" data-testid="circle-tab-channels">Channels</TabsTrigger>
+          <TabsTrigger value="people" data-testid="circle-tab-people">
+            People
+            {waiting > 0 && <Badge className="px-1" aria-label={`${waiting} ${waiting === 1 ? 'request' : 'requests'} to join`} data-testid="circle-requests-count">{waiting}</Badge>}
+          </TabsTrigger>
+          {manages && <TabsTrigger value="settings" data-testid="circle-tab-settings">Settings</TabsTrigger>}
+        </TabsList>
+
+        <TabsContent value="channels">
+          <div className="grid gap-4 sm:grid-cols-[11rem_minmax(0,1fr)]">
+            <div>
+              {channels.length === 0 ? <p className="text-sm text-muted-foreground">No channels yet.</p> : (
+                <Panel className="divide-y divide-border" data-testid="circle-channels">
+                  {channels.map((c) => (
+                    <button
+                      key={c.id} type="button" onClick={() => pick(c)} aria-current={c.id === picked?.id ? 'true' : undefined} data-testid={`circle-channel-${c.id}`}
+                      title={c.archived ? 'Archived: nothing new is written here.' : c.post === 'admins' ? 'Announcements: only admins write here.' : undefined}
+                      className={cn(
+                        'flex w-full items-center gap-1.5 px-3 py-2 text-left text-sm outline-none first:rounded-t-xl last:rounded-b-xl hover:bg-accent/50 focus-visible:bg-accent/50',
+                        c.id === picked?.id && 'bg-accent font-medium', c.archived && 'text-muted-foreground opacity-60', c.unread > 0 && c.id !== picked?.id && 'font-semibold',
+                      )}
+                    >
+                      <span className="min-w-0 flex-1 truncate"># {c.name}</span>
+                      {c.archived && <span className="sr-only">archived</span>}
+                      {c.post === 'admins' && <Megaphone className="size-3.5 shrink-0 text-muted-foreground" aria-label="Announcements" />}
+                      {c.unread > 0 && c.id !== picked?.id && <Badge className="px-1.5" aria-label={`${c.unread} unread ${c.unread === 1 ? 'message' : 'messages'}`} data-testid={`circle-channel-unread-${c.id}`}>{c.unread}</Badge>}
+                    </button>
+                  ))}
+                </Panel>
+              )}
+              <p className="mt-2 text-xs text-muted-foreground" data-testid="circle-sealed">Channels are sealed on your computer. People who join later do not see what was written before.</p>
+            </div>
+            <div className="min-w-0">
+              {conversation && channel ? (
+                <ConversationView
+                  key={conversation.id} conversation={conversation} onClose={() => setPicked(null)} onRead={read}
+                  channel={{
+                    title: `# ${channel.name}`,
+                    subtitle: channel.post === 'admins' ? 'Announcements' : circle.name,
+                    senderName: (sender) => senderName(circle.people, sender),
+                    readOnly: channel.archived ? undefined : note || undefined,
+                    closedText: channel.archived ? note : 'Nothing more can be written here.',
+                  }}
+                />
+              ) : <p className="rounded-xl border border-dashed border-border px-4 py-10 text-center text-sm text-muted-foreground" data-testid="circle-no-channel">{channels.length === 0 ? (manages ? 'Add a channel in Settings.' : 'An admin has to add a channel first.') : 'Choose a channel to read and write.'}</p>}
+            </div>
+          </div>
+        </TabsContent>
+        <TabsContent value="people"><PeoplePanel circle={circle} myId={myId} connections={connections} busy={busy} apply={apply} /></TabsContent>
+        {manages && <TabsContent value="settings"><SettingsPanel circle={circle} busy={busy} apply={apply} /></TabsContent>}
+      </Tabs>
+
+      <ConfirmDialog
+        open={ask !== null} onOpenChange={(o) => { if (!o) setAsk(null) }}
+        title={ask === 'delete' ? `Delete ${circle.name}?` : `Leave ${circle.name}?`} confirmLabel={ask === 'delete' ? 'Delete Circle' : 'Leave'}
+        description={ask === 'delete'
+          ? <p>Everything written in this Circle is deleted for everybody. This cannot be undone.</p>
+          : <p>You are out of every channel at once and read nothing that is written from now on. To come back you have to be invited again{circle.visibility === 'listed' ? ' or ask to join' : ''}.</p>}
+        onConfirm={async () => {
+          if (!ask) return
+          await answerCircle(id, ask)
+          toast(ask === 'delete' ? `${circle.name} is deleted.` : `You left ${circle.name}.`, 'success')
+          onClose()
+        }}
+      />
+    </div>
+  )
+}

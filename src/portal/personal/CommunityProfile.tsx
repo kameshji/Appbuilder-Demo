@@ -111,7 +111,7 @@ export function ProfileTab({ account: a, profile, onView }: { account: Community
       </Panel>
 
       <p className="mt-6 text-xs text-muted-foreground">
-        Messages and Circles are coming next.{' '}
+        {' '}
         <button type="button" className="underline-offset-2 hover:underline" onClick={() => setLeaving(true)} data-testid="community-leave">Leave the community</button>
       </p>
       <ConfirmDialog
