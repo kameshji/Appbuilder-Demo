@@ -101,6 +101,14 @@ export interface Sent { status: number; data: any }
 /** a call's outcome in a word: "200 ok", "403 computer_only" */
 export const code = (s: Sent): string => `${s.status} ${s.data?.error?.code ?? 'ok'}`
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+/**
+ * The gateway's brakes count per clock minute. A test that counts requests against a brake must not run across the
+ * turn of a minute (the count starts again there): this waits for the next minute when fewer than `seconds` are left.
+ */
+export async function roomInThisMinute(seconds: number): Promise<void> {
+  const left = 60_000 - (Date.now() % 60_000)
+  if (left < seconds * 1000) await sleep(left + 200)
+}
 
 /** for tests of the platform calls: signed calls, reads with a ticket, a registered computer, a look into the database */
 export function gatewayKit(g: () => TestGateway) {

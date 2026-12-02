@@ -11,7 +11,7 @@ import { spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { PG_URL, SKIP_PG } from '../testdb.ts'
 import type { KernelHarness } from '../kernel-testkit.ts'
 import { setQuiet } from '../util.ts'
@@ -20,6 +20,9 @@ import { havePhp, startTestGateway, type TestGateway } from '../cloud/gateway-te
 import { startPersonalHarness, type PersonalHarness } from '../personal/testkit.ts'
 import { PERSONAL_FILE_NAME, communityConsent } from '../personal/edition.ts'
 import { COMMUNITY_FILE_NAME, startCommunity, stopCommunity } from './index.ts'
+
+// each test talks to a real PHP server (and some to a whole install): slow when the full suite runs beside it
+vi.setConfig({ testTimeout: 30_000 })
 
 setQuiet(true)
 if (!PG_URL) process.stderr.write(`[server/core/community integration] ${SKIP_PG}\n`)

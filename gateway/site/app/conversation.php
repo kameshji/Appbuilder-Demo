@@ -188,19 +188,21 @@ function pc_route(GwDb $db, array $config, array $req, int $now, array $device, 
     if ($path === '/v1/pf/conversations' && $m === 'GET') {
         $rows = $db->all(
             'SELECT c.conv_id, c.kind, c.epoch, c.last_seq, c.last_at, m.read_seq, o.account_id AS other_id, o.handle, o.name, o.headline,'
-            . ' g.seq, g.sender, g.client_id, g.epoch AS msg_epoch, g.body, g.at, g.deleted'
+            . ' g.seq, g.sender, g.client_id, g.epoch AS msg_epoch, g.body, g.at, g.deleted,'
+            // still connected: new messages are taken (the same rule as pc_open_for, for the whole list in one read)
+            . ' CASE WHEN EXISTS (SELECT 1 FROM pf_connections x WHERE x.state = ? AND ((x.a = m.account_id AND x.b = o.account_id) OR (x.a = o.account_id AND x.b = m.account_id))) THEN 1 ELSE 0 END AS still_open'
             . ' FROM pf_conv_members m JOIN pf_conversations c ON c.conv_id = m.conv_id'
             . ' JOIN pf_conv_members om ON om.conv_id = c.conv_id AND om.account_id <> m.account_id JOIN pf_accounts o ON o.account_id = om.account_id'
             . ' LEFT JOIN pf_messages g ON g.conv_id = c.conv_id AND g.seq = c.last_seq'
             . ' WHERE m.account_id = ? AND c.kind = ? AND o.status = ?'
             . ' AND NOT EXISTS (SELECT 1 FROM pf_blocks k WHERE (k.blocker = ? AND k.blocked = o.account_id) OR (k.blocker = o.account_id AND k.blocked = ?))'
             . ' ORDER BY c.last_at DESC, c.conv_id LIMIT 200',
-            [$me, 'dm', 'active', $me, $me]
+            ['accepted', $me, 'dm', 'active', $me, $me]
         );
         return [200, ['conversations' => array_map(fn (array $r) => [
             'id' => $r['conv_id'], 'kind' => $r['kind'], 'epoch' => (int) $r['epoch'], 'lastSeq' => (int) $r['last_seq'], 'readSeq' => (int) $r['read_seq'],
             'unread' => max(0, (int) $r['last_seq'] - (int) $r['read_seq']), 'lastAt' => pf_iso((int) $r['last_at']),
-            'with' => ['handle' => $r['handle'], 'name' => $r['name'], 'headline' => $r['headline']],
+            'with' => ['handle' => $r['handle'], 'name' => $r['name'], 'headline' => $r['headline']], 'open' => (int) $r['still_open'] === 1,
             'last' => $r['seq'] === null ? null : pc_message_view(['seq' => $r['seq'], 'sender' => $r['sender'], 'client_id' => $r['client_id'], 'epoch' => $r['msg_epoch'], 'body' => $r['body'], 'at' => $r['at'], 'deleted' => $r['deleted']]),
         ], $rows)]];
     }

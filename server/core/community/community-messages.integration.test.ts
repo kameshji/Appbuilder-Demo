@@ -9,7 +9,7 @@
 import { randomBytes } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { PG_URL, SKIP_PG } from '../testdb.ts'
 import type { KernelHarness } from '../kernel-testkit.ts'
 import { setQuiet } from '../util.ts'
@@ -20,6 +20,9 @@ import { startPersonalHarness, type PersonalHarness } from '../personal/testkit.
 import { startCommunity, stopCommunity } from './index.ts'
 import { KEYS_FILE_NAME, MIN_READ_GAP_MS } from './conversations.ts'
 import { newBoxKey, newClientId, newConversationKey, openKey, openMessage, sealKey, sealMessage, signBoxKey, type BoxKey } from './seal.ts'
+
+// each test talks to a real PHP server (and some to a whole install): slow when the full suite runs beside it
+vi.setConfig({ testTimeout: 30_000 })
 
 setQuiet(true)
 if (!PG_URL) process.stderr.write(`[server/core/community messages integration] ${SKIP_PG}\n`)
@@ -132,7 +135,7 @@ describe.skipIf(!PG_URL || !havePhp)('PA Studio: direct messages through the com
     const c = (await h.admin.post('/personal/community/check')).data
     expect(c.events[0]).toMatchObject({ kind: 'message', ref: conv })
     const list = (await h.admin.get('/personal/community/conversations')).data.conversations
-    expect(list).toMatchObject([{ id: conv, unread: 1, lastSeq: 3, with: { handle: 'ravi_k' }, last: { seq: 3, mine: false, text: 'Thanks. Tomorrow at ten?', deleted: false } }])
+    expect(list).toMatchObject([{ id: conv, open: true, unread: 1, lastSeq: 3, with: { handle: 'ravi_k' }, last: { seq: 3, mine: false, text: 'Thanks. Tomorrow at ten?', deleted: false } }])
     const got = await messages(conv, 'after=0')
     expect(got.status, JSON.stringify(got.data)).toBe(200)
     expect(got.data.messages.map((m: { seq: number; mine: boolean; text: string }) => [m.seq, m.mine, m.text])).toEqual([[1, true, 'SECRETWORD: the stock app is ready.\nCall me.'], [2, true, 'Only once'], [3, false, 'Thanks. Tomorrow at ten?']])

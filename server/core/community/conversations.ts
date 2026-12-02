@@ -217,7 +217,7 @@ export function conversationRoutes(router: Router, services: CoreServices): void
     const out = []
     for (const c of list) {
       const last = c.last ? await plain(services, d, c.id, account, c.last) : null
-      out.push({ id: c.id, with: c.with, unread: c.unread, lastSeq: c.lastSeq, readSeq: c.readSeq, lastAt: c.lastAt, last })
+      out.push({ id: c.id, with: c.with, open: c.open, unread: c.unread, lastSeq: c.lastSeq, readSeq: c.readSeq, lastAt: c.lastAt, last })
     }
     return { conversations: out }
   })), opts)

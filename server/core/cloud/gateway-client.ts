@@ -47,7 +47,7 @@ export interface ConnectionLists { connections: (PersonCard & { since: string })
 /** conversations (gateway/site/app/conversation.php): everything in `body` and `mine` is sealed (community/seal.ts) */
 export interface SealedMessage { seq: number; sender: string; clientId: string; epoch: number; body: string; at: string; deleted: boolean }
 export interface ConversationState { id: string; kind: string; epoch: number; lastSeq: number; readSeq: number; with: { handle: string; name: string; headline: string } | null; open: boolean }
-export interface ConversationListed { id: string; kind: string; epoch: number; lastSeq: number; readSeq: number; unread: number; lastAt: string; with: { handle: string; name: string; headline: string }; last: SealedMessage | null }
+export interface ConversationListed { id: string; kind: string; epoch: number; lastSeq: number; readSeq: number; unread: number; lastAt: string; with: { handle: string; name: string; headline: string }; open: boolean; last: SealedMessage | null }
 export interface MemberDevice { id: string; account: string; publicKey: string; boxKey: string | null; boxSignature: string | null; hasKey: boolean }
 export interface ConversationKeys { conversation: ConversationState; mine: string | null; devices: MemberDevice[] }
 

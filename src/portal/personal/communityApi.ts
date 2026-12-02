@@ -2,6 +2,7 @@
  * Community (PA Studio): what the Community page knows without drawing anything. The shapes this computer's own
  * server answers with (server/core/community), the calls to it, and the small rules of the page as plain functions:
  * handles, the join form, the profile's skills and links, what a notice says, what one may do with a person.
+ * Conversations (package C3) have their shapes and calls here; their rules are in communityChat.
  */
 import { idCall } from '../identityApi'
 
@@ -35,6 +36,15 @@ export interface ConnectionLists {
 }
 export interface BlockedPerson { handle: string; name: string; at: string }
 
+/** one message as this computer's server hands it over: `text` is plain text, null when deleted or not readable here */
+export interface Msg { seq: number; mine: boolean; text: string | null; at: string; deleted: boolean; unreadable?: true }
+export interface Peer { handle: string; name: string; headline: string }
+/** a conversation in the list; `open` (false: no longer connected) only when the server says it */
+export interface ListedConversation { id: string; with: Peer; unread: number; lastSeq: number; readSeq: number; lastAt: string; last: Msg | null; open?: boolean }
+/** a conversation that is being looked at; `locked`: this computer cannot open its messages yet */
+export interface OpenConversation { id: string; with: Peer; open: boolean; lastSeq: number; readSeq: number; locked: boolean }
+export interface MessagePage { messages: Msg[]; more: boolean }
+
 /* ------------------------------------------------------------------ calls */
 
 const AT = '/personal/community'
@@ -53,6 +63,16 @@ export const answerConnection = (what: 'accept' | 'ignore' | 'remove', handle: s
 export const fetchBlocked = () => idCall<{ blocked: BlockedPerson[] }>('GET', `${AT}/blocks`)
 export const blockPerson = (handle: string) => idCall<unknown>('POST', `${AT}/blocks`, { handle })
 export const unblockPerson = (handle: string) => idCall<unknown>('POST', `${AT}/blocks/remove`, { handle })
+
+const talk = (id: string) => `${AT}/conversations/${encodeURIComponent(id)}`
+export const fetchConversations = () => idCall<{ conversations: ListedConversation[] }>('GET', `${AT}/conversations`)
+export const openConversation = (handle: string) => idCall<{ conversation: OpenConversation }>('POST', `${AT}/conversations`, { handle })
+/** `after`: what came since that message (oldest first); `before`: the page of history in front of that message */
+export const fetchMessages = (id: string, from: { after: number } | { before: number }) => idCall<MessagePage>('GET', `${talk(id)}/messages?${'after' in from ? `after=${from.after}` : `before=${from.before}`}`)
+/** `clientId` is made once per message and sent again unchanged when a send is tried again, so it never doubles */
+export const sendMessage = (id: string, text: string, clientId: string) => idCall<{ seq: number; at: string; clientId: string }>('POST', `${talk(id)}/messages`, { text, clientId })
+export const markRead = (id: string, upTo: number) => idCall<unknown>('POST', `${talk(id)}/read`, { upTo })
+export const deleteMessage = (id: string, seq: number) => idCall<unknown>('POST', `${talk(id)}/messages/${seq}/delete`, {})
 
 /* ------------------------------------------------------------------ joining */
 
@@ -155,6 +175,7 @@ export function connectionEvent(e: CommunityEvent): { what: 'request' | 'accepte
 export function eventText(e: CommunityEvent, handle: string): string {
   if (e.kind === 'notice' && e.ref === 'welcome') return `Welcome to the community, @${handle}. Your account is ready.`
   if (e.kind === 'notice') return 'A notice from PA Studio.'
+  if (e.kind === 'message') return 'You have a new message.'
   const c = connectionEvent(e)
   if (c?.what === 'request') return `@${c.handle} wants to connect.`
   if (c?.what === 'accepted') return `@${c.handle} accepted your request. You are connected.`
@@ -162,5 +183,10 @@ export function eventText(e: CommunityEvent, handle: string): string {
 }
 /** a request to connect can be answered on the Connections tab, so its notice gets an "Open" */
 export const eventOpensConnections = (e: CommunityEvent): boolean => connectionEvent(e)?.what === 'request'
+/** a 'message' notice names its conversation, which "Open" shows on the Messages tab; null when it names none */
+export const messageEvent = (e: CommunityEvent): string | null => (e.kind === 'message' && /^[A-Za-z0-9_-]{1,64}$/.test(e.ref) ? e.ref : null)
+const newestOf = (events: CommunityEvent[], kind: string): number => events.reduce((m, e) => (e.kind === kind && e.seq > m ? e.seq : m), 0)
 /** the newest notice about connections (0: none); when it moves, the lists of people are read again */
-export const newestConnectionEvent = (events: CommunityEvent[]): number => events.reduce((m, e) => (e.kind === 'connection' && e.seq > m ? e.seq : m), 0)
+export const newestConnectionEvent = (events: CommunityEvent[]): number => newestOf(events, 'connection')
+/** the newest notice about a message (0: none); when it moves, the list of conversations is read again */
+export const newestMessageEvent = (events: CommunityEvent[]): number => newestOf(events, 'message')

@@ -7,10 +7,13 @@
  */
 import { randomBytes } from 'node:crypto'
 import fs from 'node:fs'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { deviceIdOf, newDeviceKey, type DeviceKey } from './gateway-sign.ts'
-import { code, gatewayKit, havePhp, startTestGateway, type TestGateway } from './gateway-testkit.ts'
+import { code, gatewayKit, havePhp, roomInThisMinute, startTestGateway, type TestGateway } from './gateway-testkit.ts'
 import { newBoxKey, newClientId, newConversationKey, openKey, openMessage, sealKey, sealMessage, signBoxKey, type BoxKey } from '../community/seal.ts'
+
+// each test talks to a real PHP server (and some to a whole install): slow when the full suite runs beside it
+vi.setConfig({ testTimeout: 30_000 })
 
 if (!havePhp) console.warn('conversation.php.test.ts SKIPPED: php with sodium and pdo_sqlite is not on the PATH.')
 
@@ -175,7 +178,7 @@ describe.skipIf(!havePhp)('conversations at the gateway (PHP): keys, sealed mess
     expect(await k.read(b, conv, key, 'before=3')).toMatchObject([{ seq: 1 }, { seq: 2 }])
     // the lists: unread for the reader, none for the writer; the last message comes with it, sealed
     const listB = (await k.send(b.pc, 'GET', '/v1/pf/conversations')).data.conversations[0]
-    expect(listB).toMatchObject({ id: conv, lastSeq: 3, readSeq: 0, unread: 3, last: { seq: 3, sender: a.id } })
+    expect(listB).toMatchObject({ id: conv, open: true, lastSeq: 3, readSeq: 0, unread: 3, last: { seq: 3, sender: a.id } })
     expect((await k.send(a.pc, 'GET', '/v1/pf/conversations')).data.conversations[0]).toMatchObject({ unread: 0, readSeq: 3 })
     // read: the count goes; the next message tells again
     expect((await k.send(b.pc, 'POST', `/v1/pf/conversations/${conv}/read`, { upTo: 99 })).data).toEqual({ readSeq: 3 })
@@ -233,7 +236,7 @@ describe.skipIf(!havePhp)('conversations at the gateway (PHP): keys, sealed mess
     expect(code(await k.say(a, conv, key, 'After'))).toBe('403 not_connected')
     expect(code(await k.say(b, conv, key, 'After'))).toBe('403 not_connected')
     expect(await k.read(b, conv, key)).toEqual([{ seq: 1, from: a.id, text: 'Before' }])
-    expect((await k.send(b.pc, 'GET', '/v1/pf/conversations')).data.conversations[0]).toMatchObject({ id: conv })
+    expect((await k.send(b.pc, 'GET', '/v1/pf/conversations')).data.conversations[0]).toMatchObject({ id: conv, open: false })
     expect((await k.send(b.pc, 'GET', `/v1/pf/conversations/${conv}/keys`)).data.conversation.open).toBe(false)
     await k.send(b.pc, 'POST', '/v1/pf/blocks', { handle: 'was_connected' })
     expect((await k.send(a.pc, 'GET', '/v1/pf/conversations')).data.conversations).toEqual([])
@@ -260,6 +263,7 @@ describe.skipIf(!havePhp)('conversations at the gateway (PHP): the brakes', () =
     const k = chatKit(() => gw)
     try {
       const { a, conv, key } = await k.pair('asks_fast', 'answers_slow')
+      await roomInThisMinute(25)
       for (let i = 0; i < 3; i++) expect(code(await k.say(a, conv, key, `m${i}`))).toBe('201 ok')
       expect(code(await k.say(a, conv, key, 'one too many'))).toBe('429 rate_limited')
       const t = await k.ticket(a.pc)
@@ -271,5 +275,5 @@ describe.skipIf(!havePhp)('conversations at the gateway (PHP): the brakes', () =
     } finally {
       gw.stop()
     }
-  }, 60_000)
+  }, 150_000)
 })

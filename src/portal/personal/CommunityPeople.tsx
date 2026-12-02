@@ -2,7 +2,7 @@
  * Community (PA Studio), package C2: other people. `usePeople` keeps what the tabs share (the lists of connections
  * and requests, the last search, and every action on a person with its dialogs); `FindTab` is the search,
  * `PersonPanel` one person's profile, and `ConnectionsTab` the requests to me (accept, ignore), my connections
- * (remove), the requests I sent (take back) and, folded away, the people I blocked. The lists are read again after
+ * (message, remove), the requests I sent (take back) and, folded away, the people I blocked. The lists are read again after
  * every action, never on a timer. What other people wrote is always shown as plain text, never as HTML, and a link
  * can be clicked only when it starts with https://.
  */
@@ -34,6 +34,8 @@ export interface People {
   show(handle: string | null): void
   connect(who: Who): void
   accept(who: Who): void
+  /** opens the conversation with a connection (the Messages tab) */
+  message(who: Who): void
   ignore(who: Who): void
   part(what: Parting, who: Who): void
   unblock(who: Who): void
@@ -41,7 +43,7 @@ export interface People {
   dialogs: ReactNode
 }
 
-export function usePeople(show: (handle: string | null) => void): People {
+export function usePeople(show: (handle: string | null) => void, message: (who: Who) => void = () => undefined): People {
   const { toast, fail } = useToast()
   const [lists, setLists] = useState<ConnectionLists | null>(null)
   const [listsError, setListsError] = useState('')
@@ -85,7 +87,7 @@ export function usePeople(show: (handle: string | null) => void): People {
   const words = parting ? partingWords(parting.what, parting.who) : null
 
   return {
-    lists, listsError, reloadLists, stamp, busy, show,
+    lists, listsError, reloadLists, stamp, busy, show, message,
     search: { asked, found, busy: searching, error: searchError, go },
     connect: setConnectTo,
     accept: (who) => void act(who, () => answerConnection('accept', who.handle), `You are connected with ${who.name}.`),
@@ -246,6 +248,7 @@ export function PersonPanel({ handle, people, onBack }: { handle: string; people
               {p.relation === 'incoming' && <Button size="sm" variant="outline" disabled={busy} title="The request disappears. The sender is not told." onClick={() => people.ignore(p)} data-testid="community-person-ignore">Ignore</Button>}
               {p.relation === 'outgoing' && <Button size="sm" variant="outline" disabled>Request sent</Button>}
               {p.relation === 'outgoing' && <Button size="sm" variant="ghost" disabled={busy} onClick={() => people.part('takeBack', p)} data-testid="community-person-takeback">Take back</Button>}
+              {p.relation === 'connected' && <Button size="sm" disabled={busy} onClick={() => people.message(p)} data-testid="community-person-message">Message</Button>}
               {p.relation === 'connected' && <Button size="sm" variant="outline" disabled={busy} onClick={() => people.part('remove', p)} data-testid="community-person-remove">Remove connection</Button>}
               <Button size="sm" variant="ghost" className="ml-auto text-muted-foreground" disabled={busy} onClick={() => people.part('block', p)} data-testid="community-person-block">Block</Button>
             </div>
@@ -302,6 +305,7 @@ export function ConnectionsTab({ people }: { people: People }) {
         {lists.connections.map((p) => (
           <div key={p.handle} className="flex items-start gap-3 px-4 py-3" data-testid={`community-connection-${p.handle}`}>
             <PersonLine person={p} people={people} extra={dayText(p.since) ? <div className="mt-0.5 text-xs text-muted-foreground">Connected since {dayText(p.since)}</div> : undefined} />
+            <Button size="sm" variant="outline" disabled={busy === p.handle} onClick={() => people.message(p)} data-testid={`community-message-${p.handle}`}>Message</Button>
             <button type="button" className={linkButton} disabled={busy === p.handle} onClick={() => people.part('remove', p)} data-testid={`community-remove-${p.handle}`}>Remove</button>
           </div>
         ))}

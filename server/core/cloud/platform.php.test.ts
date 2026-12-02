@@ -5,18 +5,20 @@
  * device or the account), the event log, and the pending flag kept per device. Skipped without php.
  */
 import { randomBytes } from 'node:crypto'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { newDeviceKey } from './gateway-sign.ts'
-import { code, gatewayKit as kit, havePhp, sleep, startTestGateway, type TestGateway } from './gateway-testkit.ts'
+import { code, gatewayKit as kit, havePhp, roomInThisMinute, sleep, startTestGateway, type TestGateway } from './gateway-testkit.ts'
+
+// each test talks to a real PHP server (and some to a whole install): slow when the full suite runs beside it
+vi.setConfig({ testTimeout: 30_000 })
 
 if (!havePhp) console.warn('platform.php.test.ts SKIPPED: php with sodium and pdo_sqlite is not on the PATH.')
 
 const SECRET = `'ticket_secret' => '${randomBytes(32).toString('base64')}'`
-const TTL_MS = 4000
 describe.skipIf(!havePhp)('the platform at the gateway (PHP): accounts, tickets, events, the pending flag', () => {
   let gw: TestGateway
   const k = kit(() => gw)
-  beforeAll(async () => { gw = await startTestGateway([SECRET, `'ticket_ttl_ms' => ${TTL_MS}`, `'max_phones' => 2`]) }, 30_000)
+  beforeAll(async () => { gw = await startTestGateway([SECRET, `'max_phones' => 2`]) }, 30_000)
   afterAll(() => gw?.stop())
 
   it('every Personal edition gets an account, the Free one too; Free still gets no cloud feature', async () => {
@@ -74,7 +76,7 @@ describe.skipIf(!havePhp)('the platform at the gateway (PHP): accounts, tickets,
     expect(code(await k.send(pc, 'POST', '/v1/pf/events/seen', { upTo: '1' }))).toBe('400 bad_request')
   })
 
-  it('a ticket only reads, belongs to one device, cannot be changed, ends by itself and with its device', async () => {
+  it('a ticket only reads, belongs to one device, cannot be changed, and ends with its device', async () => {
     const { pc } = await k.computer('personal-free')
     const phone = newDeviceKey()
     await k.send(pc, 'POST', '/v1/devices', { publicKey: phone.publicKey, name: 'Phone' })
@@ -102,10 +104,7 @@ describe.skipIf(!havePhp)('the platform at the gateway (PHP): accounts, tickets,
     const phoneId = tPhone.split('.')[1]!
     expect(code(await k.send(pc, 'DELETE', `/v1/devices/${phoneId}`))).toBe('200 ok')
     expect(code(await k.read(tPhone, '/v1/pf/pulse'))).toBe('401 ticket_invalid')
-    // and every ticket ends by itself
-    await sleep(TTL_MS + 300)
-    expect(code(await k.read(t, '/v1/pf/pulse'))).toBe('401 ticket_invalid')
-    expect(code(await k.read(await k.ticket(pc), '/v1/pf/pulse'))).toBe('200 ok')
+    expect(code(await k.read(t, '/v1/pf/pulse'))).toBe('200 ok')
   }, 30_000)
 
   it('a read with a ticket stores no nonce and leaves no log row; a refused one is logged', async () => {
@@ -174,6 +173,21 @@ describe.skipIf(!havePhp)('the platform at the gateway (PHP): accounts, tickets,
 })
 
 describe.skipIf(!havePhp)('the platform at the gateway (PHP): the owner\'s settings', () => {
+  it('every ticket ends by itself', async () => {
+    const gw = await startTestGateway([SECRET, `'ticket_ttl_ms' => 2500`])
+    const k = kit(() => gw)
+    try {
+      const { pc } = await k.computer('personal-free')
+      await k.send(pc, 'POST', '/v1/pf/account', { handle: 'short_ticket', name: 'Short Ticket' })
+      const t = await k.ticket(pc)
+      await sleep(2800)
+      expect(code(await k.read(t, '/v1/pf/pulse'))).toBe('401 ticket_invalid')
+      expect(code(await k.read(await k.ticket(pc), '/v1/pf/pulse'))).toBe('200 ok')
+    } finally {
+      gw.stop()
+    }
+  }, 30_000)
+
   it('reads with a ticket are braked per device', async () => {
     const gw = await startTestGateway([SECRET, `'rate_ticket' => 5`])
     const k = kit(() => gw)
@@ -182,12 +196,13 @@ describe.skipIf(!havePhp)('the platform at the gateway (PHP): the owner\'s setti
       await k.send(pc, 'POST', '/v1/pf/account', { handle: 'fast_reader', name: 'Fast Reader' })
       const t = await k.ticket(pc)
       const got: number[] = []
+      await roomInThisMinute(10)
       for (let i = 0; i < 7; i++) got.push((await k.read(t, '/v1/pf/pulse')).status)
       expect(got).toEqual([200, 200, 200, 200, 200, 429, 429])
     } finally {
       gw.stop()
     }
-  }, 30_000)
+  }, 90_000)
 
   it('without a ticket secret no ticket is given; with no platform plans there are no accounts and Free is refused as before', async () => {
     const plain = await startTestGateway()

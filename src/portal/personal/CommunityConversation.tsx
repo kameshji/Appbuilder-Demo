@@ -1,0 +1,309 @@
+/**
+ * Community (PA Studio), package C3: one conversation with a connection. The header, the messages by day (mine on the
+ * right), "Load earlier messages", and the composer. `useActiveRule` is the active conversation rule of communityChat
+ * with a clock: while the conversation is open and active it asks for new messages once a second, one request at a
+ * time and never while the window is hidden; after two minutes without activity it pauses until the person continues.
+ * Leaving the view (Back, End conversation, another tab or page) ends it and clears the timer. What the other person
+ * wrote is shown as plain text only.
+ */
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
+import { ArrowLeft, Send } from 'lucide-react'
+import { cn } from '@/lib/utils'
+import { Button } from '@/components/ui/button'
+import { Spinner } from '@/components/ui/spinner'
+import { Textarea } from '@/components/ui/textarea'
+import { ConfirmDialog, Panel, errMsg } from '../kit'
+import { deleteMessage, fetchMessages, markRead, sendMessage, type OpenConversation } from './communityApi'
+import {
+  COUNTER_FROM, MESSAGE_MAX, atBottom, chatPhase, dayLabel, groupByDay, isClosed, isTooFast, markDeleted, markSent, mergeMessages, messageText, newClientId,
+  newestSeq, noteActivity, noteAsked, oldestSeq, pendingMessage, readTarget, sendable, shouldAsk, startChat, timeText, withState, type ChatMessage, type ChatPhase,
+} from './communityChat'
+
+/** how often the rule is looked at; a request still starts at most once a second */
+const LOOK_EVERY_MS = 250
+const linkButton = 'text-[11px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline'
+
+/**
+ * The active conversation rule while `on`. `ask` fetches what is new and answers whether the other person wrote
+ * (that is an activity); it never throws. `touch` notes any other activity and is what "Continue" does.
+ */
+function useActiveRule(on: boolean, ask: () => Promise<boolean>): { phase: ChatPhase; touch(): void } {
+  const [phase, setPhase] = useState<ChatPhase>('active')
+  const asker = useRef(ask)
+  asker.current = ask
+  const toucher = useRef<() => void>(() => undefined)
+  const inFlight = useRef(false) // one request at a time, whatever happens to this effect
+
+  useEffect(() => {
+    if (!on) return
+    let alive = true
+    let timer: number | null = null
+    let chat = startChat(Date.now())
+    const stop = () => { if (timer !== null) { window.clearInterval(timer); timer = null } }
+    const look = () => {
+      if (!alive) return
+      const now = Date.now()
+      if (chatPhase(chat, now) === 'paused') { stop(); setPhase('paused'); return }
+      if (!shouldAsk(chat, now, document.hidden, inFlight.current)) return
+      chat = noteAsked(chat, now)
+      inFlight.current = true
+      void asker.current().then((wrote) => { inFlight.current = false; if (wrote) toucher.current() }, () => { inFlight.current = false })
+    }
+    const touch = () => {
+      if (!alive) return
+      const now = Date.now()
+      const wasPaused = timer === null || chatPhase(chat, now) === 'paused'
+      chat = noteActivity(chat, now)
+      if (!wasPaused) return
+      if (timer === null) timer = window.setInterval(look, LOOK_EVERY_MS)
+      setPhase('active')
+      look()
+    }
+    const shown = () => { if (!document.hidden) look() }
+    toucher.current = touch
+    setPhase('active')
+    timer = window.setInterval(look, LOOK_EVERY_MS)
+    look()
+    document.addEventListener('visibilitychange', shown)
+    return () => { alive = false; stop(); document.removeEventListener('visibilitychange', shown); toucher.current = () => undefined }
+  }, [on])
+
+  return { phase, touch: useCallback(() => toucher.current(), []) }
+}
+
+/** is the window shown (not hidden behind another tab or minimised) */
+function useShown(): boolean {
+  const [shown, setShown] = useState(() => !document.hidden)
+  useEffect(() => {
+    const on = () => setShown(!document.hidden)
+    document.addEventListener('visibilitychange', on)
+    return () => document.removeEventListener('visibilitychange', on)
+  }, [])
+  return shown
+}
+
+export function ConversationView({ conversation: c, onClose, onRead }: { conversation: OpenConversation; onClose(): void; onRead(id: string): void }) {
+  const id = c.id
+  const [messages, setMessages] = useState<ChatMessage[]>([])
+  const [loaded, setLoaded] = useState(c.locked)
+  const [attempt, setAttempt] = useState(0)
+  const [earlier, setEarlier] = useState(false)
+  const [loadingEarlier, setLoadingEarlier] = useState(false)
+  const [error, setError] = useState('')
+  const [quiet, setQuiet] = useState('')
+  const [open, setOpen] = useState(c.open)
+  const [draft, setDraft] = useState('')
+  const [toDelete, setToDelete] = useState<number | null>(null)
+  const alive = useRef(true)
+  const cursor = useRef(0) // the last message the server handed over; what comes after it is asked for
+  const marked = useRef(c.readSeq)
+  const box = useRef<HTMLDivElement>(null)
+  const stick = useRef(true) // the view is at its newest message and follows new ones
+  const heightBefore = useRef<number | null>(null) // set while earlier messages are put on top
+  const shown = useShown()
+  const live = open && !c.locked && loaded
+
+  useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
+
+  // the newest page of the conversation when it opens
+  useEffect(() => {
+    if (c.locked) return
+    let on = true
+    setError('')
+    void fetchMessages(id, { before: c.lastSeq + 1 }).then(
+      (page) => { if (!on) return; cursor.current = newestSeq(page.messages); setMessages((m) => mergeMessages(m, page.messages)); setEarlier(page.more); setLoaded(true) },
+      (e) => { if (on) setError(errMsg(e)) },
+    )
+    return () => { on = false }
+  }, [id, c.lastSeq, c.locked, attempt])
+
+  const ask = async (): Promise<boolean> => {
+    try {
+      const page = await fetchMessages(id, { after: cursor.current })
+      if (!alive.current) return false
+      setQuiet('')
+      if (page.messages.length === 0) return false
+      cursor.current = Math.max(cursor.current, newestSeq(page.messages))
+      setMessages((m) => mergeMessages(m, page.messages))
+      return page.messages.some((m) => !m.mine)
+    } catch (e) {
+      if (!alive.current || isTooFast(e)) return false
+      if (isClosed(e)) setOpen(false)
+      setQuiet(errMsg(e))
+      return false
+    }
+  }
+  const { phase, touch } = useActiveRule(live, ask)
+
+  // read: once per new newest message of the other person, while the person is looking
+  useEffect(() => {
+    if (!loaded || c.locked || !shown || (live && phase !== 'active')) return
+    const upTo = readTarget(messages, marked.current)
+    if (upTo === null) return
+    const was = marked.current
+    marked.current = upTo
+    void markRead(id, upTo).then(() => { if (alive.current) onRead(id) }, () => { if (marked.current === upTo) marked.current = was })
+  }, [messages, phase, loaded, shown, live, id, c.locked, onRead])
+
+  // the newest message stays in view unless the person is reading older ones
+  useLayoutEffect(() => {
+    const el = box.current
+    if (!el) return
+    if (heightBefore.current !== null) { el.scrollTop += el.scrollHeight - heightBefore.current; heightBefore.current = null } else if (stick.current) el.scrollTop = el.scrollHeight
+  }, [messages, loaded])
+  const onScroll = () => {
+    const el = box.current
+    if (el) stick.current = atBottom(el.scrollHeight, el.scrollTop, el.clientHeight)
+    touch()
+  }
+
+  const loadEarlier = async () => {
+    const first = oldestSeq(messages)
+    if (first === null || loadingEarlier) return
+    setLoadingEarlier(true)
+    try {
+      const page = await fetchMessages(id, { before: first })
+      if (!alive.current) return
+      heightBefore.current = box.current?.scrollHeight ?? null
+      setMessages((m) => mergeMessages(m, page.messages))
+      setEarlier(page.more)
+    } catch (e) {
+      if (alive.current) setError(errMsg(e))
+    } finally {
+      if (alive.current) setLoadingEarlier(false)
+    }
+  }
+
+  /** sends one of mine under its own id; trying again sends the same id and text, so it is never doubled */
+  const deliver = async (clientId: string, text: string) => {
+    setError('')
+    setMessages((m) => withState(m, clientId, 'sending'))
+    try {
+      const r = await sendMessage(id, text, clientId)
+      if (alive.current) setMessages((m) => markSent(m, clientId, r.seq, r.at))
+    } catch (e) {
+      if (!alive.current) return
+      setMessages((m) => withState(m, clientId, 'failed'))
+      if (isClosed(e)) setOpen(false)
+      setError(errMsg(e))
+    }
+  }
+  const send = () => {
+    const text = sendable(draft)
+    if (!text || !open) return
+    const mine = pendingMessage(text, newClientId(), new Date().toISOString())
+    stick.current = true
+    setMessages((m) => mergeMessages(m, [mine]))
+    setDraft('')
+    touch()
+    void deliver(mine.clientId ?? '', text)
+  }
+  const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return
+    e.preventDefault()
+    send()
+  }
+  const leave = (e: MouseEvent) => { e.stopPropagation(); onClose() }
+
+  const now = Date.now()
+  return (
+    <div onClick={touch} data-testid="community-conversation">
+      <Button size="xs" variant="ghost" className="mb-2" onClick={leave} data-testid="community-conversation-back"><ArrowLeft /> Back</Button>
+      <Panel className="p-4">
+        <div className="flex items-center gap-3">
+          <div className="min-w-0 flex-1">
+            <h2 className="truncate text-sm font-semibold" data-testid="community-conversation-name">{c.with.name}</h2>
+            <div className="truncate text-xs text-muted-foreground">@{c.with.handle}</div>
+          </div>
+          {live && phase === 'active' && (
+            <span role="status" className="inline-flex items-center gap-1.5 text-xs text-muted-foreground" title="New messages show up by themselves." data-testid="community-live">
+              <span className="size-1.5 rounded-full bg-emerald-500" aria-hidden="true" /> Live
+            </span>
+          )}
+          <Button size="xs" variant="outline" onClick={leave} data-testid="community-end">End conversation</Button>
+        </div>
+        {live && phase === 'paused' && (
+          <div role="status" className="mt-3 flex items-center gap-3 rounded-md bg-muted px-3 py-2 text-sm" data-testid="community-paused">
+            <span className="flex-1">Paused after 2 minutes without activity.</span>
+            <Button size="xs" onClick={touch} data-testid="community-continue">Continue</Button>
+          </div>
+        )}
+        {c.locked ? (
+          <p className="mt-4 text-sm text-muted-foreground" data-testid="community-locked">This conversation is locked on this computer. It opens when the other person, or another device of yours, is online with PA Studio.</p>
+        ) : !loaded ? (
+          <div className="mt-4">
+            {error ? <><p className="text-sm text-destructive" role="alert" data-testid="community-conversation-error">{error}</p><Button size="sm" variant="outline" className="mt-3" onClick={() => setAttempt((n) => n + 1)}>Try again</Button></> : <Spinner />}
+          </div>
+        ) : (
+          <>
+            <div
+              ref={box} role="log" aria-live="polite" aria-label={`Messages with ${c.with.name}`} tabIndex={0} onScroll={onScroll}
+              className="mt-3 h-[min(28rem,55vh)] overflow-y-auto rounded-md border border-border bg-background px-3 py-2 outline-none focus-visible:ring-2 focus-visible:ring-ring/30" data-testid="community-messages"
+            >
+              {earlier && <div className="mb-2 text-center"><Button size="xs" variant="ghost" disabled={loadingEarlier} onClick={() => void loadEarlier()} data-testid="community-earlier">{loadingEarlier && <Spinner />} Load earlier messages</Button></div>}
+              {messages.length === 0 && <p className="py-10 text-center text-sm text-muted-foreground" data-testid="community-no-messages">No messages yet. Write the first one below.</p>}
+              {groupByDay(messages).map((g, i) => (
+                <div key={`${g.day}-${i}`}>
+                  <div className="my-3 flex items-center gap-3 text-[11px] text-muted-foreground"><span className="h-px flex-1 bg-border" />{dayLabel(g.at, now)}<span className="h-px flex-1 bg-border" /></div>
+                  {g.items.map((m) => (
+                    <Bubble
+                      key={m.clientId ? `c${m.clientId}` : `s${m.seq}`} m={m} name={c.with.name}
+                      onRetry={open && m.clientId ? () => void deliver(m.clientId ?? '', m.text ?? '') : undefined}
+                      onDelete={m.seq !== null ? () => setToDelete(m.seq) : undefined}
+                    />
+                  ))}
+                </div>
+              ))}
+            </div>
+            {quiet && <p className="mt-2 text-xs text-muted-foreground" data-testid="community-fetch-error">New messages could not be fetched: {quiet}</p>}
+            {error && <p className="mt-2 text-sm text-destructive" role="alert" data-testid="community-conversation-error">{error}</p>}
+            {!open ? <p className="mt-3 text-sm text-muted-foreground" data-testid="community-closed">You are no longer connected, so no new messages can be sent.</p> : (
+              <form className="mt-3" onSubmit={(e) => { e.preventDefault(); send() }}>
+                <label htmlFor="cm-composer" className="sr-only">Message to {c.with.name}</label>
+                <div className="flex items-end gap-2">
+                  <Textarea
+                    id="cm-composer" rows={2} value={draft} maxLength={MESSAGE_MAX} placeholder="Write a message" className="max-h-40 resize-none"
+                    onChange={(e) => { setDraft(e.target.value); touch() }} onKeyDown={onKey} data-testid="community-composer"
+                  />
+                  <Button type="submit" disabled={!sendable(draft)} data-testid="community-send"><Send /> Send</Button>
+                </div>
+                <div className="mt-1 flex gap-3 text-xs text-muted-foreground">
+                  <span>Enter sends. Shift+Enter makes a new line.</span>
+                  {draft.length > COUNTER_FROM && <span className="ml-auto" data-testid="community-counter">{draft.length} of {MESSAGE_MAX} characters</span>}
+                </div>
+              </form>
+            )}
+          </>
+        )}
+      </Panel>
+      <ConfirmDialog
+        open={toDelete !== null} onOpenChange={(o) => { if (!o) setToDelete(null) }} title="Delete message" confirmLabel="Delete"
+        description={<p>Delete this message for both of you? Its text is removed and cannot be brought back.</p>}
+        onConfirm={async () => {
+          if (toDelete === null) return
+          await deleteMessage(id, toDelete)
+          if (alive.current) setMessages((m) => markDeleted(m, toDelete))
+        }}
+      />
+    </div>
+  )
+}
+
+/** one message: its text as plain text (line breaks kept, long words wrapped), and under it the time or where it stands */
+function Bubble({ m, name, onRetry, onDelete }: { m: ChatMessage; name: string; onRetry?: () => void; onDelete?: () => void }) {
+  const gone = m.deleted || m.unreadable === true
+  return (
+    <div className={cn('mb-2 flex flex-col', m.mine ? 'items-end' : 'items-start')} data-testid={m.seq !== null ? `community-msg-${m.seq}` : 'community-msg-waiting'}>
+      <div className={cn('max-w-[80%] rounded-2xl px-3 py-2 text-sm', gone ? 'border border-dashed border-border italic text-muted-foreground' : m.mine ? 'bg-primary text-primary-foreground' : 'bg-muted')}>
+        <span className="sr-only">{m.mine ? 'You: ' : `${name}: `}</span>
+        <span className="whitespace-pre-wrap [overflow-wrap:anywhere]">{messageText(m)}</span>
+      </div>
+      <div className="mt-0.5 flex items-center gap-2 text-[11px] text-muted-foreground">
+        {m.state === 'sending' ? <span>Sending...</span>
+          : m.state === 'failed' ? <span className="text-destructive" data-testid="community-not-sent">Not sent.{onRetry && <> <button type="button" className="underline underline-offset-2" onClick={onRetry} data-testid="community-retry">Try again</button></>}</span>
+            : <time dateTime={m.at}>{timeText(m.at)}</time>}
+        {m.mine && !gone && !m.state && onDelete && <button type="button" className={linkButton} onClick={onDelete} data-testid={`community-delete-${m.seq}`}>Delete</button>}
+      </div>
+    </div>
+  )
+}

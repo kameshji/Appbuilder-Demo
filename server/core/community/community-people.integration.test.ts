@@ -6,7 +6,7 @@
  * them arrives as a notice and is accepted; blocking hides both from each other. Skipped without php or the database.
  */
 import { randomBytes } from 'node:crypto'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { PG_URL, SKIP_PG } from '../testdb.ts'
 import type { KernelHarness } from '../kernel-testkit.ts'
 import { setQuiet } from '../util.ts'
@@ -15,6 +15,9 @@ import type { DeviceKey } from '../cloud/gateway-sign.ts'
 import { gatewayKit, havePhp, startTestGateway, type TestGateway } from '../cloud/gateway-testkit.ts'
 import { startPersonalHarness, type PersonalHarness } from '../personal/testkit.ts'
 import { startCommunity, stopCommunity } from './index.ts'
+
+// each test talks to a real PHP server (and some to a whole install): slow when the full suite runs beside it
+vi.setConfig({ testTimeout: 30_000 })
 
 setQuiet(true)
 if (!PG_URL) process.stderr.write(`[server/core/community people integration] ${SKIP_PG}\n`)

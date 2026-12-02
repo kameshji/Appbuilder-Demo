@@ -1,8 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import {
-  HANDLE_RE, connectionEvent, dayText, eventOpensConnections, eventText, handleFromName, isWebLink, joinProblem, linksProblem, newestConnectionEvent, parseLinks,
-  parseSkills, partingWords, profileProblem, relationAction, searchProblem, skillsProblem, tidyHandle, type CommunityEvent, type Relation,
+  HANDLE_RE, connectionEvent, dayText, eventOpensConnections, eventText, handleFromName, isWebLink, joinProblem, linksProblem, messageEvent, newestConnectionEvent,
+  newestMessageEvent, parseLinks, parseSkills, partingWords, profileProblem, relationAction, searchProblem, skillsProblem, tidyHandle,
+  type CommunityEvent, type ListedConversation, type Msg, type Relation,
 } from './communityApi'
+import {
+  ASK_EVERY_MS, DELETED_TEXT, PAUSE_AFTER_MS, UNREADABLE_TEXT, atBottom, chatPhase, dayKey, dayLabel, groupByDay, isClosed, isTooFast, listTime, markDeleted, markSent,
+  mergeMessages, messageText, newClientId, newestSeq, noteActivity, noteAsked, oldestSeq, pendingMessage, previewText, readTarget, sendable, shouldAsk,
+  sortConversations, startChat, timeText, totalUnread, withState, type ChatMessage,
+} from './communityChat'
 
 const event = (kind: string, ref: string, seq = 1): CommunityEvent => ({ seq, kind, ref, at: '' })
 
@@ -24,7 +30,18 @@ describe('the Community page', () => {
   it('words a notice, and says so when a newer kind arrives than this copy knows', () => {
     expect(eventText(event('notice', 'welcome'), 'asha_rao')).toMatch(/Welcome.*@asha_rao/)
     expect(eventText(event('notice', 'other'), 'asha_rao')).toBe('A notice from PA Studio.')
-    expect(eventText(event('message', 'c1'), 'asha_rao')).toMatch(/update PA Studio/)
+    expect(eventText(event('task', 't1'), 'asha_rao')).toMatch(/update PA Studio/)
+  })
+  it('words a notice about a message, and opens its conversation', () => {
+    const id = 'cnv_0123456789abcdef01234567'
+    expect(eventText(event('message', id), 'asha_rao')).toBe('You have a new message.')
+    expect(messageEvent(event('message', id))).toBe(id)
+    for (const ref of ['', 'a b', '<b>', '../x', 'x'.repeat(65)]) expect(messageEvent(event('message', ref)), ref).toBeNull()
+    expect(messageEvent(event('notice', id))).toBeNull()
+    expect(eventOpensConnections(event('message', id))).toBe(false)
+    expect(newestMessageEvent([])).toBe(0)
+    expect(newestMessageEvent([event('message', id, 4), event('connection', 'request:a_b', 9), event('message', id, 6)])).toBe(6)
+    expect(newestConnectionEvent([event('message', id, 4)])).toBe(0)
   })
 })
 
@@ -126,5 +143,237 @@ describe('the Community page: people', () => {
   it('writes a day, and nothing for a broken date', () => {
     expect(dayText('2026-11-30T10:00:00Z')).toMatch(/2026/)
     for (const bad of [undefined, null, '', 'soon']) expect(dayText(bad)).toBe('')
+  })
+})
+
+const T0 = 1_000_000
+const msg = (seq: number, mine = false, text: string | null = `m${seq}`, more: Partial<Msg> = {}): Msg => ({ seq, mine, text, at: '2026-11-30T10:00:00Z', deleted: false, ...more })
+const seqs = (list: ChatMessage[]) => list.map((m) => m.seq ?? m.clientId)
+const local = (y: number, mo: number, d: number, h = 12, mi = 0) => new Date(y, mo - 1, d, h, mi).toISOString()
+
+describe('the Community page: the active conversation rule', () => {
+  it('asks once a second and pauses after two minutes', () => {
+    expect(ASK_EVERY_MS).toBe(1000)
+    expect(PAUSE_AFTER_MS).toBe(120_000)
+  })
+  it('is active when opened and asks at once', () => {
+    const s = startChat(T0)
+    expect(chatPhase(s, T0)).toBe('active')
+    expect(shouldAsk(s, T0, false, false)).toBe(true)
+  })
+  it('pauses exactly 120 s after the last activity', () => {
+    const s = startChat(T0)
+    expect(chatPhase(s, T0 + 119_999)).toBe('active')
+    expect(chatPhase(s, T0 + 120_000)).toBe('paused')
+    expect(chatPhase(s, T0 + 500_000)).toBe('paused')
+  })
+  it('counts the two minutes again from every activity', () => {
+    const s = noteActivity(startChat(T0), T0 + 119_000)
+    expect(chatPhase(s, T0 + 120_000)).toBe('active')
+    expect(chatPhase(s, T0 + 238_999)).toBe('active')
+    expect(chatPhase(s, T0 + 239_000)).toBe('paused')
+  })
+  it('asks at most once per 1000 ms', () => {
+    const s = noteAsked(startChat(T0), T0)
+    for (const later of [0, 1, 250, 999]) expect(shouldAsk(s, T0 + later, false, false), String(later)).toBe(false)
+    expect(shouldAsk(s, T0 + 1000, false, false)).toBe(true)
+    // a screen that looks every 250 ms starts one request a second, not four
+    let state = startChat(T0)
+    let asked = 0
+    for (let t = T0; t < T0 + 10_000; t += 250) if (shouldAsk(state, t, false, false)) { asked++; state = noteAsked(state, t) }
+    expect(asked).toBe(10)
+  })
+  it('never asks while one request is on its way', () => {
+    const s = noteAsked(startChat(T0), T0)
+    expect(shouldAsk(s, T0 + 5000, false, true)).toBe(false)
+    expect(shouldAsk(startChat(T0), T0, false, true)).toBe(false)
+    expect(shouldAsk(s, T0 + 5000, false, false)).toBe(true)
+  })
+  it('never asks while the window is hidden, and asks at once when it is shown again', () => {
+    const s = noteAsked(startChat(T0), T0)
+    for (const later of [1000, 30_000, 119_999]) expect(shouldAsk(s, T0 + later, true, false), String(later)).toBe(false)
+    expect(shouldAsk(s, T0 + 30_000, false, false)).toBe(true)
+    // shown again after the two minutes went by: paused, so it stays quiet
+    expect(shouldAsk(s, T0 + 120_000, false, false)).toBe(false)
+  })
+  it('never asks while paused', () => {
+    const s = noteAsked(startChat(T0), T0 + 119_500)
+    for (const later of [120_000, 121_000, 900_000]) expect(shouldAsk(s, T0 + later, false, false), String(later)).toBe(false)
+  })
+  it('is active again after an activity or "Continue", and asks at once', () => {
+    const paused = noteAsked(startChat(T0), T0 + 119_900)
+    const back = noteActivity(paused, T0 + 300_000)
+    expect(chatPhase(back, T0 + 300_000)).toBe('active')
+    expect(shouldAsk(back, T0 + 300_000, false, false)).toBe(true)
+    // just past the two minutes, less than a second after the last request: still at once
+    const quick = noteActivity(paused, T0 + 120_100)
+    expect(shouldAsk(quick, T0 + 120_100, false, false)).toBe(true)
+    expect(shouldAsk(noteActivity(paused, T0 + 300_000), T0 + 300_000, true, false)).toBe(false)
+  })
+  it('does not ask faster because of an activity while active', () => {
+    const s = noteActivity(noteAsked(startChat(T0), T0 + 5000), T0 + 5300)
+    expect(shouldAsk(s, T0 + 5300, false, false)).toBe(false)
+    expect(shouldAsk(s, T0 + 6000, false, false)).toBe(true)
+  })
+  it('keeps asking when the clock is set back', () => {
+    expect(shouldAsk(noteAsked(startChat(T0), T0 + 5000), T0 + 100, false, false)).toBe(true)
+  })
+  it('knows "too fast" and "no longer connected" among what the server refuses', () => {
+    expect(isTooFast({ code: 'rate_limited' })).toBe(true)
+    for (const e of [{ code: 'denied' }, new Error('x'), null, undefined, 'rate_limited']) expect(isTooFast(e)).toBe(false)
+    expect(isClosed({ code: 'denied' })).toBe(true)
+    expect(isClosed({ code: 'not-found' })).toBe(true)
+    for (const e of [{ code: 'conflict' }, { code: 'rate_limited' }, { code: 'unavailable' }, null]) expect(isClosed(e)).toBe(false)
+  })
+})
+
+describe('the Community page: the messages of a conversation', () => {
+  it('makes an id per message that the server accepts', () => {
+    const ids = Array.from({ length: 200 }, () => newClientId())
+    for (const id of ids) expect(id).toMatch(/^[A-Za-z0-9_-]{16,40}$/)
+    expect(new Set(ids).size).toBe(200)
+  })
+  it('says what can be sent', () => {
+    expect(sendable('')).toBe('')
+    expect(sendable(' \n\t ')).toBe('')
+    expect(sendable('  Hello\r\nthere  ')).toBe('Hello\nthere')
+    expect(sendable('x'.repeat(4000))).toHaveLength(4000)
+    expect(sendable('x'.repeat(4001))).toBe('')
+  })
+  it('keeps the messages in order, each once', () => {
+    expect(mergeMessages([], [])).toEqual([])
+    expect(seqs(mergeMessages([msg(3), msg(4)], [msg(5), msg(6)]))).toEqual([3, 4, 5, 6])
+    expect(seqs(mergeMessages([msg(5), msg(6)], [msg(4), msg(3)]))).toEqual([3, 4, 5, 6])
+    expect(seqs(mergeMessages([msg(3), msg(4)], [msg(4), msg(5), msg(5)]))).toEqual([3, 4, 5])
+    // the newer copy of a message wins
+    expect(mergeMessages([msg(4, false, 'old')], [msg(4, false, null, { deleted: true })])[0]).toMatchObject({ seq: 4, text: null, deleted: true })
+  })
+  it('keeps mine that are on their way after the others, in the order written', () => {
+    const a = pendingMessage('first', 'client_id_aaaaaaaa', '2026-11-30T10:01:00Z')
+    const b = pendingMessage('second', 'client_id_bbbbbbbb', '2026-11-30T10:02:00Z')
+    expect(a).toMatchObject({ seq: null, mine: true, text: 'first', state: 'sending', deleted: false })
+    let list = mergeMessages([msg(1)], [a])
+    list = mergeMessages(list, [b])
+    list = mergeMessages(list, [msg(2), msg(3)])
+    expect(seqs(list)).toEqual([1, 2, 3, 'client_id_aaaaaaaa', 'client_id_bbbbbbbb'])
+    // the same one again does not double it
+    expect(seqs(mergeMessages(list, [a]))).toEqual([1, 2, 3, 'client_id_aaaaaaaa', 'client_id_bbbbbbbb'])
+  })
+  it('puts the real message in the place of mine when the server took it', () => {
+    const a = pendingMessage('first', 'client_id_aaaaaaaa', '2026-11-30T10:01:00Z')
+    const b = pendingMessage('second', 'client_id_bbbbbbbb', '2026-11-30T10:02:00Z')
+    const list = markSent(mergeMessages([msg(1)], [a, b]), 'client_id_aaaaaaaa', 2, '2026-11-30T10:01:05Z')
+    expect(seqs(list)).toEqual([1, 2, 'client_id_bbbbbbbb'])
+    expect(list[1]).toMatchObject({ seq: 2, mine: true, text: 'first', at: '2026-11-30T10:01:05Z', clientId: 'client_id_aaaaaaaa' })
+    expect(list[1].state).toBeUndefined()
+    // an id that is not waiting changes nothing
+    expect(markSent(list, 'client_id_zzzzzzzz', 9, '')).toBe(list)
+    // the real one with its clientId among the incoming does the same
+    expect(seqs(mergeMessages(list, [{ ...msg(3, true, 'second'), clientId: 'client_id_bbbbbbbb' }]))).toEqual([1, 2, 3])
+  })
+  it('does not double mine when it comes back from the server before the answer to the send', () => {
+    const a = pendingMessage('first', 'client_id_aaaaaaaa', '2026-11-30T10:01:00Z')
+    const early = mergeMessages(mergeMessages([msg(1)], [a]), [msg(2, true, 'first')])
+    expect(seqs(early)).toEqual([1, 2, 'client_id_aaaaaaaa'])
+    const done = markSent(early, 'client_id_aaaaaaaa', 2, '2026-11-30T10:01:05Z')
+    expect(seqs(done)).toEqual([1, 2])
+    // and the other way round: answered first, fetched after
+    const late = mergeMessages(markSent(mergeMessages([msg(1)], [a]), 'client_id_aaaaaaaa', 2, ''), [msg(2, true, 'first')])
+    expect(seqs(late)).toEqual([1, 2])
+    expect(late[1].clientId).toBe('client_id_aaaaaaaa')
+  })
+  it('keeps the order when my message is answered before an earlier one of the other person is fetched', () => {
+    const a = pendingMessage('mine', 'client_id_aaaaaaaa', '')
+    const sent = markSent(mergeMessages([msg(8)], [a]), 'client_id_aaaaaaaa', 10, '')
+    expect(seqs(mergeMessages(sent, [msg(9), msg(10, true, 'mine')]))).toEqual([8, 9, 10])
+  })
+  it('marks one of mine as not sent and as being sent again, with the same id and text', () => {
+    const a = pendingMessage('first', 'client_id_aaaaaaaa', '')
+    const failed = withState(mergeMessages([msg(1)], [a]), 'client_id_aaaaaaaa', 'failed')
+    expect(failed[1]).toMatchObject({ seq: null, state: 'failed', text: 'first', clientId: 'client_id_aaaaaaaa' })
+    expect(withState(failed, 'client_id_aaaaaaaa', 'sending')[1]).toMatchObject({ state: 'sending', text: 'first', clientId: 'client_id_aaaaaaaa' })
+    expect(failed[0].state).toBeUndefined()
+  })
+  it('takes the text of a deleted message away', () => {
+    const list = markDeleted([msg(1), msg(2, true)], 2)
+    expect(list[1]).toMatchObject({ seq: 2, text: null, deleted: true })
+    expect(list[0]).toMatchObject({ seq: 1, text: 'm1', deleted: false })
+  })
+  it('finds the newest and the oldest message of the server', () => {
+    const list = mergeMessages([msg(7), msg(5)], [pendingMessage('x', 'client_id_aaaaaaaa', '')])
+    expect(newestSeq(list)).toBe(7)
+    expect(oldestSeq(list)).toBe(5)
+    expect(newestSeq([])).toBe(0)
+    expect(oldestSeq([])).toBeNull()
+    expect(oldestSeq([pendingMessage('x', 'client_id_aaaaaaaa', '')])).toBeNull()
+  })
+  it('marks as read once per new newest message of the other person', () => {
+    expect(readTarget([], 0)).toBeNull()
+    expect(readTarget([msg(1), msg(2)], 0)).toBe(2)
+    expect(readTarget([msg(1), msg(2)], 2)).toBeNull()
+    expect(readTarget([msg(1), msg(2), msg(3)], 2)).toBe(3)
+    // what I sent is read already; one of mine on its way changes nothing
+    expect(readTarget([msg(1), msg(2, true)], 0)).toBeNull()
+    expect(readTarget(mergeMessages([msg(1), msg(2)], [pendingMessage('x', 'client_id_aaaaaaaa', '')]), 2)).toBeNull()
+  })
+  it('knows when the view is at its newest message', () => {
+    expect(atBottom(1000, 600, 400)).toBe(true)
+    expect(atBottom(1000, 560, 400)).toBe(true)
+    expect(atBottom(1000, 500, 400)).toBe(false)
+    expect(atBottom(300, 0, 400)).toBe(true)
+  })
+})
+
+describe('the Community page: the list of conversations', () => {
+  const listed = (handle: string, lastAt: string, unread = 0): ListedConversation => ({ id: `cnv_${handle}`, with: { handle, name: handle, headline: '' }, unread, lastSeq: 0, readSeq: 0, lastAt, last: null })
+  it('shows the newest conversation first and adds up what is unread', () => {
+    const list = [listed('a_a', '2026-11-28T10:00:00Z', 2), listed('b_b', '2026-11-30T10:00:00Z'), listed('c_c', 'soon', 3), listed('d_d', '2026-11-29T10:00:00Z', 1)]
+    expect(sortConversations(list).map((c) => c.with.handle)).toEqual(['b_b', 'd_d', 'a_a', 'c_c'])
+    expect(list[0].with.handle).toBe('a_a')
+    expect(totalUnread(list)).toBe(6)
+    expect(totalUnread([])).toBe(0)
+    expect(totalUnread(null)).toBe(0)
+  })
+  it('writes one line about the last message', () => {
+    expect(previewText(null)).toBe('No messages yet.')
+    expect(previewText(msg(1, false, 'Hello there'))).toBe('Hello there')
+    expect(previewText(msg(1, true, 'Hello there'))).toBe('You: Hello there')
+    expect(previewText(msg(1, true, 'Line one\n\n  line two'))).toBe('You: Line one line two')
+    expect(previewText(msg(1, false, 'x'.repeat(500)))).toBe(`${'x'.repeat(140)}...`)
+    expect(previewText(msg(1, true, null, { deleted: true }))).toBe(DELETED_TEXT)
+    expect(previewText(msg(1, false, null, { unreadable: true }))).toBe(UNREADABLE_TEXT)
+  })
+  it('says what a deleted or an unreadable message shows', () => {
+    expect(DELETED_TEXT).toBe('This message was deleted.')
+    expect(UNREADABLE_TEXT).toBe('This message cannot be opened on this computer.')
+    expect(messageText(msg(1, false, 'a <b>plain</b> text'))).toBe('a <b>plain</b> text')
+    expect(messageText(msg(1, false, null, { deleted: true }))).toBe(DELETED_TEXT)
+    expect(messageText(msg(1, false, null, { unreadable: true }))).toBe(UNREADABLE_TEXT)
+    expect(messageText(msg(1, false, null))).toBe('')
+  })
+  it('writes the time for today and the date for another day', () => {
+    const now = new Date(2026, 10, 30, 15, 0).getTime()
+    expect(dayKey(local(2026, 11, 30, 9, 5))).toBe('2026-11-30')
+    expect(dayKey(local(2026, 1, 2, 0, 0))).toBe('2026-01-02')
+    expect(dayKey('soon')).toBe('')
+    expect(timeText(local(2026, 11, 30, 9, 5))).toMatch(/9.05/)
+    expect(timeText('soon')).toBe('')
+    expect(listTime(local(2026, 11, 30, 9, 5), now)).toBe(timeText(local(2026, 11, 30, 9, 5)))
+    expect(listTime(local(2026, 11, 29, 23, 59), now)).toMatch(/2026/)
+    expect(listTime('soon', now)).toBe('')
+  })
+  it('names the days on the dividers', () => {
+    const now = new Date(2026, 11, 1, 0, 30).getTime()
+    expect(dayLabel(local(2026, 12, 1, 0, 5), now)).toBe('Today')
+    expect(dayLabel(local(2026, 11, 30, 23, 55), now)).toBe('Yesterday')
+    expect(dayLabel(local(2026, 11, 29), now)).toMatch(/2026/)
+    expect(dayLabel('soon', now)).toBe('')
+  })
+  it('cuts the messages where the day changes', () => {
+    const at = (seq: number, iso: string) => ({ seq, at: iso })
+    const groups = groupByDay([at(1, local(2026, 11, 29, 9)), at(2, local(2026, 11, 29, 23, 59)), at(3, local(2026, 11, 30, 0, 1)), at(4, local(2026, 12, 1))])
+    expect(groups.map((g) => [g.day, g.items.map((m) => m.seq)])).toEqual([['2026-11-29', [1, 2]], ['2026-11-30', [3]], ['2026-12-01', [4]]])
+    expect(groups[0].at).toBe(local(2026, 11, 29, 9))
+    expect(groupByDay([])).toEqual([])
   })
 })

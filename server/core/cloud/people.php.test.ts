@@ -5,9 +5,12 @@
  * somebody who does not exist, and never shows up in a search. Skipped without php.
  */
 import { randomBytes } from 'node:crypto'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { DeviceKey } from './gateway-sign.ts'
-import { code, gatewayKit, havePhp, startTestGateway, type Sent, type TestGateway } from './gateway-testkit.ts'
+import { code, gatewayKit, havePhp, roomInThisMinute, startTestGateway, type Sent, type TestGateway } from './gateway-testkit.ts'
+
+// each test talks to a real PHP server (and some to a whole install): slow when the full suite runs beside it
+vi.setConfig({ testTimeout: 30_000 })
 
 if (!havePhp) console.warn('people.php.test.ts SKIPPED: php with sodium and pdo_sqlite is not on the PATH.')
 
@@ -243,7 +246,7 @@ describe.skipIf(!havePhp)('people at the gateway (PHP): profiles, search, connec
     expect(r.data.people).toHaveLength(20)
     expect(r.data.more).toBe(true)
     expect(r.data.people[0].handle).toBe('crowd_00')
-  }, 60_000)
+  }, 120_000)
 })
 
 describe.skipIf(!havePhp)('people at the gateway (PHP): the brakes', () => {
@@ -253,6 +256,7 @@ describe.skipIf(!havePhp)('people at the gateway (PHP): the brakes', () => {
     try {
       const me = await k.person('eager_one', 'Eager One')
       for (const h of ['target_a', 'target_b', 'target_c', 'target_d']) await k.person(h, 'Target')
+      await roomInThisMinute(10)
       expect(code(await k.send(me.pc, 'GET', '/v1/pf/people?q=target'))).toBe('200 ok')
       expect(code(await k.send(me.pc, 'GET', '/v1/pf/people?q=target'))).toBe('200 ok')
       expect(code(await k.send(me.pc, 'GET', '/v1/pf/people?q=target'))).toBe('429 rate_limited')
@@ -266,5 +270,5 @@ describe.skipIf(!havePhp)('people at the gateway (PHP): the brakes', () => {
     } finally {
       gw.stop()
     }
-  }, 60_000)
+  }, 120_000)
 })
