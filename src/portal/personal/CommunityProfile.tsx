@@ -18,7 +18,9 @@ import {
   ABOUT_MAX, EMPTY_PROFILE, HEADLINE_MAX, LINKS_MAX, NAME_MAX, SKILLS_MAX, VISIBILITY_LABEL, isWebLink, leaveCommunity, parseLinks, parseSkills, profileProblem,
   savePhoto, saveProfile, type CommunityAccount, type CommunityProfile, type CommunityView, type ProfilePart, type Visibility,
 } from './communityApi'
+import { offered } from './phoneRules'
 import { PHOTO_SIDE } from './postRules'
+import { useOnPhone } from './useOnPhone'
 
 interface Draft { name: string; headline: string; about: string; skills: string; links: string; visibility: Record<ProfilePart, Visibility>; listed: boolean }
 const SEEN_BY: Record<Visibility, string> = { public: 'Seen by everybody', connections: 'Seen by your connections' }
@@ -26,6 +28,8 @@ const LISTED_OFF = 'you are not found in search, and people you are not connecte
 
 export function ProfileTab({ account: a, profile, onView }: { account: CommunityAccount; profile: CommunityProfile | null | undefined; onView(v: CommunityView): void }) {
   const p = profile ?? EMPTY_PROFILE
+  // on a phone the profile is read; it is changed, and the community left, on the computer
+  const onPhone = useOnPhone()
   const [draft, setDraft] = useState<Draft | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -78,7 +82,7 @@ export function ProfileTab({ account: a, profile, onView }: { account: Community
   return (
     <div>
       <Panel className="p-5" data-testid="community-account">
-        {draft ? (
+        {draft && offered('editProfile', onPhone) ? (
           <form onSubmit={(e) => void save(e)} className="grid gap-4" autoComplete="off">
             <Field label="Your name" htmlFor="cm-name"><Input id="cm-name" value={draft.name} maxLength={NAME_MAX} onChange={(e) => setDraft({ ...draft, name: e.target.value })} data-testid="community-name" /></Field>
             <Field label="Headline" htmlFor="cm-headline" hint="One line about what you do."><Input id="cm-headline" value={draft.headline} maxLength={HEADLINE_MAX} onChange={(e) => setDraft({ ...draft, headline: e.target.value })} data-testid="community-headline" /></Field>
@@ -114,21 +118,21 @@ export function ProfileTab({ account: a, profile, onView }: { account: Community
                 {a.headline && <div className="mt-1 text-sm" data-testid="community-shown-headline">{a.headline}</div>}
                 {a.status !== 'active' && <div className="mt-2 text-sm text-destructive">This account is suspended. Write to support to learn why.</div>}
               </div>
-              <Button size="sm" variant="outline" onClick={edit} data-testid="community-edit">Edit</Button>
+              {offered('editProfile', onPhone) && <Button size="sm" variant="outline" onClick={edit} data-testid="community-edit">Edit</Button>}
             </div>
-            <div className="mt-3 flex flex-wrap items-center gap-3" data-testid="profile-photo">
+            {offered('photo', onPhone) && <div className="mt-3 flex flex-wrap items-center gap-3" data-testid="profile-photo">
               <PictureButton maxSide={PHOTO_SIDE} disabled={photoBusy} onPick={(b64) => void putPhoto(b64)} onError={setPhotoError} testId="profile-photo-change">{photo ? 'Change photo' : 'Add a photo'}</PictureButton>
               {photo && <button type="button" className="text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline disabled:opacity-50" disabled={photoBusy} onClick={() => void putPhoto(null)} data-testid="profile-photo-remove">Remove photo</button>}
               <span className="text-xs text-muted-foreground">Everybody who sees your name sees your photo.</span>
-            </div>
+            </div>}
             {photoError && <p className="mt-2 text-sm text-destructive" role="alert" data-testid="profile-photo-error">{photoError}</p>}
-            <ShownPart title="About" seen={p.visibility.about} empty={!p.about}>
+            <ShownPart title="About" seen={p.visibility.about} empty={!p.about} readOnly={onPhone}>
               <p className="whitespace-pre-wrap break-words text-sm" data-testid="community-shown-about">{p.about}</p>
             </ShownPart>
-            <ShownPart title="Skills" seen={p.visibility.skills} empty={p.skills.length === 0}>
+            <ShownPart title="Skills" seen={p.visibility.skills} empty={p.skills.length === 0} readOnly={onPhone}>
               <div className="flex flex-wrap gap-1.5" data-testid="community-shown-skills">{p.skills.map((s) => <Badge key={s} variant="secondary">{s}</Badge>)}</div>
             </ShownPart>
-            <ShownPart title="Links" seen={p.visibility.links} empty={p.links.length === 0}>
+            <ShownPart title="Links" seen={p.visibility.links} empty={p.links.length === 0} readOnly={onPhone}>
               <ul className="grid gap-1 text-sm" data-testid="community-shown-links">
                 {p.links.map((l) => <li key={l} className="break-all">{isWebLink(l) ? <a className="text-primary underline-offset-2 hover:underline" href={l} target="_blank" rel="noreferrer noopener">{l}</a> : l}</li>)}
               </ul>
@@ -140,15 +144,20 @@ export function ProfileTab({ account: a, profile, onView }: { account: Community
         )}
       </Panel>
 
-      <p className="mt-6 text-xs text-muted-foreground">
-        {' '}
-        <button type="button" className="underline-offset-2 hover:underline" onClick={() => setLeaving(true)} data-testid="community-leave">Leave the community</button>
-      </p>
-      <ConfirmDialog
-        open={leaving} onOpenChange={setLeaving} title="Leave the community?" confirmLabel="Leave and delete my account"
-        description={<p>Your account @{a.handle} is deleted at PA Studio&apos;s server, and the handle becomes free for somebody else. Nothing on this computer is deleted.</p>}
-        onConfirm={async () => { onView(await leaveCommunity()) }}
-      />
+      {!offered('editProfile', onPhone) && <p className="mt-3 text-xs text-muted-foreground" data-testid="community-profile-on-computer">You change your profile and your photo on the computer.</p>}
+      {offered('leave', onPhone) && (
+        <>
+          <p className="mt-6 text-xs text-muted-foreground">
+            {' '}
+            <button type="button" className="underline-offset-2 hover:underline" onClick={() => setLeaving(true)} data-testid="community-leave">Leave the community</button>
+          </p>
+          <ConfirmDialog
+            open={leaving} onOpenChange={setLeaving} title="Leave the community?" confirmLabel="Leave and delete my account"
+            description={<p>Your account @{a.handle} is deleted at PA Studio&apos;s server, and the handle becomes free for somebody else. Nothing on this computer is deleted.</p>}
+            onConfirm={async () => { onView(await leaveCommunity()) }}
+          />
+        </>
+      )}
     </div>
   )
 }
@@ -178,14 +187,14 @@ function EditPart({ id, label, part, draft, setDraft, hint, children }: { id: st
 }
 
 /** one of About, Skills, Links as it stands, with who sees it */
-function ShownPart({ title, seen, empty, children }: { title: string; seen: Visibility; empty: boolean; children: ReactNode }) {
+function ShownPart({ title, seen, empty, readOnly = false, children }: { title: string; seen: Visibility; empty: boolean; /** nothing can be added here (a phone) */ readOnly?: boolean; children: ReactNode }) {
   return (
     <section className="mt-5">
       <div className="mb-1.5 flex items-baseline gap-2">
         <h2 className="text-xs font-medium text-muted-foreground">{title}</h2>
         <span className="text-[11px] text-muted-foreground">{SEEN_BY[seen]}</span>
       </div>
-      {empty ? <p className="text-sm text-muted-foreground">Nothing yet. Choose Edit to add it.</p> : children}
+      {empty ? <p className="text-sm text-muted-foreground">{readOnly ? 'Nothing yet.' : 'Nothing yet. Choose Edit to add it.'}</p> : children}
     </section>
   )
 }

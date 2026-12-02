@@ -435,3 +435,43 @@ There is no review before something shows: limits, reports and this queue (decis
 **Not in C6:** editing a post; link previews; several pictures; mentions; a notice for a like; an appeal by the
 person concerned (they write to support); the phone (C7). What the owner must settle with a lawyer before this is
 public (decision C9): the terms for what may be posted, how fast reports are looked at, and how long reports are kept.
+
+### C7 part 1, built on 2 Dec 2026: the community on a paired phone, through the computer
+
+The phone app (phone/android) is a small native shell that shows the computer's own pages and holds the keys. So C7
+comes in two parts, and this is the first.
+
+- **What it gives:** while the phone reaches the computer (at home, on the same network), the phone's menu has
+  Community, in a phone layout: Messages (direct and Circle channels, the same once-a-second rule), Circles, Tasks,
+  Feed, Find people, Connections, Notices, Profile (read only). The computer does the sealing; the phone never
+  holds a community key in this part.
+- **The rule is on the server** (`server/core/community/phone.ts`): a phone reads and answers. Joining or leaving,
+  the profile and photo, making or changing a Circle, its people and channels, sharing or taking templates, public
+  templates, unblocking and ending a connection are refused for a phone (403), whatever a screen shows. A test names
+  every community route as allowed or refused, so a new route cannot reach a phone unnoticed.
+- Tests: `server/core/community/phone.test.ts` (4), one more block in `server/core/devices/devices.integration.test.ts`,
+  check H8 in `scripts/exit-check/personal-p7.mjs` (a second browser at phone size).
+
+### C7 part 2, NOT built: the community on the phone away from home
+
+What the phone needs to read and answer when it cannot reach the computer. Found while reading the phone app:
+
+1. **A device of its own at the gateway, in every edition.** Today the computer registers a phone at the gateway
+   only for cloud sync (Hero and Super Hero, after consent): `POST /personal/cloud/sync/phone`. The community needs
+   the same registration without the sync key, also in Free. To check first: that `POST /v1/devices` is allowed for
+   every platform plan.
+2. **The sealing in Java** (`Community.java` beside `Cloud.java`): the box key (ECDH P-256, made on the phone, kept
+   in the keystore by `Vault`, signed with the phone's device key), HKDF and AES-256-GCM exactly as
+   `server/core/community/seal.ts`; proven with test vectors made by seal.ts. `Ed25519.java`, `CloudCrypto.java`
+   and `GatewayHttp.java` already sign and send requests.
+3. **The calls:** pulse and events with a ticket, conversations and channel messages (read, send, mark read), tasks
+   (list, set status), Circles (list, accept, decline, leave), profile (read), search, connect and accept. A channel
+   the phone has no key for: it starts a key of its own, as the computer does. A direct message it has no key for
+   stays locked until the computer or the other person opens it.
+4. **The pages never see a key.** They ask through the channel that exists (`src/phone/cloud-bridge.ts`,
+   `AppbuilderPhone.cloud()`, `Cloud.handle`): a new request type `community`. The Community pages get one data
+   source with two ends: the computer's routes at home, the bridge away from home.
+5. **Proof:** JUnit tests against a fake gateway and the seal.ts vectors; the emulator exit check
+   (`scripts/exit-check/personal-p7-android.mjs`, never a real phone).
+Not in the first phone version (plan, section 10): push notifications, making Circles, sharing, the feed away from
+home (it can follow once the calls above work).

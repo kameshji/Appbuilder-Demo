@@ -20,6 +20,8 @@ import {
   SEARCH_MAX, acceptCircle, answerCircle, fetchCircles, findCircles, makeCircle, searchProblem,
   type CircleCard, type CircleInvite, type CircleLists, type CircleVisibility, type ConnectionLists, type FoundCircle,
 } from './communityApi'
+import { offered } from './phoneRules'
+import { useOnPhone } from './useOnPhone'
 import { CIRCLE_ABOUT_MAX, CIRCLE_NAME_MAX, ROLE_WORD, VISIBILITY_WORD, circleProblem, circlesBadge, peopleText } from './circleRules'
 
 export interface Circles {
@@ -91,6 +93,9 @@ export function CirclesTab({ circles, myId, connections }: { circles: Circles; m
   const { lists, error, reload, current } = circles
   const [busy, setBusy] = useState('')
   const [making, setMaking] = useState(false)
+  // on a phone: my Circles and the invitations to me; a Circle is made, and a listed one looked for, on the computer
+  const onPhone = useOnPhone()
+  const makes = offered('newCircle', onPhone)
   useEffect(() => { reload() }, [reload]) // when the tab opens
 
   if (current) return <CircleView key={current} id={current} myId={myId} connections={connections} onClose={circles.close} onRead={(by) => circles.seen(current, by)} />
@@ -133,12 +138,12 @@ export function CirclesTab({ circles, myId, connections }: { circles: Circles; m
       <section className="mb-6">
         <div className="mb-2 flex items-center gap-2">
           <h2 className="flex-1 text-sm font-semibold">Your Circles{lists.circles.length > 0 && <span className="ml-1.5 font-normal text-muted-foreground">{lists.circles.length}</span>}</h2>
-          {lists.limits.own > 0 && !making && <Button size="xs" variant="outline" onClick={() => setMaking(true)} data-testid="circle-new-open"><Plus /> New Circle</Button>}
+          {makes && lists.limits.own > 0 && !making && <Button size="xs" variant="outline" onClick={() => setMaking(true)} data-testid="circle-new-open"><Plus /> New Circle</Button>}
         </div>
-        {lists.limits.own === 0 && <p className="mb-2 text-sm text-muted-foreground" data-testid="circle-no-own">Your edition cannot make a Circle. You can join Circles you are invited to.</p>}
-        {making && lists.limits.own > 0 && <NewCircle onCancel={() => setMaking(false)} onMade={(id, name) => { setMaking(false); toast(`${name} is ready.`, 'success'); reload(); circles.open(id) }} />}
+        {makes && lists.limits.own === 0 && <p className="mb-2 text-sm text-muted-foreground" data-testid="circle-no-own">Your edition cannot make a Circle. You can join Circles you are invited to.</p>}
+        {makes && making && lists.limits.own > 0 && <NewCircle onCancel={() => setMaking(false)} onMade={(id, name) => { setMaking(false); toast(`${name} is ready.`, 'success'); reload(); circles.open(id) }} />}
         {lists.circles.length === 0
-          ? <Empty icon={CircleDot} title="No Circles yet" description="A Circle is a group of people with channels to write in. Join one you are invited to, or ask to join a listed one." />
+          ? <Empty icon={CircleDot} title="No Circles yet" description={onPhone ? 'A Circle is a group of people with channels to write in. An invitation to you shows up here.' : 'A Circle is a group of people with channels to write in. Join one you are invited to, or ask to join a listed one.'} />
           : (
             <Panel className="divide-y divide-border">
               {lists.circles.map((c) => (
@@ -165,7 +170,7 @@ export function CirclesTab({ circles, myId, connections }: { circles: Circles; m
         </Section>
       )}
 
-      <FindCircles busy={busy} onAsk={(c) => void act(c.id, () => answerCircle(c.id, 'request'), `You asked to join ${c.name}.`)} onOpen={circles.open} stamp={lists} />
+      {offered('findCircles', onPhone) && <FindCircles busy={busy} onAsk={(c) => void act(c.id, () => answerCircle(c.id, 'request'), `You asked to join ${c.name}.`)} onOpen={circles.open} stamp={lists} />}
     </div>
   )
 }

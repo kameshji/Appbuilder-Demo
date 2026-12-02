@@ -20,6 +20,8 @@ import { ConversationView } from './CommunityConversation'
 import { reportLink, useReport } from './CommunityReport'
 import { answerCircle, fetchCircle, type CircleChannel, type CircleFull, type ConnectionLists, type OpenConversation } from './communityApi'
 import { isClosed } from './communityChat'
+import { circleParts, offered } from './phoneRules'
+import { useOnPhone } from './useOnPhone'
 import { ROLE_WORD, VISIBILITY_WORD, canManage, channelNote, firstChannel, peopleOf, senderName, sortChannels } from './circleRules'
 
 const REFRESH_MS = 15_000
@@ -43,6 +45,7 @@ export function CircleView({ id, myId, connections, onClose, onRead }: {
   const [busy, setBusy] = useState(false)
   const [ask, setAsk] = useState<'leave' | 'delete' | null>(null)
   const reporting = useReport()
+  const onPhone = useOnPhone()
   const loadNo = useRef(0)
   const alive = useRef(true)
   const chose = useRef(false) // the first channel opens by itself once; after that the person chooses
@@ -113,13 +116,16 @@ export function CircleView({ id, myId, connections, onClose, onRead }: {
 
   const me = circle.me
   const manages = canManage(me)
+  // on a phone: the channels and the list of people; the Circle itself is changed on the computer
+  const parts = circleParts(manages, onPhone)
+  const settings = parts.includes('settings')
   const channels = sortChannels(circle.channels)
   const channel = picked ? circle.channels.find((c) => c.id === picked.id) ?? null : null
   const note = channel ? channelNote(channel) : ''
   const conversation: OpenConversation | null = channel && picked
     ? { id: channel.id, with: { handle: '', name: `# ${channel.name}`, headline: '' }, open: !channel.archived, locked: false, lastSeq: picked.lastSeq, readSeq: picked.readSeq }
     : null
-  const waiting = manages ? circle.requested?.length ?? 0 : 0
+  const waiting = manages && offered('circlePeople', onPhone) ? circle.requested?.length ?? 0 : 0
   return (
     <div data-testid="community-circle">
       {back}
@@ -131,7 +137,7 @@ export function CircleView({ id, myId, connections, onClose, onRead }: {
             {circle.about && <p className="mt-1 whitespace-pre-wrap break-words text-sm" data-testid="circle-about">{circle.about}</p>}
           </div>
           {me.role === 'owner'
-            ? <Button size="xs" variant="ghost" className="text-muted-foreground" disabled={busy} onClick={() => setAsk('delete')} data-testid="circle-delete">Delete Circle</Button>
+            ? offered('deleteCircle', onPhone) && <Button size="xs" variant="ghost" className="text-muted-foreground" disabled={busy} onClick={() => setAsk('delete')} data-testid="circle-delete">Delete Circle</Button>
             : (
               <div className="flex items-center gap-3">
                 <button type="button" className={reportLink} onClick={() => reporting.report({ kind: 'circle', ref: circle.id, name: circle.name })} data-testid="circle-report">Report</button>
@@ -142,14 +148,14 @@ export function CircleView({ id, myId, connections, onClose, onRead }: {
       </Panel>
       {error && <p className="mb-3 text-xs text-muted-foreground" data-testid="circle-error">The Circle could not be read again: {error}</p>}
 
-      <Tabs value={part} onValueChange={(v) => setPart(PARTS.find((p) => p === v) ?? 'channels')} className="gap-4">
+      <Tabs value={parts.includes(part) ? part : 'channels'} onValueChange={(v) => setPart(parts.find((p) => p === v) ?? 'channels')} className="gap-4">
         <TabsList aria-label={circle.name}>
           <TabsTrigger value="channels" data-testid="circle-tab-channels">Channels</TabsTrigger>
           <TabsTrigger value="people" data-testid="circle-tab-people">
             People
             {waiting > 0 && <Badge className="px-1" aria-label={`${waiting} ${waiting === 1 ? 'request' : 'requests'} to join`} data-testid="circle-requests-count">{waiting}</Badge>}
           </TabsTrigger>
-          {manages && <TabsTrigger value="settings" data-testid="circle-tab-settings">Settings</TabsTrigger>}
+          {settings && <TabsTrigger value="settings" data-testid="circle-tab-settings">Settings</TabsTrigger>}
         </TabsList>
 
         <TabsContent value="channels">
@@ -189,16 +195,16 @@ export function CircleView({ id, myId, connections, onClose, onRead }: {
                     closedText: channel.archived ? note : 'Nothing more can be written here.',
                   }}
                 />
-              ) : <p className="rounded-xl border border-dashed border-border px-4 py-10 text-center text-sm text-muted-foreground" data-testid="circle-no-channel">{channels.length === 0 ? (manages ? 'Add a channel in Settings.' : 'An admin has to add a channel first.') : 'Choose a channel to read and write.'}</p>}
+              ) : <p className="rounded-xl border border-dashed border-border px-4 py-10 text-center text-sm text-muted-foreground" data-testid="circle-no-channel">{channels.length === 0 ? (settings ? 'Add a channel in Settings.' : manages ? 'Add a channel on the computer.' : 'An admin has to add a channel first.') : 'Choose a channel to read and write.'}</p>}
             </div>
           </div>
         </TabsContent>
         <TabsContent value="people"><PeoplePanel circle={circle} myId={myId} connections={connections} busy={busy} apply={apply} /></TabsContent>
-        {manages && <TabsContent value="settings"><SettingsPanel circle={circle} busy={busy} apply={apply} /></TabsContent>}
+        {settings && <TabsContent value="settings"><SettingsPanel circle={circle} busy={busy} apply={apply} /></TabsContent>}
       </Tabs>
 
       <ConfirmDialog
-        open={ask !== null} onOpenChange={(o) => { if (!o) setAsk(null) }}
+        open={ask === 'leave' || (ask === 'delete' && offered('deleteCircle', onPhone))} onOpenChange={(o) => { if (!o) setAsk(null) }}
         title={ask === 'delete' ? `Delete ${circle.name}?` : `Leave ${circle.name}?`} confirmLabel={ask === 'delete' ? 'Delete Circle' : 'Leave'}
         description={ask === 'delete'
           ? <p>Everything written in this Circle is deleted for everybody. This cannot be undone.</p>

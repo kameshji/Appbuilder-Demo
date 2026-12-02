@@ -27,6 +27,8 @@ import {
   COUNTER_FROM, MESSAGE_MAX, atBottom, chatPhase, dayLabel, groupByDay, isClosed, isTooFast, markDeleted, markSent, mergeMessages, messageText, newClientId,
   newestSeq, noteActivity, noteAsked, oldestSeq, pendingMessage, readTarget, sendable, shouldAsk, startChat, timeText, withState, type ChatMessage, type ChatPhase,
 } from './communityChat'
+import { offered } from './phoneRules'
+import { useOnPhone } from './useOnPhone'
 import { TASK_ACTION_STATUS, sideOfMessage, taskStatuses, withTaskStatuses, type TaskAction } from './shareRules'
 
 /** how often the rule is looked at; a request still starts at most once a second */
@@ -128,6 +130,8 @@ export function ConversationView({ conversation: c, onClose, onRead, channel, my
   const [taking, setTaking] = useState<number | null>(null)
   const [taken, setTaken] = useState<Set<number>>(new Set())
   const reporting = useReport()
+  // on a phone a template is neither shared nor taken; a task is given and answered as on the computer
+  const shares = offered('shareTemplate', useOnPhone())
   const alive = useRef(true)
   const cursor = useRef(0) // the last message the server handed over; what comes after it is asked for
   const marked = useRef(c.readSeq)
@@ -299,7 +303,7 @@ export function ConversationView({ conversation: c, onClose, onRead, channel, my
     <div onClick={touch} data-testid="community-conversation">
       {!channel && <Button size="xs" variant="ghost" className="mb-2" onClick={leave} data-testid="community-conversation-back"><ArrowLeft /> Back</Button>}
       <Panel className="p-4">
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <div className="min-w-0 flex-1">
             <h2 className="truncate text-sm font-semibold" data-testid="community-conversation-name">{title}</h2>
             <div className="truncate text-xs text-muted-foreground">{channel ? channel.subtitle : `@${c.with.handle}`}</div>
@@ -360,12 +364,12 @@ export function ConversationView({ conversation: c, onClose, onRead, channel, my
                   <Button type="submit" disabled={!sendable(draft)} data-testid="community-send"><Send /> Send</Button>
                 </div>
                 <div className="mt-1 flex gap-3 text-xs text-muted-foreground">
-                  <span>Enter sends. Shift+Enter makes a new line.</span>
+                  {shares && <span>Enter sends. Shift+Enter makes a new line.</span>}
                   {draft.length > COUNTER_FROM && <span className="ml-auto" data-testid="community-counter">{draft.length} of {MESSAGE_MAX} characters</span>}
                 </div>
                 <div className="mt-2 flex flex-wrap gap-2">
                   <Button type="button" size="xs" variant="outline" onClick={() => setDialog('task')} data-testid="conversation-give-task"><ClipboardCheck /> Give a task</Button>
-                  <Button type="button" size="xs" variant="outline" onClick={() => setDialog('share')} data-testid="conversation-share"><LayoutTemplate /> Share</Button>
+                  {shares && <Button type="button" size="xs" variant="outline" onClick={() => setDialog('share')} data-testid="conversation-share"><LayoutTemplate /> Share</Button>}
                 </div>
               </form>
             )}
@@ -383,7 +387,7 @@ export function ConversationView({ conversation: c, onClose, onRead, channel, my
       />
       {/* what was given or shared arrives as a message with the next read, at most a second later */}
       <GiveTaskDialog open={dialog === 'task' && writes} conversation={id} people={taskPeople} fixed={!channel} onClose={() => setDialog(null)} onGiven={() => { stick.current = true; touch() }} />
-      <ShareTemplateDialog open={dialog === 'share' && writes} conversation={id} onClose={() => setDialog(null)} onShared={() => { stick.current = true; touch() }} />
+      <ShareTemplateDialog open={dialog === 'share' && writes && shares} conversation={id} onClose={() => setDialog(null)} onShared={() => { stick.current = true; touch() }} />
       {reporting.dialog}
     </div>
   )

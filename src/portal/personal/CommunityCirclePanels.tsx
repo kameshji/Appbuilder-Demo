@@ -20,6 +20,8 @@ import {
   addChannel, circlePerson, circleRole, dayText, saveChannel, saveCircle,
   type CircleChannel, type CircleFull, type CircleInvite, type CirclePerson, type CircleVisibility, type ConnectionLists,
 } from './communityApi'
+import { offered } from './phoneRules'
+import { useOnPhone } from './useOnPhone'
 import {
   ACTION_LABEL, CHANNEL_MAX, CIRCLE_ABOUT_MAX, CIRCLE_NAME_MAX, ROLE_WORD, actionWords, canManage, channelProblem, circleProblem, invitable, personActions,
   sortChannels, tidyChannel, type PersonAction,
@@ -67,7 +69,9 @@ export function PeoplePanel({ circle, myId, connections, busy, apply }: { circle
   const [inviting, setInviting] = useState(false)
   const [asking, setAsking] = useState<{ action: PersonAction; who: CirclePerson } | null>(null)
   const id = circle.id
-  const manages = canManage(circle.me)
+  // on a phone the people are listed; inviting, the requests and what is done with a member stay on the computer
+  const acts = offered('circlePeople', useOnPhone())
+  const manages = canManage(circle.me) && acts
   const run = (work: () => Promise<{ circle: CircleFull }>, done: string) => { void apply(work, done).catch(fail) }
   const does = (action: PersonAction, who: CirclePerson): Promise<void> => {
     if (action === 'makeAdmin') return apply(() => circleRole(id, who.handle, 'admin'), `${who.name} is an admin now.`)
@@ -85,7 +89,8 @@ export function PeoplePanel({ circle, myId, connections, busy, apply }: { circle
 
   return (
     <div data-testid="circle-people">
-      {circle.me.canInvite && (
+      {!acts && (circle.me.canInvite || canManage(circle.me)) && <p className="mb-4 text-xs text-muted-foreground" data-testid="circle-people-on-computer">You invite people and look after the members on the computer.</p>}
+      {acts && circle.me.canInvite && (
         <section className="mb-6">
           {!inviting ? <Button size="sm" variant="outline" disabled={busy} onClick={() => setInviting(true)} data-testid="circle-invite"><UserPlus /> Invite</Button> : (
             <div data-testid="circle-invite-list">
@@ -127,7 +132,7 @@ export function PeoplePanel({ circle, myId, connections, busy, apply }: { circle
 
       <Group title="Members" count={circle.people.length}>
         {circle.people.map((p) => {
-          const actions = personActions(circle.me, p, myId)
+          const actions = acts ? personActions(circle.me, p, myId) : []
           return (
             <div key={p.id} className="px-4 py-3" data-testid={`circle-member-${p.handle}`}>
               <div className="flex items-start gap-3">
@@ -143,7 +148,7 @@ export function PeoplePanel({ circle, myId, connections, busy, apply }: { circle
           )
         })}
       </Group>
-      {circle.me.role === 'owner' && <p className="-mt-4 mb-6 text-xs text-muted-foreground">The owner cannot leave. Hand the Circle over first, or delete it.</p>}
+      {circle.me.role === 'owner' && <p className="-mt-4 mb-6 text-xs text-muted-foreground">{acts ? 'The owner cannot leave. Hand the Circle over first, or delete it.' : 'The owner cannot leave. You hand the Circle over, or delete it, on the computer.'}</p>}
 
       {invited.length > 0 && (
         <Group title="Invited" count={invited.length}>

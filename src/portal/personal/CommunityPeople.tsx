@@ -25,6 +25,8 @@ import {
   NOTE_MAX, SEARCH_MAX, answerConnection, askToConnect, blockPerson, dayText, fetchBlocked, fetchConnections, fetchPerson, findPeople, isWebLink, partingWords,
   relationAction, searchProblem, unblockPerson, type BlockedPerson, type ConnectionLists, type FoundPeople, type Parting, type Person,
 } from './communityApi'
+import { offered, partingOffered } from './phoneRules'
+import { useOnPhone } from './useOnPhone'
 
 export interface Who { handle: string; name: string }
 export interface People {
@@ -222,6 +224,7 @@ export function PersonPanel({ handle, people, onBack }: { handle: string; people
   const [person, setPerson] = useState<Person | null>(null)
   const [error, setError] = useState('')
   const reporting = useReport()
+  const onPhone = useOnPhone()
   useEffect(() => {
     let alive = true
     void fetchPerson(handle).then((r) => { if (alive) { setPerson(r.person); setError('') } }, (e) => { if (alive) { setPerson(null); setError(errMsg(e)) } })
@@ -258,9 +261,9 @@ export function PersonPanel({ handle, people, onBack }: { handle: string; people
               {p.relation === 'incoming' && <Button size="sm" disabled={busy} onClick={() => people.accept(p)} data-testid="community-person-accept">Accept</Button>}
               {p.relation === 'incoming' && <Button size="sm" variant="outline" disabled={busy} title="The request disappears. The sender is not told." onClick={() => people.ignore(p)} data-testid="community-person-ignore">Ignore</Button>}
               {p.relation === 'outgoing' && <Button size="sm" variant="outline" disabled>Request sent</Button>}
-              {p.relation === 'outgoing' && <Button size="sm" variant="ghost" disabled={busy} onClick={() => people.part('takeBack', p)} data-testid="community-person-takeback">Take back</Button>}
+              {p.relation === 'outgoing' && partingOffered('takeBack', onPhone) && <Button size="sm" variant="ghost" disabled={busy} onClick={() => people.part('takeBack', p)} data-testid="community-person-takeback">Take back</Button>}
               {p.relation === 'connected' && <Button size="sm" disabled={busy} onClick={() => people.message(p)} data-testid="community-person-message">Message</Button>}
-              {p.relation === 'connected' && <Button size="sm" variant="outline" disabled={busy} onClick={() => people.part('remove', p)} data-testid="community-person-remove">Remove connection</Button>}
+              {p.relation === 'connected' && partingOffered('remove', onPhone) && <Button size="sm" variant="outline" disabled={busy} onClick={() => people.part('remove', p)} data-testid="community-person-remove">Remove connection</Button>}
               <Button size="sm" variant="ghost" className="ml-auto text-muted-foreground" disabled={busy} onClick={() => people.part('block', p)} data-testid="community-person-block">Block</Button>
             </div>
           )}
@@ -272,7 +275,8 @@ export function PersonPanel({ handle, people, onBack }: { handle: string; people
             </ul>
           ))}
           {!p.about && p.skills.length === 0 && p.links.length === 0 && <p className="mt-5 text-sm text-muted-foreground">Nothing more is shown here.</p>}
-          <PersonListings handle={p.handle} own={p.relation === 'self'} />
+          {/* a phone does not read or take public templates */}
+          {offered('publicTemplates', onPhone) && <PersonListings handle={p.handle} own={p.relation === 'self'} />}
           <PersonPosts handle={p.handle} onOpenPerson={people.show} />
           {p.relation !== 'self' && (
             <p className="mt-5 border-t border-border pt-3">
@@ -301,6 +305,7 @@ function Section({ title, count, empty, children }: { title: string; count: numb
 
 export function ConnectionsTab({ people }: { people: People }) {
   const { lists, listsError, busy } = people
+  const onPhone = useOnPhone()
   if (!lists) {
     return listsError
       ? <div><p className="text-sm text-destructive" role="alert" data-testid="community-lists-error">{listsError}</p><Button size="sm" variant="outline" className="mt-3" onClick={people.reloadLists}>Try again</Button></div>
@@ -325,7 +330,7 @@ export function ConnectionsTab({ people }: { people: People }) {
           <div key={p.handle} className="flex items-start gap-3 px-4 py-3" data-testid={`community-connection-${p.handle}`}>
             <PersonLine person={p} people={people} extra={dayText(p.since) ? <div className="mt-0.5 text-xs text-muted-foreground">Connected since {dayText(p.since)}</div> : undefined} />
             <Button size="sm" variant="outline" disabled={busy === p.handle} onClick={() => people.message(p)} data-testid={`community-message-${p.handle}`}>Message</Button>
-            <button type="button" className={linkButton} disabled={busy === p.handle} onClick={() => people.part('remove', p)} data-testid={`community-remove-${p.handle}`}>Remove</button>
+            {partingOffered('remove', onPhone) && <button type="button" className={linkButton} disabled={busy === p.handle} onClick={() => people.part('remove', p)} data-testid={`community-remove-${p.handle}`}>Remove</button>}
           </div>
         ))}
       </Section>
@@ -333,7 +338,7 @@ export function ConnectionsTab({ people }: { people: People }) {
         {lists.outgoing.map((p) => (
           <div key={p.handle} className="flex items-start gap-3 px-4 py-3" data-testid={`community-outgoing-${p.handle}`}>
             <PersonLine person={p} people={people} extra={dayText(p.at) ? <div className="mt-0.5 text-xs text-muted-foreground">Sent {dayText(p.at)}</div> : undefined} />
-            <button type="button" className={linkButton} disabled={busy === p.handle} onClick={() => people.part('takeBack', p)} data-testid={`community-takeback-${p.handle}`}>Take back</button>
+            {partingOffered('takeBack', onPhone) && <button type="button" className={linkButton} disabled={busy === p.handle} onClick={() => people.part('takeBack', p)} data-testid={`community-takeback-${p.handle}`}>Take back</button>}
           </div>
         ))}
       </Section>
@@ -347,6 +352,7 @@ function BlockedPeople({ people }: { people: People }) {
   const [open, setOpen] = useState(false)
   const [blocked, setBlocked] = useState<BlockedPerson[] | null>(null)
   const [error, setError] = useState('')
+  const onPhone = useOnPhone()
   useEffect(() => {
     if (!open) return
     let alive = true
@@ -359,7 +365,7 @@ function BlockedPeople({ people }: { people: People }) {
         <ChevronRight className="size-4 text-muted-foreground transition-transform group-data-[state=open]:rotate-90" /> Blocked people
       </CollapsibleTrigger>
       <CollapsibleContent className="mt-2">
-        <p className="mb-2 text-xs text-muted-foreground">You and a blocked person do not find or see each other. They are not told. Unblocking does not bring a connection back.</p>
+        <p className="mb-2 text-xs text-muted-foreground">You and a blocked person do not find or see each other. They are not told. {onPhone ? 'You unblock a person on the computer.' : 'Unblocking does not bring a connection back.'}</p>
         {error && <p className="mb-2 text-sm text-destructive" role="alert">{error}</p>}
         {!blocked ? (!error && <Spinner />) : blocked.length === 0 ? <p className="text-sm text-muted-foreground" data-testid="community-blocked-none">You have blocked nobody.</p> : (
           <Panel className="divide-y divide-border">
@@ -369,7 +375,7 @@ function BlockedPeople({ people }: { people: People }) {
                   <div className="truncate text-sm font-medium">{b.name}</div>
                   <div className="truncate text-xs text-muted-foreground">@{b.handle}{dayText(b.at) && `, blocked ${dayText(b.at)}`}</div>
                 </div>
-                <button type="button" className={linkButton} disabled={people.busy === b.handle} onClick={() => people.unblock(b)} data-testid={`community-unblock-${b.handle}`}>Unblock</button>
+                {offered('unblock', onPhone) && <button type="button" className={linkButton} disabled={people.busy === b.handle} onClick={() => people.unblock(b)} data-testid={`community-unblock-${b.handle}`}>Unblock</button>}
               </div>
             ))}
           </Panel>

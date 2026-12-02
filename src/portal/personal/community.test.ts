@@ -702,3 +702,48 @@ describe('posts, pictures and reports', () => {
     expect(eventText(event('notice', 'other'), 'asha_rao')).toBe('A notice from PA Studio.')
   })
 })
+
+describe('the Community page on a paired phone', () => {
+  it('has its own tabs in its own order, without Public templates, and opens with Messages', async () => {
+    const { COMMUNITY_TABS, PHONE_TABS, asTab, communityTabs, firstTab, phoneTabs } = await import('./phoneRules')
+    expect(communityTabs(true)).toEqual(['messages', 'circles', 'tasks', 'feed', 'people', 'connections', 'notices', 'profile'])
+    expect(communityTabs(false)).toEqual(['feed', 'profile', 'people', 'connections', 'circles', 'messages', 'tasks', 'public', 'notices'])
+    expect(phoneTabs(COMMUNITY_TABS)).toEqual([...PHONE_TABS])
+    expect(phoneTabs(['public', 'profile', 'messages'])).toEqual(['messages', 'profile'])
+    expect(firstTab(true)).toBe('messages')
+    expect(firstTab(false)).toBe('feed')
+    // a tab the phone does not have is never opened
+    expect(asTab('public', true)).toBe('messages')
+    expect(asTab('public', true, 'profile')).toBe('profile')
+    expect(asTab('public', false)).toBe('public')
+    expect(asTab('circles', true)).toBe('circles')
+    expect(asTab('nothing', false, 'profile')).toBe('profile')
+    expect(asTab('nothing', true, 'public')).toBe('messages')
+  })
+
+  it('offers on the computer only what changes the account, a Circle or what is shared', async () => {
+    const { COMPUTER_ONLY, circleParts, offered, partingOffered } = await import('./phoneRules')
+    for (const what of COMPUTER_ONLY) {
+      expect(offered(what, true), what).toBe(false)
+      expect(offered(what, false), what).toBe(true)
+    }
+    for (const what of ['join', 'leave', 'editProfile', 'photo', 'newCircle', 'findCircles', 'circleSettings', 'circlePeople', 'shareTemplate', 'takeTemplate', 'publicTemplates', 'unblock', 'removeConnection']) {
+      expect(COMPUTER_ONLY as readonly string[], what).toContain(what)
+    }
+    // a Circle: the channels and the list of people stay; Settings is for who manages it, on the computer
+    expect(circleParts(true, false)).toEqual(['channels', 'people', 'settings'])
+    expect(circleParts(false, false)).toEqual(['channels', 'people'])
+    expect(circleParts(true, true)).toEqual(['channels', 'people'])
+    // a phone blocks; it does not end a connection or take a request back
+    expect(partingOffered('block', true)).toBe(true)
+    expect(partingOffered('remove', true)).toBe(false)
+    expect(partingOffered('takeBack', true)).toBe(false)
+    for (const what of ['block', 'remove', 'takeBack'] as const) expect(partingOffered(what, false)).toBe(true)
+  })
+
+  it('says where the rest is done', async () => {
+    const { ADD_ON_COMPUTER, JOIN_ON_COMPUTER } = await import('./phoneRules')
+    expect(JOIN_ON_COMPUTER).toBe('Join the community on your computer first. Then your messages, tasks and Circles show up here.')
+    expect(ADD_ON_COMPUTER).toBe('Add it on the computer.')
+  })
+})

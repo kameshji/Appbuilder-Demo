@@ -20,6 +20,8 @@ import {
   deleteComment, deletePost, fetchFeed, fetchPost, fetchPostsOf, fetchSharing, installListing, likePost, sendComment, sendPost,
   type FeedScope, type MyListing, type Post, type PostComment, type PostPage, type Visibility,
 } from './communityApi'
+import { ADD_ON_COMPUTER, offered } from './phoneRules'
+import { useOnPhone } from './useOnPhone'
 import { COMMENT_MAX, POST_LINK_MAX, POST_MAX, POST_PICTURE_SIDE, addPage, agoText, commentProblem, commentsLabel, isHttpsLink, lastStamp, likeLabel, postProblem, type ReportTarget } from './postRules'
 import { assetKindLabel } from './shareRules'
 
@@ -58,6 +60,7 @@ export function PostCard({ post: p, startOpen = false, onChange, onGone, onOpenP
   const changed = useRef(onChange)
   changed.current = onChange
   const picture = usePicture(p.image)
+  const takes = offered('takeTemplate', useOnPhone())
   const now = Date.now()
 
   useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
@@ -141,6 +144,7 @@ export function PostCard({ post: p, startOpen = false, onChange, onGone, onOpenP
               </div>
               {p.mine ? <span className="text-xs text-muted-foreground">Yours</span>
                 : adding === 'done' ? <span className="text-xs text-muted-foreground">Added to your templates</span>
+                  : !takes ? <span className="text-xs text-muted-foreground" data-testid={`post-listing-on-computer-${p.id}`}>{ADD_ON_COMPUTER}</span>
                   : <Button size="xs" disabled={adding === 'busy'} onClick={() => void add()} data-testid={`post-listing-install-${p.id}`}>{adding === 'busy' && <Spinner />} Add to my templates</Button>}
             </div>
           )}
@@ -302,13 +306,16 @@ function Composer({ onPosted }: { onPosted(post: Post): void }) {
   const [listings, setListings] = useState<MyListing[]>([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  // a phone posts text, a link and a picture; the card of a template is added on the computer
+  const cards = offered('postTemplateCard', useOnPhone())
 
   // my public templates, one of which a post can carry as a card; without them the choice is not shown
   useEffect(() => {
+    if (!cards) return
     let alive = true
     void fetchSharing().then((s) => { if (alive) setListings(s.listings.filter((l) => l.status === 'listed' && l.name)) }, () => undefined)
     return () => { alive = false }
-  }, [])
+  }, [cards])
 
   const send = async (e: FormEvent) => {
     e.preventDefault()
@@ -342,7 +349,7 @@ function Composer({ onPosted }: { onPosted(post: Post): void }) {
         )}
         <div className="flex flex-wrap items-center gap-2">
           <PictureButton maxSide={POST_PICTURE_SIDE} disabled={busy} onPick={(b64) => { setImage(b64); setError('') }} onError={setError} testId="post-picture-add"><ImagePlus /> {image ? 'Change picture' : 'Add a picture'}</PictureButton>
-          {listings.length > 0 && (
+          {cards && listings.length > 0 && (
             <select aria-label="A card of one of your public templates" className={`${select} max-w-48`} value={listing} onChange={(e) => setListing(e.target.value)} data-testid="post-listing">
               <option value="">No template card</option>
               {listings.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}

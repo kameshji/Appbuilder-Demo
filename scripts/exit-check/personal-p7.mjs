@@ -25,6 +25,10 @@
  *      home page opens;
  *  H6. the assistant on the phone: the chat only; a change waits for Approve on the phone and is then really there;
  *  H7. removed on the computer: the phone is out at its next request and is told to pair again.
+ *  H8. the community on the phone (C7 part 1): the page opens at phone width and offers no joining; what stays on
+ *      the computer is refused for the phone by the computer.
+ *  H9. the same page with SAMPLE DATA answered inside the phone page (this check reaches no gateway): the phone's
+ *      tabs, a conversation with a task and a shared template, nothing offered that stays on the computer.
  *
  * Settings: as personal-p1.mjs (EXIT_DB_*, PUPPETEER_CORE, KEEP) and CHROME_PATH; OUT defaults to .sandbox/personal-p7;
  * EXIT_DB_NAME to appbuilder_exit_personal7.
@@ -366,7 +370,7 @@ try {
   const pcBuilds = await inPage('POST', '/tables', { displayName: 'From the computer', columns: [{ displayName: 'A', type: 'text' }] })
   await phone.screenshot({ path: path.join(OUT, 'p7-phone-home.png') })
   record('H4', 'the phone lists only what it can use; building and settings are refused by the computer for the phone, and still work for the person at the computer',
-    phoneNav.items.join(', ') === 'Home, Tasks, Notes, Clipboard, Assistant' && !phoneNav.modeSwitch && refusals.every((r7) => r7.status === 403 && /Building and settings are done on the computer/.test(r7.message)) && !JSON.stringify(afterPhone.data).includes('From the phone') && pcBuilds.status === 200,
+    phoneNav.items.join(', ') === 'Home, Tasks, Notes, Clipboard, Assistant, Community' && !phoneNav.modeSwitch && refusals.every((r7) => r7.status === 403 && /Building and settings are done on the computer/.test(r7.message)) && !JSON.stringify(afterPhone.data).includes('From the phone') && pcBuilds.status === 200,
     `menu on the phone: ${phoneNav.items.join(', ')}; refused: ${refusals.filter((r7) => r7.status === 403).length} of ${refusals.length} (${refusals.filter((r7) => r7.status !== 403).map((r7) => `${r7.what} -> ${r7.status}`).join(', ') || 'all'}); a table made by the phone exists: ${JSON.stringify(afterPhone.data).includes('From the phone')}; the computer made one: ${pcBuilds.status}`)
 
   /* ---------------------------------------------------------------- H5. using: clipboard, tasks, notes, an app */
@@ -396,6 +400,77 @@ try {
   record('H5', 'using: a text kept on the phone\'s Clipboard page is on the computer; Tasks and Notes open; an app from the home page runs; live updates are not paused',
     noCapture && !!onPhone && onComputer && tasksOpen && notesOpen && !!card && appOpen && !paused && phoneErrors.length === 0,
     `kept on the phone: ${!!onPhone}, on the computer: ${onComputer}; no "Capture clipboard" on a phone: ${noCapture}; Tasks: ${tasksOpen}; Notes: ${notesOpen}; an app on the home page: ${card ? appName : 'NONE'}, runs: ${appOpen}; live updates shown as paused: ${paused}; errors on the phone's pages: ${phoneErrors.length}${phoneErrors.length ? ' ' + phoneErrors.slice(0, 2).join(' | ') : ''}`)
+
+  /* ---------------------------------------------------------------- H8. the community on the phone (C7 part 1) */
+  await phone.goto(listening.url + '/#u-community', { waitUntil: 'domcontentloaded' })
+  const communityOpen = !!(await phone.waitForSelector('[data-testid="community-on-phone"]', { timeout: 30_000 }).catch(() => null))
+  await sleep(800)
+  const communityFacts = await phone.evaluate(() => ({
+    wide: document.scrollingElement.scrollWidth - window.innerWidth,
+    text: (document.querySelector('[data-testid="community-on-phone"]')?.innerText ?? '').replace(/\s+/g, ' ').slice(0, 160),
+    offersJoin: !!document.querySelector('[data-testid="community-join"]') || !!document.querySelector('[data-testid="community-join-form"]'),
+  }))
+  const notOnPhone = []
+  for (const [m, pth, b] of [['POST', '/personal/community/join', { handle: 'from_phone', name: 'From Phone' }], ['POST', '/personal/community/circles', { name: 'From the phone' }], ['POST', '/personal/community/profile', { name: 'X Y' }], ['POST', '/personal/community/listings', { templateId: 'x' }]]) {
+    const r8 = await pApi(m, pth, b); notOnPhone.push({ what: `${m} ${pth}`, status: r8.status })
+  }
+  const mayAsk = await pApi('GET', '/personal/community')
+  await phone.screenshot({ path: path.join(OUT, 'p7-phone-community.png') })
+  // The layout with something in it. This copy reaches no gateway, so the page's own requests for the community are
+  // answered here with SAMPLE DATA (in this phone page only); the session is the real phone session.
+  await phone.evaluate(() => {
+    const real = window.fetch.bind(window)
+    const iso = (m) => new Date(Date.now() - m * 60000).toISOString()
+    const C = 'cnv_aaaaaaaaaaaaaaaaaaaaaaaa'
+    const ravi = { handle: 'ravi_k', name: 'Ravi Kumar', headline: 'Billing apps' }
+    const account = { id: 'acc_me', handle: 'asha_rao', name: 'Asha Rao', headline: 'Builds stock apps', status: 'active', createdAt: iso(9000) }
+    const msgs = [
+      { seq: 1, mine: false, sender: 'acc_r', text: 'Hello Asha, are you there?', at: iso(90), deleted: false, kind: 'text' },
+      { seq: 2, mine: false, sender: 'acc_r', text: 'Task: Review the billing app', at: iso(60), deleted: false, kind: 'task', task: { title: 'Review the billing app', details: 'Before Friday, please', due: null, assignee: 'acc_me', status: 'open' } },
+      { seq: 3, mine: false, sender: 'acc_r', text: 'Shared: Meeting notes', at: iso(10), deleted: false, kind: 'asset', asset: { name: 'Meeting notes', kind: 'note', description: 'How we run the weekly meeting', contains: ['Note'], bytes: 2400, package: 'pkg_aaaaaaaaaaaaaaaaaaaaaaaa' } },
+    ]
+    const J = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json' } })
+    window.fetch = async (input, init = {}) => {
+      const url = new URL(typeof input === 'string' ? input : input.url, location.origin)
+      const i = url.pathname.indexOf('/personal/community')
+      if (i < 0) return real(input, init)
+      const p8 = url.pathname.slice(i + 19)
+      const m8 = (init.method || 'GET').toUpperCase()
+      if (p8 === '' || p8 === '/check') return J({ available: true, joined: true, account, profile: { photo: null, about: 'I build stock apps.', skills: ['inventory'], links: [], listed: true, visibility: { about: 'public', skills: 'public', links: 'connections' } }, pending: false, events: [{ seq: 1, kind: 'notice', ref: 'welcome', at: iso(9000) }], lastCheck: { at: iso(0), error: null } })
+      if (p8 === '/connections') return J({ connections: [{ ...ravi, relation: 'connected' }], incoming: [], outgoing: [] })
+      if (p8 === '/blocks') return J({ blocked: [] })
+      if (p8 === '/circles') return J({ circles: [], invitations: [], requests: [], limits: { join: 3, own: 0, members: 0 } })
+      if (p8 === '/tasks') return J({ tasks: [] })
+      if (p8 === '/feed') return J({ posts: [], more: false })
+      if (p8 === '/conversations' && m8 === 'GET') return J({ conversations: [{ id: C, with: ravi, open: true, unread: 1, lastSeq: 3, readSeq: 2, lastAt: iso(10), last: msgs[2] }] })
+      if (p8 === '/conversations') return J({ conversation: { id: C, with: ravi, open: true, lastSeq: 3, readSeq: 2, locked: false } })
+      if (/\/messages$/.test(p8) && m8 === 'GET') return J({ messages: msgs.filter((x) => x.seq > Number(url.searchParams.get('after') || 0)), more: false })
+      if (/\/read$/.test(p8)) return J({ readSeq: 3 })
+      return J({ error: { code: 'denied', message: 'On the phone you read and answer. This is done on the computer.' } }, 403)
+    }
+  })
+  await phone.goto(listening.url + '/#u-tasks', { waitUntil: 'domcontentloaded' }).catch(() => undefined)
+  await phone.evaluate(() => { location.hash = '#u-community' })
+  const tabsThere = !!(await phone.waitForSelector('[data-testid="community-tab-messages"]', { timeout: 20_000 }).catch(() => null))
+  await sleep(1200)
+  const row = await phone.evaluate(() => [...document.querySelectorAll('[data-testid^="community-conversation-"], [data-testid^="conversation-row-"], [data-testid^="chat-row-"]')].length)
+  await phone.evaluate(() => { const hit = [...document.querySelectorAll('[data-testid="community-on-phone"] button, [data-testid="community-on-phone"] [role="button"]')].find((b) => /Ravi Kumar/.test(b.textContent ?? '')); if (hit) hit.click() })
+  await sleep(2500)
+  const withData = await phone.evaluate(() => ({
+    tabs: [...document.querySelectorAll('[data-testid^="community-tab-"]')].map((t) => t.textContent.replace(/[0-9]+/g, '').trim()),
+    wide: document.scrollingElement.scrollWidth - window.innerWidth,
+    notForPhone: ['community-tab-public', 'conversation-share', 'circle-new-open', 'profile-photo-change', 'community-leave'].filter((t) => document.querySelector(`[data-testid="${t}"]`)),
+    task: !!document.querySelector('[data-testid^="task-card-"]'), asset: !!document.querySelector('[data-testid^="asset-card-"]'), take: !!document.querySelector('[data-testid^="asset-take-"]'),
+    giveTask: !!document.querySelector('[data-testid="conversation-give-task"]'),
+    text: (document.querySelector('[data-testid="community-on-phone"]')?.innerText ?? '').replace(/\s+/g, ' '),
+  }))
+  await phone.screenshot({ path: path.join(OUT, 'p7-phone-conversation.png') })
+  record('H9', 'the community on the phone with sample data: the phone\'s tabs, a conversation with a task and a shared template at phone width; nothing that stays on the computer is offered',
+    tabsThere && withData.tabs.join(', ') === 'Messages, Circles, Tasks, Feed, Find people, Connections, Notices, Profile' && withData.wide <= 1 && withData.notForPhone.length === 0 && withData.task && withData.asset && !withData.take && withData.giveTask && /Add it on the computer/.test(withData.text),
+    `tabs: ${withData.tabs.join(', ')}; wider than the screen by ${withData.wide} px; offered though not for a phone: ${withData.notForPhone.join(', ') || 'nothing'}; task card: ${withData.task}; shared template card: ${withData.asset}, with "Add to my templates": ${withData.take}, says "Add it on the computer.": ${/Add it on the computer/.test(withData.text)}; "Give a task": ${withData.giveTask}; rows found before opening: ${row}`)
+  record('H8', 'the community on the phone: the page opens at phone width without a sideways scroll and offers no joining; the computer refuses a phone what stays on the computer',
+    communityOpen && communityFacts.wide <= 1 && !communityFacts.offersJoin && notOnPhone.every((r8) => r8.status === 403) && mayAsk.status === 200,
+    `page open: ${communityOpen}; wider than the screen by ${communityFacts.wide} px; offers joining: ${communityFacts.offersJoin}; shows: "${communityFacts.text}"; refused: ${notOnPhone.filter((r8) => r8.status === 403).length} of ${notOnPhone.length}; reading the state: ${mayAsk.status}`)
 
   /* ---------------------------------------------------------------- H6. the assistant on the phone */
   await phone.goto(listening.url + '/#u-assistant', { waitUntil: 'domcontentloaded' })

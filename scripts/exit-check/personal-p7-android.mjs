@@ -440,7 +440,7 @@ try {
   await sleep(800)
   shot('p7b-clipboard.png')
   record('N3', 'inside the app: the pages can ask the app only to reconnect and cannot read the device token or the session cookie; the menu is the phone\'s; building is refused; a text kept in the app is on the computer',
-    secrets.bridge === 'function' && !/abd_/.test(secrets.stored) && !/token/i.test(secrets.stored) && !/ab_session/.test(secrets.cookie) && secrets.nav.join(', ') === 'Home, Tasks, Notes, Clipboard, Assistant' && !secrets.paused && !secrets.addToHome && refusals.join() === '403,403,403,403' && !!kept,
+    secrets.bridge === 'function' && !/abd_/.test(secrets.stored) && !/token/i.test(secrets.stored) && !/ab_session/.test(secrets.cookie) && secrets.nav.join(', ') === 'Home, Tasks, Notes, Clipboard, Assistant, Community' && !secrets.paused && !secrets.addToHome && refusals.join() === '403,403,403,403' && !!kept,
     `the app's bridge: ${secrets.bridge}; device token in the page's storage: ${/abd_/.test(secrets.stored)}; session cookie readable by the page: ${/ab_session/.test(secrets.cookie)}; menu: ${secrets.nav.join(', ')}; page width ${secrets.width}; building: ${refusals.join(', ')}; clip on the computer: ${!!kept}; live updates paused: ${secrets.paused}; "add to your Home screen" hint shown: ${secrets.addToHome}`)
 
   /* ================================================================ offline entry and sync, inside the app */
@@ -638,7 +638,7 @@ try {
   const backOnline = app ? !!(await app.waitForSelector('[data-testid="portal-root"]', { timeout: 120_000 }).catch(() => null)) : false
   const sessionBack = app && backOnline ? (await inApp(app, 'GET', '/auth/session')).status : 0
   record('S1', 'starting the app without the computer: it shows its own copy of the pages, an app that works offline opens and takes a row; when the computer is back the row arrives exactly once and the app is connected again',
-    !!keptOnPhone && pageBytes > 1_000_000 && coldUp && !!coldFacts && coldFacts.href.startsWith(DOOR_ON_PHONE) && coldFacts.injected && coldFacts.nav === 'Home, Tasks, Notes, Clipboard, Assistant' && waitsCold && duringCold === 0 && !!arrived && afterCold.length === 1 && Number(afterCold[0].Qty) === 7 && backOnline && sessionBack === 200,
+    !!keptOnPhone && pageBytes > 1_000_000 && coldUp && !!coldFacts && coldFacts.href.startsWith(DOOR_ON_PHONE) && coldFacts.injected && coldFacts.nav === 'Home, Tasks, Notes, Clipboard, Assistant, Community' && waitsCold && duringCold === 0 && !!arrived && afterCold.length === 1 && Number(afterCold[0].Qty) === 7 && backOnline && sessionBack === 200,
     `kept on the phone: the key ${keptOnPhone ? 'yes' : 'NO'}, the page ${pageBytes} bytes; started without the computer: ${coldUp}${coldFacts ? ` (menu: ${coldFacts.nav}; apps listed: ${coldFacts.apps})` : ''}; the row waits on the phone: ${waitsCold}, on the computer meanwhile: ${duringCold}; after the computer is back: ${afterCold.length} row(s); connected again: ${backOnline} (session ${sessionBack})`)
 
   /* ---------------------------------------------------------------- C1. away from home: through the cloud (CLOUD=1) */

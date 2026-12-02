@@ -23,6 +23,8 @@ import {
   SEARCH_MAX, dayText, fetchTasks, findListings, giveTask, installListing, listingsOf, setTaskStatus, shareTemplate,
   type Listing, type MsgAsset, type SharedTask, type TaskStatus,
 } from './communityApi'
+import { ADD_ON_COMPUTER, offered } from './phoneRules'
+import { useOnPhone } from './useOnPhone'
 import {
   TASK_ACTION_LABEL, TASK_ACTION_STATUS, TASK_DETAILS_MAX, TASK_TITLE_MAX, assetKindLabel, bytesText, dueMoment, installsText, shareable,
   sideOfListed, sortTasks, taskActions, taskProblem, taskStatusLabel, type TaskAction, type TaskSide,
@@ -82,6 +84,7 @@ export function TaskCard({ seq, task, side, forName, busy, onAct }: {
 
 /** a template somebody shared, as a message of a conversation; `state`: what happened to it here */
 export function AssetCard({ seq, asset, mine, state, onTake }: { seq: number; asset: MsgAsset; mine: boolean; state: 'idle' | 'taking' | 'taken'; onTake(): void }) {
+  const takes = offered('takeTemplate', useOnPhone())
   return (
     <div className="w-80 max-w-[80%] rounded-xl border border-border bg-card p-3 text-left text-sm" data-testid={`asset-card-${seq}`}>
       <div className="flex items-start gap-2">
@@ -96,6 +99,7 @@ export function AssetCard({ seq, asset, mine, state, onTake }: { seq: number; as
       <div className="mt-2">
         {mine ? <span className="text-xs text-muted-foreground" data-testid={`asset-mine-${seq}`}>You shared this</span>
           : state === 'taken' ? <span className="text-xs text-muted-foreground" data-testid={`asset-taken-${seq}`}>Added to your templates</span>
+            : !takes ? <span className="text-xs text-muted-foreground" data-testid={`asset-on-computer-${seq}`}>{ADD_ON_COMPUTER}</span>
             : <Button size="xs" disabled={state === 'taking'} onClick={onTake} data-testid={`asset-take-${seq}`}>{state === 'taking' && <Spinner />} Add to my templates</Button>}
       </div>
     </div>
@@ -151,7 +155,7 @@ export function GiveTaskDialog({ open, conversation, people, fixed, onClose, onG
           </Field>
           <Field label="Title" htmlFor="cm-task-title"><Input id="cm-task-title" value={title} maxLength={TASK_TITLE_MAX} onChange={(e) => setTitle(e.target.value)} data-testid="give-task-title" /></Field>
           <Field label="Details (optional)" htmlFor="cm-task-details"><Textarea id="cm-task-details" rows={3} maxLength={TASK_DETAILS_MAX} value={details} onChange={(e) => setDetails(e.target.value)} data-testid="give-task-details" /></Field>
-          <Field label="Due date (optional)" htmlFor="cm-task-due"><Input id="cm-task-due" type="date" className="w-44" value={due} onChange={(e) => setDue(e.target.value)} data-testid="give-task-due" /></Field>
+          <Field label="Due date (optional)" htmlFor="cm-task-due"><Input id="cm-task-due" type="date" className="w-44 max-w-full" value={due} onChange={(e) => setDue(e.target.value)} data-testid="give-task-due" /></Field>
           {error && <p className="text-sm text-destructive" role="alert" data-testid="give-task-error">{error}</p>}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose} disabled={busy}>Cancel</Button>
@@ -333,6 +337,7 @@ function useListingActions() {
 }
 
 function ListingRows({ listings, myHandle, actions, showBy = true }: { listings: Listing[]; myHandle: string; actions: ReturnType<typeof useListingActions>; showBy?: boolean }) {
+  const takes = offered('takeTemplate', useOnPhone())
   return (
     <Panel className="divide-y divide-border" data-testid="public-results">
       {listings.map((l) => {
@@ -351,6 +356,7 @@ function ListingRows({ listings, myHandle, actions, showBy = true }: { listings:
               <div className="flex shrink-0 items-center gap-2">
                 {actions.added.has(l.id)
                   ? <span className="text-xs text-muted-foreground" data-testid={`listing-added-${l.id}`}>Added to your templates</span>
+                  : !takes ? <span className="text-xs text-muted-foreground" data-testid={`listing-on-computer-${l.id}`}>{ADD_ON_COMPUTER}</span>
                   : <Button size="sm" disabled={actions.busy === l.id} onClick={() => void actions.install(l)} data-testid={`listing-install-${l.id}`}>{actions.busy === l.id && <Spinner />} Add to my templates</Button>}
                 <button type="button" className="text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline" onClick={() => actions.report(l)} data-testid={`listing-report-${l.id}`}>Report</button>
               </div>
@@ -400,11 +406,14 @@ export function PublicTab({ myHandle }: { myHandle: string }) {
 export function PersonListings({ handle, own }: { handle: string; own: boolean }) {
   const [list, setList] = useState<Listing[]>([])
   const actions = useListingActions()
+  // a phone does not read public templates (the server refuses it)
+  const reads = offered('publicTemplates', useOnPhone())
   useEffect(() => {
+    if (!reads) { setList([]); return }
     let alive = true
     void listingsOf(handle).then((r) => { if (alive) setList(r.listings) }, () => { if (alive) setList([]) })
     return () => { alive = false }
-  }, [handle])
+  }, [handle, reads])
   if (list.length === 0) return null
   return (
     <section className="mt-5" data-testid="community-person-listings">
