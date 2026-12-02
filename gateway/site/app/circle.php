@@ -159,7 +159,7 @@ function ci_new_channel(GwDb $db, string $circleId, string $name, string $post, 
 function ci_delete(GwDb $db, string $circleId): void
 {
     foreach ($db->all('SELECT conv_id FROM pf_conversations WHERE circle_id = ?', [$circleId]) as $c) {
-        foreach (['pf_messages', 'pf_conv_keys', 'pf_conv_members', 'pf_channels', 'pf_conversations'] as $t) $db->run("DELETE FROM $t WHERE conv_id = ?", [$c['conv_id']]);
+        foreach (['pf_messages', 'pf_tasks', 'pf_packages', 'pf_conv_keys', 'pf_conv_members', 'pf_channels', 'pf_conversations'] as $t) $db->run("DELETE FROM $t WHERE conv_id = ?", [$c['conv_id']]);
     }
     $db->run('DELETE FROM pf_circle_members WHERE circle_id = ?', [$circleId]);
     $db->run('DELETE FROM pf_circles WHERE circle_id = ?', [$circleId]);

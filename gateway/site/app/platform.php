@@ -96,6 +96,7 @@ function pf_forget_account(GwDb $db, string $accountId): void
     $db->run('DELETE FROM pf_events WHERE account_id = ?', [$accountId]);
     $db->run('DELETE FROM pf_seen WHERE account_id = ?', [$accountId]);
     $db->run('DELETE FROM pf_audit WHERE account_id = ?', [$accountId]);
+    px_forget_account($db, $accountId);
     ci_forget_account($db, $accountId);
     pc_forget_account($db, $accountId);
     pp_forget($db, $accountId);
@@ -113,7 +114,8 @@ function pf_forget_device(GwDb $db, string $deviceId): void
 function pf_cleanup(GwDb $db, array $config, int $now): int
 {
     return $db->run('DELETE FROM pf_events WHERE at < ?', [$now - (int) $config['pf_event_keep_ms']])->rowCount()
-        + $db->run('DELETE FROM pf_audit WHERE at < ?', [$now - 365 * 86400000])->rowCount();
+        + $db->run('DELETE FROM pf_audit WHERE at < ?', [$now - 365 * 86400000])->rowCount()
+        + px_cleanup($db, $now);
 }
 
 /* ------------------------------------------------------------------ the ticket */
@@ -254,7 +256,7 @@ function pf_signed_route(GwDb $db, array $config, array $req, int $now, array $d
     }
 
     // the profile's parts, finding people, connections and blocking (people.php); conversations (conversation.php)
-    $people = pp_route($db, $config, $req, $now, $device, $account) ?? pc_route($db, $config, $req, $now, $device, $account) ?? ci_route($db, $config, $req, $now, $device, $account);
+    $people = pp_route($db, $config, $req, $now, $device, $account) ?? pc_route($db, $config, $req, $now, $device, $account) ?? ci_route($db, $config, $req, $now, $device, $account) ?? px_route($db, $config, $req, $now, $device, $account);
     if ($people !== null) return $people;
 
     throw new GwError(404, 'not_found', 'There is no such call.');

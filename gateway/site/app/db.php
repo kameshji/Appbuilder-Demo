@@ -71,7 +71,7 @@ final class GwDb
             'CREATE INDEX pf_conv_members_account ON pf_conv_members (account_id)',
             'CREATE TABLE IF NOT EXISTS pf_conv_keys (conv_id VARCHAR(40) NOT NULL, epoch INT NOT NULL, device_id VARCHAR(40) NOT NULL, sealed VARCHAR(400) NOT NULL, by_device VARCHAR(40) NOT NULL, at BIGINT NOT NULL, PRIMARY KEY (conv_id, epoch, device_id))' . $end,
             'CREATE INDEX pf_conv_keys_device ON pf_conv_keys (device_id)',
-            'CREATE TABLE IF NOT EXISTS pf_messages (conv_id VARCHAR(40) NOT NULL, seq BIGINT NOT NULL, sender VARCHAR(40) NOT NULL, client_id VARCHAR(40) NOT NULL, epoch INT NOT NULL, body TEXT NOT NULL, at BIGINT NOT NULL, deleted INT NOT NULL, PRIMARY KEY (conv_id, seq))' . $end,
+            'CREATE TABLE IF NOT EXISTS pf_messages (conv_id VARCHAR(40) NOT NULL, seq BIGINT NOT NULL, sender VARCHAR(40) NOT NULL, client_id VARCHAR(40) NOT NULL, epoch INT NOT NULL, body TEXT NOT NULL, at BIGINT NOT NULL, deleted INT NOT NULL, kind VARCHAR(10) NOT NULL, ref VARCHAR(40) NOT NULL, PRIMARY KEY (conv_id, seq))' . $end,
             'CREATE INDEX pf_messages_client ON pf_messages (conv_id, sender, client_id)',
             'CREATE INDEX pf_messages_sender ON pf_messages (sender)',
             // Circles (circle.php): the group, who is in it and as what, and its channels (each a conversation)
@@ -81,6 +81,17 @@ final class GwDb
             'CREATE INDEX pf_circle_members_account ON pf_circle_members (account_id)',
             'CREATE TABLE IF NOT EXISTS pf_channels (conv_id VARCHAR(40) NOT NULL PRIMARY KEY, circle_id VARCHAR(40) NOT NULL, name VARCHAR(40) NOT NULL, post VARCHAR(10) NOT NULL, archived INT NOT NULL, created_at BIGINT NOT NULL)' . $end,
             'CREATE INDEX pf_channels_circle ON pf_channels (circle_id)',
+            // working together (share.php): how a task stands, sealed packages of conversations, public listings, reports
+            'CREATE TABLE IF NOT EXISTS pf_tasks (conv_id VARCHAR(40) NOT NULL, seq BIGINT NOT NULL, sender VARCHAR(40) NOT NULL, assignee VARCHAR(40) NOT NULL, status VARCHAR(12) NOT NULL, updated_at BIGINT NOT NULL, PRIMARY KEY (conv_id, seq))' . $end,
+            'CREATE INDEX pf_tasks_assignee ON pf_tasks (assignee)',
+            'CREATE INDEX pf_tasks_sender ON pf_tasks (sender)',
+            'CREATE TABLE IF NOT EXISTS pf_packages (package_id VARCHAR(40) NOT NULL PRIMARY KEY, conv_id VARCHAR(40) NOT NULL, account_id VARCHAR(40) NOT NULL, seq BIGINT NOT NULL, used INT NOT NULL, bytes INT NOT NULL, body ' . ($mysql ? 'MEDIUMTEXT' : 'TEXT') . ' NOT NULL, created_at BIGINT NOT NULL)' . $end,
+            'CREATE INDEX pf_packages_conv ON pf_packages (conv_id, seq)',
+            'CREATE INDEX pf_packages_account ON pf_packages (account_id)',
+            'CREATE TABLE IF NOT EXISTS pf_listings (listing_id VARCHAR(40) NOT NULL PRIMARY KEY, account_id VARCHAR(40) NOT NULL, kind VARCHAR(12) NOT NULL, name VARCHAR(120) NOT NULL, summary VARCHAR(400) NOT NULL, words VARCHAR(500) NOT NULL, bytes INT NOT NULL, body ' . ($mysql ? 'MEDIUMTEXT' : 'TEXT') . ' NOT NULL, status VARCHAR(10) NOT NULL, installs INT NOT NULL, created_at BIGINT NOT NULL, updated_at BIGINT NOT NULL)' . $end,
+            'CREATE INDEX pf_listings_account ON pf_listings (account_id)',
+            'CREATE TABLE IF NOT EXISTS pf_reports (id VARCHAR(24) NOT NULL PRIMARY KEY, at BIGINT NOT NULL, reporter VARCHAR(40) NOT NULL, kind VARCHAR(12) NOT NULL, ref VARCHAR(40) NOT NULL, reason VARCHAR(400) NOT NULL, state VARCHAR(10) NOT NULL)' . $end,
+            'CREATE INDEX pf_reports_ref ON pf_reports (kind, ref)',
             // the licence service (licensing.php): licences, install keys (SHA-256 only), installs seen, checks, the owner's commands
             'CREATE TABLE IF NOT EXISTS lic_licences (licence_id VARCHAR(40) NOT NULL PRIMARY KEY, plan VARCHAR(40) NOT NULL, state VARCHAR(12) NOT NULL, state_since BIGINT NOT NULL, state_notice_days INT NOT NULL, state_message VARCHAR(200) NULL, maintenance_until BIGINT NULL, duplicate_since BIGINT NULL, note VARCHAR(200) NULL, created_at BIGINT NOT NULL)' . $end,
             'CREATE INDEX lic_licences_created ON lic_licences (created_at)',

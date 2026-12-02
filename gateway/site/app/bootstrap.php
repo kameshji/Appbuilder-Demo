@@ -39,6 +39,7 @@ require __DIR__ . '/platform.php';
 require __DIR__ . '/people.php';
 require __DIR__ . '/conversation.php';
 require __DIR__ . '/circle.php';
+require __DIR__ . '/share.php';
 
 const GW_TIME_WINDOW_MS = 300000;
 const GW_ANSWER_MAX_AGE_MS = 900000;
@@ -97,7 +98,11 @@ function gw_config(string $path): array
         // Circles (circle.php), per plan: [circles a person may be in, circles a person may own, members of an owned circle];
         // channels in a circle; changes to circles a minute per account
         'circle_limits' => ['personal-free' => [3, 0, 0], 'personal-hero' => [20, 3, 25], 'personal-superhero' => [1000000, 20, 100]],
-        'circle_channels_max' => 20, 'rate_circle' => 30];
+        'circle_channels_max' => 20, 'rate_circle' => 30,
+        // working together (share.php): plans that share assets into a Circle, all the sealed packages one account may hold,
+        // packages a minute, public listings per plan, different reporters that hide a listing
+        'share_plans' => ['personal-hero', 'personal-superhero'], 'package_total_bytes' => 20 * 1024 * 1024, 'rate_package' => 30,
+        'listing_limits' => ['personal-free' => 1, 'personal-hero' => 10, 'personal-superhero' => 1000000], 'listing_reports_hide' => 5];
 }
 
 /** a name as people typed it: no control characters, at most 80 characters */

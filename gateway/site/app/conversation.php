@@ -71,7 +71,12 @@ function pc_devices(GwDb $db, string $convId, int $epoch): array
 
 function pc_message_view(array $r): array
 {
-    return ['seq' => (int) $r['seq'], 'sender' => $r['sender'], 'clientId' => $r['client_id'], 'epoch' => (int) $r['epoch'], 'body' => $r['body'], 'at' => pf_iso((int) $r['at']), 'deleted' => (int) $r['deleted'] === 1];
+    $kind = $r['kind'] ?? 'text';
+    $out = ['seq' => (int) $r['seq'], 'sender' => $r['sender'], 'clientId' => $r['client_id'], 'epoch' => (int) $r['epoch'], 'body' => $r['body'], 'at' => pf_iso((int) $r['at']), 'deleted' => (int) $r['deleted'] === 1, 'kind' => $kind];
+    // what the gateway knows about a task or an asset without reading it (share.php)
+    if ($kind === 'task') $out['task'] = ['assignee' => $r['ref'], 'status' => $r['task_status'] ?? 'cancelled'];
+    if ($kind === 'asset') $out['package'] = $r['ref'];
+    return $out;
 }
 
 /** the conversation as a member sees it, or the same refusal as for one that does not exist */
@@ -151,7 +156,7 @@ function pc_ticket_route(GwDb $db, array $config, array $req, int $now, array &$
     $num = fn ($v) => is_string($v) && preg_match('/^[0-9]{1,15}$/', $v) ? (int) $v : null;
     $before = $num($q['before'] ?? null);
     $after = $num($q['after'] ?? null) ?? 0;
-    $base = 'SELECT g.seq, g.sender, g.client_id, g.epoch, g.body, g.at, g.deleted FROM pf_messages g JOIN pf_conv_members m ON m.conv_id = g.conv_id AND m.account_id = ? WHERE g.conv_id = ? AND g.at >= m.joined_at';
+    $base = 'SELECT g.seq, g.sender, g.client_id, g.epoch, g.body, g.at, g.deleted, g.kind, g.ref, t.status AS task_status FROM pf_messages g JOIN pf_conv_members m ON m.conv_id = g.conv_id AND m.account_id = ? LEFT JOIN pf_tasks t ON t.conv_id = g.conv_id AND t.seq = g.seq WHERE g.conv_id = ? AND g.at >= m.joined_at';
     $rows = $before !== null
         ? array_reverse($db->all($base . ' AND g.seq < ? ORDER BY g.seq DESC LIMIT 51', [$t['account'], $mm[1], $before]))
         : $db->all($base . ' AND g.seq > ? ORDER BY g.seq LIMIT 101', [$t['account'], $mm[1], $after]);
@@ -194,7 +199,7 @@ function pc_route(GwDb $db, array $config, array $req, int $now, array $device, 
     if ($path === '/v1/pf/conversations' && $m === 'GET') {
         $rows = $db->all(
             'SELECT c.conv_id, c.kind, c.epoch, c.last_seq, c.last_at, m.read_seq, o.account_id AS other_id, o.handle, o.name, o.headline,'
-            . ' g.seq, g.sender, g.client_id, g.epoch AS msg_epoch, g.body, g.at, g.deleted,'
+            . ' g.seq, g.sender, g.client_id, g.epoch AS msg_epoch, g.body, g.at, g.deleted, g.kind AS msg_kind, g.ref,'
             // still connected: new messages are taken (the same rule as pc_open_for, for the whole list in one read)
             . ' CASE WHEN EXISTS (SELECT 1 FROM pf_connections x WHERE x.state = ? AND ((x.a = m.account_id AND x.b = o.account_id) OR (x.a = o.account_id AND x.b = m.account_id))) THEN 1 ELSE 0 END AS still_open'
             . ' FROM pf_conv_members m JOIN pf_conversations c ON c.conv_id = m.conv_id'
@@ -209,7 +214,7 @@ function pc_route(GwDb $db, array $config, array $req, int $now, array $device, 
             'id' => $r['conv_id'], 'kind' => $r['kind'], 'epoch' => (int) $r['epoch'], 'lastSeq' => (int) $r['last_seq'], 'readSeq' => (int) $r['read_seq'],
             'unread' => max(0, (int) $r['last_seq'] - (int) $r['read_seq']), 'lastAt' => pf_iso((int) $r['last_at']),
             'with' => ['handle' => $r['handle'], 'name' => $r['name'], 'headline' => $r['headline']], 'open' => (int) $r['still_open'] === 1,
-            'last' => $r['seq'] === null ? null : pc_message_view(['seq' => $r['seq'], 'sender' => $r['sender'], 'client_id' => $r['client_id'], 'epoch' => $r['msg_epoch'], 'body' => $r['body'], 'at' => $r['at'], 'deleted' => $r['deleted']]),
+            'last' => $r['seq'] === null ? null : pc_message_view(['seq' => $r['seq'], 'sender' => $r['sender'], 'client_id' => $r['client_id'], 'epoch' => $r['msg_epoch'], 'body' => $r['body'], 'at' => $r['at'], 'deleted' => $r['deleted'], 'kind' => $r['msg_kind'], 'ref' => $r['ref'], 'task_status' => 'open']),
         ], $rows)]];
     }
 
@@ -288,20 +293,24 @@ function pc_route(GwDb $db, array $config, array $req, int $now, array $device, 
         $sealed = $body['body'] ?? null;
         if (!pc_b64u($clientId, 16, 40) || !is_int($epoch) || !pc_b64u($sealed, 40, PC_BODY_MAX)) throw new GwError(400, 'bad_request', 'A message needs an id of its own, its epoch and its sealed text.');
         if (gw_over_limit($db, 'pm:' . $me, (int) $config['rate_message'], $now)) throw new GwError(429, 'rate_limited', 'Too many messages. Try again in a minute.');
-        $out = $db->transaction(function () use ($db, $me, $mm, $clientId, $epoch, $sealed, $now) {
+        $out = $db->transaction(function () use ($db, $me, $mm, $clientId, $epoch, $sealed, $body, $now) {
             $conv = pc_mine($db, $me, $mm[1], true);
             // the same message again (the answer got lost): it is here already
             $same = $db->one('SELECT seq, at FROM pf_messages WHERE conv_id = ? AND sender = ? AND client_id = ?', [$conv['conv_id'], $me, $clientId]);
             if ($same) return ['seq' => (int) $same['seq'], 'at' => pf_iso((int) $same['at']), 'stored' => false];
             if (!pc_open_for($db, $me, $conv)) throw new GwError(403, 'not_connected', $conv['kind'] === 'channel' ? 'You cannot write in this channel.' : 'You can write to people you are connected with.');
             if ($epoch !== (int) $conv['epoch'] || $epoch < 1 || (int) $conv['rekey'] === 1) throw new GwError(409, 'epoch_old', 'This conversation has a newer key.');
+            // a task or an asset: what its kind needs (share.php)
+            [$kind, $ref] = px_check_message($db, $me, $conv, $body);
             $seq = (int) $conv['last_seq'] + 1;
-            $db->run('INSERT INTO pf_messages (conv_id, seq, sender, client_id, epoch, body, at, deleted) VALUES (?, ?, ?, ?, ?, ?, ?, 0)', [$conv['conv_id'], $seq, $me, $clientId, $epoch, $sealed, $now]);
+            $db->run('INSERT INTO pf_messages (conv_id, seq, sender, client_id, epoch, body, at, deleted, kind, ref) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?)', [$conv['conv_id'], $seq, $me, $clientId, $epoch, $sealed, $now, $kind, $ref]);
+            $told = px_after_message($db, $me, $conv, $seq, $kind, $ref, $now);
             $db->run('UPDATE pf_conversations SET last_seq = ?, last_at = ? WHERE conv_id = ?', [$seq, $now, $conv['conv_id']]);
             $db->run('UPDATE pf_conv_members SET read_seq = ? WHERE conv_id = ? AND account_id = ?', [$seq, $conv['conv_id'], $me]);
             // the others are told once per stretch of unread messages
             foreach ($db->all('SELECT account_id FROM pf_conv_members WHERE conv_id = ? AND account_id <> ? AND notified = 0', [$conv['conv_id'], $me]) as $o) {
-                pf_event($db, $o['account_id'], 'message', $conv['conv_id'], $now);
+                if (in_array($o['account_id'], $told, true)) continue;
+                pf_event($db, $o['account_id'], $kind === 'asset' ? 'asset' : 'message', $conv['conv_id'], $now);
                 $db->run('UPDATE pf_conv_members SET notified = 1 WHERE conv_id = ? AND account_id = ?', [$conv['conv_id'], $o['account_id']]);
             }
             return ['seq' => $seq, 'at' => pf_iso($now), 'stored' => true];
@@ -325,6 +334,7 @@ function pc_route(GwDb $db, array $config, array $req, int $now, array $device, 
         $conv = pc_mine($db, $me, $mm[1]);
         $n = $db->run('UPDATE pf_messages SET body = ?, deleted = 1 WHERE conv_id = ? AND seq = ? AND sender = ?', ['', $conv['conv_id'], (int) $sm[1], $me])->rowCount();
         if (!$n) throw new GwError(404, 'not_found', 'There is no such message of yours.');
+        px_message_deleted($db, $conv['conv_id'], (int) $sm[1]);
         return [200, ['deleted' => (int) $sm[1]]];
     }
 

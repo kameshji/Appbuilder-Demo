@@ -53,6 +53,8 @@ return [
     // 'ticket_secret' => '<32 bytes, base64: SECRET>',
     // 'platform_plans' => ['personal-free', 'personal-hero', 'personal-superhero'],   // [] : no accounts
     // Circles, per plan: [circles a person may be in, circles a person may own, people in a circle the person owns]
+    // 'share_plans' => ['personal-hero', 'personal-superhero'],   // plans that share assets into a Circle
+    // 'listing_limits' => ['personal-free' => 1, 'personal-hero' => 10, 'personal-superhero' => 1000000],   // public listings
     // 'circle_limits' => ['personal-free' => [3, 0, 0], 'personal-hero' => [20, 3, 25], 'personal-superhero' => [1000000, 20, 100]],
     // requests a minute: per device, and per address for requests that were refused before a device was known
     'rate_device' => 240,
