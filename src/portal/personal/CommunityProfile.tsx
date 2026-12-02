@@ -1,0 +1,161 @@
+/**
+ * Community (PA Studio), package C2: the Profile tab. The person's own account (name, handle, headline) with About,
+ * Skills and Links, who sees each of the three (everybody, or only connections), and whether the profile is shown
+ * in search. One Edit mode saves everything at once. Leaving the community is at the bottom of this tab.
+ */
+import { useState, type FormEvent, type ReactNode } from 'react'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Spinner } from '@/components/ui/spinner'
+import { Switch } from '@/components/ui/switch'
+import { Textarea } from '@/components/ui/textarea'
+import { ConfirmDialog, Field, Panel, errMsg } from '../kit'
+import {
+  ABOUT_MAX, EMPTY_PROFILE, HEADLINE_MAX, LINKS_MAX, NAME_MAX, SKILLS_MAX, VISIBILITY_LABEL, isWebLink, leaveCommunity, parseLinks, parseSkills, profileProblem,
+  saveProfile, type CommunityAccount, type CommunityProfile, type CommunityView, type ProfilePart, type Visibility,
+} from './communityApi'
+
+interface Draft { name: string; headline: string; about: string; skills: string; links: string; visibility: Record<ProfilePart, Visibility>; listed: boolean }
+const SEEN_BY: Record<Visibility, string> = { public: 'Seen by everybody', connections: 'Seen by your connections' }
+const LISTED_OFF = 'you are not found in search, and people you are not connected with cannot see your profile.'
+
+export function ProfileTab({ account: a, profile, onView }: { account: CommunityAccount; profile: CommunityProfile | null | undefined; onView(v: CommunityView): void }) {
+  const p = profile ?? EMPTY_PROFILE
+  const [draft, setDraft] = useState<Draft | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [leaving, setLeaving] = useState(false)
+
+  const edit = () => {
+    setError('')
+    setDraft({ name: a.name, headline: a.headline, about: p.about, skills: p.skills.join(', '), links: p.links.join('\n'), visibility: { ...p.visibility }, listed: p.listed })
+  }
+  const save = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!draft) return
+    const problem = profileProblem(draft)
+    if (problem) { setError(problem); return }
+    setBusy(true)
+    setError('')
+    try {
+      onView(await saveProfile({
+        name: draft.name.trim(), headline: draft.headline.trim(), about: draft.about.trim(), skills: parseSkills(draft.skills), links: parseLinks(draft.links),
+        visibility: draft.visibility, listed: draft.listed,
+      }))
+      setDraft(null)
+    } catch (err) {
+      setError(errMsg(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div>
+      <Panel className="p-5" data-testid="community-account">
+        {draft ? (
+          <form onSubmit={(e) => void save(e)} className="grid gap-4" autoComplete="off">
+            <Field label="Your name" htmlFor="cm-name"><Input id="cm-name" value={draft.name} maxLength={NAME_MAX} onChange={(e) => setDraft({ ...draft, name: e.target.value })} data-testid="community-name" /></Field>
+            <Field label="Headline" htmlFor="cm-headline" hint="One line about what you do."><Input id="cm-headline" value={draft.headline} maxLength={HEADLINE_MAX} onChange={(e) => setDraft({ ...draft, headline: e.target.value })} data-testid="community-headline" /></Field>
+            <EditPart id="cm-about" label="About" part="about" draft={draft} setDraft={setDraft} hint={`${draft.about.length} of ${ABOUT_MAX} characters.`}>
+              <Textarea id="cm-about" rows={6} maxLength={ABOUT_MAX} value={draft.about} onChange={(e) => setDraft({ ...draft, about: e.target.value })} data-testid="community-about" />
+            </EditPart>
+            <EditPart id="cm-skills" label="Skills" part="skills" draft={draft} setDraft={setDraft} hint={`Separate them with commas, for example: bookkeeping, excel, c#. At most ${SKILLS_MAX}, each up to 30 characters.`}>
+              <Input id="cm-skills" value={draft.skills} spellCheck={false} onChange={(e) => setDraft({ ...draft, skills: e.target.value })} data-testid="community-skills" />
+            </EditPart>
+            <EditPart id="cm-links" label="Links" part="links" draft={draft} setDraft={setDraft} hint={`One link per line, each starting with https://. At most ${LINKS_MAX}.`}>
+              <Textarea id="cm-links" rows={3} spellCheck={false} value={draft.links} onChange={(e) => setDraft({ ...draft, links: e.target.value })} data-testid="community-links" />
+            </EditPart>
+            <div className="grid gap-1.5">
+              <div className="flex items-center gap-3">
+                <Switch id="cm-listed" checked={draft.listed} onCheckedChange={(listed) => setDraft({ ...draft, listed })} data-testid="community-listed" />
+                <Label htmlFor="cm-listed" className="text-sm font-normal">Show my profile in search</Label>
+              </div>
+              <p className="text-xs text-muted-foreground">When this is off, {LISTED_OFF}</p>
+            </div>
+            {error && <p className="text-sm text-destructive" role="alert" data-testid="community-error">{error}</p>}
+            <div className="flex gap-2">
+              <Button type="submit" size="sm" disabled={busy || draft.name.trim().length < 2} data-testid="community-save">{busy && <Spinner />} Save</Button>
+              <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => { setDraft(null); setError('') }} data-testid="community-cancel">Cancel</Button>
+            </div>
+          </form>
+        ) : (
+          <>
+            <div className="flex flex-wrap items-start gap-3">
+              <div className="min-w-0 flex-1">
+                <div className="text-base font-semibold" data-testid="community-shown-name">{a.name}</div>
+                <div className="text-sm text-muted-foreground" data-testid="community-shown-handle">@{a.handle}</div>
+                {a.headline && <div className="mt-1 text-sm" data-testid="community-shown-headline">{a.headline}</div>}
+                {a.status !== 'active' && <div className="mt-2 text-sm text-destructive">This account is suspended. Write to support to learn why.</div>}
+              </div>
+              <Button size="sm" variant="outline" onClick={edit} data-testid="community-edit">Edit</Button>
+            </div>
+            <ShownPart title="About" seen={p.visibility.about} empty={!p.about}>
+              <p className="whitespace-pre-wrap break-words text-sm" data-testid="community-shown-about">{p.about}</p>
+            </ShownPart>
+            <ShownPart title="Skills" seen={p.visibility.skills} empty={p.skills.length === 0}>
+              <div className="flex flex-wrap gap-1.5" data-testid="community-shown-skills">{p.skills.map((s) => <Badge key={s} variant="secondary">{s}</Badge>)}</div>
+            </ShownPart>
+            <ShownPart title="Links" seen={p.visibility.links} empty={p.links.length === 0}>
+              <ul className="grid gap-1 text-sm" data-testid="community-shown-links">
+                {p.links.map((l) => <li key={l} className="break-all">{isWebLink(l) ? <a className="text-primary underline-offset-2 hover:underline" href={l} target="_blank" rel="noreferrer noopener">{l}</a> : l}</li>)}
+              </ul>
+            </ShownPart>
+            <p className="mt-5 border-t border-border pt-3 text-xs text-muted-foreground" data-testid="community-shown-listed">
+              {p.listed ? 'Your profile is shown in search.' : `Your profile is not shown in search: ${LISTED_OFF}`}
+            </p>
+          </>
+        )}
+      </Panel>
+
+      <p className="mt-6 text-xs text-muted-foreground">
+        Messages and Circles are coming next.{' '}
+        <button type="button" className="underline-offset-2 hover:underline" onClick={() => setLeaving(true)} data-testid="community-leave">Leave the community</button>
+      </p>
+      <ConfirmDialog
+        open={leaving} onOpenChange={setLeaving} title="Leave the community?" confirmLabel="Leave and delete my account"
+        description={<p>Your account @{a.handle} is deleted at PA Studio&apos;s server, and the handle becomes free for somebody else. Nothing on this computer is deleted.</p>}
+        onConfirm={async () => { onView(await leaveCommunity()) }}
+      />
+    </div>
+  )
+}
+
+/** one of About, Skills, Links while editing: its field, and who sees it */
+function EditPart({ id, label, part, draft, setDraft, hint, children }: { id: string; label: string; part: ProfilePart; draft: Draft; setDraft(d: Draft): void; hint: string; children: ReactNode }) {
+  return (
+    <div className="grid gap-1.5">
+      <div className="flex items-center gap-2">
+        <Label htmlFor={id} className="flex-1 text-xs font-medium">{label}</Label>
+        <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          Seen by
+          <select
+            aria-label={`Who sees ${label}`} value={draft.visibility[part]} data-testid={`community-vis-${part}`}
+            className="h-7 rounded-md border border-input bg-background px-2 text-xs text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
+            onChange={(e) => setDraft({ ...draft, visibility: { ...draft.visibility, [part]: e.target.value === 'connections' ? 'connections' : 'public' } })}
+          >
+            <option value="public">{VISIBILITY_LABEL.public}</option>
+            <option value="connections">{VISIBILITY_LABEL.connections}</option>
+          </select>
+        </label>
+      </div>
+      {children}
+      <p className="text-xs text-muted-foreground">{hint}</p>
+    </div>
+  )
+}
+
+/** one of About, Skills, Links as it stands, with who sees it */
+function ShownPart({ title, seen, empty, children }: { title: string; seen: Visibility; empty: boolean; children: ReactNode }) {
+  return (
+    <section className="mt-5">
+      <div className="mb-1.5 flex items-baseline gap-2">
+        <h2 className="text-xs font-medium text-muted-foreground">{title}</h2>
+        <span className="text-[11px] text-muted-foreground">{SEEN_BY[seen]}</span>
+      </div>
+      {empty ? <p className="text-sm text-muted-foreground">Nothing yet. Choose Edit to add it.</p> : children}
+    </section>
+  )
+}

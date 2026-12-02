@@ -1,48 +1,30 @@
 /**
  * Community (PA Studio; #u-community): the person's account on the platform (docs/plan/personal-community-spec.md,
- * package C1). Joining makes the account (handle, name, headline) at PA Studio's server through this computer's own
- * server (server/core/community); nothing of the workspace goes there. While joined, the page shows the account and
- * the notices that arrived. Search, connections, messages and Circles come with the next packages.
+ * packages C1 and C2). Joining makes the account (handle, name, headline) at PA Studio's server through this
+ * computer's own server (server/core/community); nothing of the workspace goes there. While joined, the page has
+ * four tabs: the person's own profile (CommunityProfile), finding people and connections with a person's profile
+ * (both in CommunityPeople), and the notices that arrived. The rules of the page and the calls are in communityApi.
+ * Messages and Circles come with the next packages.
  */
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { AtSign, Bell, RefreshCw, UsersRound } from 'lucide-react'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Spinner } from '@/components/ui/spinner'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { usePlatform } from '@/platform'
-import { idCall } from '../identityApi'
-import { ConfirmDialog, Empty, Field, PageHeader, Panel, errMsg } from '../kit'
+import { Empty, Field, PageHeader, Panel, errMsg } from '../kit'
+import { ConnectionsTab, FindTab, PersonPanel, usePeople } from './CommunityPeople'
+import { ProfileTab } from './CommunityProfile'
+import {
+  checkNow, dayText, eventOpensConnections, eventText, fetchView, handleFromName, joinCommunity, joinProblem, newestConnectionEvent, tidyHandle,
+  type CommunityAccount, type CommunityView,
+} from './communityApi'
 
-export interface CommunityAccount { id: string; handle: string; name: string; headline: string; status: string }
-export interface CommunityEvent { seq: number; kind: string; ref: string; at: string }
-export interface CommunityView {
-  available: boolean
-  joined: boolean
-  account: CommunityAccount | null
-  pending: boolean
-  events: CommunityEvent[]
-  lastCheck: { at: string; error: string | null } | null
-}
-
-export const HANDLE_RE = /^[a-z][a-z0-9_]{2,29}$/
-/** a handle as the person types it: small letters, no spaces, no @ in front */
-export const tidyHandle = (v: string): string => v.trim().replace(/^@+/, '').toLowerCase().replace(/[\s-]+/g, '_').slice(0, 30)
-/** a first suggestion from the person's name */
-export const handleFromName = (name: string): string => tidyHandle(name.normalize('NFKD').replace(/[^\x20-\x7E]/g, '').replace(/[^A-Za-z0-9 _]/g, '')).replace(/^[^a-z]+/, '')
-/** what stops joining; '' when the form can go */
-export function joinProblem(handle: string, name: string): string {
-  if (name.trim().length < 2) return 'Type your name.'
-  if (!HANDLE_RE.test(handle)) return 'A handle is 3 to 30 characters: small letters, digits and _, starting with a letter.'
-  return ''
-}
-/** what a notice says */
-export function eventText(e: CommunityEvent, handle: string): string {
-  if (e.kind === 'notice' && e.ref === 'welcome') return `Welcome to the community, @${handle}. Your account is ready.`
-  if (e.kind === 'notice') return 'A notice from PA Studio.'
-  return 'Something new arrived. This copy of PA Studio cannot show it yet: update PA Studio.'
-}
-
-const fetchView = () => idCall<CommunityView>('GET', '/personal/community')
+const TABS = ['profile', 'people', 'connections', 'notices'] as const
+type CommunityTab = (typeof TABS)[number]
+const TAB_LABEL: Record<CommunityTab, string> = { profile: 'Profile', people: 'Find people', connections: 'Connections', notices: 'Notices' }
 
 export function CommunityPage() {
   const myName = usePlatform((s) => s.session?.user.name ?? '')
@@ -52,8 +34,6 @@ export function CommunityPage() {
   const [handle, setHandle] = useState('')
   const [name, setName] = useState(myName)
   const [headline, setHeadline] = useState('')
-  const [editing, setEditing] = useState(false)
-  const [leaving, setLeaving] = useState(false)
 
   useEffect(() => {
     let alive = true
@@ -65,28 +45,19 @@ export function CommunityPage() {
   }, [])
   useEffect(() => { if (!handle && myName) setHandle(handleFromName(myName)) }, [myName]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const run = async (work: () => Promise<CommunityView>) => {
-    setBusy(true)
-    setError('')
-    try {
-      setView(await work())
-      return true
-    } catch (e) {
-      setError(errMsg(e))
-      return false
-    } finally {
-      setBusy(false)
-    }
-  }
-  const join = (e: FormEvent) => {
+  const join = async (e: FormEvent) => {
     e.preventDefault()
     const p = joinProblem(handle, name)
     if (p) { setError(p); return }
-    void run(() => idCall<CommunityView>('POST', '/personal/community/join', { handle, name: name.trim(), headline: headline.trim() }))
-  }
-  const saveProfile = async (e: FormEvent) => {
-    e.preventDefault()
-    if (await run(() => idCall<CommunityView>('POST', '/personal/community/profile', { name: name.trim(), headline: headline.trim() }))) setEditing(false)
+    setBusy(true)
+    setError('')
+    try {
+      setView(await joinCommunity(handle, name.trim(), headline.trim()))
+    } catch (err) {
+      setError(errMsg(err))
+    } finally {
+      setBusy(false)
+    }
   }
 
   const header = <PageHeader icon={UsersRound} title="Community" subtitle="Your account among other professionals who use PA Studio. Your apps, tables, files and notes stay on this computer." />
@@ -100,7 +71,7 @@ export function CommunityPage() {
       <div data-testid="community-page" className="max-w-2xl">
         {header}
         <Panel className="p-5">
-          <form onSubmit={join} className="grid gap-4" data-testid="community-join" autoComplete="off">
+          <form onSubmit={(e) => void join(e)} className="grid gap-4" data-testid="community-join" autoComplete="off">
             <div className="text-sm text-muted-foreground">
               <p>Joining makes an account at PA Studio&apos;s server with the three things below. Other people can find it.</p>
               <p className="mt-1">Nothing else leaves this computer: no table, file, note or password. You can leave at any time; that deletes the account.</p>
@@ -121,63 +92,82 @@ export function CommunityPage() {
     )
   }
 
-  const a = view.account
-  return (
-    <div data-testid="community-page" className="max-w-2xl">
-      {header}
-      <Panel className="p-5" data-testid="community-account">
-        {editing ? (
-          <form onSubmit={(e) => void saveProfile(e)} className="grid gap-4" autoComplete="off">
-            <Field label="Your name" htmlFor="cm-name"><Input id="cm-name" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} data-testid="community-name" /></Field>
-            <Field label="Headline" htmlFor="cm-headline"><Input id="cm-headline" value={headline} maxLength={160} onChange={(e) => setHeadline(e.target.value)} data-testid="community-headline" /></Field>
-            {error && <p className="text-sm text-destructive" role="alert" data-testid="community-error">{error}</p>}
-            <div className="flex gap-2">
-              <Button type="submit" size="sm" disabled={busy || name.trim().length < 2} data-testid="community-save">{busy && <Spinner />} Save</Button>
-              <Button type="button" size="sm" variant="outline" onClick={() => { setEditing(false); setError('') }}>Cancel</Button>
-            </div>
-          </form>
-        ) : (
-          <div className="flex flex-wrap items-start gap-3">
-            <div className="min-w-0 flex-1">
-              <div className="text-base font-semibold" data-testid="community-shown-name">{a.name}</div>
-              <div className="text-sm text-muted-foreground" data-testid="community-shown-handle">@{a.handle}</div>
-              {a.headline && <div className="mt-1 text-sm">{a.headline}</div>}
-              {a.status !== 'active' && <div className="mt-2 text-sm text-destructive">This account is suspended. Write to support to learn why.</div>}
-            </div>
-            <Button size="sm" variant="outline" onClick={() => { setName(a.name); setHeadline(a.headline); setError(''); setEditing(true) }} data-testid="community-edit">Edit</Button>
-          </div>
-        )}
-      </Panel>
+  return <div data-testid="community-page" className="max-w-2xl">{header}<Joined view={view} account={view.account} onView={setView} /></div>
+}
 
-      <div className="mb-2 mt-6 flex items-center gap-2">
+/** the page of somebody who joined: the four tabs, and one person's profile in place of a tab while it is open */
+function Joined({ view, account, onView }: { view: CommunityView; account: CommunityAccount; onView(v: CommunityView): void }) {
+  const [tab, setTab] = useState<CommunityTab>('profile')
+  const [person, setPerson] = useState<string | null>(null)
+  const people = usePeople(setPerson)
+  const { reloadLists } = people
+  const requests = people.lists?.incoming.length ?? 0
+  const newest = newestConnectionEvent(view.events)
+
+  // the lists of people are read when the page opens, when the Connections tab opens and when a notice about a
+  // connection arrives (and after every action, in usePeople); never on a timer
+  useEffect(() => { reloadLists() }, [reloadLists, newest])
+  useEffect(() => { if (tab === 'connections') reloadLists() }, [reloadLists, tab])
+
+  const open = (t: CommunityTab) => { setPerson(null); setTab(t) }
+  const shown = (body: ReactNode) => (person ? <PersonPanel key={person} handle={person} people={people} onBack={() => setPerson(null)} /> : body)
+  return (
+    <>
+      <Tabs value={tab} onValueChange={(v) => open(TABS.find((t) => t === v) ?? 'profile')} className="gap-4">
+        <TabsList aria-label="Community">
+          {TABS.map((t) => (
+            <TabsTrigger key={t} value={t} data-testid={`community-tab-${t}`}>
+              {TAB_LABEL[t]}
+              {t === 'connections' && requests > 0 && <Badge className="px-1" aria-label={`${requests} ${requests === 1 ? 'request' : 'requests'} to you`} data-testid="community-requests-count">{requests}</Badge>}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+        <TabsContent value="profile"><ProfileTab account={account} profile={view.profile} onView={onView} /></TabsContent>
+        <TabsContent value="people">{shown(<FindTab people={people} />)}</TabsContent>
+        <TabsContent value="connections">{shown(<ConnectionsTab people={people} />)}</TabsContent>
+        <TabsContent value="notices"><NoticesTab view={view} handle={account.handle} onView={onView} onOpenConnections={() => open('connections')} /></TabsContent>
+      </Tabs>
+      {people.dialogs}
+    </>
+  )
+}
+
+function NoticesTab({ view, handle, onView, onOpenConnections }: { view: CommunityView; handle: string; onView(v: CommunityView): void; onOpenConnections(): void }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const check = async () => {
+    setBusy(true)
+    setError('')
+    try {
+      onView(await checkNow())
+    } catch (e) {
+      setError(errMsg(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div>
+      <div className="mb-2 flex items-center gap-2">
         <h2 className="flex-1 text-sm font-semibold">Notices</h2>
-        <Button size="xs" variant="ghost" disabled={busy} onClick={() => void run(() => idCall<CommunityView>('POST', '/personal/community/check', {}))} data-testid="community-check"><RefreshCw /> Check now</Button>
+        <Button size="xs" variant="ghost" disabled={busy} onClick={() => void check()} data-testid="community-check"><RefreshCw /> Check now</Button>
       </div>
       {view.lastCheck?.error && <p className="mb-2 text-xs text-muted-foreground" data-testid="community-check-error">{view.lastCheck.error}</p>}
-      {!editing && error && <p className="mb-2 text-sm text-destructive" role="alert" data-testid="community-error">{error}</p>}
+      {error && <p className="mb-2 text-sm text-destructive" role="alert" data-testid="community-error">{error}</p>}
       {view.events.length === 0
         ? <Empty icon={Bell} title="Nothing yet" description="Notices, and later messages and tasks from other people, show up here." />
         : (
           <Panel className="divide-y divide-border" data-testid="community-events">
             {view.events.map((e) => (
-              <div key={e.seq} className="flex items-start gap-3 px-4 py-3 text-sm">
+              <div key={e.seq} className="flex items-start gap-3 px-4 py-3 text-sm" data-testid={`community-event-${e.seq}`}>
                 <Bell className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-                <div className="min-w-0 flex-1">{eventText(e, a.handle)}</div>
-                <time className="shrink-0 text-xs text-muted-foreground" dateTime={e.at}>{new Date(e.at).toLocaleDateString()}</time>
+                <div className="min-w-0 flex-1">{eventText(e, handle)}</div>
+                {eventOpensConnections(e) && <Button size="xs" variant="outline" onClick={onOpenConnections} data-testid={`community-event-open-${e.seq}`}>Open</Button>}
+                <time className="shrink-0 text-xs text-muted-foreground" dateTime={e.at}>{dayText(e.at)}</time>
               </div>
             ))}
           </Panel>
         )}
-
-      <p className="mt-6 text-xs text-muted-foreground">
-        Finding people, connecting, messages and Circles are coming next.{' '}
-        <button type="button" className="underline-offset-2 hover:underline" onClick={() => setLeaving(true)} data-testid="community-leave">Leave the community</button>
-      </p>
-      <ConfirmDialog
-        open={leaving} onOpenChange={setLeaving} title="Leave the community?" confirmLabel="Leave and delete my account"
-        description={<p>Your account @{a.handle} is deleted at PA Studio&apos;s server, and the handle becomes free for somebody else. Nothing on this computer is deleted.</p>}
-        onConfirm={async () => { if (await run(() => idCall<CommunityView>('DELETE', '/personal/community'))) setLeaving(false) }}
-      />
     </div>
   )
 }

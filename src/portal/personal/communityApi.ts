@@ -1,0 +1,166 @@
+/**
+ * Community (PA Studio): what the Community page knows without drawing anything. The shapes this computer's own
+ * server answers with (server/core/community), the calls to it, and the small rules of the page as plain functions:
+ * handles, the join form, the profile's skills and links, what a notice says, what one may do with a person.
+ */
+import { idCall } from '../identityApi'
+
+/* ------------------------------------------------------------------ shapes */
+
+export type Visibility = 'public' | 'connections'
+export type ProfilePart = 'about' | 'skills' | 'links'
+export interface CommunityAccount { id: string; handle: string; name: string; headline: string; status: string }
+export interface CommunityProfile { about: string; skills: string[]; links: string[]; listed: boolean; visibility: Record<ProfilePart, Visibility> }
+export interface CommunityEvent { seq: number; kind: string; ref: string; at: string }
+export interface CommunityView {
+  available: boolean
+  joined: boolean
+  account: CommunityAccount | null
+  profile?: CommunityProfile | null
+  pending: boolean
+  events: CommunityEvent[]
+  lastCheck: { at: string; error: string | null } | null
+}
+export interface ProfileInput { name: string; headline: string; about: string; skills: string[]; links: string[]; visibility: Record<ProfilePart, Visibility>; listed: boolean }
+
+/** how somebody stands to me: 'incoming' they asked me, 'outgoing' I asked them */
+export type Relation = 'connected' | 'incoming' | 'outgoing' | 'none' | 'self'
+export interface PersonCard { handle: string; name: string; headline: string; relation: Relation }
+export interface Person extends PersonCard { about: string; skills: string[]; links: string[]; since?: string; note?: string }
+export interface FoundPeople { people: PersonCard[]; more: boolean }
+export interface ConnectionLists {
+  connections: (PersonCard & { since: string })[]
+  incoming: (PersonCard & { note: string; at: string })[]
+  outgoing: (PersonCard & { at: string })[]
+}
+export interface BlockedPerson { handle: string; name: string; at: string }
+
+/* ------------------------------------------------------------------ calls */
+
+const AT = '/personal/community'
+const one = (handle: string) => encodeURIComponent(handle)
+
+export const fetchView = () => idCall<CommunityView>('GET', AT)
+export const joinCommunity = (handle: string, name: string, headline: string) => idCall<CommunityView>('POST', `${AT}/join`, { handle, name, headline })
+export const checkNow = () => idCall<CommunityView>('POST', `${AT}/check`, {})
+export const leaveCommunity = () => idCall<CommunityView>('DELETE', AT)
+export const saveProfile = (p: ProfileInput) => idCall<CommunityView>('POST', `${AT}/profile`, p)
+export const findPeople = (q: string) => idCall<FoundPeople>('GET', `${AT}/people?q=${encodeURIComponent(q)}`)
+export const fetchPerson = (handle: string) => idCall<{ person: Person }>('GET', `${AT}/people/${one(handle)}`)
+export const fetchConnections = () => idCall<ConnectionLists>('GET', `${AT}/connections`)
+export const askToConnect = (handle: string, note: string) => idCall<{ relation: Relation }>('POST', `${AT}/connections`, note ? { handle, note } : { handle })
+export const answerConnection = (what: 'accept' | 'ignore' | 'remove', handle: string) => idCall<{ relation: Relation }>('POST', `${AT}/connections/${what}`, { handle })
+export const fetchBlocked = () => idCall<{ blocked: BlockedPerson[] }>('GET', `${AT}/blocks`)
+export const blockPerson = (handle: string) => idCall<unknown>('POST', `${AT}/blocks`, { handle })
+export const unblockPerson = (handle: string) => idCall<unknown>('POST', `${AT}/blocks/remove`, { handle })
+
+/* ------------------------------------------------------------------ joining */
+
+export const HANDLE_RE = /^[a-z][a-z0-9_]{2,29}$/
+/** a handle as the person types it: small letters, no spaces, no @ in front */
+export const tidyHandle = (v: string): string => v.trim().replace(/^@+/, '').toLowerCase().replace(/[\s-]+/g, '_').slice(0, 30)
+/** a first suggestion from the person's name */
+export const handleFromName = (name: string): string => tidyHandle(name.normalize('NFKD').replace(/[^\x20-\x7E]/g, '').replace(/[^A-Za-z0-9 _]/g, '')).replace(/^[^a-z]+/, '')
+/** what stops joining; '' when the form can go */
+export function joinProblem(handle: string, name: string): string {
+  if (name.trim().length < 2) return 'Type your name.'
+  if (!HANDLE_RE.test(handle)) return 'A handle is 3 to 30 characters: small letters, digits and _, starting with a letter.'
+  return ''
+}
+
+/* ------------------------------------------------------------------ the profile */
+
+export const NAME_MAX = 80
+export const HEADLINE_MAX = 160
+export const ABOUT_MAX = 2000
+export const SKILLS_MAX = 20
+export const LINKS_MAX = 5
+export const NOTE_MAX = 300
+export const SEARCH_MIN = 2
+export const SEARCH_MAX = 60
+export const SKILL_RE = /^[a-z0-9 +#.-]{1,30}$/
+export const VISIBILITY_LABEL: Record<Visibility, string> = { public: 'Everybody', connections: 'My connections' }
+export const EMPTY_PROFILE: CommunityProfile = { about: '', skills: [], links: [], listed: true, visibility: { about: 'public', skills: 'public', links: 'public' } }
+
+const unique = (list: string[]): string[] => [...new Set(list)]
+/** "Excel,  Book keeping, excel" -> ['excel', 'book keeping']: split at commas and line ends, small letters, no doubles */
+export const parseSkills = (text: string): string[] => unique(text.split(/[,;\n]/).map((s) => s.trim().replace(/\s+/g, ' ').toLowerCase()).filter(Boolean))
+/** one link per line; empty lines and doubles dropped */
+export const parseLinks = (text: string): string[] => unique(text.split(/\n/).map((s) => s.trim()).filter(Boolean))
+/** only such a string is ever shown as a link that can be clicked */
+export const isWebLink = (s: string): boolean => /^https:\/\/\S+$/.test(s)
+
+export function skillsProblem(skills: string[]): string {
+  if (skills.length > SKILLS_MAX) return `At most ${SKILLS_MAX} skills. You have ${skills.length}.`
+  const bad = skills.find((s) => !SKILL_RE.test(s))
+  if (bad === undefined) return ''
+  return bad.length > 30 ? `A skill is at most 30 characters: "${bad.slice(0, 30)}..." is longer.` : `"${bad}" cannot be saved as a skill. Use letters a to z, digits, spaces and + # . -`
+}
+export function linksProblem(links: string[]): string {
+  if (links.length > LINKS_MAX) return `At most ${LINKS_MAX} links. You have ${links.length}.`
+  const bad = links.find((l) => !isWebLink(l))
+  return bad === undefined ? '' : `A link starts with https:// and has no spaces. Check "${bad.slice(0, 60)}".`
+}
+/** what stops saving the profile; '' when it can go. Skills and links come as the person typed them. */
+export function profileProblem(p: { name: string; headline: string; about: string; skills: string; links: string }): string {
+  const name = p.name.trim()
+  if (name.length < 2) return 'Type your name.'
+  if (name.length > NAME_MAX) return `A name is at most ${NAME_MAX} characters.`
+  if (p.headline.trim().length > HEADLINE_MAX) return `A headline is at most ${HEADLINE_MAX} characters.`
+  if (p.about.trim().length > ABOUT_MAX) return `About is at most ${ABOUT_MAX} characters.`
+  return skillsProblem(parseSkills(p.skills)) || linksProblem(parseLinks(p.links))
+}
+/** what stops a search; '' when it can go */
+export const searchProblem = (q: string): string => (q.trim().length < SEARCH_MIN ? `Type at least ${SEARCH_MIN} characters.` : q.trim().length > SEARCH_MAX ? `Search with at most ${SEARCH_MAX} characters.` : '')
+
+/* ------------------------------------------------------------------ people */
+
+export type PersonAct = 'connect' | 'accept'
+/** the one thing a card offers for a person: its wording, and what pressing it does (null: nothing to press) */
+export function relationAction(relation: Relation): { label: string; act: PersonAct | null } {
+  if (relation === 'none') return { label: 'Connect', act: 'connect' }
+  if (relation === 'incoming') return { label: 'Accept', act: 'accept' }
+  if (relation === 'outgoing') return { label: 'Request sent', act: null }
+  if (relation === 'connected') return { label: 'Connected', act: null }
+  return { label: 'You', act: null }
+}
+
+export type Parting = 'remove' | 'takeBack' | 'block'
+/** what the page asks before ending something with a person, and what it honestly says will happen */
+export function partingWords(what: Parting, who: { handle: string; name: string }): { title: string; sentence: string; confirm: string } {
+  if (what === 'remove') return { title: `Remove ${who.name} from your connections?`, sentence: 'The connection ends for both of you, and what each of you shows only to connections is hidden from the other again.', confirm: 'Remove' }
+  if (what === 'takeBack') return { title: 'Take back your request?', sentence: `Your request to connect with @${who.handle} is withdrawn.`, confirm: 'Take back' }
+  return { title: `Block ${who.name}?`, sentence: `A connection with @${who.handle} ends, and from then on neither of you finds or sees the other. @${who.handle} is not told.`, confirm: 'Block' }
+}
+
+/** a day as the person reads it; '' for no or a broken date */
+export function dayText(iso: string | undefined | null): string {
+  if (!iso) return ''
+  const d = new Date(iso)
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
+}
+
+/* ------------------------------------------------------------------ notices */
+
+/** a 'connection' notice names what happened and who: 'request:asha_rao' -> ['request', 'asha_rao']; null when it is neither */
+export function connectionEvent(e: CommunityEvent): { what: 'request' | 'accepted'; handle: string } | null {
+  if (e.kind !== 'connection') return null
+  const cut = e.ref.indexOf(':')
+  const what = e.ref.slice(0, cut)
+  const handle = e.ref.slice(cut + 1)
+  if (cut < 1 || (what !== 'request' && what !== 'accepted') || !HANDLE_RE.test(handle)) return null
+  return { what, handle }
+}
+/** what a notice says */
+export function eventText(e: CommunityEvent, handle: string): string {
+  if (e.kind === 'notice' && e.ref === 'welcome') return `Welcome to the community, @${handle}. Your account is ready.`
+  if (e.kind === 'notice') return 'A notice from PA Studio.'
+  const c = connectionEvent(e)
+  if (c?.what === 'request') return `@${c.handle} wants to connect.`
+  if (c?.what === 'accepted') return `@${c.handle} accepted your request. You are connected.`
+  return 'Something new arrived. This copy of PA Studio cannot show it yet: update PA Studio.'
+}
+/** a request to connect can be answered on the Connections tab, so its notice gets an "Open" */
+export const eventOpensConnections = (e: CommunityEvent): boolean => connectionEvent(e)?.what === 'request'
+/** the newest notice about connections (0: none); when it moves, the lists of people are read again */
+export const newestConnectionEvent = (events: CommunityEvent[]): number => events.reduce((m, e) => (e.kind === 'connection' && e.seq > m ? e.seq : m), 0)

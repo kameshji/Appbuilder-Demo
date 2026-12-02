@@ -1,6 +1,6 @@
 # PA Studio: Community, Circles and chat (plan, revision 2, 2 Dec 2026)
 
-Status (2 Dec 2026): C0 and C1 are built; C2 to C7 are planned. Branch `claude/personal-edition-1f0fd5`. Builds on `personal-spec.md`,
+Status (2 Dec 2026): C0, C1 and C2 are built; C3 to C7 are planned. Branch `claude/personal-edition-1f0fd5`. Builds on `personal-spec.md`,
 `personal-gateway-spec.md` (the PHP gateway) and `personal-one-person-audit.md` (multi-person UI shown today).
 
 Revision 2 (owner, 2 Dec 2026): everything stays on the PHP hosting; a pending flag per profile; an open conversation
@@ -270,3 +270,25 @@ itself (`POST /personal/reset-password`).
 **Not done in C1:** the host is not updated (the owner deploys; `ticket_secret` must be set in the host's
 `config.php`); the phone has no community screens (C7); the consent text is a draft for the lawyer (C9); the 30 second
 pulse of the computer becomes 15 seconds in the foreground when conversations arrive (C3).
+
+**C2 (2 Dec 2026).**
+- Gateway: `gateway/site/app/people.php`, tables `pf_profiles`, `pf_search`, `pf_connections`, `pf_blocks`.
+- The profile: about (2000 characters), skills (20), links (5, https only); each part shown to everybody or to
+  connections; `listed` on or off. Name, handle and headline are shown to whoever may see the account at all.
+- Who sees whom is ONE function, `pp_visible`: the person, their connections and people they asked always; everybody
+  else only while the account is listed and in use; never across a block. Not seen answers exactly like not there.
+- Search reads `pf_search` only: a row exists only for a listed account in use and holds only its public text (handle,
+  name, headline, public skills), so a hidden profile cannot show up by a mistake in a query. Matching is "contains",
+  without an index: fine for thousands of accounts, to be replaced by a word index when there are many more.
+- Connections: ask (with a note), accept, ignore, remove. An ignored request stays "sent" for its sender and never
+  reaches the other person again, also not after taking it back and asking again.
+- Blocking ends the connection, hides both from each other, and tells nobody.
+- Brakes per account: 30 searches and 120 profile views a minute, 20 new requests a day, 50 requests waiting.
+- Computer: the same calls under `/personal/community/people`, `/connections`, `/blocks`. Nothing of other people is
+  kept on the computer; the person's own profile parts are kept with the account.
+- Tests: `server/core/cloud/people.php.test.ts` (9), `server/core/community/community-people.integration.test.ts` (7).
+
+**Not in C2:** the profile photo (it needs the upload store that posts and shared packages need too: built once, in
+C5 or C6); public apps and posts on the profile (C5, C6); listed Circles in the search (C4); our own moderation
+screen to suspend an account (C6; the gateway already honours `status = suspended`, but a suspended account's search
+row is only removed when that screen is built: until then the search query itself leaves suspended accounts out).
