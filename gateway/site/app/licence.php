@@ -45,7 +45,7 @@ function gw_iso_ms($v): ?int
  * fresh, and (unless $anyStatus) for an active licence of a plan that includes the cloud. Returns what the gateway
  * keeps of it.
  */
-function gw_check_answer(array $config, $answer, string $deviceKeyB64u, int $now, bool $anyStatus): array
+function gw_check_answer(array $config, $answer, string $deviceKeyB64u, int $now, bool $anyStatus, bool $platform = false): array
 {
     $refuse = fn (string $why) => new GwError(403, 'licence_refused', 'The licence answer was not accepted (' . $why . ').');
     if (!is_array($answer) || ($answer['alg'] ?? null) !== 'ed25519' || !is_string($answer['keyId'] ?? null) || !is_string($answer['payload'] ?? null) || !is_string($answer['signature'] ?? null)) throw $refuse('not an answer');
@@ -67,7 +67,7 @@ function gw_check_answer(array $config, $answer, string $deviceKeyB64u, int $now
     if (!$anyStatus) {
         // "refused" by the licence service (unknown install key) never counts
         if ($p['status'] !== 'active') throw new GwError(403, 'licence_not_active', 'This licence cannot use the cloud features now.');
-        if ($plan === null || !isset($config['plans'][$plan])) throw new GwError(403, 'edition_required', 'The cloud features need the Hero or Super Hero edition.');
+        if ($plan === null || !(isset($config['plans'][$plan]) || ($platform && pf_plan_allowed($config, $plan)))) throw new GwError(403, 'edition_required', 'The cloud features need the Hero or Super Hero edition.');
         if ($until <= $now) throw $refuse('too old');
     } elseif ($p['status'] === 'refused') {
         throw $refuse('the licence service refused the install');

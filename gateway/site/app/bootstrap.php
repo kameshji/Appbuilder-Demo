@@ -10,6 +10,7 @@
  *   POST   /v1/devices           the computer adds a phone: { publicKey, name }
  *   DELETE /v1/devices/{id}      the computer removes a phone
  *   the mailbox (part G2): app/mail.php
+ *   the platform (accounts, the read ticket, events and the pending flag): app/platform.php (/v1/pf/...)
  *   the licence service (D90): app/licensing.php (/v1/licence/check, /v1/admin); sign-up pages: app/signup.php (/signup)
  *
  * Every call except health carries four headers: X-Ab-Device, X-Ab-Time (seconds), X-Ab-Nonce, X-Ab-Signature. The
@@ -34,6 +35,7 @@ require __DIR__ . '/places.php';
 require __DIR__ . '/contact.php';
 require __DIR__ . '/kelviq.php';
 require __DIR__ . '/razorpay.php';
+require __DIR__ . '/platform.php';
 
 const GW_TIME_WINDOW_MS = 300000;
 const GW_ANSWER_MAX_AGE_MS = 900000;
@@ -82,7 +84,9 @@ function gw_config(string $path): array
     }
     return $c + ['db_user' => null, 'db_password' => null, 'max_phones' => 5, 'rate_device' => 240, 'rate_address' => 60,
         // the mailbox: one sealed piece (as text), everything held for one licence, how long unconfirmed mail is kept
-        'mail_message_bytes' => 400000, 'mail_total_bytes' => 50 * 1024 * 1024, 'mail_keep_ms' => 30 * 86400000];
+        'mail_message_bytes' => 400000, 'mail_total_bytes' => 50 * 1024 * 1024, 'mail_keep_ms' => 30 * 86400000,
+        // the platform (platform.php): plans that may have an account, the ticket for repeated reads, how long events are kept
+        'platform_plans' => ['personal-free', 'personal-hero', 'personal-superhero'], 'ticket_secret' => '', 'ticket_ttl_ms' => 600000, 'rate_ticket' => 90, 'pf_event_keep_ms' => 90 * 86400000];
 }
 
 /** a name as people typed it: no control characters, at most 80 characters */
@@ -139,6 +143,7 @@ function gw_cleanup(GwDb $db, array $config, int $now): array
         'nonces' => $db->run('DELETE FROM gw_nonces WHERE seen_at < ?', [$now - 3 * GW_TIME_WINDOW_MS])->rowCount(),
         'rate' => $db->run('DELETE FROM gw_rate WHERE window_start < ?', [$now - 2 * 86400000])->rowCount(),
         'log' => $db->run('DELETE FROM gw_log WHERE at < ?', [$now - 30 * 86400000])->rowCount(),
+        'platform' => pf_cleanup($db, $config, $now),
         // a licence whose last answer ran out 30 days ago is gone with its devices (plan, O-H5)
         'devices' => $db->run('DELETE FROM gw_devices WHERE licence_id IN (SELECT licence_id FROM gw_licences WHERE valid_until < ?)', [$now - 30 * 86400000])->rowCount(),
         'licences' => $db->run('DELETE FROM gw_licences WHERE valid_until < ?', [$now - 30 * 86400000])->rowCount(),
@@ -164,6 +169,7 @@ function gw_request(): array
         'time' => (string) ($_SERVER['HTTP_X_AB_TIME'] ?? ''),
         'nonce' => (string) ($_SERVER['HTTP_X_AB_NONCE'] ?? ''),
         'signature' => (string) ($_SERVER['HTTP_X_AB_SIGNATURE'] ?? ''),
+        'ticket' => (string) ($_SERVER['HTTP_X_AB_TICKET'] ?? ''),
     ];
 }
 
@@ -225,13 +231,16 @@ function gw_licence_view(array $l): array
     return ['licenceId' => $l['licence_id'], 'plan' => $l['plan'], 'status' => $l['status'], 'validUntil' => gmdate('Y-m-d\TH:i:s\Z', intdiv((int) $l['valid_until'], 1000))];
 }
 
-/** the licence of a known device, usable now; the two calls that repair or end it pass $evenIfEnded */
-function gw_licence_of(GwDb $db, array $config, array $device, int $now, bool $evenIfEnded = false): array
+/**
+ * The licence of a known device, usable now; the two calls that repair or end it pass $evenIfEnded. $platform: a plan
+ * that may only have an account (the Free edition) is enough; the cloud features ask for a cloud plan themselves.
+ */
+function gw_licence_of(GwDb $db, array $config, array $device, int $now, bool $evenIfEnded = false, bool $platform = false): array
 {
     $l = $db->one('SELECT licence_id, plan, status, install_id, issued_at, valid_until FROM gw_licences WHERE licence_id = ?', [$device['licence_id']]);
     if (!$l) throw new GwError(401, 'bad_signature', 'The signature of this request is not valid.');
     if (!$evenIfEnded) {
-        if ($l['status'] !== 'active' || !isset($config['plans'][$l['plan']])) throw new GwError(403, 'licence_not_active', 'This licence cannot use the cloud features now.');
+        if ($l['status'] !== 'active' || !(isset($config['plans'][$l['plan']]) || ($platform && pf_plan_allowed($config, $l['plan'])))) throw new GwError(403, 'licence_not_active', 'This licence cannot use the cloud features now.');
         if ((int) $l['valid_until'] <= $now) throw new GwError(403, 'licence_check_needed', 'The licence must be checked again: open Appbuilder on the computer while it is online.');
     }
     return $l;
@@ -257,13 +266,18 @@ function gw_route(GwDb $db, array $config, array $req, int $now, array &$seen): 
     $licensing = gl_route($db, $config, $req, $now, $seen) ?? gs_route($db, $config, $req, $now, $seen) ?? gp_route($db, $config, $req, $now) ?? gc_route($db, $config, $req, $now) ?? gk_route($db, $config, $req, $now) ?? gr_route($db, $config, $req, $now);
     if ($licensing !== null) return $licensing;
 
+    // reads with a ticket (platform.php): no signature, no nonce
+    $read = pf_ticket_route($db, $config, $req, $now, $seen);
+    if ($read !== null) return $read;
+
     if ($path === '/v1/register' && $m === 'POST') {
         $body = gw_json_body($req);
         $key = gw_public_key($body['publicKey'] ?? null);
         if ($key === null) throw new GwError(400, 'bad_request', 'A device key is missing.');
         $device = gw_authenticate($db, $config, $req, $now, $key);
         $seen['device'] = $device['device_id'];
-        $p = gw_check_answer($config, $body['answer'] ?? null, $key, $now, false);
+        // also a plan that may only have an account (the Free edition): it registers, and gets no cloud feature
+        $p = gw_check_answer($config, $body['answer'] ?? null, $key, $now, false, true);
         $seen['licence'] = $p['licenceId'];
         $name = gw_name($body['name'] ?? null, 'Computer');
         $db->transaction(function () use ($db, $p, $key, $device, $name, $now) {
@@ -330,7 +344,7 @@ function gw_route(GwDb $db, array $config, array $req, int $now, array &$seen): 
         return [200, ['deleted' => true]];
     }
 
-    $l = gw_licence_of($db, $config, $device, $now);
+    $l = gw_licence_of($db, $config, $device, $now, false, true);
     $db->run('UPDATE gw_devices SET last_seen = ? WHERE device_id = ?', [$now, $device['device_id']]);
 
     if ($path === '/v1/account' && $m === 'GET') {
@@ -374,6 +388,11 @@ function gw_route(GwDb $db, array $config, array $req, int $now, array &$seen): 
         return [200, ['removed' => $mm[1]]];
     }
 
+    $platform = pf_signed_route($db, $config, $req, $now, $device, $l);
+    if ($platform !== null) return $platform;
+
+    // from here on: the cloud features, for the plans that have them
+    if (!isset($config['plans'][$l['plan']])) throw new GwError(403, 'edition_required', 'The cloud features need the Hero or Super Hero edition.');
     $mail = gw_mail_route($db, $config, $req, $now, $device, $l);
     if ($mail !== null) return $mail;
 
@@ -383,7 +402,8 @@ function gw_route(GwDb $db, array $config, array $req, int $now, array &$seen): 
 function gw_serve(string $configPath): void
 {
     $now = gw_now();
-    $seen = ['device' => null, 'licence' => null];
+    // quiet: a read with a ticket that was answered leaves no log row (it is asked every second)
+    $seen = ['device' => null, 'licence' => null, 'quiet' => false];
     $db = null;
     $req = ['method' => '', 'path' => '', 'body' => '', 'address' => ''];
     try {
@@ -417,7 +437,7 @@ function gw_serve(string $configPath): void
     }
     $raw = $out instanceof GwRaw ? $out : null;
     $text = $raw ? $raw->body : json_encode($out, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-    if ($db && $req['path'] !== '/v1/health') {
+    if ($db && $req['path'] !== '/v1/health' && !($seen['quiet'] && $status < 400)) {
         try {
             if ($status >= 400 && $seen['licence'] === null) gw_over_limit($db, 'a:' . $req['address'], PHP_INT_MAX, $now);
             $db->run('INSERT INTO gw_log (id, at, licence_id, device_id, method, path, status, bytes_in, bytes_out, code) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',

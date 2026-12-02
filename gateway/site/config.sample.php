@@ -48,6 +48,10 @@ return [
         'personal-superhero' => ['cloudFlows' => 40],
     ],
     'max_phones' => 5,
+    // the platform (app/platform.php): accounts. The ticket secret signs the short tickets for repeated reads:
+    // 32 random bytes, base64 (php -r "echo base64_encode(random_bytes(32));"). SECRET. Without it no ticket is given.
+    // 'ticket_secret' => '<32 bytes, base64: SECRET>',
+    // 'platform_plans' => ['personal-free', 'personal-hero', 'personal-superhero'],   // [] : no accounts
     // requests a minute: per device, and per address for requests that were refused before a device was known
     'rate_device' => 240,
     'rate_address' => 60,

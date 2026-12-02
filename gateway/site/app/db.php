@@ -48,6 +48,13 @@ final class GwDb
             'CREATE INDEX gw_mail_created ON gw_mail (created_at)',
             'CREATE TABLE IF NOT EXISTS gw_mail_pairs (to_device VARCHAR(40) NOT NULL, from_device VARCHAR(40) NOT NULL, licence_id VARCHAR(40) NOT NULL, last_seq BIGINT NOT NULL, acked_seq BIGINT NOT NULL, dropped_seq BIGINT NOT NULL, PRIMARY KEY (to_device, from_device))' . $end,
             'CREATE INDEX gw_mail_pairs_from ON gw_mail_pairs (from_device)',
+            // the platform (platform.php): one account per licence, what each device has taken, the events, who changed what
+            'CREATE TABLE IF NOT EXISTS pf_accounts (account_id VARCHAR(40) NOT NULL PRIMARY KEY, licence_id VARCHAR(40) NULL UNIQUE, handle VARCHAR(30) NOT NULL UNIQUE, name VARCHAR(80) NOT NULL, headline VARCHAR(160) NOT NULL, status VARCHAR(12) NOT NULL, last_event BIGINT NOT NULL, created_at BIGINT NOT NULL, updated_at BIGINT NOT NULL)' . $end,
+            'CREATE TABLE IF NOT EXISTS pf_seen (device_id VARCHAR(40) NOT NULL, account_id VARCHAR(40) NOT NULL, seen BIGINT NOT NULL, PRIMARY KEY (device_id, account_id))' . $end,
+            'CREATE TABLE IF NOT EXISTS pf_events (account_id VARCHAR(40) NOT NULL, seq BIGINT NOT NULL, kind VARCHAR(24) NOT NULL, ref VARCHAR(80) NOT NULL, at BIGINT NOT NULL, PRIMARY KEY (account_id, seq))' . $end,
+            'CREATE INDEX pf_events_at ON pf_events (at)',
+            'CREATE TABLE IF NOT EXISTS pf_audit (id VARCHAR(24) NOT NULL PRIMARY KEY, at BIGINT NOT NULL, account_id VARCHAR(40) NULL, device_id VARCHAR(40) NULL, action VARCHAR(40) NOT NULL, detail VARCHAR(200) NOT NULL)' . $end,
+            'CREATE INDEX pf_audit_account ON pf_audit (account_id)',
             // the licence service (licensing.php): licences, install keys (SHA-256 only), installs seen, checks, the owner's commands
             'CREATE TABLE IF NOT EXISTS lic_licences (licence_id VARCHAR(40) NOT NULL PRIMARY KEY, plan VARCHAR(40) NOT NULL, state VARCHAR(12) NOT NULL, state_since BIGINT NOT NULL, state_notice_days INT NOT NULL, state_message VARCHAR(200) NULL, maintenance_until BIGINT NULL, duplicate_since BIGINT NULL, note VARCHAR(200) NULL, created_at BIGINT NOT NULL)' . $end,
             'CREATE INDEX lic_licences_created ON lic_licences (created_at)',

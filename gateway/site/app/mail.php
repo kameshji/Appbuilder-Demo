@@ -29,6 +29,7 @@ function gw_forget_device(GwDb $db, string $deviceId): void
     $db->run('DELETE FROM gw_rate WHERE bucket = ?', ['d:' . $deviceId]);
     $db->run('DELETE FROM gw_mail WHERE to_device = ? OR from_device = ?', [$deviceId, $deviceId]);
     $db->run('DELETE FROM gw_mail_pairs WHERE to_device = ? OR from_device = ?', [$deviceId, $deviceId]);
+    pf_forget_device($db, $deviceId);
 }
 
 /** mail older than the keeping time goes; the pair remembers up to which number, so both sides can be told */

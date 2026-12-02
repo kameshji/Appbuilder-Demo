@@ -79,7 +79,7 @@ describe.skipIf(!havePhp)('the cloud gateway (PHP) and the product\'s signing co
     fs.writeFileSync(config, `<?php return ${[
       `'audience' => '${AUDIENCE}'`, `'db_dsn' => 'sqlite:${path.join(dir, 'gateway.sqlite').replace(/\\/g, '/')}'`, `'db_user' => null`, `'db_password' => null`,
       `'licence_public_keys' => [${JSON.stringify(a.pem)}]`, `'plans' => ['personal-hero' => ['cloudFlows' => 8], 'personal-superhero' => ['cloudFlows' => 40]]`,
-      `'max_phones' => 2`, `'rate_device' => 1000`, `'rate_address' => 40`,
+      `'max_phones' => 2`, `'rate_device' => 1000`, `'rate_address' => 40`, `'platform_plans' => []`,
     ].join(', ').replace(/^/, '[').replace(/$/, ']')};\n`)
     const port = await freePort()
     base = `http://127.0.0.1:${port}`
