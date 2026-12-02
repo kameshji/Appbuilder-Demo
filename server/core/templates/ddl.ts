@@ -72,6 +72,8 @@ export function templatesEnvironmentDdl(schema: string): string[] {
       modified_on timestamptz NOT NULL DEFAULT now()
     )`,
     `CREATE UNIQUE INDEX IF NOT EXISTS ab_ux_user_templates_name ON ${E('ab_user_templates')} (lower(name))`,
+    // PA Studio community (C5): a template that came from somebody else says from whom; it is not shared on
+    `ALTER TABLE ${E('ab_user_templates')} ADD COLUMN IF NOT EXISTS origin jsonb NULL`,
     `CREATE TABLE IF NOT EXISTS ${E('ab_template_status')} (
       template_id text PRIMARY KEY,
       status text NOT NULL CHECK (status IN ('draft', 'published', 'inactive')),

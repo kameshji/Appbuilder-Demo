@@ -88,7 +88,7 @@ final class GwDb
             'CREATE TABLE IF NOT EXISTS pf_packages (package_id VARCHAR(40) NOT NULL PRIMARY KEY, conv_id VARCHAR(40) NOT NULL, account_id VARCHAR(40) NOT NULL, seq BIGINT NOT NULL, used INT NOT NULL, bytes INT NOT NULL, body ' . ($mysql ? 'MEDIUMTEXT' : 'TEXT') . ' NOT NULL, created_at BIGINT NOT NULL)' . $end,
             'CREATE INDEX pf_packages_conv ON pf_packages (conv_id, seq)',
             'CREATE INDEX pf_packages_account ON pf_packages (account_id)',
-            'CREATE TABLE IF NOT EXISTS pf_listings (listing_id VARCHAR(40) NOT NULL PRIMARY KEY, account_id VARCHAR(40) NOT NULL, kind VARCHAR(12) NOT NULL, name VARCHAR(120) NOT NULL, summary VARCHAR(400) NOT NULL, words VARCHAR(500) NOT NULL, bytes INT NOT NULL, body ' . ($mysql ? 'MEDIUMTEXT' : 'TEXT') . ' NOT NULL, status VARCHAR(10) NOT NULL, installs INT NOT NULL, created_at BIGINT NOT NULL, updated_at BIGINT NOT NULL)' . $end,
+            'CREATE TABLE IF NOT EXISTS pf_listings (listing_id VARCHAR(40) NOT NULL PRIMARY KEY, account_id VARCHAR(40) NOT NULL, kind VARCHAR(20) NOT NULL, name VARCHAR(120) NOT NULL, summary VARCHAR(400) NOT NULL, words VARCHAR(500) NOT NULL, bytes INT NOT NULL, body ' . ($mysql ? 'MEDIUMTEXT' : 'TEXT') . ' NOT NULL, status VARCHAR(10) NOT NULL, installs INT NOT NULL, created_at BIGINT NOT NULL, updated_at BIGINT NOT NULL)' . $end,
             'CREATE INDEX pf_listings_account ON pf_listings (account_id)',
             'CREATE TABLE IF NOT EXISTS pf_reports (id VARCHAR(24) NOT NULL PRIMARY KEY, at BIGINT NOT NULL, reporter VARCHAR(40) NOT NULL, kind VARCHAR(12) NOT NULL, ref VARCHAR(40) NOT NULL, reason VARCHAR(400) NOT NULL, state VARCHAR(10) NOT NULL)' . $end,
             'CREATE INDEX pf_reports_ref ON pf_reports (kind, ref)',

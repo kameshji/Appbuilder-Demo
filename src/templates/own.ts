@@ -24,6 +24,8 @@ export interface OwnTemplate {
   createdBy: string | null
   createdOn: string
   modifiedOn: string
+  /** PA Studio community: who it came from (a shared asset or a public listing); absent for one the person made */
+  origin?: { from: string; name: string; via: 'conversation' | 'listing' } | null
 }
 
 export interface SaveOwnTemplateRequest { kind: OwnTemplateKind; sourceId: string; name: string; description?: string; status?: TemplateStatus }

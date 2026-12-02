@@ -34,6 +34,7 @@ import { communityAvailable, communityConsent, communityEndpoint, personalFor, s
 import { errText, log } from '../util.ts'
 import { conversationRoutes, forgetConversationKeys } from './conversations.ts'
 import { circleRoutes } from './circles.ts'
+import { forgetShared, shareRoutes } from './share.ts'
 
 export const COMMUNITY_FILE_NAME = 'community.json'
 export const DEFAULT_PULSE_MS = 30_000
@@ -121,7 +122,8 @@ export function asOurs(e: unknown): never {
     if (e.code === 'too_many_requests') throw new HttpError(409, 'conflict', e.message)
     if (e.code === 'not_connected' || e.code === 'forbidden' || e.code === 'computer_only') throw new HttpError(403, 'denied', e.message)
     if (e.code === 'edition_required') throw new HttpError(403, 'edition_required', e.message)
-    if (['already', 'banned', 'circle_full', 'limit_reached', 'owner_stays'].includes(e.code)) throw new HttpError(409, 'conflict', e.message)
+    if (e.code === 'bad_package') throw new HttpError(400, 'invalid', e.message)
+    if (['already', 'banned', 'circle_full', 'limit_reached', 'owner_stays', 'cancelled'].includes(e.code)) throw new HttpError(409, 'conflict', e.message)
     if (e.code === 'no_account') throw new HttpError(403, 'community_not_joined', 'The community is off until you join it.')
     if (e.code === 'account_suspended') throw new HttpError(403, 'denied', 'Your account is suspended. Write to support to learn why.')
     if (e.status === 0) throw new HttpError(503, 'cloud_unavailable', 'The community could not be reached. Try again when this computer is online.')
@@ -365,6 +367,7 @@ export function communityRoutes(router: Router, services: CoreServices): void {
 
   conversationRoutes(router, services)
   circleRoutes(router, services)
+  shareRoutes(router, services)
 
   router.add('POST', '/personal/community/check', async () => {
     personal()
@@ -385,6 +388,7 @@ export function communityRoutes(router: Router, services: CoreServices): void {
     }
     setCommunityConsent(services, null)
     forgetConversationKeys(services)
+    forgetShared(services)
     s.file = emptyFile()
     s.ticket = null
     s.pending = false

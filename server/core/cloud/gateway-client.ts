@@ -45,7 +45,10 @@ export interface Person extends PersonCard { about: string; skills: string[]; li
 export interface ConnectionLists { connections: (PersonCard & { since: string })[]; incoming: (PersonCard & { note: string; at: string })[]; outgoing: (PersonCard & { at: string })[] }
 
 /** conversations (gateway/site/app/conversation.php): everything in `body` and `mine` is sealed (community/seal.ts) */
-export interface SealedMessage { seq: number; sender: string; clientId: string; epoch: number; body: string; at: string; deleted: boolean }
+export interface SealedMessage { seq: number; sender: string; clientId: string; epoch: number; body: string; at: string; deleted: boolean; kind?: 'text' | 'task' | 'asset'; task?: { assignee: string; status: TaskStatus }; package?: string }
+export type TaskStatus = 'open' | 'done' | 'declined' | 'cancelled'
+export interface GatewayTask { conversation: string; seq: number; status: TaskStatus; updatedAt: string; mine: boolean; from: { id: string; handle: string; name: string }; to: { id: string; handle: string; name: string }; message: SealedMessage }
+export interface ListingCard { id: string; kind: string; name: string; summary: string; bytes: number; installs: number; updatedAt: string; by: { handle: string; name: string }; status?: 'listed' | 'hidden' }
 export interface ConversationState { id: string; kind: string; epoch: number; lastSeq: number; readSeq: number; with: { handle: string; name: string; headline: string } | null; open: boolean; /** a member left: a new key before anything is taken */ rekey: boolean }
 export interface ConversationListed { id: string; kind: string; epoch: number; lastSeq: number; readSeq: number; unread: number; lastAt: string; with: { handle: string; name: string; headline: string }; open: boolean; last: SealedMessage | null }
 export interface MemberDevice { id: string; account: string; publicKey: string; boxKey: string | null; boxSignature: string | null; hasKey: boolean }
@@ -132,7 +135,16 @@ export function gatewayClient(o: GatewayClientOptions) {
     /** `path`: '' (settings), '/invite', '/accept', '/channels', '/channels/<conversation>' and so on */
     pfCircleDo: async (id: string, path: string, body: unknown) => (await call<{ circle?: CircleData; ok?: boolean }>('POST', `/v1/pf/circles/${id}${path}`, body)).data,
     pfPutConversationKeys: async (id: string, epoch: number, keys: Record<string, string>, create: boolean) => (await call<{ epoch: number; stored: number }>('POST', `/v1/pf/conversations/${id}/keys`, { epoch, keys, create })).data,
-    pfSend: async (id: string, m: { clientId: string; epoch: number; body: string }) => (await call<{ seq: number; at: string; stored: boolean }>('POST', `/v1/pf/conversations/${id}/messages`, m)).data,
+    /** working together (C5): tasks, sealed packages, public listings (gateway/site/app/share.php) */
+    pfPackagePut: async (id: string, body: string) => (await call<{ package: string }>('POST', `/v1/pf/conversations/${id}/packages`, { body })).data.package,
+    pfPackageGet: async (pkg: string) => (await call<{ package: string; conversation: string; seq: number; by: { handle: string; name: string }; body: string }>('GET', `/v1/pf/packages/${pkg}`)).data,
+    pfTaskStatus: async (id: string, seq: number, status: TaskStatus) => (await call<{ status: TaskStatus; updatedAt: string }>('POST', `/v1/pf/conversations/${id}/messages/${seq}/status`, { status })).data,
+    pfTasks: async () => (await call<{ tasks: GatewayTask[] }>('GET', '/v1/pf/tasks')).data.tasks,
+    pfListings: async (query = '') => (await call<{ listings: ListingCard[]; limit?: number }>('GET', `/v1/pf/listings${query}`)).data,
+    pfListingCreate: async (body: unknown) => (await call<{ listing: ListingCard }>('POST', '/v1/pf/listings', body)).data.listing,
+    pfListingDo: async (id: string, path: string, body: unknown) => (await call<{ listing?: ListingCard; ok?: boolean }>('POST', `/v1/pf/listings/${id}${path}`, body)).data,
+    pfListingPackage: async (id: string) => (await call<{ listing: ListingCard; body: string }>('GET', `/v1/pf/listings/${id}/package`)).data,
+    pfSend: async (id: string, m: { clientId: string; epoch: number; body: string; kind?: string; assignee?: string; package?: string }) => (await call<{ seq: number; at: string; stored: boolean }>('POST', `/v1/pf/conversations/${id}/messages`, m)).data,
     pfMarkRead: async (id: string, upTo: number) => (await call<{ readSeq: number }>('POST', `/v1/pf/conversations/${id}/read`, { upTo })).data,
     pfDeleteMessage: async (id: string, seq: number) => { await call('POST', `/v1/pf/conversations/${id}/messages/${seq}/delete`, {}) },
     /** with a ticket: what an open conversation asks once a second (after), and its history (before) */

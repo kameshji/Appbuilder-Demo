@@ -216,7 +216,7 @@ async function snapshot(s: Services, user: UserContext, kind: OwnTemplateKind, i
 
 /* ------------------------------------------------------------------ list, save, edit, delete */
 
-interface Row { id: string; kind: OwnTemplateKind; name: string; description: string; status: TemplateStatus; source_id: string | null; definition: OwnDefinition; created_by: string | null; created_on: unknown; modified_on: unknown }
+interface Row { id: string; kind: OwnTemplateKind; name: string; description: string; status: TemplateStatus; source_id: string | null; definition: OwnDefinition; created_by: string | null; created_on: unknown; modified_on: unknown; origin?: OwnOrigin | null }
 
 function containsOf(r: Row): string[] {
   const d = r.definition
@@ -229,6 +229,7 @@ function containsOf(r: Row): string[] {
 const toOwn = (r: Row): OwnTemplate => ({
   id: r.id, kind: r.kind, name: r.name, description: r.description, status: r.status, sourceId: r.source_id, contains: containsOf(r),
   createdBy: r.created_by, createdOn: iso(r.created_on), modifiedOn: iso(r.modified_on),
+  ...(r.origin ? { origin: { from: r.origin.from, name: r.origin.name, via: r.origin.via } } : {}),
 })
 
 async function row(s: Services, id: string): Promise<Row> {
@@ -295,6 +296,48 @@ export async function deleteOwn(s: Services, ctx: Ctx, id: string): Promise<{ ok
   await db(s).exec(`DELETE FROM ${T('ab_user_templates')} WHERE id = $1`, [id])
   await audit(s, ctx, 'template.own.delete', { template: id, kind: cur.kind, name: cur.name })
   return { ok: true }
+}
+
+/* ------------------------------------------------------------------ PA Studio community: a template travels (C5) */
+
+/** who a template came from: the person's handle and name, how it came, and what it was there (a conversation and message, or a listing) */
+export interface OwnOrigin { from: string; name: string; via: 'conversation' | 'listing'; ref: string; at: string }
+/** a template as it travels to somebody else: never a connection (the settings of somebody's systems) */
+export interface OwnPackage { kind: OwnTemplateKind; name: string; description: string; definition: OwnDefinition }
+export const TRAVEL_KINDS: OwnTemplateKind[] = OWN_KINDS.filter((k) => k !== 'connection')
+/** a package from outside, as JSON: more than this is refused before anything is read */
+export const PACKAGE_JSON_MAX = 5_000_000
+
+/** one of the person's own templates, ready to travel. One that came from somebody else stays here: it is theirs to share. */
+export async function packageOfOwn(s: Services, id: string): Promise<OwnPackage & { contains: string[] }> {
+  const r = await row(s, id)
+  if (r.origin) throw new HttpError(403, 'denied', `"${r.name}" came from @${r.origin.from}. Only its maker can share it or make it public.`)
+  if (!TRAVEL_KINDS.includes(r.kind)) throw invalid('A connection is not shared: it holds the settings of your own systems.')
+  if (r.status !== 'published') throw new HttpError(409, 'conflict', `"${r.name}" is ${r.status === 'draft' ? 'a draft' : 'inactive'}. Publish it first.`)
+  return { kind: r.kind, name: r.name, description: r.description, definition: r.definition, contains: containsOf(r) }
+}
+
+/** a package that arrived from somebody else becomes a template here. Nothing in it is trusted: its shape is checked now, its content when it is used (useOwn). */
+export async function takeOwnPackage(s: Services, ctx: Ctx, raw: unknown, origin: OwnOrigin): Promise<OwnTemplate> {
+  const u = me(ctx)
+  const damaged = invalid('This package is damaged or was not made by PA Studio.')
+  if (!isObj(raw) || !TRAVEL_KINDS.includes(raw.kind as OwnTemplateKind) || typeof raw.name !== 'string' || !isObj(raw.definition)) throw damaged
+  const def = raw.definition
+  if (def.format !== 'appbuilder/own-template' || def.formatVersion !== 1 || !Array.isArray(def.tables) || def.tables.length > 300 || !def.tables.every(isObj) || !isObj(def.item)) throw damaged
+  if (JSON.stringify(def).length > PACKAGE_JSON_MAX) throw damaged
+  const base = readName(raw.name.slice(0, NAME_MAX - 6))
+  const description = typeof raw.description === 'string' ? raw.description.slice(0, DESCRIPTION_MAX).trim() : ''
+  const taken = new Set((await db(s).query<{ name: string }>(`SELECT name FROM ${T('ab_user_templates')}`)).map((x) => x.name.toLowerCase()))
+  let name = base
+  for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${base} (${n})`
+  const id = s.uid('utpl')
+  await db(s).exec(
+    `INSERT INTO ${T('ab_user_templates')} (id, kind, name, description, status, source_id, definition, created_by, created_on, modified_by, modified_on, origin)
+     VALUES ($1, $2, $3, $4, 'published', NULL, $5::jsonb, $6, now(), $6, now(), $7::jsonb)`,
+    [id, raw.kind, name, description, JSON.stringify({ format: def.format, formatVersion: 1, tables: def.tables, item: def.item }), u.user.id, JSON.stringify(origin)],
+  )
+  await audit(s, ctx, 'template.own.take', { template: id, kind: raw.kind, name, from: origin.from, via: origin.via, ref: origin.ref })
+  return toOwn(await row(s, id))
 }
 
 /* ------------------------------------------------------------------ use */

@@ -163,7 +163,7 @@ describe.skipIf(!havePhp)('working together at the gateway (PHP): tasks, shared 
     expect(code(await k.say(a, conv, { kind: 'asset', package: pkg }))).toBe('400 bad_request')
     expect(k.events(b, 'asset')).toBe(1)
     expect((await k.read(b, conv))[0]).toMatchObject({ kind: 'asset', package: pkg })
-    expect((await k.send(b.pc, 'GET', `/v1/pf/packages/${pkg}`)).data).toEqual({ package: pkg, conversation: conv, seq: sent.data.seq, body })
+    expect((await k.send(b.pc, 'GET', `/v1/pf/packages/${pkg}`)).data).toEqual({ package: pkg, conversation: conv, seq: sent.data.seq, by: { handle: a.handle, name: expect.any(String) }, body })
     const out = await k.person()
     expect(code(await k.send(out.pc, 'GET', `/v1/pf/packages/${pkg}`))).toBe('404 not_found')
     expect(code(await k.send(out.pc, 'POST', `/v1/pf/conversations/${conv}/packages`, { body }))).toBe('404 not_found')

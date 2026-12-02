@@ -34,7 +34,7 @@ if (!defined('GW')) { http_response_code(404); exit; }
 const PX_PACKAGE_RE = '/^pkg_[0-9a-f]{24}$/';
 const PX_LISTING_RE = '/^lst_[0-9a-f]{24}$/';
 const PX_KINDS = ['text', 'task', 'asset'];
-const PX_ASSET_KINDS = ['app', 'table', 'flow', 'dashboard', 'print', 'whiteboard', 'note'];
+const PX_ASSET_KINDS = ['app', 'table', 'flow', 'dashboard', 'printTemplate', 'whiteboard', 'note'];
 const PX_STATUSES = ['open', 'done', 'declined', 'cancelled'];
 /** a package as text (base64url of the sealed or the packed bytes) */
 const PX_PACKAGE_MAX = 900000;
@@ -209,11 +209,11 @@ function px_route(GwDb $db, array $config, array $req, int $now, array $device, 
         $brake('px', 'rate_package');
         // a member of its conversation, and only what was shared since they joined
         $r = preg_match(PX_PACKAGE_RE, $mm[1]) ? $db->one(
-            'SELECT p.package_id, p.conv_id, p.seq, p.body FROM pf_packages p JOIN pf_conv_members k ON k.conv_id = p.conv_id AND k.account_id = ? WHERE p.package_id = ? AND p.used = 1 AND p.created_at >= k.joined_at',
+            'SELECT p.package_id, p.conv_id, p.seq, p.body, a.handle, a.name FROM pf_packages p JOIN pf_conv_members k ON k.conv_id = p.conv_id AND k.account_id = ? JOIN pf_accounts a ON a.account_id = p.account_id WHERE p.package_id = ? AND p.used = 1 AND p.created_at >= k.joined_at',
             [$me, $mm[1]]
         ) : null;
         if (!$r) throw new GwError(404, 'not_found', 'This asset is no longer shared with you.');
-        return [200, ['package' => $r['package_id'], 'conversation' => $r['conv_id'], 'seq' => (int) $r['seq'], 'body' => $r['body']]];
+        return [200, ['package' => $r['package_id'], 'conversation' => $r['conv_id'], 'seq' => (int) $r['seq'], 'by' => ['handle' => $r['handle'], 'name' => $r['name']], 'body' => $r['body']]];
     }
 
     /* ---- tasks ---- */

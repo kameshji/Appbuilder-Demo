@@ -43,9 +43,13 @@ const LOCKED = 'This conversation is locked on this computer. It opens when anot
 /** the key of an earlier epoch that the gateway did not have for this computer cannot come later (only the current one is handed on): not asked again for this long */
 const MISSING_RETRY_MS = 600_000
 
-/** what a message holds once it is opened */
-interface Content { t: string }
-export interface PlainMessage { seq: number; mine: boolean; /** the account that wrote it (a channel shows the name) */ sender: string; text: string | null; at: string; deleted: boolean; unreadable?: true }
+/** what a message holds once it is opened: its text, and for a task or an asset what the screens show of it (share.ts) */
+export interface TaskContent { title: string; details: string; due: string | null }
+export interface AssetContent { name: string; kind: string; description: string; contains: string[]; bytes: number; /** the package's key: never given to a screen */ key: string }
+export interface Content { t: string; task?: TaskContent; asset?: AssetContent }
+export interface PlainTask extends TaskContent { assignee: string; status: string }
+export type PlainAsset = Omit<AssetContent, 'key'> & { package: string }
+export interface PlainMessage { kind?: 'text' | 'task' | 'asset'; task?: PlainTask; asset?: PlainAsset; seq: number; mine: boolean; /** the account that wrote it (a channel shows the name) */ sender: string; text: string | null; at: string; deleted: boolean; unreadable?: true }
 
 interface KeysFile {
   v: 1
@@ -257,19 +261,42 @@ export async function prepareKeys(services: CoreServices, d: GatewayDevice, ids:
 /* ------------------------------------------------------------------ messages */
 
 /** `locked`: the epochs whose key was not to be had in this request, so a page of locked messages asks the gateway once */
-async function plain(services: CoreServices, d: GatewayDevice, id: string, me: string, m: SealedMessage, locked = new Set<number>()): Promise<PlainMessage> {
+export async function plain(services: CoreServices, d: GatewayDevice, id: string, me: string, m: SealedMessage, locked = new Set<number>()): Promise<PlainMessage> {
   const base = { seq: m.seq, mine: m.sender === me, sender: m.sender, at: m.at, deleted: m.deleted }
   if (m.deleted) return { ...base, text: null }
   if (locked.has(m.epoch)) return { ...base, text: null, unreadable: true }
   try {
     const k = await keyOf(services, d, id, { epoch: m.epoch })
     const c = openMessage<Content>(k.key, { conversation: id, sender: m.sender, epoch: m.epoch, clientId: m.clientId }, m.body)
-    return { ...base, text: typeof c?.t === 'string' ? c.t : '' }
+    const text = typeof c?.t === 'string' ? c.t : ''
+    // a task or an asset only when the gateway's own record says so too (nobody makes one up inside a sealed text)
+    if (m.kind === 'task' && m.task && c?.task) return { ...base, text, kind: 'task', task: { title: String(c.task.title ?? ''), details: String(c.task.details ?? ''), due: typeof c.task.due === 'string' ? c.task.due : null, assignee: m.task.assignee, status: m.task.status } }
+    if (m.kind === 'asset' && m.package && c?.asset) {
+      const a = c.asset
+      return { ...base, text, kind: 'asset', asset: { name: String(a.name ?? ''), kind: String(a.kind ?? ''), description: String(a.description ?? ''), contains: Array.isArray(a.contains) ? a.contains.map(String).slice(0, 20) : [], bytes: Number(a.bytes) || 0, package: m.package } }
+    }
+    return { ...base, text }
   } catch (e) {
     // locked here, or not what its sender sealed: shown as such, never guessed at
     if (e instanceof HttpError && e.status === 409) locked.add(m.epoch)
     return { ...base, text: null, unreadable: true }
   }
+}
+
+/** seals and sends one message; a key the gateway no longer takes is fetched (or made) again, once */
+export async function sendSealed(services: CoreServices, d: GatewayDevice, id: string, account: string, content: Content, extra: { kind?: 'task' | 'asset'; assignee?: string; package?: string } = {}, clientId = newClientId()): Promise<{ seq: number; at: string; clientId: string }> {
+  const send = async (fresh: boolean) => {
+    const k = await keyOf(services, d, id, { fresh })
+    return d.client.pfSend(id, { clientId, epoch: k.epoch, body: sealMessage(k.key, { conversation: id, sender: account, epoch: k.epoch, clientId }, content), ...extra })
+  }
+  const sent = await send(false).catch((e) => { if (e instanceof GatewayError && e.code === 'epoch_old') return send(true); throw e })
+  return { seq: sent.seq, at: sent.at, clientId }
+}
+
+/** the content of one sealed message, opened (share.ts: the key of a package is inside) */
+export async function openContent(services: CoreServices, d: GatewayDevice, id: string, m: SealedMessage): Promise<Content> {
+  const k = await keyOf(services, d, id, { epoch: m.epoch })
+  return openMessage<Content>(k.key, { conversation: id, sender: m.sender, epoch: m.epoch, clientId: m.clientId }, m.body)
 }
 
 export function conversationRoutes(router: Router, services: CoreServices): void {
@@ -346,14 +373,7 @@ export function conversationRoutes(router: Router, services: CoreServices): void
     if (text.length > MESSAGE_MAX) throw new HttpError(400, 'invalid', `A message is at most ${MESSAGE_MAX} characters.`, 'text')
     // the screen's own id for this message makes a second try harmless; without one it gets one here
     const clientId = typeof b.clientId === 'string' && /^[A-Za-z0-9_-]{16,40}$/.test(b.clientId) ? b.clientId : newClientId()
-    return asDevice(services, async (d) => {
-      const send = async (fresh: boolean) => {
-        const k = await keyOf(services, d, id, { fresh })
-        return d.client.pfSend(id, { clientId, epoch: k.epoch, body: sealMessage(k.key, { conversation: id, sender: account, epoch: k.epoch, clientId }, { t: text } satisfies Content) })
-      }
-      const sent = await send(false).catch((e) => { if (e instanceof GatewayError && e.code === 'epoch_old') return send(true); throw e })
-      return { seq: sent.seq, at: sent.at, clientId }
-    })
+    return asDevice(services, (d) => sendSealed(services, d, id, account, { t: text }, {}, clientId))
   }), opts)
 
   router.add('POST', '/personal/community/conversations/:id/read', guarded(async (ctx) => {
