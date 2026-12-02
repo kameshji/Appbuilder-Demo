@@ -97,6 +97,8 @@ export const CONSENT_VERSION = 1
 export const ACTIVATION_REQUIRED_CODE = 'activation_required'
 export const EDITION_REQUIRED_CODE = 'edition_required'
 export const CONSENT_REQUIRED_CODE = 'cloud_consent_required'
+export const COMMUNITY_REQUIRED_CODE = 'community_not_joined'
+export const COMMUNITY_CONSENT_VERSION = 1
 
 export const RESET_TRIES = 5
 export const RESET_WINDOW_MS = 15 * 60_000
@@ -161,8 +163,18 @@ export function readConsent(workspaceDir: string): Record<CloudFeature, ConsentR
   return out
 }
 
-function writeConsent(workspaceDir: string, consent: Record<CloudFeature, ConsentRecord | null>): void {
-  writeAtomic(path.join(workspaceDir, PERSONAL_FILE_NAME), JSON.stringify({ v: 1, consent }, null, 2) + '\n')
+/** consent for the community (the platform account at our server; every edition), kept in the same file */
+function readCommunity(workspaceDir: string): ConsentRecord | null {
+  try {
+    const o = (JSON.parse(fs.readFileSync(path.join(workspaceDir, PERSONAL_FILE_NAME), 'utf8')) as { community?: Record<string, unknown> | null }).community
+    return o && typeof o.at === 'string' && !Number.isNaN(Date.parse(o.at)) && typeof o.userId === 'string' && o.version === COMMUNITY_CONSENT_VERSION ? { at: o.at, userId: o.userId, version: COMMUNITY_CONSENT_VERSION } : null
+  } catch {
+    return null
+  }
+}
+
+function writeConsent(workspaceDir: string, consent: Record<CloudFeature, ConsentRecord | null>, community: ConsentRecord | null = readCommunity(workspaceDir)): void {
+  writeAtomic(path.join(workspaceDir, PERSONAL_FILE_NAME), JSON.stringify({ v: 1, consent, community }, null, 2) + '\n')
 }
 
 interface Activation { licenceId: string; installKey: string }
@@ -205,7 +217,7 @@ export function personalLicenceEnv(services: CoreServices, env: NodeJS.ProcessEn
 /* ------------------------------------------------------------------ the state of one server */
 
 interface Running {
-  env: NodeJS.ProcessEnv; workspaceDir: string; consent: Record<CloudFeature, ConsentRecord | null>; stamp: StampResult | null; licence?: Pick<StartLicenceOptions, 'clock' | 'transport'>
+  env: NodeJS.ProcessEnv; workspaceDir: string; consent: Record<CloudFeature, ConsentRecord | null>; community: ConsentRecord | null; stamp: StampResult | null; licence?: Pick<StartLicenceOptions, 'clock' | 'transport'>
   /** where a licence file chosen by the person is kept (the shell names one next to the user's data, so updates keep it) */
   licenceFile: string
   /** an activation (licence id and key, or a licence file) is running now */
@@ -232,7 +244,7 @@ export function startPersonal(services: CoreServices, o: StartPersonalOptions = 
   // is not a damaged licence; the activation screen asks for it.
   const named = env.APPBUILDER_PERSONAL_LICENCE_FILE?.trim() || null
   const stamp = named && fs.existsSync(named) ? readStamp(named, licenceKeys(env).keys) : null
-  running.set(services, { env, workspaceDir, consent: readConsent(workspaceDir), stamp, licence: o.licence, licenceFile: named ?? path.join(workspaceDir, STAMP_FILE_NAME) })
+  running.set(services, { env, workspaceDir, consent: readConsent(workspaceDir), community: readCommunity(workspaceDir), stamp, licence: o.licence, licenceFile: named ?? path.join(workspaceDir, STAMP_FILE_NAME) })
   // the Free edition's limits on tables and flows, enforced where they are stored (limits.ts)
   services.setCreationLimits(() => {
     const s = personalFor(services)
@@ -312,8 +324,9 @@ export function cloudRouteRefusal(services: object, feature: CloudFeature): Http
 }
 
 /**
- * The cloud endpoint's address for one feature. The ONLY place that reads APPBUILDER_CLOUD_URL: code that sends
- * anything to the cloud calls this first, so the Free edition and a missing consent stop it here.
+ * The cloud endpoint's address for one feature. APPBUILDER_CLOUD_URL is read in this file only (cloudUrl): code that
+ * sends anything to the cloud calls this first, so the Free edition and a missing consent stop it here. The community
+ * has its own gate, communityEndpoint.
  */
 export function cloudEndpoint(services: object, feature: CloudFeature): string {
   const refusal = cloudRouteRefusal(services, feature)
@@ -321,6 +334,42 @@ export function cloudEndpoint(services: object, feature: CloudFeature): string {
   const url = cloudUrl(running.get(services)?.env ?? {})
   if (!url) throw new HttpError(503, 'cloud_not_configured', 'The cloud endpoint is not set up in this build.')
   return url
+}
+
+/* ------------------------------------------------------------------ the community (the platform account) */
+
+/** the person's consent for the community, or null (never asked, or withdrawn) */
+export function communityConsent(services: object): ConsentRecord | null {
+  return running.get(services)?.community ?? null
+}
+
+/** records (a user id) or withdraws (null) the consent for the community; nothing happens outside Personal */
+export function setCommunityConsent(services: object, userId: string | null): void {
+  const r = running.get(services)
+  if (!r) return
+  writeConsent(r.workspaceDir, readConsent(r.workspaceDir), userId ? { at: new Date().toISOString(), userId, version: COMMUNITY_CONSENT_VERSION } : null)
+  r.community = readCommunity(r.workspaceDir)
+}
+
+/**
+ * The address for the community: every edition, the Free one too, but only when the product is activated and the
+ * person has joined (their consent is recorded). What goes there is the account, never the workspace: tables, files
+ * and notes stay on the device (docs/plan/personal-community-spec.md, section 2). Like cloudEndpoint, this is a gate:
+ * code that talks to the platform gets the address here and nowhere else.
+ */
+export function communityEndpoint(services: object): string {
+  const state = personalFor(services)
+  if (!state.personal) throw new HttpError(404, 'not-found', 'Unknown API route.')
+  if (!state.activated) throw new HttpError(403, ACTIVATION_REQUIRED_CODE, 'PA Studio is not activated yet. Enter your licence to start.')
+  if (!communityConsent(services)) throw new HttpError(403, COMMUNITY_REQUIRED_CODE, 'The community is off until you join it.')
+  const url = cloudUrl(running.get(services)?.env ?? {})
+  if (!url) throw new HttpError(503, 'cloud_not_configured', 'The cloud endpoint is not set up in this build.')
+  return url
+}
+
+/** is there an address at all (the page says "not available in this build" otherwise) */
+export function communityAvailable(services: object): boolean {
+  return !!cloudUrl(running.get(services)?.env ?? {})
 }
 
 function cloudUrl(env: NodeJS.ProcessEnv): string | null {

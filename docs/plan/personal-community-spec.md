@@ -1,6 +1,6 @@
 # PA Studio: Community, Circles and chat (plan, revision 2, 2 Dec 2026)
 
-Status: plan only, nothing built. Branch `claude/personal-edition-1f0fd5`. Builds on `personal-spec.md`,
+Status (2 Dec 2026): C0 and C1 are built; C2 to C7 are planned. Branch `claude/personal-edition-1f0fd5`. Builds on `personal-spec.md`,
 `personal-gateway-spec.md` (the PHP gateway) and `personal-one-person-audit.md` (multi-person UI shown today).
 
 Revision 2 (owner, 2 Dec 2026): everything stays on the PHP hosting; a pending flag per profile; an open conversation
@@ -244,3 +244,29 @@ Whether the shared host accepts one request a second from every open conversatio
 per account). The pulse and the conversation read are each one indexed query to keep them as light as PHP allows, but
 the limit must be **measured on the host before C3 ships**; if it is too low, the rate becomes 2 or 3 seconds, which
 is a setting, not a redesign. Storage for photos and packages on the host: a limit per account until measured.
+
+## 16. What is built
+
+**C0 (2 Dec 2026).** `server/core/personal/one-person.ts`: one gate in the router refuses every write for several people
+(test over the whole route table). Screens: one flag, `useOnePerson()` (`src/portal/personal/onePerson.ts`). The admin
+console is gone in PA Studio: Backups, Email, Jobs, Automation runs, Event runs, Logs and Usage are sections of
+Settings. No built-in templates. A forgotten password is reset with the licence the copy runs on, only on the computer
+itself (`POST /personal/reset-password`).
+
+**C1 (2 Dec 2026).**
+- Gateway: `gateway/site/app/platform.php` (calls under `/v1/pf/`), tables `pf_accounts`, `pf_seen`, `pf_events`,
+  `pf_audit`. The account belongs to the licence (one licence, one person, one account), so `gw_devices` needed no
+  new column: a device of the licence is a device of the account. The Free edition registers its computer and gets an
+  account, and still no cloud feature. Settings: `ticket_secret` (required for tickets), `platform_plans`,
+  `ticket_ttl_ms` (10 minutes), `rate_ticket` (90 reads a minute per device), `pf_event_keep_ms` (90 days).
+- A read with a ticket costs: one HMAC, one small write to the brake (`gw_rate`, a fixed row per device) and one
+  indexed read. No nonce row, no log row. The brake is the one write left; it is what stops a device that asks too fast.
+- Computer: `server/core/community/index.ts`, routes under `/personal/community`. The gate is `communityEndpoint()`
+  (`personal/edition.ts`): every edition, after the person joined. One device key for cloud sync and the community
+  (`gatewayDevice()` in `cloud/index.ts`). Timer: the pulse every 30 seconds while joined.
+- Screen: Community (`src/portal/personal/CommunityPage.tsx`): join, the account, notices, leave.
+- Tests: `server/core/cloud/platform.php.test.ts` (10), `server/core/community/community.integration.test.ts` (9).
+
+**Not done in C1:** the host is not updated (the owner deploys; `ticket_secret` must be set in the host's
+`config.php`); the phone has no community screens (C7); the consent text is a draft for the lawyer (C9); the 30 second
+pulse of the computer becomes 15 seconds in the foreground when conversations arrive (C3).

@@ -14,11 +14,12 @@ import { broughtItems, canCopy, clipCountText, clipDataAddress, sizeText } from 
 const keys = (e: 'free' | 'hero' | 'superhero') => personalNav(e).flatMap((g) => g.items.map((i) => i.key))
 
 describe('Appbuilder Personal navigation', () => {
-  it('is one list for one person: work, build, this device, help', () => {
-    expect(personalNav('free').map((g) => g.key)).toEqual(['work', 'build', 'device', 'help'])
+  it('is one list for one person: work, build, people (the community), this device, help', () => {
+    expect(personalNav('free').map((g) => g.key)).toEqual(['work', 'build', 'people', 'device', 'help'])
     expect(keys('free')).toEqual([
       'home', 'tasks', 'notes', 'whiteboards', 'clipboard', 'browser', 'assistant',
       'apps', 'tables', 'datamodel', 'flows', 'connections', 'dashboards', 'printtemplates', 'templates', 'marketplace',
+      'community',
       'phonesync', 'backups',
       'help',
     ])

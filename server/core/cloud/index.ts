@@ -199,7 +199,7 @@ async function answerFor(services: CoreServices, key: DeviceKey) {
   }
 }
 
-const asHttp = (e: unknown): never => {
+export const asHttp = (e: unknown): never => {
   if (e instanceof HttpError) throw e
   if (e instanceof GatewayError) throw new HttpError(e.status === 0 ? 503 : 502, 'cloud_unavailable', e.status === 0 ? 'The cloud could not be reached. Try again when this computer is online.' : `The cloud refused: ${e.message}`)
   throw e
@@ -209,8 +209,37 @@ const asHttp = (e: unknown): never => {
  * The gateway client of this computer, registered. Throws the gate's refusal (edition, consent, no address) before
  * anything is sent.
  */
-async function registered(services: CoreServices): Promise<{ client: GatewayClient; key: DeviceKey; endpoint: string }> {
-  const endpoint = cloudEndpoint(services, 'sync')
+function registered(services: CoreServices): Promise<GatewayDevice> {
+  return gatewayDevice(services, cloudEndpoint(services, 'sync'))
+}
+
+export interface GatewayDevice { client: GatewayClient; key: DeviceKey; endpoint: string }
+const registering = new WeakMap<object, Promise<GatewayDevice>>()
+/**
+ * This computer as a device of the gateway at `endpoint`: ONE key for everything it does there (cloud sync, the
+ * community). The caller got the address from its own gate (cloudEndpoint, communityEndpoint).
+ */
+export async function gatewayDevice(services: CoreServices, endpoint: string): Promise<GatewayDevice> {
+  // two callers at the first use make one registration, not two keys
+  while (registering.has(services)) await registering.get(services)!.catch(() => {})
+  const run = registerDevice(services, endpoint)
+  registering.set(services, run)
+  try {
+    return await run
+  } finally {
+    registering.delete(services)
+  }
+}
+
+/** the gateway no longer knows this computer (its row was cleaned up): the next gatewayDevice() registers again */
+export function forgetGatewayRegistration(services: CoreServices): void {
+  const s = stateOf(services)
+  if (!s.file.registered) return
+  s.file.registered = null
+  save(s)
+}
+
+async function registerDevice(services: CoreServices, endpoint: string): Promise<GatewayDevice> {
   const s = stateOf(services)
   const licenceId = personalFor(services).licenceId ?? ''
   let key = deviceKeyOf(services, s)
@@ -231,12 +260,12 @@ async function registered(services: CoreServices): Promise<{ client: GatewayClie
   s.file.registered = { endpoint, licenceId }
   s.file.deleteAt = null
   save(s)
-  log('info', 'PA Studio: this computer is registered for cloud sync')
+  log('info', 'PA Studio: this computer is registered at the cloud')
   return { client, key, endpoint }
 }
 
 /** runs a gateway call; when the gateway wants a newer licence answer, hands one in and tries once more */
-async function withLicence<T>(services: CoreServices, r: { client: GatewayClient; key: DeviceKey }, fn: () => Promise<T>): Promise<T> {
+export async function withLicence<T>(services: CoreServices, r: { client: GatewayClient; key: DeviceKey }, fn: () => Promise<T>): Promise<T> {
   try {
     return await fn()
   } catch (e) {

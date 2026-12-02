@@ -52,6 +52,7 @@ import { clipboardRoutes } from './clipboard/index.ts'
 import { assistantRoutes } from './assistant/index.ts'
 import { deviceRoutes, withDevices } from './devices/index.ts'
 import { cloudSyncRoutes } from './cloud/index.ts'
+import { communityRoutes } from './community/index.ts'
 import { personalUpdateRoutes } from './personal/updates.ts'
 import { contactRoutes } from './personal/contact.ts'
 
@@ -176,6 +177,8 @@ export async function createApp(opts: CreateAppOptions = {}): Promise<AppServer>
   deviceRoutes(router, services)
   // Appbuilder Personal, cloud sync: the computer's side of the gateway's mailbox (behind the cloud gate; 404 outside Personal)
   cloudSyncRoutes(router, services)
+  // Appbuilder Personal, the community: the person's platform account and the pending flag (404 outside Personal)
+  communityRoutes(router, services)
   personalUpdateRoutes(router, services)
   contactRoutes(router, services)
   if (opts.boot !== false) {

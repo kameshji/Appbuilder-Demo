@@ -16,11 +16,14 @@ import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { ConfirmDialog, Empty, Field, Panel, errMsg, fmtDate, fmtRelative, useToast } from './kit'
 import { useCaps } from './security'
+import { useOnePerson } from './personal/onePerson'
 
 type Title = (title: string, subtitle?: ReactNode, actions?: ReactNode) => ReactNode
 
 export function FlowsAdminSection({ title }: { title: Title }) {
   const caps = useCaps()
+  /** PA Studio (one person): "automations", and nothing about environments, owners or approvals */
+  const onePerson = useOnePerson()
   const env = usePlatform((s) => s.environments.find((e) => e.id === s.environmentId)?.name)
   const { toast, fail } = useToast()
   const [items, setItems] = useState<FlowListItem[] | null>(null)
@@ -43,12 +46,12 @@ export function FlowsAdminSection({ title }: { title: Title }) {
     try {
       const s = await flowsApi.setPaused(paused)
       setSettings(s)
-      toast(paused ? 'All flows of this environment are paused.' : 'Flows run again.', 'success')
+      toast(paused ? (onePerson ? 'All automations are paused.' : 'All flows of this environment are paused.') : onePerson ? 'Automations run again.' : 'Flows run again.', 'success')
     } catch (e) { fail(e) }
   }
   return (
     <div data-testid="admin-flows">
-      {title('Flows', <>Automations of {env ? <b>{env}</b> : 'this environment'}: the kill switch, the run rate limit and the state of every flow. Makers build and edit flows on the Flows page.</>,
+      {title(onePerson ? 'Automation runs' : 'Flows', onePerson ? 'The kill switch, the run rate limit and the state of every automation. You build and edit automations on the Automations page.' : <>Automations of {env ? <b>{env}</b> : 'this environment'}: the kill switch, the run rate limit and the state of every flow. Makers build and edit flows on the Flows page.</>,
         <Button variant="outline" size="sm" onClick={load}><RefreshCw /> Refresh</Button>)}
       {error && <p className="mb-3 text-sm text-destructive">{error}</p>}
       {settings && (
@@ -59,18 +62,22 @@ export function FlowsAdminSection({ title }: { title: Title }) {
                 Kill switch: {settings.paused ? <Badge variant="destructive" data-testid="kill-switch-state">paused</Badge> : <Badge variant="secondary" data-testid="kill-switch-state">running</Badge>}
               </div>
               <p className="mt-1 text-xs text-muted-foreground">
-                {settings.paused
+                {onePerson
+                  ? settings.paused
+                    ? <>No automation starts a step{settings.pausedOn ? <> since {fmtDate(settings.pausedOn)}</> : null}. Triggers still record their runs; they continue when automations are resumed. Use it when an automation misbehaves and you do not know which one yet.</>
+                    : <>Pausing stops every automation between steps (runs are kept and continue when resumed). To stop one automation, turn it off in the list below.</>
+                  : settings.paused
                   ? <>No flow of this environment starts a step{settings.pausedOn ? <> since {fmtDate(settings.pausedOn)}</> : null}. Triggers still record their runs; they continue when flows are resumed. Use it when a flow misbehaves and you do not know which one yet.</>
                   : <>Pausing stops every flow of this environment between steps (runs are kept and continue when resumed). To stop one flow, turn it off in the list below.</>}
               </p>
             </div>
             {caps.isAdmin && (settings.paused
-              ? <Button size="sm" data-testid="admin-resume-flows" onClick={() => setPaused(false)}><Play className="size-4" />Resume all flows</Button>
-              : <Button size="sm" variant="destructive" data-testid="admin-pause-flows" onClick={() => setAsking(true)}><Pause className="size-4" />Pause all flows</Button>)}
+              ? <Button size="sm" data-testid="admin-resume-flows" onClick={() => setPaused(false)}><Play className="size-4" />{onePerson ? 'Resume all automations' : 'Resume all flows'}</Button>
+              : <Button size="sm" variant="destructive" data-testid="admin-pause-flows" onClick={() => setAsking(true)}><Pause className="size-4" />{onePerson ? 'Pause all automations' : 'Pause all flows'}</Button>)}
           </div>
           {caps.isAdmin && (
             <div className="mt-3 flex items-end gap-2">
-              <Field label="Runs started per minute in this environment (at most)" hint="Above it, runs start a minute later; nothing is dropped.">
+              <Field label={onePerson ? 'Runs started per minute (at most)' : 'Runs started per minute in this environment (at most)'} hint="Above it, runs start a minute later; nothing is dropped.">
                 <Input className="w-32" inputMode="numeric" value={rate} onChange={(e) => setRate(e.target.value)} data-testid="admin-flows-rate" />
               </Field>
               <Button size="sm" variant="outline" disabled={rate === String(settings.environmentRunsPerMinute)} onClick={async () => {
@@ -85,19 +92,19 @@ export function FlowsAdminSection({ title }: { title: Title }) {
           )}
         </Panel>
       )}
-      {failing.length > 0 && <p className="mb-2 text-sm text-destructive" data-testid="admin-flows-failing">{failing.length} flow{failing.length === 1 ? '' : 's'} failed in the last 7 days. Failing flows are never switched off by themselves: their owners and you get a notification and a daily digest.</p>}
-      {items && !items.length && <Empty icon={Workflow} title="No flows yet" description="Makers create flows on the Flows page." />}
+      {failing.length > 0 && <p className="mb-2 text-sm text-destructive" data-testid="admin-flows-failing">{onePerson ? `${failing.length} automation${failing.length === 1 ? '' : 's'} failed in the last 7 days. Failing automations are never switched off by themselves: you get a notification and a daily digest.` : <>{failing.length} flow{failing.length === 1 ? '' : 's'} failed in the last 7 days. Failing flows are never switched off by themselves: their owners and you get a notification and a daily digest.</>}</p>}
+      {items && !items.length && <Empty icon={Workflow} title={onePerson ? 'No automations yet' : 'No flows yet'} description={onePerson ? 'You create automations on the Automations page.' : 'Makers create flows on the Flows page.'} />}
       {items && items.length > 0 && (
         <Panel className="overflow-x-auto">
           <table className="w-full text-sm" data-testid="admin-flows-table">
             <thead className="border-b border-border text-left text-xs text-muted-foreground">
-              <tr><th className="p-2">Flow</th><th className="p-2">Owner</th><th className="p-2">State</th><th className="p-2">Last run</th><th className="p-2">7 days</th><th className="p-2">On</th></tr>
+              <tr><th className="p-2">{onePerson ? 'Automation' : 'Flow'}</th>{!onePerson && <th className="p-2">Owner</th>}<th className="p-2">State</th><th className="p-2">Last run</th><th className="p-2">7 days</th><th className="p-2">On</th></tr>
             </thead>
             <tbody>
               {items.map((f) => (
                 <tr key={f.id} className="border-b border-border last:border-0" data-testid={`admin-flow-${f.name}`}>
-                  <td className="p-2"><button type="button" className="font-medium text-primary hover:underline" onClick={() => go({ page: 'flow', id: f.id })}>{f.name}</button><div className="text-xs text-muted-foreground">{f.trigger?.type ?? ''}{typeof f.runAs === 'object' ? ' · runs as a service account' : ''}</div></td>
-                  <td className="p-2 text-xs">{f.ownerName ?? f.ownerId}</td>
+                  <td className="p-2"><button type="button" className="font-medium text-primary hover:underline" onClick={() => go({ page: 'flow', id: f.id })}>{f.name}</button><div className="text-xs text-muted-foreground">{f.trigger?.type ?? ''}{!onePerson && typeof f.runAs === 'object' ? ' · runs as a service account' : ''}</div></td>
+                  {!onePerson && <td className="p-2 text-xs">{f.ownerName ?? f.ownerId}</td>}
                   <td className="p-2">{f.suspended ? <Badge variant="destructive" title={f.suspended}>suspended</Badge> : settings?.paused && f.enabled ? <Badge variant="outline">paused (kill switch)</Badge> : f.enabled ? <Badge>on</Badge> : <Badge variant="outline">off</Badge>}{f.suspended && <div className="mt-0.5 max-w-xs text-xs text-muted-foreground">{f.suspended}</div>}</td>
                   <td className="p-2 text-xs">{f.health.lastRunOn ? <>{fmtRelative(f.health.lastRunOn)} · {f.health.lastStatus}</> : '-'}</td>
                   <td className="p-2 text-xs">{f.health.runs7d} runs{f.health.failed7d ? <span className="text-destructive"> · {f.health.failed7d} failed</span> : ''}{f.health.successRate !== null ? ` · ${Math.round(f.health.successRate * 100)}% ok` : ''}</td>
@@ -108,8 +115,8 @@ export function FlowsAdminSection({ title }: { title: Title }) {
           </table>
         </Panel>
       )}
-      <ConfirmDialog open={asking} onOpenChange={setAsking} title="Pause all flows?" confirmLabel="Pause all flows"
-        description={<>Every flow of {env ? <b>{env}</b> : 'this environment'} stops between steps until you resume them. Triggers keep recording runs; nothing is lost. Approvals already sent can still be answered; their flows continue after the resume.</>}
+      <ConfirmDialog open={asking} onOpenChange={setAsking} title={onePerson ? 'Pause all automations?' : 'Pause all flows?'} confirmLabel={onePerson ? 'Pause all automations' : 'Pause all flows'}
+        description={onePerson ? 'Every automation stops between steps until you resume them. Triggers keep recording runs; nothing is lost.' : <>Every flow of {env ? <b>{env}</b> : 'this environment'} stops between steps until you resume them. Triggers keep recording runs; nothing is lost. Approvals already sent can still be answered; their flows continue after the resume.</>}
         onConfirm={() => setPaused(true)} />
     </div>
   )

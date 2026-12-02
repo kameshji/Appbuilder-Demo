@@ -19,8 +19,9 @@ import { useOnePerson } from './personal/onePerson'
 const ONE_PERSON_HIDDEN = ['approval', 'mention', 'chat']
 const ONE_PERSON_TEXT: Record<string, { label?: string; description: string }> = {
   system: { label: 'From PA Studio', description: 'Notices from PA Studio itself.' },
+  flow: { label: 'From automations', description: 'Sent by automations.' },
   task: { description: 'Reminders for your own tasks.' },
-  health: { label: 'Health of this computer', description: 'The daily health summary and alerts (a failed backup, failing automations), when turned on in Server logs.' },
+  health: { label: 'Health of this computer', description: 'The daily health summary and alerts (a failed backup, failing automations), when turned on in Settings > Logs.' },
 }
 
 const sel = 'h-8 rounded-md border border-input bg-background px-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/30'
@@ -51,7 +52,7 @@ export function NotificationChannels() {
     <div className="grid gap-4" data-testid="notification-channels">
       {!ch.emailAvailable && <p className="rounded-md bg-amber-500/10 px-3 py-2 text-xs">{onePerson ? 'PA Studio cannot send email yet. Your email choices are kept for then.' : <>Email is not set up on this server: an install administrator sets up the mail relay in Admin console &gt; Email. Your email choices are kept for then.</>}</p>}
       <table className="w-full text-sm">
-        <thead><tr className="border-b border-border text-left text-xs text-muted-foreground"><th className="py-2">Kind</th><th className="py-2">In the app</th><th className="py-2">Email ({ch.email})</th><th className="py-2"><span className="inline-flex items-center gap-1"><MessageCircle className="size-3" /> WhatsApp</span></th></tr></thead>
+        <thead><tr className="border-b border-border text-left text-xs text-muted-foreground"><th className="py-2">Kind</th><th className="py-2">In the app</th><th className="py-2">Email ({ch.email})</th>{!onePerson && <th className="py-2"><span className="inline-flex items-center gap-1"><MessageCircle className="size-3" /> WhatsApp</span></th>}</tr></thead>
         <tbody>
           {kinds.map((k) => (
             <tr key={k.kind} className="border-b border-border/60" data-testid={`channel-${k.kind}`}>
@@ -70,12 +71,12 @@ export function NotificationChannels() {
                   </select>
                 )}
               </td>
-              <td className="py-2"><WhatsappCell kind={k.kind} label={k.label} me={wa.me} onChange={wa.set} /></td>
+              {!onePerson && <td className="py-2"><WhatsappCell kind={k.kind} label={k.label} me={wa.me} onChange={wa.set} /></td>}
             </tr>
           ))}
         </tbody>
       </table>
-      <WhatsappConsent me={wa.me} onChange={wa.set} />
+      {!onePerson && <WhatsappConsent me={wa.me} onChange={wa.set} />}
       <div className="grid gap-3 sm:grid-cols-3">
         <label className="grid gap-1 text-xs font-medium">Digest
           <div className="flex gap-2">

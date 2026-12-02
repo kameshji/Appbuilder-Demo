@@ -35,7 +35,7 @@ export type ApiErrorCode =
   | 'cloud_unavailable'
   /** Appbuilder Personal: 403 the product is not activated yet (nothing but activation works); 403 the licence's limit
    *  on what can be created (tables, flows) is reached */
-  | 'activation_required' | 'limit_reached' | 'one_person'
+  | 'activation_required' | 'limit_reached' | 'one_person' | 'community_not_joined'
 
 /** Throw from anywhere in a request; the router turns it into { error: { code, message, field? } }. */
 export class HttpError extends Error {

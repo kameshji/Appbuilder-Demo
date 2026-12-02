@@ -30,6 +30,11 @@ export interface MailProgress { lastSeq: number; ackedSeq: number; droppedUpTo: 
 export interface MailPiece { from: string; seq: number; body: string; at: string }
 export interface MailWaiting { mail: MailPiece[]; more: boolean; dropped: { from: string; upTo: number }[] }
 
+/** the platform account (gateway/site/app/platform.php) */
+export interface PlatformAccount { id: string; handle: string; name: string; headline: string; status: string; createdAt: string; lastEvent: number; seen: number; pending: boolean }
+export interface PlatformEvent { seq: number; kind: string; ref: string; at: string }
+export interface PlatformPulse { pending: boolean; lastEvent: number; seen: number }
+
 export interface GatewayClientOptions {
   /** the gateway's address (https, no trailing slash), from cloudEndpoint() */
   endpoint: string
@@ -70,7 +75,39 @@ export function gatewayClient(o: GatewayClientOptions) {
     return { status: res.status, data: data as T }
   }
 
+  /** a read with a ticket: no signature (the ticket says which device and account, and only reads) */
+  async function read<T>(ticket: string, uri: string): Promise<T> {
+    let res: Response
+    try {
+      res = await doFetch(o.endpoint + uri, { method: 'GET', headers: { 'X-Ab-Ticket': ticket }, signal: AbortSignal.timeout(o.timeoutMs ?? 15_000), redirect: 'error' })
+    } catch {
+      throw new GatewayError(0, 'unreachable', 'The cloud could not be reached.')
+    }
+    let data: any = null
+    try {
+      data = JSON.parse(await res.text())
+    } catch {
+      data = null
+    }
+    if (!res.ok) throw new GatewayError(res.status, typeof data?.error?.code === 'string' ? data.error.code : 'unexpected', typeof data?.error?.message === 'string' ? data.error.message : `The cloud answered ${res.status}.`, data)
+    if (data === null || typeof data !== 'object') throw new GatewayError(res.status, 'unexpected', 'The cloud gave an answer that is not understood.')
+    return data as T
+  }
+
   return {
+    /* the platform account of this licence (platform.php) */
+    /** null: the licence has no account yet */
+    pfAccount: async () => { const r = await call<{ account?: PlatformAccount }>('GET', '/v1/pf/account', undefined, [404]); return r.status === 404 ? null : r.data.account! },
+    pfCreate: async (a: { handle: string; name: string; headline: string }) => (await call<{ account: PlatformAccount }>('POST', '/v1/pf/account', a)).data.account,
+    pfProfile: async (a: { name?: string; headline?: string }) => (await call<{ account: PlatformAccount }>('POST', '/v1/pf/profile', a)).data.account,
+    pfDelete: async () => { await call('DELETE', '/v1/pf/account', undefined, [404]) },
+    /** a ticket for pfPulse and pfEvents: short, this device only, reads only */
+    pfTicket: async () => (await call<{ ticket: string; expiresAt: string; ttlMs: number }>('POST', '/v1/pf/ticket', {})).data,
+    pfSeen: async (upTo: number) => (await call<PlatformPulse>('POST', '/v1/pf/events/seen', { upTo })).data,
+    /** the pending flag: the one question an idle device asks */
+    pfPulse: (ticket: string) => read<PlatformPulse>(ticket, '/v1/pf/pulse'),
+    pfEvents: (ticket: string, after: number) => read<{ events: PlatformEvent[]; more: boolean; lastEvent: number }>(ticket, `/v1/pf/events?after=${after}`),
+
     /** the computer's first call; the answer must come from a licence check made with bindingNonce(key.publicKey) */
     register: async (answer: SignedAnswer, name: string) => (await call<{ deviceId: string; licence: GatewayLicence; limits: GatewayLimits }>('POST', '/v1/register', { answer, publicKey: o.key.publicKey, name })).data,
     /** hand in a newer licence answer (also one that says the licence ended) */

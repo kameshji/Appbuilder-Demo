@@ -1,13 +1,14 @@
 /**
  * Appbuilder Personal: the one-person navigation (docs/plan/personal-spec.md). One list for one person: no Dev mode /
- * User mode switch, no roles, organisation, chat, approvals or environments. The pages are the suite's own pages; the
+ * User mode switch, no roles, organisation, chat, approvals or environments. Other people are met in the Community
+ * (the platform account, CommunityPage.tsx), not inside the install. The pages are the suite's own pages; the
  * planned ones are placeholder pages of the module registry (modules.ts, product 'personal').
  *
  * Presentation only: what a person may do is decided on the server (the edition gate: server/core/personal/edition.ts).
  */
 import {
   Archive, Bot, Cable, CheckSquare, ClipboardList, Cloud, Globe, Home, LayoutDashboard, LayoutGrid, LayoutTemplate, Network, PenLine, Printer,
-  LifeBuoy, Smartphone, Store, StickyNote, Table2, Workflow, type LucideIcon,
+  LifeBuoy, Smartphone, Store, StickyNote, Table2, UsersRound, Workflow, type LucideIcon,
 } from 'lucide-react'
 import type { Route } from '@/router'
 import { moduleByKey } from '../modules'
@@ -56,6 +57,11 @@ const GROUPS: PersonalNavGroup[] = [
       { key: 'printtemplates', label: 'Print templates', icon: Printer, route: { page: 'printtemplates' }, active: 'printtemplates' },
       { key: 'templates', label: 'Templates', icon: LayoutTemplate, route: { page: 'templates' }, active: 'templates' },
       { key: 'marketplace', label: 'Marketplace', icon: Store, route: { page: 'marketplace' }, active: 'marketplace' },
+    ],
+  },
+  {
+    key: 'people', label: 'People', items: [
+      { key: 'community', label: 'Community', icon: UsersRound, route: { page: 'u', id: 'community' }, active: 'community' },
     ],
   },
   {

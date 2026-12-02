@@ -16,6 +16,7 @@ import { ConfirmDialog, Empty, Field, Panel, Segmented, errMsg, fmtDate, fmtRela
 import { useCaps } from './security'
 import { getJson } from './serverApi'
 import { PasswordInput } from './PasswordFields'
+import { useOnePerson } from './personal/onePerson'
 import { SignInTable, isCancelled, useReauth } from './Identity'
 import {
   createApiKey, createServiceAccount, deleteServiceAccount, emailLog, getEmailSettings, getPolicy, removeEmailSettings, revokeApiKey, saveEmailSettings,
@@ -166,6 +167,8 @@ export function EmailSection({ title }: { title: TitleFn }) {
   const server = usePlatform((s) => s.mode) === 'server'
   const me = usePlatform((s) => s.session?.user.email ?? '')
   const caps = useCaps()
+  /** PA Studio (one person): what outgoing email is used for there, and nothing about other people */
+  const onePerson = useOnePerson()
   const { toast, fail } = useToast()
   const [cur, setCur] = useState<SmtpSettings | null | undefined>(undefined)
   const [f, setF] = useState<SmtpSettings>(EMPTY_SMTP)
@@ -197,7 +200,7 @@ export function EmailSection({ title }: { title: TitleFn }) {
   }, [server, caps.isInstallAdmin])
   useEffect(() => { setTestTo(me) }, [me])
   if (!server) return <ServerOnly what="Email" />
-  if (!caps.isInstallAdmin) return <Empty icon={KeyRound} title="Install administrators only" description="The SMTP relay is set up for the whole install by an install administrator." />
+  if (!caps.isInstallAdmin) return <Empty icon={KeyRound} title={onePerson ? 'Email is not set up here' : 'Install administrators only'} description={onePerson ? 'Open PA Studio on your computer to set up outgoing email.' : 'The SMTP relay is set up for the whole install by an install administrator.'} />
   if (cur === undefined) return <Spinner />
   const set = (p: Partial<SmtpSettings>) => setF({ ...f, ...p })
   const save = async () => {
@@ -233,9 +236,9 @@ export function EmailSection({ title }: { title: TitleFn }) {
   }
   return (
     <div data-testid="admin-email">
-      {title('Email', 'The SMTP relay Appbuilder sends system email through: password resets, invitations, sign-in codes and new-device notices (and, from P1, notifications).',
+      {title('Email', onePerson ? 'The SMTP relay PA Studio sends email through: e-mail steps of automations, dashboard snapshots by e-mail, notifications by e-mail, and confirming a new sign-in e-mail.' : 'The SMTP relay Appbuilder sends system email through: password resets, invitations, sign-in codes and new-device notices (and, from P1, notifications).',
         <Badge variant={cur ? 'secondary' : 'outline'} data-testid="email-state">{cur ? 'Set up' : 'Not set up'}</Badge>)}
-      {!cur && <p className="mb-4 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm">Without email: people who forget their password need a one-time reset code from an administrator (Users), new people get a temporary password instead of an invitation, and email codes and new-device notices are off.</p>}
+      {!cur && <p className="mb-4 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm">{onePerson ? 'Without email: e-mail steps of automations, dashboard snapshots by e-mail and notifications by e-mail are not sent, and a new sign-in e-mail cannot be confirmed.' : 'Without email: people who forget their password need a one-time reset code from an administrator (Users), new people get a temporary password instead of an invitation, and email codes and new-device notices are off.'}</p>}
       <Section title="Relay" testId="email-relay">
         <div className="grid grid-cols-[1fr_110px] gap-3">
           <Field label="SMTP host" htmlFor="smtp-host"><Input id="smtp-host" value={f.host} onChange={(e) => set({ host: e.target.value })} placeholder="smtp.example.com" data-testid="smtp-host" /></Field>
@@ -272,7 +275,7 @@ export function EmailSection({ title }: { title: TitleFn }) {
                 <Field label="Token address (optional)" htmlFor="smtp-oauth-url" hint="Empty: the provider's default."><Input id="smtp-oauth-url" value={o.tokenUrl} onChange={(e) => setO({ tokenUrl: e.target.value })} placeholder={o.provider === 'google' ? 'https://oauth2.googleapis.com/token' : o.provider === 'microsoft' ? 'https://login.microsoftonline.com/<tenant>/oauth2/v2.0/token' : 'https://...'} /></Field>
                 <Field label="Scope (optional)" htmlFor="smtp-oauth-scope" hint="Empty: the provider's default."><Input id="smtp-oauth-scope" value={o.scope} onChange={(e) => setO({ scope: e.target.value })} placeholder={o.provider === 'google' ? 'https://mail.google.com/' : o.grant === 'client_credentials' ? 'https://outlook.office365.com/.default' : 'https://outlook.office.com/SMTP.Send offline_access'} /></Field>
               </div>
-              <p className="text-xs text-muted-foreground">The token is fetched by the server through the outbound network policy and kept in memory until it expires. See the admin guide, installation, "Email with Microsoft 365 or Google Workspace".</p>
+              <p className="text-xs text-muted-foreground">The token is fetched by the server through the outbound network policy and kept in memory until it expires.{!onePerson && ' See the admin guide, installation, "Email with Microsoft 365 or Google Workspace".'}</p>
             </div>
           )
         })()}
@@ -285,7 +288,7 @@ export function EmailSection({ title }: { title: TitleFn }) {
           <Field label="Reply-to (optional)" htmlFor="smtp-reply"><Input id="smtp-reply" type="email" value={f.replyTo} onChange={(e) => set({ replyTo: e.target.value })} /></Field>
           <Field label="Install name (in every email)" htmlFor="smtp-install"><Input id="smtp-install" value={f.installName} onChange={(e) => set({ installName: e.target.value })} data-testid="smtp-install-name" /></Field>
         </div>
-        <Field label="Public address" htmlFor="smtp-url" hint={lockedUrl ? 'Set by the operator of this server (APPBUILDER_PUBLIC_URL): every link the install sends starts with it, and it cannot be changed here.' : 'Where people open Appbuilder; links in emails start with it.'}>
+        <Field label="Public address" htmlFor="smtp-url" hint={lockedUrl ? 'Set by the operator of this server (APPBUILDER_PUBLIC_URL): every link the install sends starts with it, and it cannot be changed here.' : onePerson ? 'Where you open PA Studio; links in emails start with it.' : 'Where people open Appbuilder; links in emails start with it.'}>
           <Input id="smtp-url" value={lockedUrl ?? f.publicUrl} disabled={!!lockedUrl} readOnly={!!lockedUrl} onChange={(e) => set({ publicUrl: e.target.value })} placeholder="https://apps.example.com" data-testid="smtp-url" />
         </Field>
         <div className="flex gap-2">
@@ -303,7 +306,7 @@ export function EmailSection({ title }: { title: TitleFn }) {
         </Section>
       )}
       <Section title="Delivery log" testId="email-log">
-        <div className="flex items-center"><span className="text-xs text-muted-foreground">Recipient, subject and status only; message bodies are never stored. Entries older than 90 days are deleted every night (schedule "Email delivery log retention", Jobs page of the Default environment).</span><Button size="sm" variant="ghost" className="ml-auto" onClick={() => emailLog().then(setLog).catch(fail)}><RefreshCw /> Refresh</Button></div>
+        <div className="flex items-center"><span className="text-xs text-muted-foreground">Recipient, subject and status only; message bodies are never stored. Entries older than 90 days are deleted every night (schedule "Email delivery log retention", {onePerson ? 'Settings > Jobs' : 'Jobs page of the Default environment'}).</span><Button size="sm" variant="ghost" className="ml-auto" onClick={() => emailLog().then(setLog).catch(fail)}><RefreshCw /> Refresh</Button></div>
         {!log?.items.length ? <p className="py-3 text-center text-sm text-muted-foreground">Nothing sent yet.</p> : (
           <table className="w-full text-sm" data-testid="email-log-table">
             <thead><tr className="border-b border-border text-left text-xs text-muted-foreground"><th className="px-2 py-2 font-medium">Queued</th><th className="px-2 py-2 font-medium">To</th><th className="px-2 py-2 font-medium">Subject</th><th className="px-2 py-2 font-medium">Status</th></tr></thead>
@@ -324,7 +327,7 @@ export function EmailSection({ title }: { title: TitleFn }) {
           </table>
         )}
       </Section>
-      <ConfirmDialog open={remove} onOpenChange={setRemove} title="Remove the email settings?" description="Password resets fall back to administrator reset codes, invitations to temporary passwords; email codes and notices stop." confirmLabel="Remove" onConfirm={async () => { await removeEmailSettings(); toast('Email settings removed', 'success'); load() }} />
+      <ConfirmDialog open={remove} onOpenChange={setRemove} title="Remove the email settings?" description={onePerson ? 'E-mail steps of automations, dashboard snapshots by e-mail and notifications by e-mail stop; a new sign-in e-mail cannot be confirmed.' : 'Password resets fall back to administrator reset codes, invitations to temporary passwords; email codes and notices stop.'} confirmLabel="Remove" onConfirm={async () => { await removeEmailSettings(); toast('Email settings removed', 'success'); load() }} />
     </div>
   )
 }

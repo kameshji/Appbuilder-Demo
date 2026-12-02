@@ -581,7 +581,7 @@ export class PlatformError extends Error {
     /** Appbuilder Personal: a cloud feature refused (403: the Hero edition; no consent yet) or not set up in this build (503) */
     | 'edition_required' | 'cloud_consent_required' | 'cloud_not_configured'
     /** Appbuilder Personal: 403 not activated yet; 403 the licence's limit on tables or flows is reached */
-    | 'activation_required' | 'limit_reached' | 'one_person'
+    | 'activation_required' | 'limit_reached' | 'one_person' | 'community_not_joined'
   /** the server's request id of the failed call (X-Request-Id): shown as "Reference: ..." so support can find it in the log */
   requestId?: string
   constructor(code: PlatformError['code'], message: string) {

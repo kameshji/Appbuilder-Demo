@@ -17,6 +17,11 @@ import { ConfirmDialog, Empty, Field, Panel, Segmented, errMsg, fmtDate, fmtRela
 import { useCaps } from './security'
 import { cancelJob, createSchedule, deleteSchedule, fetchEventRuns, fetchJobMetrics, fetchJobs, fetchSchedules, retryJob, runSchedule, updateSchedule } from './eventsApi'
 import { RunStatus } from './TableLogic'
+import { useOnePerson } from './personal/onePerson'
+import { onePersonTables } from './personal/systemTables'
+
+/** PA Studio (one person): built-in schedules about approvals, the install's own chat, the sign-in and audit logs and WhatsApp are not listed */
+const ONE_PERSON_HIDDEN = ['sched_approval_retention', 'sched_chat_retention', 'sched_signin_log_retention', 'sched_audit_retention', 'sched_whatsapp_retention']
 
 type Title = (title: string, subtitle?: ReactNode, actions?: ReactNode) => ReactNode
 
@@ -43,6 +48,7 @@ const ago = (s: number) => (s < 90 ? `${s} s` : s < 5400 ? `${Math.round(s / 60)
 
 export function JobsSection({ title }: { title: Title }) {
   const caps = useCaps()
+  const onePerson = useOnePerson()
   const env = usePlatform((s) => s.environments.find((e) => e.id === s.environmentId)?.name)
   const { fail, toast } = useToast()
   const [m, setM] = useState<JobMetrics | null>(null)
@@ -72,7 +78,7 @@ export function JobsSection({ title }: { title: Title }) {
   }
   return (
     <div data-testid="admin-jobs">
-      {title('Jobs', <>Background work of {env ? <b>{env}</b> : 'this environment'}: table events after a save, rollups, backfills, index builds and scheduled maintenance. Failed jobs are retried with growing pauses; after the last attempt they are dead and wait for you here.</>,
+      {title('Jobs', <>Background work of {onePerson ? 'PA Studio' : env ? <b>{env}</b> : 'this environment'}: table events after a save, rollups, backfills, index builds and scheduled maintenance. Failed jobs are retried with growing pauses; after the last attempt they are dead and wait for you here.</>,
         <Button variant="outline" size="sm" onClick={load}><RefreshCw /> Refresh</Button>)}
       {error && <p className="mb-3 text-sm text-destructive">{error}</p>}
       {m && (
@@ -116,9 +122,9 @@ export function JobsSection({ title }: { title: Title }) {
         <h3 className="text-sm font-semibold">Schedules</h3>
         <Button size="sm" variant="outline" className="ml-auto" onClick={() => setEditing('new')} disabled={!m?.types?.some((t) => t.schedule === 'custom')} data-testid="schedule-new"><Plus /> New schedule</Button>
       </div>
-      <p className="mb-2 text-xs text-muted-foreground">Times are in each schedule's time zone. A slot missed while the server was off runs once when it is back. Retention: how many days of old outbox rows, run log entries and finished jobs (or audit entries) to keep. Schedules of install-wide work (backups, email, sign-in and email log retention) can only be changed by install administrators.</p>
+      <p className="mb-2 text-xs text-muted-foreground">Times are in each schedule's time zone. A slot missed while {onePerson ? 'PA Studio' : 'the server'} was off runs once when it is back. Retention: how many days of old outbox rows, run log entries and finished jobs{!onePerson && ' (or audit entries)'} to keep.{!onePerson && ' Schedules of install-wide work (backups, email, sign-in and email log retention) can only be changed by install administrators.'}</p>
       <Panel className="divide-y divide-border" data-testid="schedule-list">
-        {schedules?.map((s) => <ScheduleRow key={s.id} s={s} onChange={load} onEdit={() => setEditing(s)} />)}
+        {schedules?.filter((s) => !(onePerson && ONE_PERSON_HIDDEN.includes(s.id))).map((s) => <ScheduleRow key={s.id} s={s} onChange={load} onEdit={() => setEditing(s)} />)}
       </Panel>
       {editing && <ScheduleDialog schedule={editing === 'new' ? null : editing} types={(m?.types ?? []).filter((t) => t.schedule === 'custom')} onClose={() => setEditing(null)} onSaved={load} />}
     </div>
@@ -127,6 +133,7 @@ export function JobsSection({ title }: { title: Title }) {
 
 function ScheduleRow({ s, onChange, onEdit }: { s: ScheduleInfo; onChange(): void; onEdit(): void }) {
   const { fail, toast } = useToast()
+  const onePerson = useOnePerson()
   const [deleting, setDeleting] = useState(false)
   const p = (s.payload ?? {}) as Record<string, unknown>
   const [days, setDays] = useState(String(p.days ?? ''))
@@ -137,7 +144,7 @@ function ScheduleRow({ s, onChange, onEdit }: { s: ScheduleInfo; onChange(): voi
     <div className="grid grid-cols-[auto_minmax(0,1fr)_auto_auto_auto] items-center gap-3 px-3 py-2 text-sm" data-testid="schedule-row">
       <Switch checked={s.enabled} onCheckedChange={(v) => void save({ enabled: v }, v ? 'Schedule on' : 'Schedule off')} aria-label={`${s.name} enabled`} />
       <div className="min-w-0">
-        <div className="truncate font-medium">{s.name} {s.builtIn && <Badge variant="outline">Built in</Badge>}</div>
+        <div className="truncate font-medium">{onePerson && s.builtIn ? s.name.replace(/^Flow /, 'Automation ') : s.name} {s.builtIn && <Badge variant="outline">Built in</Badge>}</div>
         <div className="text-xs text-muted-foreground">
           {s.cron ? <code>{s.cron}</code> : `every ${s.intervalSeconds} s`} {s.timeZone} · {s.jobType}
           {s.enabled && s.nextRunAt ? ` · next ${fmtDate(s.nextRunAt)}` : ''}{s.lastRunAt ? ` · last ${fmtRelative(s.lastRunAt)}${s.lastJobState ? ` (${s.lastJobState})` : ''}` : ''}
@@ -161,6 +168,7 @@ function ScheduleRow({ s, onChange, onEdit }: { s: ScheduleInfo; onChange(): voi
 /** create or edit a custom schedule (job types an environment administrator may schedule, docs/admin/jobs.md) */
 function ScheduleDialog({ schedule, types, onClose, onSaved }: { schedule: ScheduleInfo | null; types: JobTypeInfo[]; onClose(): void; onSaved(): void }) {
   const { fail, toast } = useToast()
+  const onePerson = useOnePerson()
   const [name, setName] = useState(schedule?.name ?? '')
   const [jobType, setJobType] = useState(schedule?.jobType ?? types[0]?.type ?? '')
   const [cron, setCron] = useState(schedule?.cron ?? '0 2 * * *')
@@ -190,7 +198,7 @@ function ScheduleDialog({ schedule, types, onClose, onSaved }: { schedule: Sched
       <DialogContent className="sm:max-w-lg" data-testid="schedule-dialog">
         <DialogHeader>
           <DialogTitle>{schedule ? 'Edit schedule' : 'New schedule'}</DialogTitle>
-          <DialogDescription>Runs a job of this environment at the times of a cron expression (minute, hour, day of month, month, weekday).</DialogDescription>
+          <DialogDescription>Runs a job{!onePerson && ' of this environment'} at the times of a cron expression (minute, hour, day of month, month, weekday).</DialogDescription>
         </DialogHeader>
         <div className="grid gap-3">
           <Field label="Name" htmlFor="sched-name"><Input id="sched-name" value={name} onChange={(e) => setName(e.target.value)} data-testid="schedule-name" /></Field>
@@ -237,6 +245,7 @@ export function RetentionSetting({ scheduleId, what }: { scheduleId: string; wha
 
 export function EventRunsSection({ title }: { title: Title }) {
   const caps = useCaps()
+  const onePerson = useOnePerson()
   const tables = usePlatform((s) => s.tables)
   const [tableId, setTableId] = useState('')
   const [status, setStatus] = useState<'' | 'failed' | 'rejected' | 'ok' | 'skipped'>('')
@@ -249,12 +258,12 @@ export function EventRunsSection({ title }: { title: Title }) {
   const name = (id: string) => tables.find((t) => t.id === id)?.displayName ?? id
   return (
     <div data-testid="admin-event-runs">
-      {title('Events run log', 'Every table event that did something, every refused save and every failure, newest first. Entries are kept for 30 days (see the retention schedule on the Jobs page).',
+      {title(onePerson ? 'Event runs' : 'Events run log', `Every table event that did something, every refused save and every failure, newest first. Entries are kept for 30 days (see the retention schedule ${onePerson ? 'in Settings > Jobs' : 'on the Jobs page'}).`,
         <Button variant="outline" size="sm" onClick={load}><RefreshCw /> Refresh</Button>)}
       <div className="mb-3 flex gap-3">
         <Select value={tableId || '__all'} onValueChange={(v) => setTableId(v === '__all' ? '' : v)}>
           <SelectTrigger size="sm" className="w-56"><SelectValue /></SelectTrigger>
-          <SelectContent><SelectItem value="__all">All tables</SelectItem>{tables.map((t) => <SelectItem key={t.id} value={t.id}>{t.displayName}</SelectItem>)}</SelectContent>
+          <SelectContent><SelectItem value="__all">All tables</SelectItem>{onePersonTables(tables, onePerson).map((t) => <SelectItem key={t.id} value={t.id}>{t.displayName}</SelectItem>)}</SelectContent>
         </Select>
         <Segmented label="Status" size="sm" value={status} onChange={setStatus} options={[{ value: '', label: 'All' }, { value: 'failed', label: 'Failed' }, { value: 'rejected', label: 'Refused' }, { value: 'ok', label: 'OK' }, { value: 'skipped', label: 'Skipped' }]} />
       </div>

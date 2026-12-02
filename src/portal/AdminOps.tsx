@@ -20,6 +20,8 @@ import { Switch } from '@/components/ui/switch'
 import { Spinner } from '@/components/ui/spinner'
 import { Empty, Field, Panel, errMsg, fmtDate, fmtRelative, useToast } from './kit'
 import { fmtBytes } from './AdminEnvironments'
+import { useOnePerson } from './personal/onePerson'
+import { isSeveralPeopleTable } from './personal/systemTables'
 
 type Title = (title: string, subtitle?: ReactNode, actions?: ReactNode) => ReactNode
 
@@ -82,6 +84,7 @@ const LEVEL_TONE: Record<LogLevelName, 'secondary' | 'outline' | 'destructive'> 
 
 export function ServerLogsSection({ title }: { title: Title }) {
   const server = usePlatform((s) => s.mode) === 'server'
+  const onePerson = useOnePerson()
   const { toast, fail } = useToast()
   const [health, setHealth] = useState<DetailedHealth | null>(null)
   const [page, setPage] = useState<LogPage | null>(null)
@@ -141,7 +144,7 @@ export function ServerLogsSection({ title }: { title: Title }) {
 
   return (
     <div data-testid="admin-logs">
-      {title('Server logs', 'The server\'s own log and health. Kept in the workspace logs folder, rotated by size.', (
+      {title(onePerson ? 'Logs' : 'Server logs', `${onePerson ? 'PA Studio' : 'The server'}'s own log and health. Kept in the workspace logs folder, rotated by size.`, (
         <div className="flex flex-wrap items-center gap-2">
           <Button size="sm" variant="outline" onClick={() => void load()} disabled={busy} data-testid="logs-refresh">{busy ? <Spinner /> : <RefreshCw />} Refresh</Button>
           <Button size="sm" variant="outline" onClick={() => void download()} disabled={!page?.enabled} data-testid="logs-download"><Download /> Download</Button>
@@ -157,19 +160,20 @@ export function ServerLogsSection({ title }: { title: Title }) {
             <span className="text-sm font-semibold">Health</span>
             <Badge variant={health.status === 'ok' ? 'secondary' : 'destructive'} data-testid="health-status">{health.status === 'ok' ? 'OK' : health.status === 'starting' ? 'Starting' : 'Degraded'}</Badge>
             <span className="ml-auto text-xs text-muted-foreground" data-testid="health-versions">
-              Appbuilder {health.versions.app}{health.versions.commit !== 'dev' ? ` (${health.versions.commit.slice(0, 12)})` : ''} · Node.js {health.versions.node} · {health.versions.postgres ? `${/^postgres/i.test(health.versions.postgres) ? '' : 'PostgreSQL '}${health.versions.postgres} · ` : ''}schema {health.versions.schema.database ?? '?'}/{health.versions.schema.server} · up {Math.round(health.process.uptimeSeconds / 60)} min
+              {onePerson ? 'PA Studio' : 'Appbuilder'} {health.versions.app}{health.versions.commit !== 'dev' ? ` (${health.versions.commit.slice(0, 12)})` : ''} · Node.js {health.versions.node} · {health.versions.postgres ? `${/^postgres/i.test(health.versions.postgres) ? '' : 'PostgreSQL '}${health.versions.postgres} · ` : ''}schema {health.versions.schema.database ?? '?'}/{health.versions.schema.server} · up {Math.round(health.process.uptimeSeconds / 60)} min
             </span>
           </div>
           <ul className="grid gap-1.5 sm:grid-cols-2" data-testid="health-checks">
-            {health.checks.map((c) => (
+            {/* PA Studio (one person): no environments line; the email line names Settings, not the admin console */}
+            {health.checks.filter((c) => !(onePerson && c.key === 'environments')).map((c) => (
               <li key={c.key} className="flex items-start gap-2 text-sm" data-testid={`health-check-${c.key}`}>
                 <CheckIcon s={c.status} />
-                <span className="min-w-0"><span className="font-medium">{c.label}:</span> <span className="text-muted-foreground">{c.message}</span></span>
+                <span className="min-w-0"><span className="font-medium">{c.label}:</span> <span className="text-muted-foreground">{onePerson && c.key === 'mail' && !health.mail.configured ? 'outgoing email is not set up (Settings > Email).' : c.message}</span></span>
               </li>
             ))}
           </ul>
           <p className="mt-3 text-xs text-muted-foreground">
-            {health.live.connections} live connection{health.live.connections === 1 ? '' : 's'} ({health.live.users} user{health.live.users === 1 ? '' : 's'}) · memory {fmtBytes(health.process.rssBytes)} · checked {fmtRelative(health.checkedAt)}
+            {health.live.connections} live connection{health.live.connections === 1 ? '' : 's'}{!onePerson && ` (${health.live.users} user${health.live.users === 1 ? '' : 's'})`} · memory {fmtBytes(health.process.rssBytes)} · checked {fmtRelative(health.checkedAt)}
           </p>
         </Panel>
       )}
@@ -241,6 +245,8 @@ function Stat({ label, value, hint, testid }: { label: string; value: ReactNode;
 
 export function UsageSection({ title }: { title: Title }) {
   const server = usePlatform((s) => s.mode) === 'server'
+  const onePerson = useOnePerson()
+  const defs = usePlatform((s) => s.tables)
   const [r, setR] = useState<UsageReport | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -254,13 +260,13 @@ export function UsageSection({ title }: { title: Title }) {
   if (!server) return <ServerOnly what="Usage" />
   return (
     <div data-testid="admin-usage">
-      {title('Usage', 'Who uses this install and how big the data is. Counted now; nothing is collected or sent anywhere.', (
+      {title('Usage', onePerson ? 'How big your data is. Counted now; nothing is collected or sent anywhere.' : 'Who uses this install and how big the data is. Counted now; nothing is collected or sent anywhere.', (
         <Button size="sm" variant="outline" onClick={load} disabled={busy} data-testid="usage-refresh">{busy ? <Spinner /> : <RefreshCw />} Refresh</Button>
       ))}
       {error && <p className="mb-3 text-sm text-destructive" role="alert">{error}</p>}
       {r && (
         <>
-          <h3 className="mb-2 text-sm font-semibold">People</h3>
+          {!onePerson && <><h3 className="mb-2 text-sm font-semibold">People</h3>
           <div className="mb-5 grid grid-cols-2 gap-3 md:grid-cols-6" data-testid="usage-users">
             <Stat label="Active accounts" value={r.users.active} hint={`${r.users.disabled} disabled`} testid="usage-active" />
             <Stat label="Online now" value={r.users.onlineNow} />
@@ -268,7 +274,7 @@ export function UsageSection({ title }: { title: Title }) {
             <Stat label="Signed in, 7 days" value={r.users.signedIn.week} />
             <Stat label="Signed in, 30 days" value={r.users.signedIn.month} />
             <Stat label="Service accounts" value={r.users.serviceAccounts} />
-          </div>
+          </div></>}
           <h3 className="mb-2 text-sm font-semibold">Storage</h3>
           <div className="mb-5 grid grid-cols-2 gap-3 md:grid-cols-6" data-testid="usage-storage">
             <Stat label="Database" value={r.storage.databaseBytes === null ? '-' : fmtBytes(r.storage.databaseBytes)} />
@@ -279,16 +285,18 @@ export function UsageSection({ title }: { title: Title }) {
             <Stat label="Logs" value={fmtBytes(r.storage.logsBytes)} />
           </div>
           <div className="mb-2 flex items-center gap-2">
-            <h3 className="text-sm font-semibold">Tables by environment</h3>
+            <h3 className="text-sm font-semibold">{onePerson ? 'Tables' : 'Tables by environment'}</h3>
             <label className="ml-auto flex items-center gap-1.5 text-xs text-muted-foreground"><input type="checkbox" checked={showSystem} onChange={(e) => setShowSystem(e.target.checked)} /> Show system tables</label>
           </div>
           {r.environments.map((e) => {
-            const rows = e.tables.filter((t) => showSystem || !t.system).sort((a, b) => b.rows - a.rows)
+            // PA Studio (one person): the system tables that only several people need are left out (personal/systemTables.ts)
+            const all = onePerson ? e.tables.filter((t) => !defs.some((d) => d.id === t.name && isSeveralPeopleTable(d))) : e.tables
+            const rows = all.filter((t) => showSystem || !t.system).sort((a, b) => b.rows - a.rows)
             return (
               <Panel key={e.id} className="mb-4 overflow-hidden" data-testid={`usage-env-${e.id}`}>
                 <div className="flex flex-wrap items-center gap-2 border-b border-border bg-muted/40 px-3 py-2 text-sm">
-                  <span className="font-semibold">{e.name}</span>
-                  <span className="text-xs text-muted-foreground">{e.tables.filter((t) => !t.system).length} tables · {fmtBytes(e.schemaBytes)}</span>
+                  {!onePerson && <span className="font-semibold">{e.name}</span>}
+                  <span className="text-xs text-muted-foreground">{all.filter((t) => !t.system).length} tables · {fmtBytes(e.schemaBytes)}</span>
                   {e.jobs && <span className="ml-auto text-xs text-muted-foreground">Jobs, last 24 hours: {e.jobs.succeeded24h} done, {e.jobs.failed24h} failed · {e.jobs.queued} queued · {e.jobs.dead} dead</span>}
                 </div>
                 <table className="w-full text-sm">
@@ -306,7 +314,7 @@ export function UsageSection({ title }: { title: Title }) {
                 </table>
                 {e.jobs && e.jobs.byType.length > 0 && (
                   <div className="border-t border-border px-3 py-2 text-xs text-muted-foreground">
-                    {e.jobs.byType.map((j) => `${j.type}: ${j.succeeded24h} done${j.failed24h ? `, ${j.failed24h} failed` : ''}`).join(' · ')}
+                    {e.jobs.byType.filter((j) => !(onePerson && /^(approval|chat|whatsapp|audit)\.|signin-log/.test(j.type))).map((j) => `${j.type}: ${j.succeeded24h} done${j.failed24h ? `, ${j.failed24h} failed` : ''}`).join(' · ')}
                   </div>
                 )}
               </Panel>
@@ -448,6 +456,7 @@ interface HealthAlertSettings {
 }
 
 function HealthAlertsPanel() {
+  const onePerson = useOnePerson()
   const { toast, fail } = useToast()
   const [s, setS] = useState<HealthAlertSettings | null>(null)
   const [url, setUrl] = useState('')
@@ -467,7 +476,7 @@ function HealthAlertsPanel() {
     setBusy(true)
     try {
       const r = await json<{ sent: boolean; message?: string }>('POST', '/admin/health-alerts/test', { what })
-      toast(what === 'daily' ? (r.sent ? 'The health summary was sent to the install administrators.' : 'Not sent: turn the health email on first.') : (r.sent ? `Heartbeat sent (${r.message}).` : `Heartbeat not sent: ${r.message}`), r.sent ? 'success' : 'error')
+      toast(what === 'daily' ? (r.sent ? (onePerson ? 'The health summary was sent to you.' : 'The health summary was sent to the install administrators.') : 'Not sent: turn the health email on first.') : (r.sent ? `Heartbeat sent (${r.message}).` : `Heartbeat not sent: ${r.message}`), r.sent ? 'success' : 'error')
       if (what === 'heartbeat') json<{ settings: HealthAlertSettings }>('GET', '/admin/health-alerts').then((x) => setS(x.settings)).catch(() => {})
     } catch (e) { fail(e) } finally { setBusy(false) }
   }
@@ -478,7 +487,7 @@ function HealthAlertsPanel() {
           <span className="text-sm font-semibold">Health email</span>
           <Switch aria-label="Health email" checked={s.email.enabled} disabled={busy} onCheckedChange={(v) => void save({ email: { enabled: v } })} data-testid="health-email-on" />
         </div>
-        <p className="mb-2 text-xs text-muted-foreground">A daily summary to the install administrators, and an alert at once when the server is degraded, a backup failed, a job used up its retries or flow runs fail. Sent as "Server health" notifications: in the app, and by email right away (each person can change that in Settings &gt; Notifications). Needs email set up (Admin console &gt; Email).</p>
+        <p className="mb-2 text-xs text-muted-foreground">{onePerson ? 'A daily summary for you, and an alert at once when PA Studio is degraded, a backup failed, a job used up its retries or automation runs fail. Sent as "Health of this computer" notifications: in the app, and by email right away (you can change that in Settings > Notifications). Needs email set up (Settings > Email).' : <>A daily summary to the install administrators, and an alert at once when the server is degraded, a backup failed, a job used up its retries or flow runs fail. Sent as "Server health" notifications: in the app, and by email right away (each person can change that in Settings &gt; Notifications). Needs email set up (Admin console &gt; Email).</>}</p>
         <div className="flex flex-wrap items-end gap-3">
           <Field label="Daily summary at" htmlFor="health-daily"><Input id="health-daily" className="w-24" defaultValue={s.email.dailyTime} onBlur={(e) => e.target.value !== s.email.dailyTime && void save({ email: { dailyTime: e.target.value } })} data-testid="health-daily" /></Field>
           <Field label="Time zone" htmlFor="health-tz"><Input id="health-tz" className="w-48" defaultValue={s.email.timeZone} onBlur={(e) => e.target.value !== s.email.timeZone && void save({ email: { timeZone: e.target.value } })} /></Field>
