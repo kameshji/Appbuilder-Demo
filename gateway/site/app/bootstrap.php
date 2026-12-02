@@ -38,6 +38,7 @@ require __DIR__ . '/razorpay.php';
 require __DIR__ . '/platform.php';
 require __DIR__ . '/people.php';
 require __DIR__ . '/conversation.php';
+require __DIR__ . '/circle.php';
 
 const GW_TIME_WINDOW_MS = 300000;
 const GW_ANSWER_MAX_AGE_MS = 900000;
@@ -92,7 +93,11 @@ function gw_config(string $path): array
         // people (people.php), per account: searches and profile views a minute, new requests a day, requests waiting for an answer
         'rate_search' => 30, 'rate_profile' => 120, 'connect_per_day' => 20, 'connect_pending_max' => 50,
         // conversations (conversation.php): messages a minute per account
-        'rate_message' => 60];
+        'rate_message' => 60,
+        // Circles (circle.php), per plan: [circles a person may be in, circles a person may own, members of an owned circle];
+        // channels in a circle; changes to circles a minute per account
+        'circle_limits' => ['personal-free' => [3, 0, 0], 'personal-hero' => [20, 3, 25], 'personal-superhero' => [1000000, 20, 100]],
+        'circle_channels_max' => 20, 'rate_circle' => 30];
 }
 
 /** a name as people typed it: no control characters, at most 80 characters */

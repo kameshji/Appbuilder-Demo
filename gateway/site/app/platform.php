@@ -96,6 +96,7 @@ function pf_forget_account(GwDb $db, string $accountId): void
     $db->run('DELETE FROM pf_events WHERE account_id = ?', [$accountId]);
     $db->run('DELETE FROM pf_seen WHERE account_id = ?', [$accountId]);
     $db->run('DELETE FROM pf_audit WHERE account_id = ?', [$accountId]);
+    ci_forget_account($db, $accountId);
     pc_forget_account($db, $accountId);
     pp_forget($db, $accountId);
     $db->run('DELETE FROM pf_accounts WHERE account_id = ?', [$accountId]);
@@ -253,7 +254,7 @@ function pf_signed_route(GwDb $db, array $config, array $req, int $now, array $d
     }
 
     // the profile's parts, finding people, connections and blocking (people.php); conversations (conversation.php)
-    $people = pp_route($db, $config, $req, $now, $device, $account) ?? pc_route($db, $config, $req, $now, $device, $account);
+    $people = pp_route($db, $config, $req, $now, $device, $account) ?? pc_route($db, $config, $req, $now, $device, $account) ?? ci_route($db, $config, $req, $now, $device, $account);
     if ($people !== null) return $people;
 
     throw new GwError(404, 'not_found', 'There is no such call.');

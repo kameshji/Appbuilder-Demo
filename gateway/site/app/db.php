@@ -66,7 +66,7 @@ final class GwDb
             // conversations (conversation.php): a device's encryption key, the conversation (pair: the two accounts of a direct message), its members, the conversation key sealed per device, the sealed messages
             'CREATE TABLE IF NOT EXISTS pf_device_keys (device_id VARCHAR(40) NOT NULL PRIMARY KEY, account_id VARCHAR(40) NOT NULL, box_key VARCHAR(100) NOT NULL, signature VARCHAR(100) NOT NULL, at BIGINT NOT NULL)' . $end,
             'CREATE INDEX pf_device_keys_account ON pf_device_keys (account_id)',
-            'CREATE TABLE IF NOT EXISTS pf_conversations (conv_id VARCHAR(40) NOT NULL PRIMARY KEY, kind VARCHAR(10) NOT NULL, pair VARCHAR(90) NULL UNIQUE, circle_id VARCHAR(40) NULL, epoch INT NOT NULL, last_seq BIGINT NOT NULL, last_at BIGINT NOT NULL, created_at BIGINT NOT NULL)' . $end,
+            'CREATE TABLE IF NOT EXISTS pf_conversations (conv_id VARCHAR(40) NOT NULL PRIMARY KEY, kind VARCHAR(10) NOT NULL, pair VARCHAR(90) NULL UNIQUE, circle_id VARCHAR(40) NULL, epoch INT NOT NULL, rekey INT NOT NULL, last_seq BIGINT NOT NULL, last_at BIGINT NOT NULL, created_at BIGINT NOT NULL)' . $end,
             'CREATE TABLE IF NOT EXISTS pf_conv_members (conv_id VARCHAR(40) NOT NULL, account_id VARCHAR(40) NOT NULL, read_seq BIGINT NOT NULL, notified INT NOT NULL, joined_at BIGINT NOT NULL, PRIMARY KEY (conv_id, account_id))' . $end,
             'CREATE INDEX pf_conv_members_account ON pf_conv_members (account_id)',
             'CREATE TABLE IF NOT EXISTS pf_conv_keys (conv_id VARCHAR(40) NOT NULL, epoch INT NOT NULL, device_id VARCHAR(40) NOT NULL, sealed VARCHAR(400) NOT NULL, by_device VARCHAR(40) NOT NULL, at BIGINT NOT NULL, PRIMARY KEY (conv_id, epoch, device_id))' . $end,
@@ -74,6 +74,13 @@ final class GwDb
             'CREATE TABLE IF NOT EXISTS pf_messages (conv_id VARCHAR(40) NOT NULL, seq BIGINT NOT NULL, sender VARCHAR(40) NOT NULL, client_id VARCHAR(40) NOT NULL, epoch INT NOT NULL, body TEXT NOT NULL, at BIGINT NOT NULL, deleted INT NOT NULL, PRIMARY KEY (conv_id, seq))' . $end,
             'CREATE INDEX pf_messages_client ON pf_messages (conv_id, sender, client_id)',
             'CREATE INDEX pf_messages_sender ON pf_messages (sender)',
+            // Circles (circle.php): the group, who is in it and as what, and its channels (each a conversation)
+            'CREATE TABLE IF NOT EXISTS pf_circles (circle_id VARCHAR(40) NOT NULL PRIMARY KEY, name VARCHAR(80) NOT NULL, about VARCHAR(400) NOT NULL, visibility VARCHAR(10) NOT NULL, invite VARCHAR(10) NOT NULL, owner VARCHAR(40) NOT NULL, words VARCHAR(500) NOT NULL, created_at BIGINT NOT NULL)' . $end,
+            'CREATE INDEX pf_circles_owner ON pf_circles (owner)',
+            'CREATE TABLE IF NOT EXISTS pf_circle_members (circle_id VARCHAR(40) NOT NULL, account_id VARCHAR(40) NOT NULL, role VARCHAR(10) NOT NULL, state VARCHAR(10) NOT NULL, by_account VARCHAR(40) NOT NULL, at BIGINT NOT NULL, PRIMARY KEY (circle_id, account_id))' . $end,
+            'CREATE INDEX pf_circle_members_account ON pf_circle_members (account_id)',
+            'CREATE TABLE IF NOT EXISTS pf_channels (conv_id VARCHAR(40) NOT NULL PRIMARY KEY, circle_id VARCHAR(40) NOT NULL, name VARCHAR(40) NOT NULL, post VARCHAR(10) NOT NULL, archived INT NOT NULL, created_at BIGINT NOT NULL)' . $end,
+            'CREATE INDEX pf_channels_circle ON pf_channels (circle_id)',
             // the licence service (licensing.php): licences, install keys (SHA-256 only), installs seen, checks, the owner's commands
             'CREATE TABLE IF NOT EXISTS lic_licences (licence_id VARCHAR(40) NOT NULL PRIMARY KEY, plan VARCHAR(40) NOT NULL, state VARCHAR(12) NOT NULL, state_since BIGINT NOT NULL, state_notice_days INT NOT NULL, state_message VARCHAR(200) NULL, maintenance_until BIGINT NULL, duplicate_since BIGINT NULL, note VARCHAR(200) NULL, created_at BIGINT NOT NULL)' . $end,
             'CREATE INDEX lic_licences_created ON lic_licences (created_at)',

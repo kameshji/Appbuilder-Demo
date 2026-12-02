@@ -18,7 +18,7 @@
  *     POST /v1/pf/boxkey                              { key, signature } this device's encryption key
  *     GET  /v1/pf/conversations                       my conversations, newest first, each with its last message
  *     POST /v1/pf/conversations                       { handle } the conversation with a connection (made when new)
- *     GET  /v1/pf/conversations/{id}/keys             my sealed conversation key, and the member devices
+ *     GET  /v1/pf/conversations/{id}/keys[?epoch=N]   my sealed conversation key, and the member devices
  *     POST /v1/pf/conversations/{id}/keys             { epoch, create?, keys: { device: sealed } }
  *     POST /v1/pf/conversations/{id}/messages         { clientId, epoch, body } -> { seq, at, stored }
  *     POST /v1/pf/conversations/{id}/read             { upTo }
@@ -29,6 +29,9 @@
  *
  * Exactly once: the sender gives each message an id of its own (clientId). Sent twice (the answer was lost), it is
  * stored once and answered with the number it already has.
+ * A channel (C4, circle.php) is the same conversation with the Circle's members. A member reads nothing from before
+ * joining. When a member leaves, the gateway marks the conversation (rekey) and takes no message until a member device
+ * has made the next key, so whoever left holds no key for anything new.
  * Telling the others: a message raises an event for a member only when that member has none waiting for this
  * conversation, so a long exchange is one event, not hundreds.
  */
@@ -75,7 +78,7 @@ function pc_message_view(array $r): array
 function pc_mine(GwDb $db, string $me, string $convId, bool $forUpdate = false): array
 {
     $c = preg_match(PC_ID_RE, $convId) ? $db->one(
-        'SELECT c.conv_id, c.kind, c.pair, c.epoch, c.last_seq, c.last_at, m.read_seq FROM pf_conversations c JOIN pf_conv_members m ON m.conv_id = c.conv_id AND m.account_id = ? WHERE c.conv_id = ?' . ($forUpdate ? $db->forUpdate() : ''),
+        'SELECT c.conv_id, c.kind, c.pair, c.circle_id, c.epoch, c.rekey, c.last_seq, c.last_at, m.read_seq, m.joined_at FROM pf_conversations c JOIN pf_conv_members m ON m.conv_id = c.conv_id AND m.account_id = ? WHERE c.conv_id = ?' . ($forUpdate ? $db->forUpdate() : ''),
         [$me, $convId]
     ) : null;
     if (!$c) throw new GwError(404, 'not_found', 'There is no such conversation.');
@@ -88,9 +91,10 @@ function pc_other(GwDb $db, string $me, string $convId): ?array
     return $db->one('SELECT a.account_id, a.handle, a.name, a.headline, a.status FROM pf_conv_members m JOIN pf_accounts a ON a.account_id = m.account_id WHERE m.conv_id = ? AND m.account_id <> ?', [$convId, $me]);
 }
 
-/** may the caller write into this conversation now: a direct message only between people who are connected */
+/** may the caller write into this conversation now: a direct message only between people who are connected; a channel by its Circle's rules */
 function pc_open_for(GwDb $db, string $me, array $conv): bool
 {
+    if ($conv['kind'] === 'channel') return ci_can_post($db, $me, $conv);
     if ($conv['kind'] !== 'dm') return false;
     $other = pc_other($db, $me, $conv['conv_id']);
     if (!$other || $other['status'] !== 'active' || pp_blocked($db, $me, $other['account_id'])) return false;
@@ -105,6 +109,8 @@ function pc_view(GwDb $db, string $me, array $conv): array
         'id' => $conv['conv_id'], 'kind' => $conv['kind'], 'epoch' => (int) $conv['epoch'], 'lastSeq' => (int) $conv['last_seq'], 'readSeq' => (int) $conv['read_seq'],
         'with' => $other ? ['handle' => $other['handle'], 'name' => $other['name'], 'headline' => $other['headline']] : null,
         'open' => pc_open_for($db, $me, $conv),
+        // a member left: nothing is taken until a member device has made the next key
+        'rekey' => (int) $conv['rekey'] === 1,
     ];
 }
 
@@ -145,7 +151,7 @@ function pc_ticket_route(GwDb $db, array $config, array $req, int $now, array &$
     $num = fn ($v) => is_string($v) && preg_match('/^[0-9]{1,15}$/', $v) ? (int) $v : null;
     $before = $num($q['before'] ?? null);
     $after = $num($q['after'] ?? null) ?? 0;
-    $base = 'SELECT g.seq, g.sender, g.client_id, g.epoch, g.body, g.at, g.deleted FROM pf_messages g JOIN pf_conv_members m ON m.conv_id = g.conv_id AND m.account_id = ? WHERE g.conv_id = ?';
+    $base = 'SELECT g.seq, g.sender, g.client_id, g.epoch, g.body, g.at, g.deleted FROM pf_messages g JOIN pf_conv_members m ON m.conv_id = g.conv_id AND m.account_id = ? WHERE g.conv_id = ? AND g.at >= m.joined_at';
     $rows = $before !== null
         ? array_reverse($db->all($base . ' AND g.seq < ? ORDER BY g.seq DESC LIMIT 51', [$t['account'], $mm[1], $before]))
         : $db->all($base . ' AND g.seq > ? ORDER BY g.seq LIMIT 101', [$t['account'], $mm[1], $after]);
@@ -217,7 +223,7 @@ function pc_route(GwDb $db, array $config, array $req, int $now, array $device, 
             $id = 'cnv_' . bin2hex(random_bytes(12));
             try {
                 $db->transaction(function () use ($db, $id, $pair, $me, $other, $now) {
-                    $db->run('INSERT INTO pf_conversations (conv_id, kind, pair, circle_id, epoch, last_seq, last_at, created_at) VALUES (?, ?, ?, NULL, 0, 0, ?, ?)', [$id, 'dm', $pair, $now, $now]);
+                    $db->run('INSERT INTO pf_conversations (conv_id, kind, pair, circle_id, epoch, rekey, last_seq, last_at, created_at) VALUES (?, ?, ?, NULL, 0, 0, 0, ?, ?)', [$id, 'dm', $pair, $now, $now]);
                     foreach ([$me, $other] as $who) $db->run('INSERT INTO pf_conv_members (conv_id, account_id, read_seq, notified, joined_at) VALUES (?, ?, 0, 0, ?)', [$id, $who, $now]);
                 });
             } catch (PDOException $e) {
@@ -234,8 +240,11 @@ function pc_route(GwDb $db, array $config, array $req, int $now, array $device, 
 
     if ($rest === '/keys' && $m === 'GET') {
         $conv = pc_mine($db, $me, $mm[1]);
-        $mine = $db->one('SELECT sealed FROM pf_conv_keys WHERE conv_id = ? AND epoch = ? AND device_id = ?', [$conv['conv_id'], (int) $conv['epoch'], $dev]);
-        return [200, ['conversation' => pc_view($db, $me, $conv), 'mine' => $mine ? $mine['sealed'] : null, 'devices' => pc_devices($db, $conv['conv_id'], (int) $conv['epoch'])]];
+        // ?epoch=N: the key of an earlier epoch (messages written before a member left), when this device was given it
+        parse_str((string) parse_url($req['uri'], PHP_URL_QUERY), $q);
+        $epoch = is_string($q['epoch'] ?? null) && preg_match('/^[0-9]{1,9}$/', $q['epoch']) ? min((int) $q['epoch'], (int) $conv['epoch']) : (int) $conv['epoch'];
+        $mine = $db->one('SELECT sealed FROM pf_conv_keys WHERE conv_id = ? AND epoch = ? AND device_id = ?', [$conv['conv_id'], $epoch, $dev]);
+        return [200, ['conversation' => pc_view($db, $me, $conv), 'epoch' => $epoch, 'mine' => $mine ? $mine['sealed'] : null, 'devices' => pc_devices($db, $conv['conv_id'], $epoch)]];
     }
 
     if ($rest === '/keys' && $m === 'POST') {
@@ -243,7 +252,7 @@ function pc_route(GwDb $db, array $config, array $req, int $now, array $device, 
         $epoch = $body['epoch'] ?? null;
         $keys = $body['keys'] ?? null;
         $create = ($body['create'] ?? false) === true;
-        if (!is_int($epoch) || $epoch < 1 || !is_array($keys) || !$keys || count($keys) > 200) throw new GwError(400, 'bad_request', 'An epoch and the sealed keys are needed.');
+        if (!is_int($epoch) || $epoch < 1 || !is_array($keys) || !$keys || count($keys) > 600) throw new GwError(400, 'bad_request', 'An epoch and the sealed keys are needed.');
         foreach ($keys as $id => $sealed) {
             if (!is_string($id) || !preg_match('/^dev_[0-9a-f]{24}$/', $id) || !pc_b64u($sealed, 100, 400)) throw new GwError(400, 'bad_request', 'A sealed key per device is needed.');
         }
@@ -256,7 +265,7 @@ function pc_route(GwDb $db, array $config, array $req, int $now, array $device, 
                 // a new key for the conversation: only the next epoch, only once, and its maker keeps a copy
                 if ($epoch !== $current + 1) throw new GwError(409, 'epoch_exists', 'This conversation already has a key.');
                 if (!isset($keys[$dev])) throw new GwError(400, 'bad_request', 'The maker of a key keeps a copy for itself.');
-                $db->run('UPDATE pf_conversations SET epoch = ? WHERE conv_id = ?', [$epoch, $conv['conv_id']]);
+                $db->run('UPDATE pf_conversations SET epoch = ?, rekey = 0 WHERE conv_id = ?', [$epoch, $conv['conv_id']]);
             } else {
                 // handing the key on: only a device that holds it, and only to a device that does not
                 if ($epoch !== $current || empty($allowed[$dev])) throw new GwError(403, 'no_key', 'Only a device that holds the key can hand it on.');
@@ -284,8 +293,8 @@ function pc_route(GwDb $db, array $config, array $req, int $now, array $device, 
             // the same message again (the answer got lost): it is here already
             $same = $db->one('SELECT seq, at FROM pf_messages WHERE conv_id = ? AND sender = ? AND client_id = ?', [$conv['conv_id'], $me, $clientId]);
             if ($same) return ['seq' => (int) $same['seq'], 'at' => pf_iso((int) $same['at']), 'stored' => false];
-            if (!pc_open_for($db, $me, $conv)) throw new GwError(403, 'not_connected', 'You can write to people you are connected with.');
-            if ($epoch !== (int) $conv['epoch'] || $epoch < 1) throw new GwError(409, 'epoch_old', 'This conversation has a newer key.');
+            if (!pc_open_for($db, $me, $conv)) throw new GwError(403, 'not_connected', $conv['kind'] === 'channel' ? 'You cannot write in this channel.' : 'You can write to people you are connected with.');
+            if ($epoch !== (int) $conv['epoch'] || $epoch < 1 || (int) $conv['rekey'] === 1) throw new GwError(409, 'epoch_old', 'This conversation has a newer key.');
             $seq = (int) $conv['last_seq'] + 1;
             $db->run('INSERT INTO pf_messages (conv_id, seq, sender, client_id, epoch, body, at, deleted) VALUES (?, ?, ?, ?, ?, ?, ?, 0)', [$conv['conv_id'], $seq, $me, $clientId, $epoch, $sealed, $now]);
             $db->run('UPDATE pf_conversations SET last_seq = ?, last_at = ? WHERE conv_id = ?', [$seq, $now, $conv['conv_id']]);
