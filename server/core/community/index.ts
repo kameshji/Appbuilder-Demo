@@ -33,6 +33,7 @@ import { GatewayError, type PlatformAccount, type PlatformEvent, type PlatformPr
 import { communityAvailable, communityConsent, communityEndpoint, personalFor, setCommunityConsent } from '../personal/edition.ts'
 import { errText, log } from '../util.ts'
 import { conversationRoutes, forgetConversationKeys } from './conversations.ts'
+import { circleRoutes } from './circles.ts'
 
 export const COMMUNITY_FILE_NAME = 'community.json'
 export const DEFAULT_PULSE_MS = 30_000
@@ -118,7 +119,9 @@ export function asOurs(e: unknown): never {
     if (e.code === 'not_found') throw new HttpError(404, 'not-found', e.message)
     if (e.code === 'rate_limited') throw new HttpError(429, 'rate_limited', e.message)
     if (e.code === 'too_many_requests') throw new HttpError(409, 'conflict', e.message)
-    if (e.code === 'not_connected') throw new HttpError(403, 'denied', e.message)
+    if (e.code === 'not_connected' || e.code === 'forbidden' || e.code === 'computer_only') throw new HttpError(403, 'denied', e.message)
+    if (e.code === 'edition_required') throw new HttpError(403, 'edition_required', e.message)
+    if (['already', 'banned', 'circle_full', 'limit_reached', 'owner_stays'].includes(e.code)) throw new HttpError(409, 'conflict', e.message)
     if (e.code === 'no_account') throw new HttpError(403, 'community_not_joined', 'The community is off until you join it.')
     if (e.code === 'account_suspended') throw new HttpError(403, 'denied', 'Your account is suspended. Write to support to learn why.')
     if (e.status === 0) throw new HttpError(503, 'cloud_unavailable', 'The community could not be reached. Try again when this computer is online.')
@@ -361,6 +364,7 @@ export function communityRoutes(router: Router, services: CoreServices): void {
   router.add('POST', '/personal/community/blocks/remove', asked(async (_ctx, handle) => { await asDevice(services, (d) => d.client.pfUnblock(handle)); return { unblocked: handle } }), people)
 
   conversationRoutes(router, services)
+  circleRoutes(router, services)
 
   router.add('POST', '/personal/community/check', async () => {
     personal()

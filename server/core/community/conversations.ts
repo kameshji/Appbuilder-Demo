@@ -39,20 +39,23 @@ export const MESSAGE_MAX = 4000
 /** an open conversation asks once a second; asked faster than this, the answer is "wait" and the gateway is not asked */
 export const MIN_READ_GAP_MS = 700
 const ID_RE = /^cnv_[0-9a-f]{24}$/
-const LOCKED = 'This conversation is locked on this computer. It opens when the other person, or another device of yours, is online with PA Studio.'
+const LOCKED = 'This conversation is locked on this computer. It opens when another person in it, or another device of yours, is online with PA Studio.'
+/** the key of an earlier epoch that the gateway did not have for this computer cannot come later (only the current one is handed on): not asked again for this long */
+const MISSING_RETRY_MS = 600_000
 
 /** what a message holds once it is opened */
 interface Content { t: string }
-export interface PlainMessage { seq: number; mine: boolean; text: string | null; at: string; deleted: boolean; unreadable?: true }
+export interface PlainMessage { seq: number; mine: boolean; /** the account that wrote it (a channel shows the name) */ sender: string; text: string | null; at: string; deleted: boolean; unreadable?: true }
 
 interface KeysFile {
   v: 1
   /** this computer's box key and the device it was registered for */
   box: { device: string; publicKey: string; privateSealed: string } | null
   /** conversation keys this computer holds, each sealed with the workspace's secret key */
-  keys: Record<string, { epoch: number; sealed: string }>
+  keys: Record<string, { epoch: number; sealed: string; /** the keys of earlier epochs (a channel gets a new key when a member leaves), by epoch */ old?: Record<string, string> }>
 }
-interface State { file: KeysFile; dir: string; open: Map<string, { epoch: number; key: Buffer }>; lastRead: Map<string, number> }
+interface Held { epoch: number; key: Buffer }
+interface State { file: KeysFile; dir: string; open: Map<string, Held>; opened: Map<string, Buffer>; missing: Map<string, number>; lastRead: Map<string, number> }
 const states = new WeakMap<object, State>()
 
 function readFile(dir: string): KeysFile {
@@ -61,7 +64,10 @@ function readFile(dir: string): KeysFile {
     if (!o || o.v !== 1) return { v: 1, box: null, keys: {} }
     const b = o.box
     const keys: KeysFile['keys'] = {}
-    for (const [id, k] of Object.entries(o.keys ?? {})) if (ID_RE.test(id) && k && Number.isSafeInteger(k.epoch) && typeof k.sealed === 'string') keys[id] = { epoch: k.epoch, sealed: k.sealed }
+    for (const [id, k] of Object.entries(o.keys ?? {})) if (ID_RE.test(id) && k && Number.isSafeInteger(k.epoch) && typeof k.sealed === 'string') {
+      const old = Object.fromEntries(Object.entries(k.old ?? {}).filter(([e, v]) => /^[0-9]{1,9}$/.test(e) && typeof v === 'string'))
+      keys[id] = { epoch: k.epoch, sealed: k.sealed, ...(Object.keys(old).length ? { old } : {}) }
+    }
     return { v: 1, box: b && typeof b.device === 'string' && typeof b.publicKey === 'string' && typeof b.privateSealed === 'string' ? { device: b.device, publicKey: b.publicKey, privateSealed: b.privateSealed } : null, keys }
   } catch {
     return { v: 1, box: null, keys: {} }
@@ -71,7 +77,7 @@ function stateOf(services: CoreServices): State {
   let s = states.get(services)
   if (!s) {
     const dir = services.config.workspaceDir
-    s = { file: readFile(dir), dir, open: new Map(), lastRead: new Map() }
+    s = { file: readFile(dir), dir, open: new Map(), opened: new Map(), missing: new Map(), lastRead: new Map() }
     states.set(services, s)
   }
   return s
@@ -88,6 +94,8 @@ export function forgetConversationKeys(services: CoreServices): void {
   const s = stateOf(services)
   s.file = { v: 1, box: null, keys: {} }
   s.open.clear()
+  s.opened.clear()
+  s.missing.clear()
   s.lastRead.clear()
   try { fs.rmSync(path.join(s.dir, KEYS_FILE_NAME), { force: true }) } catch { /* nothing to remove */ }
 }
@@ -108,8 +116,15 @@ function boxOf(services: CoreServices, s: State, d: GatewayDevice): BoxKey {
   // keys sealed for the old box key cannot be opened with the new one
   s.file.keys = {}
   s.open.clear()
+  s.opened.clear()
   save(s)
   return k
+}
+
+/** this computer's encryption key is at the gateway, so others can seal for it (asked before joining a Circle) */
+export async function registerBoxKey(services: CoreServices, d: GatewayDevice): Promise<void> {
+  const box = boxOf(services, stateOf(services), d)
+  await d.client.pfBoxKey(box.publicKey, signBoxKey(d.key, box.publicKey))
 }
 
 /** the conversation's key as the gateway has it for this computer; makes it (first opener) and hands it on where needed */
@@ -126,13 +141,18 @@ async function keyFromGateway(services: CoreServices, s: State, d: GatewayDevice
   const trusted = st.devices.filter((x) => x.boxKey && x.boxSignature && boxKeyIsOf({ id: x.id, publicKey: x.publicKey }, x.boxKey, x.boxSignature))
   const sealFor = (key: Buffer, epoch: number, list: typeof trusted) => Object.fromEntries(list.map((x) => [x.id, sealKey(key, x.boxKey!, { conversation: id, epoch, device: x.id })]))
 
-  if (st.conversation.epoch === 0) {
+  // A key is made here: for a conversation that has none; for a channel a member left (the gateway takes nothing
+  // until there is a new one); and for a channel this computer joined later, which starts a key of its own instead
+  // of waiting for somebody to hand over the old one (what was written before it joined is not shown to it anyway).
+  const needsOne = (c: ConversationKeys) => c.conversation.epoch === 0 || c.conversation.rekey || (c.conversation.kind === 'channel' && !c.mine)
+  for (let tries = 0; needsOne(st) && tries < 3; tries++) {
     const key = newConversationKey()
+    const next = st.conversation.epoch + 1
     try {
-      await d.client.pfPutConversationKeys(id, 1, sealFor(key, 1, trusted), true)
-      return { epoch: 1, key }
+      await d.client.pfPutConversationKeys(id, next, sealFor(key, next, trusted), true)
+      return { epoch: next, key }
     } catch (e) {
-      // the other side made it at the same moment: theirs is the key
+      // another device made it at the same moment: theirs is the key
       if (!(e instanceof GatewayError) || e.code !== 'epoch_exists') throw e
       st = await d.client.pfConversationKeys(id)
     }
@@ -151,41 +171,103 @@ async function keyFromGateway(services: CoreServices, s: State, d: GatewayDevice
   return { epoch, key }
 }
 
-/** the key of a conversation at an epoch; `fresh`: ask the gateway even when one is kept (a newer epoch exists) */
-async function keyOf(services: CoreServices, d: GatewayDevice, id: string, o: { epoch?: number; fresh?: boolean } = {}): Promise<{ epoch: number; key: Buffer }> {
-  const s = stateOf(services)
-  const fits = (k: { epoch: number } | undefined) => !!k && (o.epoch === undefined || k.epoch === o.epoch)
-  if (!o.fresh) {
-    const open = s.open.get(id)
-    if (open && fits(open)) return open
-    const kept = s.file.keys[id]
-    if (kept && fits(kept) && s.file.box?.device === deviceIdOf(d.key.publicKey)) {
-      try {
-        const k = { epoch: kept.epoch, key: Buffer.from(services.secrets.decrypt(kept.sealed), 'base64url') }
-        s.open.set(id, k)
-        return k
-      } catch { /* cannot be read any more: asked again */ }
+/** a key this computer holds for the conversation: the current one (no epoch asked) or the one of that epoch */
+function held(services: CoreServices, s: State, d: GatewayDevice, id: string, epoch?: number): Held | null {
+  const open = s.open.get(id)
+  if (open && (epoch === undefined || open.epoch === epoch)) return open
+  if (epoch !== undefined && s.opened.has(`${id}:${epoch}`)) return { epoch, key: s.opened.get(`${id}:${epoch}`)! }
+  const kept = s.file.keys[id]
+  if (!kept || s.file.box?.device !== deviceIdOf(d.key.publicKey)) return null
+  try {
+    if (!open && (epoch === undefined || kept.epoch === epoch)) {
+      const k = { epoch: kept.epoch, key: Buffer.from(services.secrets.decrypt(kept.sealed), 'base64url') }
+      s.open.set(id, k)
+      return k
     }
+    const old = epoch !== undefined ? kept.old?.[String(epoch)] : undefined
+    if (old) {
+      const key = Buffer.from(services.secrets.decrypt(old), 'base64url')
+      s.opened.set(`${id}:${epoch}`, key)
+      return { epoch: epoch!, key }
+    }
+  } catch { /* cannot be read any more: asked again */ }
+  return null
+}
+
+/** keeps a key: the newest epoch is the conversation's key, earlier ones stay beside it for what was written then */
+function keep(services: CoreServices, s: State, id: string, k: Held): void {
+  const seal = (key: Buffer) => services.secrets.encrypt(key.toString('base64url'))
+  const kept = s.file.keys[id]
+  if (!kept || k.epoch > kept.epoch) {
+    s.file.keys[id] = { epoch: k.epoch, sealed: seal(k.key), ...(kept ? { old: { ...kept.old, [String(kept.epoch)]: kept.sealed } } : {}) }
+    const before = s.open.get(id)
+    if (before && before.epoch !== k.epoch) s.opened.set(`${id}:${before.epoch}`, before.key)
+    s.open.set(id, k)
+  } else if (k.epoch < kept.epoch) {
+    kept.old = { ...kept.old, [String(k.epoch)]: seal(k.key) }
+    s.opened.set(`${id}:${k.epoch}`, k.key)
+  } else {
+    s.open.set(id, k)
+    return
   }
-  const k = await keyFromGateway(services, s, d, id)
-  s.open.set(id, k)
-  s.file.keys[id] = { epoch: k.epoch, sealed: services.secrets.encrypt(k.key.toString('base64url')) }
   save(s)
-  if (!fits(k)) throw new HttpError(409, 'conflict', LOCKED)
-  return k
+}
+
+/** the key of a conversation, the current one or that of an epoch; `fresh`: ask the gateway even when one is kept */
+async function keyOf(services: CoreServices, d: GatewayDevice, id: string, o: { epoch?: number; fresh?: boolean } = {}): Promise<Held> {
+  const s = stateOf(services)
+  if (!o.fresh) {
+    const k = held(services, s, d, id, o.epoch)
+    if (k) return k
+  }
+  const mark = `${id}:${o.epoch}`
+  if (Date.now() - (s.missing.get(mark) ?? 0) < MISSING_RETRY_MS) throw new HttpError(409, 'conflict', LOCKED)
+  {
+    let current = o.fresh ? null : held(services, s, d, id)
+    if (!current || (o.epoch !== undefined && o.epoch > current.epoch)) {
+      current = await keyFromGateway(services, s, d, id)
+      keep(services, s, id, current)
+    }
+    if (o.epoch === undefined || o.epoch === current.epoch) return current
+    if (o.epoch > current.epoch) throw new HttpError(409, 'conflict', LOCKED)
+    // an earlier epoch: the gateway still has the copy this computer was given then
+    const st = await d.client.pfConversationKeys(id, o.epoch)
+    if (!st.mine) {
+      s.missing.set(mark, Date.now())
+      throw new HttpError(409, 'conflict', LOCKED)
+    }
+    let key: Buffer
+    try {
+      key = openKey(boxOf(services, s, d), st.mine, { conversation: id, epoch: o.epoch, device: deviceIdOf(d.key.publicKey) })
+    } catch (e) {
+      if (e instanceof NotOpened) throw new HttpError(409, 'conflict', LOCKED)
+      throw e
+    }
+    const k = { epoch: o.epoch, key }
+    keep(services, s, id, k)
+    return k
+  }
+}
+
+/** the current key of each of these conversations is made or fetched now (after joining a Circle); a failure waits for the next opening */
+export async function prepareKeys(services: CoreServices, d: GatewayDevice, ids: string[]): Promise<void> {
+  for (const id of ids) if (ID_RE.test(id)) await keyOf(services, d, id).catch(() => undefined)
 }
 
 /* ------------------------------------------------------------------ messages */
 
-async function plain(services: CoreServices, d: GatewayDevice, id: string, me: string, m: SealedMessage): Promise<PlainMessage> {
-  const base = { seq: m.seq, mine: m.sender === me, at: m.at, deleted: m.deleted }
+/** `locked`: the epochs whose key was not to be had in this request, so a page of locked messages asks the gateway once */
+async function plain(services: CoreServices, d: GatewayDevice, id: string, me: string, m: SealedMessage, locked = new Set<number>()): Promise<PlainMessage> {
+  const base = { seq: m.seq, mine: m.sender === me, sender: m.sender, at: m.at, deleted: m.deleted }
   if (m.deleted) return { ...base, text: null }
+  if (locked.has(m.epoch)) return { ...base, text: null, unreadable: true }
   try {
     const k = await keyOf(services, d, id, { epoch: m.epoch })
     const c = openMessage<Content>(k.key, { conversation: id, sender: m.sender, epoch: m.epoch, clientId: m.clientId }, m.body)
     return { ...base, text: typeof c?.t === 'string' ? c.t : '' }
-  } catch {
+  } catch (e) {
     // locked here, or not what its sender sealed: shown as such, never guessed at
+    if (e instanceof HttpError && e.status === 409) locked.add(m.epoch)
     return { ...base, text: null, unreadable: true }
   }
 }
@@ -250,7 +332,8 @@ export function conversationRoutes(router: Router, services: CoreServices): void
     return readWithTicket(services, async (ticket, d) => {
       const page = await d.client.pfMessages(ticket, id, before !== null ? { before } : { after })
       const messages: PlainMessage[] = []
-      for (const m of page.messages) messages.push(await plain(services, d, id, account, m))
+      const locked = new Set<number>()
+      for (const m of page.messages) messages.push(await plain(services, d, id, account, m, locked))
       return { messages, more: page.more }
     })
   }), opts)

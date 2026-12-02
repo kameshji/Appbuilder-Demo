@@ -46,10 +46,12 @@ export interface ConnectionLists { connections: (PersonCard & { since: string })
 
 /** conversations (gateway/site/app/conversation.php): everything in `body` and `mine` is sealed (community/seal.ts) */
 export interface SealedMessage { seq: number; sender: string; clientId: string; epoch: number; body: string; at: string; deleted: boolean }
-export interface ConversationState { id: string; kind: string; epoch: number; lastSeq: number; readSeq: number; with: { handle: string; name: string; headline: string } | null; open: boolean }
+export interface ConversationState { id: string; kind: string; epoch: number; lastSeq: number; readSeq: number; with: { handle: string; name: string; headline: string } | null; open: boolean; /** a member left: a new key before anything is taken */ rekey: boolean }
 export interface ConversationListed { id: string; kind: string; epoch: number; lastSeq: number; readSeq: number; unread: number; lastAt: string; with: { handle: string; name: string; headline: string }; open: boolean; last: SealedMessage | null }
 export interface MemberDevice { id: string; account: string; publicKey: string; boxKey: string | null; boxSignature: string | null; hasKey: boolean }
-export interface ConversationKeys { conversation: ConversationState; mine: string | null; devices: MemberDevice[] }
+export interface ConversationKeys { conversation: ConversationState; /** the epoch `mine` and `hasKey` are about */ epoch: number; mine: string | null; devices: MemberDevice[] }
+/** a Circle as the gateway gives it (gateway/site/app/circle.php): the card for everybody who may see it, the rest for a member */
+export type CircleData = Record<string, unknown>
 
 export interface GatewayClientOptions {
   /** the gateway's address (https, no trailing slash), from cloudEndpoint() */
@@ -122,7 +124,13 @@ export function gatewayClient(o: GatewayClientOptions) {
     pfBoxKey: async (key: string, signature: string) => { await call('POST', '/v1/pf/boxkey', { key, signature }) },
     pfConversations: async () => (await call<{ conversations: ConversationListed[] }>('GET', '/v1/pf/conversations')).data.conversations,
     pfOpenConversation: async (handle: string) => (await call<{ conversation: ConversationState }>('POST', '/v1/pf/conversations', { handle })).data.conversation,
-    pfConversationKeys: async (id: string) => (await call<ConversationKeys>('GET', `/v1/pf/conversations/${id}/keys`)).data,
+    pfConversationKeys: async (id: string, epoch?: number) => (await call<ConversationKeys>('GET', `/v1/pf/conversations/${id}/keys${epoch === undefined ? '' : `?epoch=${epoch}`}`)).data,
+    /** Circles (C4): the gateway decides who may do what; these only carry the call */
+    pfCircles: async (q?: string) => (await call<CircleData>('GET', `/v1/pf/circles${q === undefined ? '' : `?q=${encodeURIComponent(q)}`}`)).data,
+    pfCircle: async (id: string) => (await call<{ circle: CircleData }>('GET', `/v1/pf/circles/${id}`)).data,
+    pfCircleCreate: async (body: unknown) => (await call<{ circle: CircleData }>('POST', '/v1/pf/circles', body)).data,
+    /** `path`: '' (settings), '/invite', '/accept', '/channels', '/channels/<conversation>' and so on */
+    pfCircleDo: async (id: string, path: string, body: unknown) => (await call<{ circle?: CircleData; ok?: boolean }>('POST', `/v1/pf/circles/${id}${path}`, body)).data,
     pfPutConversationKeys: async (id: string, epoch: number, keys: Record<string, string>, create: boolean) => (await call<{ epoch: number; stored: number }>('POST', `/v1/pf/conversations/${id}/keys`, { epoch, keys, create })).data,
     pfSend: async (id: string, m: { clientId: string; epoch: number; body: string }) => (await call<{ seq: number; at: string; stored: boolean }>('POST', `/v1/pf/conversations/${id}/messages`, m)).data,
     pfMarkRead: async (id: string, upTo: number) => (await call<{ readSeq: number }>('POST', `/v1/pf/conversations/${id}/read`, { upTo })).data,
