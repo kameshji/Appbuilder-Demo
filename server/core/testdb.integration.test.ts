@@ -32,9 +32,11 @@ describe.skipIf(!PG_URL)(PG_URL ? 'test kit: dropping a test database (PostgreSQ
     expect(await exists()).toBe(1)
     release()
     await holder
-    for (let i = 0; i < 40 && (await exists()); i++) await new Promise((r) => setTimeout(r, 250))
+    // the drop goes on in the background and waits for a checkpoint: under a full parallel run that took longer than
+    // the 10 seconds this test once gave it
+    for (let i = 0; i < 160 && (await exists()); i++) await new Promise((r) => setTimeout(r, 250))
     expect(await exists()).toBe(0)
-  }, 30_000)
+  }, 90_000)
 
   it('a quick drop is simply awaited', async () => {
     const name = testDatabaseName('dropquick')

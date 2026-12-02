@@ -197,7 +197,9 @@ describe.skipIf(!PG_URL)(PG_URL ? 'tasks (PostgreSQL)' : `tasks (PostgreSQL) ${S
   describe('recurring tasks', () => {
     it('completing a repeating task creates the next occurrence in the same write, exactly once even for a double completion', async () => {
       const rule = { frequency: 'daily', interval: 1, time: '09:00', timeZone: 'Asia/Kolkata' }
-      const t = await create(c.bo, { Subject: 'Daily check', Type: 'Task', AssignedTo: ids.bo, DueOn: iso(new Date(Date.now() + 3600_000)), ReminderOn: iso(new Date(Date.now() + 1800_000)), Priority: 'High', Description: '<p>Walk the line</p>', Recurrence: JSON.stringify(rule) })
+      // one clock reading for both times: read twice, they could be a millisecond apart and the lead time with them
+      const now = Date.now()
+      const t = await create(c.bo, { Subject: 'Daily check', Type: 'Task', AssignedTo: ids.bo, DueOn: iso(new Date(now + 3600_000)), ReminderOn: iso(new Date(now + 1800_000)), Priority: 'High', Description: '<p>Walk the line</p>', Recurrence: JSON.stringify(rule) })
       const stored = JSON.parse(String((await h.q<any>(`SELECT "Recurrence" FROM env_default.sys_activities WHERE id = $1`, [t.id]))[0].Recurrence))
       expect(stored).toMatchObject(rule)
       const both = await Promise.all([c.bo.patch(`/data/Activities/rows/${t.id}`, { changes: { Status: 'Done' } }), c.bo.patch(`/data/Activities/rows/${t.id}`, { changes: { Status: 'Done' } })])

@@ -33,5 +33,11 @@ export default defineConfig({
     __APP_VERSION__: JSON.stringify(pkg.version),
     __THIRD_PARTY__: JSON.stringify(noticesSummary()),
   },
-  test: { environment: 'node', include: ['src/**/*.test.ts', 'server/**/*.test.ts', 'scripts/**/*.test.ts', 'desktop/**/*.test.ts'] },
+  test: {
+    environment: 'node', include: ['src/**/*.test.ts', 'server/**/*.test.ts', 'scripts/**/*.test.ts', 'desktop/**/*.test.ts'],
+    // Each integration test file runs a whole install with its own database connections. With one worker per
+    // processor (16 on the development PC) the full run asked PostgreSQL for more connections than it gives (100):
+    // "too many clients already", and timing tests failed under the load. VITEST_MAX_WORKERS changes the number.
+    maxWorkers: Number(process.env.VITEST_MAX_WORKERS) || 6,
+  },
 })
