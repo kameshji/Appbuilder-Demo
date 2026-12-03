@@ -350,6 +350,10 @@ function MineSection({ items, onChanged }: { items: OwnTemplate[] | null; onChan
   const [busy, setBusy] = useState(false)
   // PA Studio: where each template stands in the community; null (nothing shown) until the server says so
   const { sharing, reload: reloadSharing } = useTemplateSharing(onePerson)
+  // that read also removes a template taken "to use while a member" once I am no longer in its Circle, and says so in a notice: the list is read again
+  const removedAt = (sharing?.notices ?? []).map((n) => n.at).join(' ')
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { if (removedAt) onChanged() }, [removedAt])
   const shown = (items ?? []).filter((t) => !q.trim() || `${t.name} ${t.description} ${OWN_KIND_LABEL[t.kind]}`.toLowerCase().includes(q.trim().toLowerCase()))
   const setStatus = async (t: OwnTemplate, status: TemplateStatus) => {
     try {

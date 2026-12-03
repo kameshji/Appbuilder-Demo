@@ -537,3 +537,12 @@ automations, the one person).
 - The emulator check starts with the app open; a cold start away from home and a real phone were not tried.
 - Not checked by eye: the new screens were checked by their rule tests and typechecks, not all in a browser.
 - The owner's: deploy the gateway, the lawyer's texts (C9), a real push service.
+
+**Seen in a browser (3 Dec 2026):** `scripts/exit-check/personal-c8.mjs` opens the new screens against the real PHP
+gateway with two more test accounts made in the script: messages (edit, "Read", changes arriving while open, mute,
+device codes, the new-device line), Circles (a tasks channel, a code, joining with a code, archive), sharing ("use
+while a member" and the removal), the feed (pictures, edit, mention, like notice, repost, a deleted original), an
+appeal, and the page at 390 px. 25 checks. It found two faults, both fixed: pressing the tab that is already shown did
+not close the open Circle or conversation, and a lent template stayed on the Templates page after it was removed.
+Not covered by it: the paired-phone layout (that is in `personal-p7.mjs`), and `admin.mjs` itself (the owner commands
+are sent directly).

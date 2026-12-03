@@ -446,7 +446,7 @@ export function ConversationView({ conversation: c, onClose, onRead, channel, my
               className="mt-3 h-[min(28rem,55vh)] overflow-y-auto rounded-md border border-border bg-background px-3 py-2 outline-none focus-visible:ring-2 focus-visible:ring-ring/30" data-testid="community-messages"
             >
               {earlier && <div className="mb-2 text-center"><Button size="xs" variant="ghost" disabled={loadingEarlier} onClick={() => void loadEarlier()} data-testid="community-earlier">{loadingEarlier && <Spinner />} Load earlier messages</Button></div>}
-              {messages.length === 0 && <p className="py-10 text-center text-sm text-muted-foreground" data-testid="community-no-messages">No messages yet. Write the first one below.</p>}
+              {messages.length === 0 && <p className="py-10 text-center text-sm text-muted-foreground" data-testid="community-no-messages">{writes ? "No messages yet. Write the first one below." : "Nothing here yet."}</p>}
               {groupByDay(messages).map((g, i) => (
                 <div key={`${g.day}-${i}`}>
                   <div className="my-3 flex items-center gap-3 text-[11px] text-muted-foreground"><span className="h-px flex-1 bg-border" />{dayLabel(g.at, now)}<span className="h-px flex-1 bg-border" /></div>

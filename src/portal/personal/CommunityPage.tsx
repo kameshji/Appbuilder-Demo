@@ -149,6 +149,8 @@ function Joined({ view, account, onView }: { view: CommunityView; account: Commu
 
   // leaving the Messages or the Circles tab, or choosing it again, ends the conversation or the Circle that is open
   const open = (t: CommunityTab, post: string | null = null) => { setPerson(null); chats.close(); circles.close(); setFocusPost(post); setTab(t) }
+  // the row of tabs tells only when ANOTHER tab is chosen, so the tab that is shown listens for its own press
+  const sameAgain = (t: CommunityTab) => { if (t === tab) open(t) }
   const shown = (body: ReactNode) => (person ? <PersonPanel key={person} handle={person} people={people} onBack={() => setPerson(null)} /> : body)
   return (
     <>
@@ -156,7 +158,10 @@ function Joined({ view, account, onView }: { view: CommunityView; account: Commu
         {/* on a phone the row of tabs is one line that is moved sideways */}
         <TabsList aria-label="Community" className={cn('h-auto max-w-full justify-start', onPhone ? 'flex w-full flex-nowrap overflow-x-auto overscroll-x-contain' : 'flex-wrap')}>
           {tabs.map((t) => (
-            <TabsTrigger key={t} value={t} className={onPhone ? 'flex-none' : undefined} data-testid={`community-tab-${t}`}>
+            <TabsTrigger
+              key={t} value={t} className={onPhone ? 'flex-none' : undefined} data-testid={`community-tab-${t}`}
+              onMouseDown={(e) => { if (e.button === 0 && !e.ctrlKey) sameAgain(t) }} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') sameAgain(t) }}
+            >
               {TAB_LABEL[t]}
               {t === 'connections' && requests > 0 && <Badge className="px-1" aria-label={`${requests} ${requests === 1 ? 'request' : 'requests'} to you`} data-testid="community-requests-count">{requests}</Badge>}
               {t === 'circles' && circles.count > 0 && <Badge className="px-1" aria-label={`${circles.count} new in your Circles`} data-testid="community-circles-count">{circles.count}</Badge>}
