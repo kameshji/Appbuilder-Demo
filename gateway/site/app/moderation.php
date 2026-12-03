@@ -84,6 +84,15 @@ function pm_set_hidden(GwDb $db, string $kind, string $ref, bool $hidden): void
     }
 }
 
+/**
+ * Who hid a hidden thing: true when we looked and decided (no report about it waits any more), false while the
+ * reports alone hide it and nobody has looked yet. An appeal that waits does not count: it is about a decision.
+ */
+function pm_decided(GwDb $db, string $kind, string $ref): bool
+{
+    return $db->one('SELECT id FROM pf_reports WHERE kind = ? AND ref = ? AND state = ? AND appeal = 0', [$kind, $ref, 'new']) === null;
+}
+
 /** an account goes (platform.php: pf_forget_account): its own reports go; reports about it stay as a record without it */
 function pm_forget_account(GwDb $db, string $accountId): void
 {

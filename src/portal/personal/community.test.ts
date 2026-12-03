@@ -24,7 +24,7 @@ import {
 } from './shareRules'
 import {
   COMMENT_MAX, PHOTO_SIDE, PICTURE_SEND_BYTES, POST_MAX, POST_PICTURE_SIDE, addPage, agoText, base64Bytes, commentProblem, commentsLabel, dataUrlBase64, fitInside, initials,
-  isHttpsLink, lastStamp, likeLabel, moderationText, pictureSrc, pictureSteps, postEvent, postProblem, reportBody, reportNote, reportTitle,
+  hiddenLine, isHttpsLink, lastStamp, likeLabel, moderationText, pictureSrc, pictureSteps, postEvent, postProblem, reportBody, reportNote, reportTitle,
 } from './postRules'
 import { APPEAL_MAX, APPEAL_MIN, MENTIONS_MAX, POST_PICTURES_MAX, REPOST_GONE, appealBody, appealLine, appealProblem, appealTitle, mentionParts, mentionsOf, postNoticeText, repostTarget } from './postRules'
 import { memberEvent } from './communityApi'
@@ -820,10 +820,13 @@ describe('posts, pictures and reports', () => {
     expect(postEvent(event('post', 'no/such'))).toBeNull()
     expect(postEvent(event('message', id))).toBeNull()
     expect(eventText(event('post', id), 'asha_rao')).toMatch(/commented/)
-    expect(moderationText('moderation-hide-post')).toBe('One of your posts was hidden after reports.')
+    // "hide" is told only when we decided; what the reports alone hid says so on the post itself
+    expect(moderationText('moderation-hide-post')).toBe('We looked at a report and hid one of your posts.')
     expect(moderationText('moderation-restore-post')).toBe('One of your posts is shown again.')
-    expect(moderationText('moderation-hide-listing')).toBe('One of your public templates was hidden after reports.')
-    expect(moderationText('moderation-hide-comment')).toMatch(/comments was hidden/)
+    expect(moderationText('moderation-hide-listing')).toBe('We looked at a report and hid one of your public templates.')
+    expect(moderationText('moderation-hide-comment')).toMatch(/hid one of your comments/)
+    expect(hiddenLine(true)).toBe('We looked at a report and hid this post. Only you see it.')
+    expect(hiddenLine(false)).toBe('Hidden after reports, until we have looked. Only you see it.')
     expect(moderationText('moderation-suspend-account')).toBe('Your account was suspended. Write to support to learn why.')
     expect(moderationText('moderation-unsuspend-account')).toBe('Your account works again.')
     expect(moderationText('moderation-dismiss-post')).toBe('We made a decision about something of yours after a report.')

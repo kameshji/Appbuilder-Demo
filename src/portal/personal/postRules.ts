@@ -198,10 +198,18 @@ export function moderationText(ref: string): string | null {
   if (!things) return MODERATION_UNKNOWN
   // the answer to an appeal that changed nothing
   if (action === 'keep') return `We looked at your appeal. One of your ${things} stays hidden.`
-  if (action === 'hide') return `One of your ${things} was hidden after reports.`
+  // this notice comes only from a decision of ours (the reports alone send none)
+  if (action === 'hide') return `We looked at a report and hid one of your ${things}.`
   if (action === 'restore') return `One of your ${things} is shown again.`
   return MODERATION_UNKNOWN
 }
+
+/**
+ * The line on my own hidden post. `decided`: we looked at a report and hid it; otherwise enough people reported it
+ * and nobody has looked yet.
+ */
+export const hiddenLine = (decided: boolean): string =>
+  decided ? 'We looked at a report and hid this post. Only you see it.' : 'Hidden after reports, until we have looked. Only you see it.'
 
 /* ------------------------------------------------------------------ appeals */
 

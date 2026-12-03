@@ -26,7 +26,7 @@ import {
 import { ADD_ON_COMPUTER, offered } from './phoneRules'
 import { useAwayFromHome, useOnPhone } from './useOnPhone'
 import {
-  COMMENT_MAX, POST_LINK_MAX, POST_MAX, POST_PICTURES_MAX, POST_PICTURE_SIDE, REPOST_GONE, addPage, agoText, commentProblem, commentsLabel, isHttpsLink, lastStamp, likeLabel, mentionParts, postProblem, repostTarget,
+  COMMENT_MAX, POST_LINK_MAX, POST_MAX, POST_PICTURES_MAX, POST_PICTURE_SIDE, REPOST_GONE, addPage, agoText, commentProblem, commentsLabel, hiddenLine, isHttpsLink, lastStamp, likeLabel, mentionParts, postProblem, repostTarget,
   type ReportTarget,
 } from './postRules'
 import { assetKindLabel } from './shareRules'
@@ -219,7 +219,7 @@ export function PostCard({ post: p, startOpen = false, onChange, onGone, onOpenP
             {p.edited && <span className="text-xs text-muted-foreground" title={new Date(p.edited).toLocaleString()} data-testid={`post-edited-${p.id}`}>edited</span>}
             {p.visibility === 'connections' && <span className="text-xs text-muted-foreground">For connections</span>}
           </div>
-          {p.hidden && <p className="mt-1 text-xs text-destructive" data-testid={`post-hidden-${p.id}`}>Hidden after reports. Only you see it.</p>}
+          {p.hidden && <p className="mt-1 text-xs text-destructive" data-testid={`post-hidden-${p.id}`}>{hiddenLine(p.decided === true)}</p>}
           {edit ? (
             <form className="mt-2 grid gap-2" onSubmit={(e) => void saveEdit(e)} autoComplete="off" data-testid={`post-edit-form-${p.id}`}>
               <label htmlFor={`cm-edit-body-${p.id}`} className="sr-only">The text of your post</label>

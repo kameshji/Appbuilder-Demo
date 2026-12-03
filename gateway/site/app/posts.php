@@ -154,8 +154,10 @@ function po_views(GwDb $db, array $rows, string $me): array
         $found = $db->all(PO_POST_SELECT . " WHERE p.post_id IN ($in) AND p.status = 'shown' AND a.status = 'active' AND (p.account_id = ? OR (" . PO_VISIBLE . '))', array_merge([$me], $ids, [$me, $me, $me, $me, $me]));
         foreach ($found as $o) $originals[$o['post_id']] = po_post_view($o, $me);
     }
-    return array_map(function (array $r) use ($originals, $me) {
+    return array_map(function (array $r) use ($db, $originals, $me) {
         $v = po_post_view($r, $me);
+        // my own hidden post says who hid it: the reports alone, or we after looking (moderation.php)
+        if (isset($v['hidden']) && pm_decided($db, 'post', $r['post_id'])) $v['decided'] = true;
         if ($r['repost_of'] !== '') $v['repost'] = isset($originals[$r['repost_of']]) ? ['available' => true, 'post' => $originals[$r['repost_of']]] : ['available' => false];
         return $v;
     }, $rows);

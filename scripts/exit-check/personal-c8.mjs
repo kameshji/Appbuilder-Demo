@@ -851,6 +851,14 @@ try {
     await waitSel(T('tpl-mine'))
     await waitSel(T(`tpl-own-${ownTemplate}`))
     const toast = await waitText(T('toasts'), 'was removed from your templates', 20_000)
+    // where the message sits: under the header bar, away from the buttons at the bottom; a press goes through its text
+    const place = await page.evaluate((sel) => {
+      const e = document.querySelector(`${sel} [role=status]`)
+      if (!e) return null
+      const r = e.getBoundingClientRect()
+      const under = document.elementFromPoint(r.left + 24, r.top + r.height / 2)
+      return { top: Math.round(r.top), bottom: Math.round(r.bottom), h: window.innerHeight, through: !!under && !e.contains(under) }
+    }, T('toasts'))
     const gone = await waitGone(T(`tpl-own-${lent}`), 10_000)
     const mineStays = await sees(T(`tpl-own-${ownTemplate}`))
     await shot('c8-templates-removed.png')
@@ -863,8 +871,8 @@ try {
     const dismissed = await waitGone(T('circle-removed-templates'), 10_000)
     const left = await until(async () => ((await inPage('GET', '/personal/community/sharing')).data.notices ?? []).length === 0, 10_000)
     return {
-      ok: !!toast && toast.includes(sentence) && !!gone && mineStays && !ids.includes(lent) && ids.includes(ownTemplate) && !!line && line.includes(sentence) && !stillListed && !!dismissed && !!left,
-      note: `the message on the Templates page: "${toast ?? 'NOTHING'}"; the template's card is gone from the page: ${!!gone}; among my templates at the computer: ${ids.includes(lent)}; my own template stays: ${mineStays}; the Circles tab says: "${line ?? 'NOTHING'}"; that Circle still listed: ${stillListed}; after Dismiss the line is gone ${!!dismissed} and the computer keeps none ${!!left}`,
+      ok: !!toast && toast.includes(sentence) && !!place && place.top >= 48 && place.bottom < place.h / 2 && place.through && !!gone && mineStays && !ids.includes(lent) && ids.includes(ownTemplate) && !!line && line.includes(sentence) && !stillListed && !!dismissed && !!left,
+      note: `the message on the Templates page: "${toast ?? 'NOTHING'}"; it sits ${place ? `from ${place.top} to ${place.bottom} px of ${place.h}, a press goes through it: ${place.through}` : 'NOWHERE'}; the template's card is gone from the page: ${!!gone}; among my templates at the computer: ${ids.includes(lent)}; my own template stays: ${mineStays}; the Circles tab says: "${line ?? 'NOTHING'}"; that Circle still listed: ${stillListed}; after Dismiss the line is gone ${!!dismissed} and the computer keeps none ${!!left}`,
     }
   })
 
@@ -1004,7 +1012,7 @@ try {
     appealId = appeal?.id ?? ''
     await shot('c8-appeal-sent.png')
     return {
-      ok: !!post2 && !!report && report.appeal === false && hid.status === 200 && forOthers === 404 && !!strip && strip.includes(OFFER) && !!sent && !button && !!appeal && appeal.reason === WHY && appeal.kind === 'post' && appeal.content?.hidden === true && appeal.reporter?.handle === ASHA.handle,
+      ok: !!post2 && !!report && report.appeal === false && hid.status === 200 && forOthers === 404 && !!strip && strip.includes(OFFER) && hiddenMark === 'We looked at a report and hid this post. Only you see it.' && !!sent && !button && !!appeal && appeal.reason === WHY && appeal.kind === 'post' && appeal.content?.hidden === true && appeal.reporter?.handle === ASHA.handle,
       note: `the post ${post2 || 'NOT FOUND'}; reported, in the queue: ${!!report}; hidden by the owner: ${hid.status}; the second account then gets ${forOthers}; the strip: "${strip ?? 'NOTHING'}"${hiddenMark ? `; on the post: "${hiddenMark}"` : ''}; after sending: "${sent ?? 'NOTHING'}", "Appeal" still offered: ${button}${error ? `; the dialog said: ${error}` : ''}; the owner's queue: ${appeal ? `an appeal by @${appeal.reporter?.handle} about a ${appeal.kind}, reason "${appeal.reason}", the post hidden ${appeal.content?.hidden}` : 'NO APPEAL'}`,
     }
   })
@@ -1013,7 +1021,7 @@ try {
     const restored = await ownerCmd({ cmd: 'mod-resolve', id: appealId, action: 'restore' })
     const list = await notices()
     const said = list.filter((e) => e.text === 'One of your posts is shown again.')
-    const hiddenSaid = list.filter((e) => e.text === 'One of your posts was hidden after reports.')
+    const hiddenSaid = list.filter((e) => e.text === 'We looked at a report and hid one of your posts.')
     await shot('c8-notice-restored.png')
     await tab('feed')
     const back = await waitSel(T(`post-${post2}`))

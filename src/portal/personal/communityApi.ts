@@ -134,10 +134,10 @@ export interface Sharing {
 
 /** who wrote a post or a comment; `photo`: the id of their picture, or none */
 export interface PostBy { handle: string; name: string; photo: string | null }
-/** `stamp`: where the next page starts; `hidden`: only on my own post that was hidden after reports */
+/** `stamp`: where the next page starts; `hidden`: only on my own post that is hidden; `decided`: we looked and hid it (without it, the reports alone did) */
 export interface Post {
   id: string; by: PostBy; body: string; link: string | null; listing: { id: string; name: string; kind: string } | null; image: string | null
-  visibility: Visibility; likes: number; liked: boolean; comments: number; at: string; stamp: number; mine: boolean; hidden?: true
+  visibility: Visibility; likes: number; liked: boolean; comments: number; at: string; stamp: number; mine: boolean; hidden?: true; decided?: true
   /** all its pictures (at most 4; `image` is the first); `edited`: when its writer changed it, or none */
   images?: string[]; edited?: string | null
   /** a repost carries the post it points at, or the word that this one is no longer available */

@@ -206,6 +206,8 @@ describe.skipIf(!havePhp)('posts, reports and the owner\'s queue at the gateway 
     expect((await k.feed(r2, '?scope=public')).some((p) => p.id === id)).toBe(false)
     expect(code(await k.send(r2.pc, 'GET', `/v1/pf/posts/${id}`))).toBe('404 not_found')
     expect((await k.feed(writer)).find((p) => p.id === id)).toMatchObject({ hidden: true })
+    // the reports alone hid it: nobody has looked yet, and the post says so
+    expect((await k.feed(writer)).find((p) => p.id === id)).not.toHaveProperty('decided')
     // the other kinds: a comment, an account, a Circle, a message with what the reporter's device opened
     const other = await k.post(writer, { body: 'A second post' })
     const c2 = (await k.send(r1.pc, 'POST', `/v1/pf/posts/${other}/comments`, { body: 'Rude words' })).data.comment as string
@@ -252,6 +254,8 @@ describe.skipIf(!havePhp)('posts, reports and the owner\'s queue at the gateway 
     expect((await k.ownerCmd({ cmd: 'mod-resolve', id: rid, action: 'hide', note: 'Scam link' })).body).toEqual({ report: rid, action: 'hide' })
     expect((await k.feed(reporter, '?scope=public')).some((p) => p.id === id)).toBe(false)
     expect(k.events(writer, 'notice')).toContain('moderation-hide-post')
+    // its writer sees it marked as hidden by a decision, not by the reports alone
+    expect((await k.feed(writer)).find((p) => p.id === id)).toMatchObject({ hidden: true, decided: true })
     expect((await k.ownerCmd({ cmd: 'mod-queue' })).body).toMatchObject({ waiting: 0, reports: [] })
     expect((await k.ownerCmd({ cmd: 'mod-queue', state: 'done', limit: 1 })).body.reports[0]).toMatchObject({ id: rid, state: 'done', resolution: 'hide Scam link', content: { hidden: true } })
     expect(k.rows(`SELECT command FROM lic_audit WHERE command LIKE 'mod-%'`)).toEqual([['mod-hide']])

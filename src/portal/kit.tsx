@@ -108,7 +108,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastCtx.Provider value={api}>
       {children}
-      <div className="pointer-events-none fixed bottom-4 left-1/2 z-[500] flex w-80 max-w-[calc(100vw-2rem)] -translate-x-1/2 flex-col gap-2" role="region" aria-label="Notifications" data-testid="toasts">
+      {/* Under the header bar, in the middle: the bottom middle is where a form or a dialog keeps its buttons ("Share",
+          "Send"), and a message there covered them. A message that only passes (3.5 s) lets a press through to what is
+          under it; an error stays longer and keeps its text and reference selectable. */}
+      <div className="pointer-events-none fixed left-1/2 top-14 z-[500] flex w-80 max-w-[calc(100vw-2rem)] -translate-x-1/2 flex-col gap-2" role="region" aria-label="Notifications" data-testid="toasts">
         {items.map((t) => {
           const Icon = t.kind === 'success' ? CheckCircle2 : t.kind === 'error' ? CircleAlert : Info
           return (
@@ -116,13 +119,13 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               key={t.id}
               role={t.kind === 'error' ? 'alert' : 'status'}
               className={cn(
-                'pointer-events-auto flex items-start gap-2.5 rounded-lg border bg-card px-3 py-2.5 text-sm shadow-lg',
-                t.kind === 'error' && 'border-destructive/40',
+                'flex items-start gap-2.5 rounded-lg border bg-card px-3 py-2.5 text-sm shadow-lg',
+                t.kind === 'error' ? 'pointer-events-auto border-destructive/40' : 'pointer-events-none',
               )}
             >
               <Icon className={cn('mt-0.5 size-4 shrink-0', t.kind === 'success' && 'text-emerald-500', t.kind === 'error' && 'text-destructive', t.kind === 'info' && 'text-primary')} />
               <span className="flex min-w-0 flex-1 flex-col break-words">{t.message}{t.reference && <ErrorReference id={t.reference} />}</span>
-              <button type="button" aria-label="Dismiss" className="rounded p-0.5 text-muted-foreground hover:text-foreground" onClick={() => dismiss(t.id)}>
+              <button type="button" aria-label="Dismiss" className="pointer-events-auto rounded p-0.5 text-muted-foreground hover:text-foreground" onClick={() => dismiss(t.id)}>
                 <X className="size-3.5" />
               </button>
             </div>
