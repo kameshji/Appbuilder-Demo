@@ -1,8 +1,9 @@
 /**
  * Community (PA Studio), package C6: pictures. A picture of the community comes from this computer's server as data
  * and is shown as a data: address, never fetched from anywhere else. `Avatar` is somebody's photo, or their initials
- * while there is none; `usePicture` reads one picture by its id; `shrinkPicture` makes a file the person chose small
- * enough to send (drawn to a canvas and saved as JPEG, see postRules).
+ * while there is none; `usePicture` reads one picture by its id; `PostPictures` draws the pictures of a post (one
+ * large, several as a small grid); `shrinkPicture` makes a file the person chose small enough to send (drawn to a
+ * canvas and saved as JPEG, see postRules).
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
@@ -30,6 +31,25 @@ export function Avatar({ photo, name, className }: { photo: string | null | unde
     <span className={cn('grid size-9 shrink-0 select-none place-items-center overflow-hidden rounded-full bg-accent text-xs font-medium text-accent-foreground', className)} aria-hidden="true">
       {src ? <img src={src} alt="" className="size-full object-cover" /> : initials(name)}
     </span>
+  )
+}
+
+/** one picture of a post; nothing while it is read or when it cannot be read */
+function PostPicture({ id, alt, className, testId }: { id: string; alt: string; className: string; testId: string }) {
+  const src = usePicture(id)
+  return src ? <img src={src} alt={alt} className={className} data-testid={testId} /> : null
+}
+
+/** the pictures of a post: one is shown large, two to four as a small grid. `postId` names them for the tests. */
+export function PostPictures({ ids, by, postId }: { ids: string[]; by: string; postId: string }) {
+  if (ids.length === 0) return null
+  if (ids.length === 1) return <PostPicture id={ids[0]!} alt={`Picture in the post of ${by}`} className="mt-2 max-h-96 max-w-full rounded-md border border-border" testId={`post-picture-${postId}`} />
+  return (
+    <div className="mt-2 grid max-w-md grid-cols-2 gap-1.5" data-testid={`post-pictures-${postId}`}>
+      {ids.map((id, i) => (
+        <PostPicture key={id} id={id} alt={`Picture ${i + 1} of ${ids.length} in the post of ${by}`} className="aspect-square w-full rounded-md border border-border object-cover" testId={`post-picture-${postId}-${i + 1}`} />
+      ))}
+    </div>
   )
 }
 

@@ -255,6 +255,141 @@ describe.skipIf(!havePhp)('conversations at the gateway (PHP): keys, sealed mess
     expect(code(await k.send(b.pc, 'DELETE', '/v1/pf/account'))).toBe('200 ok')
     for (const table of ['pf_conversations', 'pf_conv_members', 'pf_conv_keys', 'pf_messages']) expect(JSON.parse(k.sql(`SELECT COUNT(*) FROM ${table} WHERE conv_id = '${conv}'`)), table).toEqual([[0]])
   })
+
+  it('my own plain message can be changed for a while: the same number and id, new sealed text, marked as edited; whoever has the conversation open learns of it with the next read', async () => {
+    const { a, b, conv, key } = await k.pair('edits_own', 'reads_edit')
+    const mid = 'editme_editme_editme_01'
+    await k.say(a, conv, key, 'SECRETWORD Meet at nine', { clientId: mid })
+    await k.say(b, conv, key, 'Fine')
+    const t = await k.ticket(b.pc)
+    const at = (query: string) => k.rawRead(t, `/v1/pf/conversations/${conv}/messages?${query}`)
+    // the read says how the conversation stands: nothing changed yet, and a message may be changed for 15 minutes
+    expect((await at('after=0')).data).toMatchObject({ rev: 0, changed: [], peerRead: 1, muted: false, editMs: 900000 })
+    const edit = (p: Person, seq: number, text: string, o: { epoch?: number; clientId?: string } = {}) => k.send(p.pc, 'POST', `/v1/pf/conversations/${conv}/messages/${seq}/edit`, {
+      epoch: o.epoch ?? 1, body: sealMessage(key, { conversation: conv, sender: p.id, epoch: o.epoch ?? 1, clientId: o.clientId ?? mid }, { t: text }),
+    })
+    // refused: somebody else's message, one that is not there, nothing sealed, a key that is not the current one
+    expect(code(await edit(b, 1, 'Not mine'))).toBe('404 not_found')
+    expect(code(await edit(a, 9, 'Not there'))).toBe('404 not_found')
+    expect(code(await k.send(a.pc, 'POST', `/v1/pf/conversations/${conv}/messages/1/edit`, { epoch: 1, body: 'plain text!' }))).toBe('400 bad_request')
+    expect(code(await k.send(a.pc, 'POST', `/v1/pf/conversations/${conv}/messages/1/edit`, { body: 'A'.repeat(60) }))).toBe('400 bad_request')
+    expect(code(await edit(a, 1, 'Old key', { epoch: 2 }))).toBe('409 epoch_old')
+    const told = k.lastEvent(b.id)
+    const done = await edit(a, 1, 'SECRETWORD Meet at ten')
+    expect([code(done), done.data.seq, done.data.rev]).toEqual(['200 ok', 1, 1])
+    expect(done.data.edited).toMatch(/^20\d\d-/)
+    // a change is not a new message: no notice, no new number, the order stays
+    expect(k.lastEvent(b.id)).toBe(told)
+    expect(JSON.parse(k.sql(`SELECT last_seq, rev FROM pf_conversations WHERE conv_id = '${conv}'`))).toEqual([[2, 1]])
+    expect(await k.read(b, conv, key)).toEqual([{ seq: 1, from: a.id, text: 'SECRETWORD Meet at ten' }, { seq: 2, from: b.id, text: 'Fine' }])
+    // the reader that knew rev 0 asks for what is new: no new message, and the changed one comes with the answer
+    const next = (await at('after=2&rev=0')).data
+    expect(next.messages).toEqual([])
+    expect(next.rev).toBe(1)
+    expect(next.changed).toMatchObject([{ seq: 1, sender: a.id, clientId: mid, epoch: 1, deleted: false, edited: done.data.edited }])
+    // the seal still says which conversation, whose, and which message
+    expect(openMessage(key, { conversation: conv, sender: a.id, epoch: 1, clientId: mid }, next.changed[0].body)).toEqual({ t: 'SECRETWORD Meet at ten' })
+    expect(() => openMessage(key, { conversation: conv, sender: b.id, epoch: 1, clientId: mid }, next.changed[0].body)).toThrow()
+    // a reader that knows it already, or says no rev, is given nothing twice
+    expect((await at('after=2&rev=1')).data).toMatchObject({ rev: 1, changed: [] })
+    expect((await at('after=2')).data).toMatchObject({ rev: 1, changed: [] })
+    // the list shows the last message with its mark; the page of history too
+    await edit(b, 2, 'Fine, at ten', { clientId: (await at('after=1')).data.messages[0].clientId })
+    expect((await k.send(a.pc, 'GET', '/v1/pf/conversations')).data.conversations[0].last).toMatchObject({ seq: 2, edited: expect.any(String) })
+    expect((await at('before=3')).data.messages.map((m: { seq: number; edited?: string }) => [m.seq, typeof m.edited])).toEqual([[1, 'string'], [2, 'string']])
+    expect(fs.readFileSync(gw.databaseFile).toString('latin1').includes('SECRETWORD')).toBe(false)
+    // a deletion is a change too: readers learn of it the same way; what is deleted is not changed any more
+    expect(code(await k.send(a.pc, 'POST', `/v1/pf/conversations/${conv}/messages/1/delete`, {}))).toBe('200 ok')
+    expect((await at('after=2&rev=2')).data).toMatchObject({ rev: 3, changed: [{ seq: 1, deleted: true, body: '' }] })
+    expect((await at('after=2&rev=2')).data.changed[0].edited).toBeUndefined()
+    expect(code(await edit(a, 1, 'Back again'))).toBe('404 not_found')
+    // too late: the time is the gateway's setting
+    const late = 'editme_editme_editme_02'
+    const third = (await k.say(a, conv, key, 'Sent long ago', { clientId: late })).data.seq as number
+    k.sql(`UPDATE pf_messages SET at = at - 901000 WHERE conv_id = '${conv}' AND seq = ${third}`)
+    const closed = await edit(a, third, 'Too late', { clientId: late })
+    expect(code(closed)).toBe('409 edit_closed')
+    expect(closed.data.error.message).toBe('A message can be changed for 15 minutes after it was sent.')
+    // a task or a shared asset is more than its text: only a plain message
+    const task = 'editme_editme_editme_03'
+    const fourth = (await k.say(a, conv, key, 'A task', { clientId: task })).data.seq as number
+    k.sql(`UPDATE pf_messages SET kind = 'task' WHERE conv_id = '${conv}' AND seq = ${fourth}`)
+    expect(code(await edit(a, fourth, 'Another task', { clientId: task }))).toBe('409 not_editable')
+    // no longer connected: nothing is written, also not into an old message
+    const fifth = (await k.say(a, conv, key, 'Last words', { clientId: 'editme_editme_editme_04' })).data.seq as number
+    await k.send(a.pc, 'POST', '/v1/pf/connections/remove', { handle: 'reads_edit' })
+    expect(code(await edit(a, fifth, 'Changed after', { clientId: 'editme_editme_editme_04' }))).toBe('403 not_connected')
+    expect(JSON.parse(k.sql(`SELECT rev FROM pf_conversations WHERE conv_id = '${conv}'`))).toEqual([[3]])
+  })
+
+  it('many changes at once are given in parts, the oldest first, and none is lost', async () => {
+    const { a, b, conv, key } = await k.pair('changes_many', 'reads_many')
+    await k.say(a, conv, key, 'one')
+    const id = (await k.rawRead(await k.ticket(b.pc), `/v1/pf/conversations/${conv}/messages?after=0`)).data.messages[0].clientId as string
+    // 150 messages changed since rev 0 (written straight into the database: the brake on messages a minute is another test)
+    k.sql(`WITH RECURSIVE n(i) AS (SELECT 2 UNION ALL SELECT i + 1 FROM n WHERE i < 150) INSERT INTO pf_messages (conv_id, seq, sender, client_id, epoch, body, at, deleted, kind, ref, edited_at, rev) SELECT g.conv_id, n.i, g.sender, '${id}_' || n.i, g.epoch, g.body, g.at, 0, g.kind, g.ref, g.at, n.i FROM pf_messages g, n WHERE g.conv_id = '${conv}' AND g.seq = 1`)
+    k.sql(`UPDATE pf_messages SET rev = 1, edited_at = at WHERE conv_id = '${conv}' AND seq = 1`)
+    k.sql(`UPDATE pf_conversations SET rev = 150, last_seq = 150 WHERE conv_id = '${conv}'`)
+    const t = await k.ticket(b.pc)
+    const first = (await k.rawRead(t, `/v1/pf/conversations/${conv}/messages?after=150&rev=0`)).data
+    expect([first.changed.length, first.changed[0].seq, first.changed[99].seq, first.rev]).toEqual([100, 1, 100, 100])
+    const rest = (await k.rawRead(t, `/v1/pf/conversations/${conv}/messages?after=150&rev=${first.rev}`)).data
+    expect([rest.changed.length, rest.changed[0].seq, rest.changed[49].seq, rest.rev]).toEqual([50, 101, 150, 150])
+  })
+
+  it('a direct message says how far the other person has read, with the read that is asked anyway; a channel does not; nobody outside is told anything', async () => {
+    const { a, b, conv, key } = await k.pair('wants_to_know', 'reads_slowly')
+    const outsider = await k.person('not_in_it', 'Not In It')
+    await k.say(a, conv, key, 'First')
+    await k.say(a, conv, key, 'Second')
+    const t = await k.ticket(a.pc)
+    const peerRead = async () => (await k.rawRead(t, `/v1/pf/conversations/${conv}/messages?after=2`)).data.peerRead
+    expect(await peerRead()).toBe(0)
+    const members = () => k.sql(`SELECT account_id, read_seq, notified, muted FROM pf_conv_members WHERE conv_id = '${conv}' ORDER BY account_id`)
+    const before = members()
+    // asking writes nothing
+    for (let i = 0; i < 3; i++) await peerRead()
+    expect(members()).toBe(before)
+    expect((await k.send(b.pc, 'POST', `/v1/pf/conversations/${conv}/read`, { upTo: 1 })).data).toEqual({ readSeq: 1 })
+    expect(await peerRead()).toBe(1)
+    await k.send(b.pc, 'POST', `/v1/pf/conversations/${conv}/read`, { upTo: 99 })
+    expect(await peerRead()).toBe(2)
+    // the reader's own side: what the writer has read (everything up to the writer's own last message)
+    expect((await k.rawRead(await k.ticket(b.pc), `/v1/pf/conversations/${conv}/messages?before=3`)).data.peerRead).toBe(2)
+    // somebody who is not in the conversation: no messages and nothing about it
+    expect((await k.rawRead(await k.ticket(outsider.pc), `/v1/pf/conversations/${conv}/messages?after=0&rev=0`)).data).toEqual({ messages: [], more: false })
+    // a channel has many readers: no mark (the kind is all this rule looks at)
+    k.sql(`UPDATE pf_conversations SET kind = 'channel' WHERE conv_id = '${conv}'`)
+    expect(await peerRead()).toBeNull()
+  })
+
+  it('a muted conversation makes no notice for new messages, for that account only; the unread number still counts; a phone may mute too', async () => {
+    const { a, b, conv, key } = await k.pair('talks_a_lot', 'wants_quiet')
+    const outsider = await k.person('mutes_nothing', 'Mutes Nothing')
+    const mute = (p: DeviceKey, body: unknown) => k.send(p, 'POST', `/v1/pf/conversations/${conv}/mute`, body)
+    expect(code(await mute(b.pc, {}))).toBe('400 bad_request')
+    expect(code(await mute(b.pc, { muted: 'yes' }))).toBe('400 bad_request')
+    expect(code(await mute(outsider.pc, { muted: true }))).toBe('404 not_found')
+    expect((await mute(b.pc, { muted: true })).data).toEqual({ muted: true })
+    const told = k.lastEvent(b.id)
+    await k.say(a, conv, key, 'One')
+    await k.say(a, conv, key, 'Two')
+    expect(k.lastEvent(b.id)).toBe(told)
+    expect((await k.send(b.pc, 'GET', '/v1/pf/conversations')).data.conversations[0]).toMatchObject({ id: conv, unread: 2, muted: true })
+    expect((await k.send(b.pc, 'GET', `/v1/pf/conversations/${conv}/keys`)).data.conversation.muted).toBe(true)
+    expect((await k.rawRead(await k.ticket(b.pc), `/v1/pf/conversations/${conv}/messages?after=0`)).data.muted).toBe(true)
+    // the other person muted nothing: their notices go on
+    expect((await k.send(a.pc, 'GET', '/v1/pf/conversations')).data.conversations[0].muted).toBe(false)
+    const toldA = k.lastEvent(a.id)
+    await k.say(b, conv, key, 'Answer')
+    expect(k.lastEvent(a.id)).toBe(toldA + 1)
+    // a phone of the account turns it off again: the next message tells
+    const phone = newDeviceKey()
+    expect(code(await k.send(b.pc, 'POST', '/v1/devices', { publicKey: phone.publicKey, name: 'Phone' }))).toBe('201 ok')
+    expect((await mute(phone, { muted: false })).data).toEqual({ muted: false })
+    await k.say(a, conv, key, 'Three')
+    expect(k.lastEvent(b.id)).toBe(told + 1)
+  })
 })
 
 describe.skipIf(!havePhp)('conversations at the gateway (PHP): the brakes', () => {

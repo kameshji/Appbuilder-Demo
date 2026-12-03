@@ -14,13 +14,14 @@ const P = '/personal/community'
 
 const ALLOWED = [
   'GET ', 'POST /check', 'POST /phone', 'GET /people', 'GET /people/:handle', 'GET /connections', 'POST /connections', 'POST /connections/accept', 'POST /connections/ignore', 'GET /blocks', 'POST /blocks',
-  'GET /conversations', 'POST /conversations', 'GET /conversations/:id/messages', 'POST /conversations/:id/messages', 'POST /conversations/:id/read', 'POST /conversations/:id/messages/:seq/delete',
-  'POST /conversations/:id/messages/:seq/status', 'POST /conversations/:id/tasks', 'GET /tasks', 'GET /circles', 'GET /circles/:id',
+  'GET /conversations', 'POST /conversations', 'GET /conversations/:id/messages', 'POST /conversations/:id/messages', 'POST /conversations/:id/read', 'POST /conversations/:id/messages/:seq/delete', 'POST /conversations/:id/messages/:seq/edit', 'POST /conversations/:id/mute', 'GET /conversations/:id/devices',
+  'POST /conversations/:id/messages/:seq/status', 'POST /conversations/:id/tasks', 'GET /tasks', 'GET /circles', 'GET /circles/:id', 'POST /circle-code', 'GET /conversations/:id/tasks',
   'GET /feed', 'GET /posts', 'POST /posts', 'GET /posts/:id', 'POST /posts/:id/:action', 'POST /comments/:id/delete', 'GET /pictures/:id', 'POST /reports',
 ]
 const REFUSED = [
   'DELETE ', 'POST /join', 'POST /profile', 'POST /photo', 'POST /connections/remove', 'POST /blocks/remove', 'POST /circles', 'POST /circles/:id', 'POST /circles/:id/channels/:channel',
-  'POST /conversations/:id/assets', 'POST /conversations/:id/messages/:seq/take', 'GET /sharing', 'GET /listings', 'POST /listings', 'POST /listings/:id/:action',
+  'POST /conversations/:id/devices/seen', 'POST /conversations/:id/assets', 'POST /conversations/:id/messages/:seq/take', 'GET /sharing', 'POST /sharing/seen', 'GET /listings', 'POST /listings', 'POST /listings/:id/:action',
+  'GET /appeals', 'POST /appeals',
 ]
 const split = (k: string): [string, string] => { const i = k.indexOf(' '); return [k.slice(0, i), P + k.slice(i + 1)] }
 
@@ -35,7 +36,7 @@ describe('the community on a paired phone: what the server lets it do', () => {
 
   it('of the Circle actions a phone has only the ones about the person: accept, decline, leave', () => {
     for (const action of ['accept', 'decline', 'leave']) expect(communityPhoneRefusal('POST', `${P}/circles/:id/:action`, { action }, phone), action).toBeNull()
-    for (const action of ['delete', 'invite', 'request', 'approve', 'reject', 'remove', 'ban', 'unban', 'role', 'owner', 'channels', '']) expect(communityPhoneRefusal('POST', `${P}/circles/:id/:action`, { action }, phone)?.status, action).toBe(403)
+    for (const action of ['delete', 'invite', 'request', 'approve', 'reject', 'remove', 'ban', 'unban', 'role', 'owner', 'channels', 'code', 'endcode', 'archive', 'unarchive', '']) expect(communityPhoneRefusal('POST', `${P}/circles/:id/:action`, { action }, phone)?.status, action).toBe(403)
   })
 
   it('the computer itself and everything outside the community are not this rule\'s business', () => {

@@ -251,6 +251,90 @@ describe.skipIf(!PG_URL || !havePhp)('PA Studio: tasks, shared assets and public
     expect(stored().includes('ShelfCountsZq')).toBe(false)
   })
 
+  it('"use while a member": the term travels sealed, is remembered with the taken template, and the template goes when I am no longer in the Circle', async () => {
+    // ravi's Circle; asha is invited and accepts on this computer, which makes the channel's key
+    const made = await k.send(ravi.pc, 'POST', '/v1/pf/circles', { name: 'Shelf makers' })
+    expect(made.status, JSON.stringify(made.data)).toBe(201)
+    const circle = made.data.circle.id as string
+    const channel = made.data.circle.channels[0].id as string
+    expect((await k.send(ravi.pc, 'POST', `/v1/pf/circles/${circle}/invite`, { handle: 'asha_rao' })).status).toBe(200)
+    expect((await h.admin.post(`/personal/community/circles/${circle}/accept`, {})).status).toBe(200)
+    const st = (await k.send(ravi.pc, 'GET', `/v1/pf/conversations/${channel}/keys`)).data
+    const chKey = openKey(ravi.box, st.mine, { conversation: channel, epoch: 1, device: ravi.device })
+    /** ravi shares the note into a conversation; `asset`: what he writes beside the usual fields */
+    const shareInto = async (into: string, withKey: Buffer, asset: Record<string, unknown>): Promise<number> => {
+      const pkgKey = randomBytes(32)
+      const sealed = sealMessage(pkgKey, { conversation: into, sender: ravi.id, epoch: 0, clientId: 'package' }, { z: gzipSync(Buffer.from(JSON.stringify({ ...NOTE, name: 'Shelf rules' }))).toString('base64') })
+      const up = await k.send(ravi.pc, 'POST', `/v1/pf/conversations/${into}/packages`, { body: sealed })
+      expect(up.status, JSON.stringify(up.data)).toBe(201)
+      const clientId = newClientId()
+      const content = { t: 'Shared', asset: { name: 'Shelf rules', kind: 'note', description: '', contains: ['Note'], bytes: sealed.length, key: pkgKey.toString('base64url'), ...asset } }
+      const r = await k.send(ravi.pc, 'POST', `/v1/pf/conversations/${into}/messages`, { clientId, epoch: 1, body: sealMessage(withKey, { conversation: into, sender: ravi.id, epoch: 1, clientId }, content), kind: 'asset', package: up.data.package })
+      expect(r.status, JSON.stringify(r.data)).toBe(201)
+      return r.data.seq as number
+    }
+    const ownIds = async () => ((await h.admin.get('/templates/own')).data.items as { id: string }[]).map((t) => t.id)
+    const take = (into: string, seq: number) => h.admin.post(`/personal/community/conversations/${into}/messages/${seq}/take`, {})
+
+    // my own sharing: the term is "copy" or "member", and "member" only in a channel of a Circle I am in
+    const post = (into: string, body: Record<string, unknown>) => h.admin.post(`/personal/community/conversations/${into}/assets`, { templateId: tableTemplate, ...body })
+    for (const [into, body] of [[channel, { term: 'forever' }], [conv, { term: 'member', circle }], [channel, { term: 'member' }], [channel, { term: 'member', circle: 'cir_000000000000000000000000' }]] as const) {
+      const r = await post(into, body)
+      expect([r.status, code(r)], JSON.stringify(body)).toEqual([400, 'invalid'])
+    }
+    const sent = await post(channel, { term: 'member', circle })
+    expect(sent.status, JSON.stringify(sent.data)).toBe(200)
+    const raw = ((await k.read(await k.ticket(ravi.pc), `/v1/pf/conversations/${channel}/messages?after=0`)).data.messages as Sealed[]).find((m) => m.seq === sent.data.seq)!
+    const opened = openMessage<{ t: string; asset: Record<string, unknown> }>(chKey, { conversation: channel, sender: raw.sender, epoch: raw.epoch, clientId: raw.clientId }, raw.body)
+    expect(opened.asset).toMatchObject({ name: 'Shelf count table', term: 'member', circle, circleName: 'Shelf makers' })
+    expect(opened.t).toBe('Shared: Shelf count table (to use while a member of Shelf makers)')
+    // the gateway knows a package was shared, not under which term
+    expect(JSON.stringify(rows(`SELECT kind, ref FROM pf_messages WHERE conv_id = '${channel}' AND seq = ${sent.data.seq}`))).not.toContain('member')
+    // "copy" stays what it was: nothing about a term is written
+    const copy = await post(channel, { term: 'copy' })
+    const rawCopy = ((await k.read(await k.ticket(ravi.pc), `/v1/pf/conversations/${channel}/messages?after=0`)).data.messages as Sealed[]).find((m) => m.seq === copy.data.seq)!
+    expect(openMessage<{ asset: Record<string, unknown> }>(chKey, { conversation: channel, sender: rawCopy.sender, epoch: rawCopy.epoch, clientId: rawCopy.clientId }, rawCopy.body).asset.term).toBeUndefined()
+
+    // taking: a term that names a Circle is honoured only in a channel of that Circle
+    const inDm = await take(conv, await shareInto(conv, key, { term: 'member', circle }))
+    expect([inDm.status, code(inDm)]).toEqual([409, 'conflict'])
+    const unknown = await take(channel, await shareInto(channel, chKey, { term: 'lease' }))
+    expect([unknown.status, code(unknown)]).toEqual([409, 'conflict'])
+    const kept = await take(channel, await shareInto(channel, chKey, {}))
+    expect(kept.status, JSON.stringify(kept.data)).toBe(200)
+    expect(kept.data.term).toBeUndefined()
+    const got = await take(channel, await shareInto(channel, chKey, { term: 'member', circle, circleName: 'Something else' }))
+    expect(got.status, JSON.stringify(got.data)).toBe(200)
+    expect(got.data).toMatchObject({ term: 'member', circle: { id: circle, name: 'Shelf makers' }, template: { kind: 'note', origin: { from: 'ravi_k', via: 'conversation' } } })
+    const lent = got.data.template.id as string
+    const file = path.join(h.app.services.config.workspaceDir, SHARED_FILE_NAME)
+    expect(JSON.parse(fs.readFileSync(file, 'utf8')).terms).toMatchObject({ [lent]: { circle, circleName: 'Shelf makers', from: 'ravi_k', conversation: channel } })
+    // something is made from it; while I am a member nothing happens to it
+    const used = await h.admin.post(`/templates/own/${lent}/use`, {})
+    expect(used.status, JSON.stringify(used.data)).toBe(200)
+    const first = await h.admin.get('/personal/community/sharing')
+    expect(first.data.terms).toMatchObject({ [lent]: { circle, circleName: 'Shelf makers', from: 'ravi_k' } })
+    expect(first.data.notices).toEqual([])
+    expect(await ownIds()).toEqual(expect.arrayContaining([lent, kept.data.template.id, taken]))
+
+    // removed from the Circle: the next look after the tasks takes the template away, and only that one
+    expect((await k.send(ravi.pc, 'POST', `/v1/pf/circles/${circle}/remove`, { handle: 'asha_rao' })).status).toBe(200)
+    expect((await h.admin.get('/personal/community/tasks')).status).toBe(200)
+    const ids = await ownIds()
+    expect(ids).not.toContain(lent)
+    expect(ids).toEqual(expect.arrayContaining([kept.data.template.id, taken, tableTemplate]))
+    // what was already made from it stays
+    expect(await activity(used.data.created.id)).toMatchObject({ Type: 'Note' })
+    const after = await h.admin.get('/personal/community/sharing')
+    expect(after.data.terms).toEqual({})
+    expect(after.data.notices).toHaveLength(1)
+    expect(after.data.notices[0].text).toBe('"Shelf rules (2)" was removed from your templates. @ravi_k shared it to use while you are a member of Shelf makers, and you are no longer a member. What you already made from it stays.')
+    // asked again: nothing more happens; read: the line goes
+    expect((await h.admin.get('/personal/community/sharing')).data.notices).toHaveLength(1)
+    expect((await h.admin.post('/personal/community/sharing/seen', {})).data).toEqual({ ok: true })
+    expect((await h.admin.get('/personal/community/sharing')).data.notices).toEqual([])
+  })
+
   it('leaving the community removes the record of what was shared', async () => {
     const file = path.join(h.app.services.config.workspaceDir, SHARED_FILE_NAME)
     expect(fs.existsSync(file)).toBe(true)

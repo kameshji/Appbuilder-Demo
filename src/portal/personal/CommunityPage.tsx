@@ -126,11 +126,10 @@ export function CommunityPage() {
 /** the page of somebody who joined: the nine tabs, and one person's profile in place of a tab while it is open */
 function Joined({ view, account, onView }: { view: CommunityView; account: CommunityAccount; onView(v: CommunityView): void }) {
   const onPhone = useOnPhone()
-  // away from home the feed waits: its tab is not offered, and a notice about a post has no "Open"
+  // away from home the tabs are the same: the phone app brings the feed too
   const away = useAwayFromHome()
   const tabs = communityTabs(onPhone, away)
   const [tab, setTab] = useState<CommunityTab>(() => firstTab(onPhone))
-  useEffect(() => { if (away) setTab((t) => (t === 'feed' ? firstTab(true) : t)) }, [away])
   const [person, setPerson] = useState<string | null>(null)
   // a post of mine that a notice named: the Feed tab shows it on top with its comments open
   const [focusPost, setFocusPost] = useState<string | null>(null)
@@ -173,7 +172,7 @@ function Joined({ view, account, onView }: { view: CommunityView; account: Commu
         <TabsContent value="messages"><MessagesTab chats={chats} myId={account.id} /></TabsContent>
         <TabsContent value="tasks"><TasksTab chats={chats} newest={newestTaskEvent(view.events)} /></TabsContent>
         {tabs.includes('public') && <TabsContent value="public"><PublicTab myHandle={account.handle} /></TabsContent>}
-        <TabsContent value="notices"><NoticesTab view={view} handle={account.handle} onView={onView} onOpenConnections={() => open('connections')} onOpenTasks={() => open('tasks')} onOpenPost={away ? undefined : (id) => open('feed', id)} onOpenConversation={chats.openById} onOpenCircle={circles.openFromNotice} /></TabsContent>
+        <TabsContent value="notices"><NoticesTab view={view} handle={account.handle} onView={onView} onOpenConnections={() => open('connections')} onOpenTasks={() => open('tasks')} onOpenPost={(id) => open('feed', id)} onOpenConversation={chats.openById} onOpenCircle={circles.openFromNotice} /></TabsContent>
       </Tabs>
       {people.dialogs}
     </>

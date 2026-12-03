@@ -11,18 +11,22 @@
  * Routes (Personal only, after joining the community):
  *   GET  /personal/community/feed[?scope=public][&before=N]
  *   GET  /personal/community/posts?of=handle[&before=N]
- *   POST /personal/community/posts                 { body, link?, listing?, visibility?, image? (base64) }
+ *   POST /personal/community/posts                 { body, link?, listing?, visibility?, image? | images? (base64, at most 4) }
+ *                                                  or a repost: { repost: post id, body?, visibility? }
  *   GET  /personal/community/posts/:id             the post and its comments
- *   POST /personal/community/posts/:id/:action     delete, like, unlike, comments { body }
+ *   POST /personal/community/posts/:id/:action     delete, like, unlike, comments { body }, edit { body, link?, visibility? }
  *   POST /personal/community/comments/:id/delete
  *   POST /personal/community/photo                 { image: base64 | null }
  *   GET  /personal/community/pictures/:id          { mime, data }
  *   POST /personal/community/reports               { kind, ref, reason }  |  { kind: 'message', conversation, seq, reason }
+ *   GET  /personal/community/appeals               what of mine is hidden now and whether I appealed; { suspended: true } when the account is
+ *   POST /personal/community/appeals               { kind: account | post | comment | listing, ref?, text }  (the computer only)
  */
 import { HttpError } from '../contracts.ts'
 import type { Ctx, Router } from '../contracts.ts'
 import type { CoreServices } from '../services.ts'
 import { personalFor } from '../personal/edition.ts'
+import { GatewayError } from '../cloud/gateway-client.ts'
 import { asDevice, asOurs, communityAccount, keepPhoto } from './index.ts'
 import { openContent } from './conversations.ts'
 import { messageAt } from './share.ts'
@@ -36,6 +40,10 @@ const IMAGE_MIMES = ['image/jpeg', 'image/png', 'image/webp']
 /** a picture as base64 text: what the gateway takes (400 KB of bytes) */
 const IMAGE_B64_MAX = 540_000
 const REPORT_KINDS = ['account', 'post', 'comment', 'listing', 'circle']
+const APPEAL_KINDS = ['account', 'post', 'comment', 'listing']
+const APPEAL_REF_RE = /^(pst|cmt|lst)_[0-9a-f]{24}$/
+/** the pictures of one post */
+const IMAGES_MAX = 4
 /** pictures already fetched in this run (a picture never changes under its id) */
 const PICTURES_KEPT = 200
 const pictures = new WeakMap<object, Map<string, { mime: string; data: string }>>()
@@ -82,10 +90,19 @@ export function postRoutes(router: Router, services: CoreServices): void {
 
   router.add('POST', '/personal/community/posts', guarded(async (ctx) => {
     const b = bodyOf(ctx)
-    const image = b.image === undefined || b.image === null || b.image === '' ? null : imageOf(b.image)
+    if (b.repost !== undefined && b.repost !== null && b.repost !== '') {
+      if (typeof b.repost !== 'string' || !POST_RE.test(b.repost)) throw new HttpError(404, 'not-found', 'There is no such post.')
+      const repost = b.repost
+      return asDevice(services, (d) => d.client.pfDo('POST', '/v1/pf/posts', { repost, body: typeof b.body === 'string' ? b.body : '', visibility: b.visibility }))
+    }
+    // one picture the old way, or several
+    const given = Array.isArray(b.images) ? b.images : b.image === undefined || b.image === null || b.image === '' ? [] : [b.image]
+    if (given.length > IMAGES_MAX) throw new HttpError(400, 'invalid', `A post has at most ${IMAGES_MAX} pictures.`, 'images')
+    const images = given.map(imageOf)
     return asDevice(services, async (d) => {
-      const upload = image ? (await d.client.pfDo<{ upload: string }>('POST', '/v1/pf/uploads', { kind: 'post', data: image })).upload : undefined
-      return d.client.pfDo('POST', '/v1/pf/posts', { body: b.body, link: b.link, listing: b.listing, visibility: b.visibility, ...(upload ? { image: upload } : {}) })
+      const uploads: string[] = []
+      for (const data of images) uploads.push((await d.client.pfDo<{ upload: string }>('POST', '/v1/pf/uploads', { kind: 'post', data })).upload)
+      return d.client.pfDo('POST', '/v1/pf/posts', { body: b.body, link: b.link, listing: b.listing, visibility: b.visibility, ...(uploads.length ? { images: uploads } : {}) })
     })
   }), opts)
 
@@ -97,8 +114,11 @@ export function postRoutes(router: Router, services: CoreServices): void {
   router.add('POST', '/personal/community/posts/:id/:action', guarded(async (ctx) => {
     const id = idOf(ctx, POST_RE, 'post')
     const action = ctx.params.action ?? ''
-    if (!['delete', 'like', 'unlike', 'comments'].includes(action)) throw new HttpError(404, 'not-found', 'Unknown API route.')
-    return asDevice(services, (d) => d.client.pfDo('POST', `/v1/pf/posts/${id}/${action}`, action === 'comments' ? { body: bodyOf(ctx).body } : {}))
+    if (!['delete', 'like', 'unlike', 'comments', 'edit'].includes(action)) throw new HttpError(404, 'not-found', 'Unknown API route.')
+    const b = bodyOf(ctx)
+    // an edit changes the words, the link and who sees it; a link that is not named stays
+    const sent = action === 'comments' ? { body: b.body } : action === 'edit' ? { body: b.body, ...('link' in b ? { link: b.link } : {}), ...(b.visibility === undefined ? {} : { visibility: b.visibility }) } : {}
+    return asDevice(services, (d) => d.client.pfDo('POST', `/v1/pf/posts/${id}/${action}`, sent))
   }), opts)
 
   router.add('POST', '/personal/community/comments/:id/delete', guarded(async (ctx) => {
@@ -153,5 +173,26 @@ export function postRoutes(router: Router, services: CoreServices): void {
     }
     if (!REPORT_KINDS.includes(b.kind as string) || typeof b.ref !== 'string' || !b.ref || b.ref.length > 80) throw new HttpError(400, 'invalid', 'Say what the report is about.')
     return asDevice(services, (d) => d.client.pfDo('POST', '/v1/pf/reports', { kind: b.kind, ref: b.ref, reason }))
+  }), opts)
+
+  // what of mine was hidden. A suspended account is refused every read: that refusal is the answer here.
+  router.add('GET', '/personal/community/appeals', guarded(async () => {
+    try {
+      const got = await asDevice(services, (d) => d.client.pfDo<{ appeals: unknown[] }>('GET', '/v1/pf/appeals'))
+      return { suspended: false, appeals: got.appeals }
+    } catch (e) {
+      if (e instanceof GatewayError && e.code === 'account_suspended') return { suspended: true, appeals: [] }
+      throw e
+    }
+  }), opts)
+
+  router.add('POST', '/personal/community/appeals', guarded(async (ctx) => {
+    const b = bodyOf(ctx)
+    const text = typeof b.text === 'string' ? b.text.trim() : ''
+    if (text.length < 10 || text.length > 1000) throw new HttpError(400, 'invalid', 'Say why the decision is wrong, in 10 to 1000 characters.', 'text')
+    if (!APPEAL_KINDS.includes(b.kind as string)) throw new HttpError(400, 'invalid', 'Say what the appeal is about.')
+    if (b.kind === 'account') return asDevice(services, (d) => d.client.pfDo('POST', '/v1/pf/appeals', { kind: 'account', text }))
+    if (typeof b.ref !== 'string' || !APPEAL_REF_RE.test(b.ref)) throw new HttpError(404, 'not-found', 'There is nothing like that to appeal.')
+    return asDevice(services, (d) => d.client.pfDo('POST', '/v1/pf/appeals', { kind: b.kind, ref: b.ref, text }))
   }), opts)
 }

@@ -234,6 +234,81 @@ describe.skipIf(!PG_URL || !havePhp)('PA Studio: Circles through the computer, s
     expect((await h.admin.post(`/personal/community/circles/${circle}/delete`, {})).data).toEqual({ ok: true })
     expect((await h.admin.get(`/personal/community/circles/${circle}`)).status).toBe(404)
   })
+
+  it('joining with a code typed by hand: the key first, then in, then the channel\'s key; a code of my own Circle is shown once', async () => {
+    // somebody else's Circle: ravi made a code and told it to asha
+    const made = await k.send(ravi.pc, 'POST', '/v1/pf/circles', { name: 'Ravi by code' })
+    const theirs = made.data.circle.id as string
+    const channel = made.data.circle.channels[0].id as string
+    const given = (await k.send(ravi.pc, 'POST', `/v1/pf/circles/${theirs}/code`, {})).data.code.code as string
+    for (const body of [{}, { code: '' }, { code: 7 }, { code: 'x'.repeat(61) }]) expect((await h.admin.post('/personal/community/circle-code', body)).status, JSON.stringify(body)).toBe(400)
+    const wrong = await h.admin.post('/personal/community/circle-code', { code: 'AAAAA-BBBBB-CCCCC-DDDDD' })
+    expect([wrong.status, code(wrong)]).toEqual([404, 'not-found'])
+    const joined = await h.admin.post('/personal/community/circle-code', { code: given.toLowerCase() })
+    expect(joined.status, JSON.stringify(joined.data)).toBe(200)
+    expect(joined.data).toEqual({ circle: { id: theirs, name: 'Ravi by code' }, state: 'member' })
+    expect((await h.admin.get(`/personal/community/circles/${theirs}`)).data.circle).toMatchObject({ members: 2, me: { state: 'member', role: 'member' } })
+    // the channel had no key: this computer made it on joining, for the owner's device too, and writes at once
+    expect((await keyOfOther(ravi, channel)).epoch).toBe(1)
+    await write(channel, 'Came in with the code')
+    // ravi was told who joined
+    expect(rows(`SELECT ref FROM pf_events WHERE account_id = '${ravi.id}' AND kind = 'member' AND ref LIKE '%${theirs}%'`)).toEqual([[`joined:${theirs}:asha_rao`]])
+
+    // a Circle that asks for approval: the code makes a request, and nothing is prepared yet
+    const careful = (await k.send(ravi.pc, 'POST', '/v1/pf/circles', { name: 'Ravi looks first', approval: true })).data.circle.id as string
+    const second = (await k.send(ravi.pc, 'POST', `/v1/pf/circles/${careful}/code`, {})).data.code.code as string
+    expect((await h.admin.post('/personal/community/circle-code', { code: second })).data).toEqual({ circle: { id: careful, name: 'Ravi looks first' }, state: 'requested' })
+    expect((await h.admin.get('/personal/community/circles')).data.requests).toMatchObject([{ id: careful }])
+    const twice = await h.admin.post('/personal/community/circle-code', { code: second })
+    expect([twice.status, code(twice)]).toEqual([409, 'conflict'])
+
+    // my own Circle: a code is made, listed without the code itself, and ended
+    const mine = (await h.admin.post('/personal/community/circles', { name: 'Asha by code' })).data.circle.id as string
+    const c = await h.admin.post(`/personal/community/circles/${mine}/code`, { days: 3, uses: 5 })
+    expect(c.status, JSON.stringify(c.data)).toBe(200)
+    expect(c.data.code.code).toMatch(/^([A-HJKMNP-Z2-9]{5}-){3}[A-HJKMNP-Z2-9]{5}$/)
+    expect(c.data.circle.codes).toMatchObject([{ id: c.data.code.id, uses: 5, used: 0, by: { handle: 'asha_rao' } }])
+    expect(JSON.stringify((await h.admin.get(`/personal/community/circles/${mine}`)).data)).not.toContain(c.data.code.code)
+    expect((await k.send(meera.pc, 'POST', '/v1/pf/circles/join', { code: c.data.code.code })).data).toMatchObject({ state: 'member' })
+    expect((await h.admin.post(`/personal/community/circles/${mine}/endcode`, { id: c.data.code.id })).data.circle).toMatchObject({ codes: [], members: 2 })
+  })
+
+  it('archiving my Circle and bringing it back; a tasks channel takes tasks only and lists them all', async () => {
+    const mine = ((await h.admin.get('/personal/community/circles')).data.circles as { id: string; name: string }[]).find((c) => c.name === 'Asha by code')!.id
+    const first = (await h.admin.get(`/personal/community/circles/${mine}`)).data.circle.channels[0].id as string
+    await write(first, 'Before the archive')
+    // a tasks channel
+    const made = await h.admin.post(`/personal/community/circles/${mine}/channels`, { name: 'todo', type: 'tasks' })
+    expect(made.status, JSON.stringify(made.data)).toBe(200)
+    const todo = (made.data.circle.channels as { id: string; name: string; type: string }[]).find((ch) => ch.name === 'todo')!
+    expect(todo.type).toBe('tasks')
+    const text = await h.admin.post(`/personal/community/conversations/${todo.id}/messages`, { text: 'Just talking' })
+    expect([text.status, text.data.error?.message]).toEqual([400, 'This channel takes tasks only.'])
+    const task = await h.admin.post(`/personal/community/conversations/${todo.id}/tasks`, { assignee: 'meera_s', title: 'Count the stock' })
+    expect(task.status, JSON.stringify(task.data)).toBe(200)
+    // meera gives ravi... nobody else is here, so she gives one back to asha: a task that is not from me
+    const mk = await keyOfOther(meera, todo.id)
+    const clientId = newClientId()
+    expect((await k.send(meera.pc, 'POST', `/v1/pf/conversations/${todo.id}/messages`, { clientId, epoch: mk.epoch, kind: 'task', assignee: 'asha_rao', body: sealMessage(mk.key, { conversation: todo.id, sender: meera.id, epoch: mk.epoch, clientId }, { t: 'Task', task: { title: 'Check my count', details: '', due: null } }) })).status).toBe(201)
+    const list = await h.admin.get(`/personal/community/conversations/${todo.id}/tasks`)
+    expect(list.status, JSON.stringify(list.data)).toBe(200)
+    expect((list.data.tasks as { title: string; mine: boolean; status: string; to: { handle: string } }[]).map((t) => [t.title, t.mine, t.status, t.to.handle]).sort()).toEqual([['Check my count', true, 'open', 'asha_rao'], ['Count the stock', false, 'open', 'meera_s']])
+
+    // archived: read only for everybody, shown as archived, and a task no longer changes; brought back, it works again
+    const done = await h.admin.post(`/personal/community/circles/${mine}/archive`, {})
+    expect(done.status, JSON.stringify(done.data)).toBe(200)
+    expect(done.data.circle).toMatchObject({ archived: true })
+    expect((await h.admin.get('/personal/community/circles')).data.circles.find((c: { id: string }) => c.id === mine)).toMatchObject({ archived: true })
+    expect((await h.admin.post(`/personal/community/conversations/${first}/messages`, { text: 'After the archive' })).status).toBe(403)
+    const frozen = await h.admin.post(`/personal/community/conversations/${todo.id}/messages/${task.data.seq}/status`, { status: 'cancelled' })
+    expect([frozen.status, code(frozen)]).toEqual([409, 'conflict'])
+    const noCode = await h.admin.post(`/personal/community/circles/${mine}/code`, {})
+    expect([noCode.status, code(noCode)]).toEqual([409, 'conflict'])
+    expect((await messages(first)).map((m) => m.text)).toContain('Before the archive')
+    expect((await h.admin.post(`/personal/community/circles/${mine}/unarchive`, {})).data.circle).toMatchObject({ archived: false })
+    await write(first, 'After it came back')
+    expect((await h.admin.post(`/personal/community/conversations/${todo.id}/messages/${task.data.seq}/status`, { status: 'cancelled' })).data).toMatchObject({ status: 'cancelled' })
+  })
 })
 
 describe.skipIf(!PG_URL)('Circles do not exist in the suite', () => {

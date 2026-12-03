@@ -14,6 +14,8 @@ import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 
@@ -24,7 +26,8 @@ import java.util.Set;
  * the computer's routes do, so a page gets the same JSON from here as from the computer.
  *
  * The reference is the computer's code: server/core/community/index.ts (the view, the check, the refusals),
- * conversations.ts (keys and messages), share.ts (tasks), circles.ts, posts.ts (a report of a message) and
+ * conversations.ts (keys and messages), share.ts (tasks), circles.ts, posts.ts (the feed, posts, comments, pictures,
+ * a report of a message) and
  * server/core/cloud/gateway-client.ts (every path and body). The sealing is CommunitySeal.
  *
  * What is kept (Cloud.Store):
@@ -32,11 +35,14 @@ import java.util.Set;
  *    (community.box), and every conversation key it holds, the current one and earlier ones (community.keys). When
  *    the device changes a new box key is made and the conversation keys are dropped: they were sealed for the old one.
  *  - in clear: the account as the computer named it (community.account), the newest notices (community.events).
- *  - in memory only: the ticket for reads, the profile as last fetched.
+ *  - in memory only: the ticket for reads, the profile as last fetched, a few pictures already fetched.
  * A page never gets a key: not a conversation key, not the box key, not the key of a shared package.
  *
+ * Posts are public writing: nothing of them is sealed, the gateway decides who sees what (as on the computer).
+ * A picture is handed to a page as { mime, data }: JPEG, PNG or WebP and base64 text, and nothing else, ever.
+ *
  * What stays on the computer (a refusal here, 403): joining, the profile and photo, making or changing a Circle,
- * sharing and taking templates, the feed and pictures.
+ * sharing and taking templates.
  */
 final class Community {
     static final String NOT_ENROLLED = "Open PA Studio on this phone at home once, so the community works away from home too.";
@@ -54,6 +60,15 @@ final class Community {
     private static final String CIRCLE_RE = "cir_[0-9a-f]{24}";
     private static final String HANDLE_RE = "[a-z][a-z0-9_]{2,29}";
     private static final String SEQ_RE = "[0-9]{1,15}";
+    private static final String POST_RE = "pst_[0-9a-f]{24}";
+    private static final String COMMENT_RE = "cmt_[0-9a-f]{24}";
+    private static final String UPLOAD_RE = "upl_[0-9a-f]{24}";
+    private static final String B64_RE = "[A-Za-z0-9+/]+=*";
+    /** a picture as base64 text: what the gateway takes (400 KB of bytes) */
+    static final int IMAGE_B64_MAX = 540_000;
+    /** pictures already fetched while the app runs (a picture never changes under its id): a few, and not much of them */
+    static final int PICTURES_KEPT = 24;
+    static final int PICTURES_KEPT_CHARS = 4_000_000;
     /** what JavaScript calls white space (trim, \s) */
     private static final String WS = "[\\s\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]";
     private static final long SAFE = 9007199254740991L;
@@ -112,6 +127,9 @@ final class Community {
     private JSONObject profile;
     private boolean pending;
     private JSONObject lastCheck;
+    /** id -> { mime, data }, oldest first */
+    private final LinkedHashMap<String, String[]> pictures = new LinkedHashMap<>();
+    private long picturesChars;
 
     /** the same store, connection and clock as Cloud; the gateway's address, the device id and its key are Cloud's */
     Community(Cloud cloud, Cloud.Store store, Cloud.Http http, Cloud.Clock clock) {
@@ -805,7 +823,93 @@ final class Community {
 
         if (first.equals("reports") && n == 1 && post) return report(body);
 
+        // posts are public writing: the gateway decides what is seen and what is allowed, this carries the call
+        if (first.equals("feed") && n == 1 && get) {
+            String page = pageOf(query);
+            String q = "public".equals(asked(query, "scope")) ? "scope=public" + (page.isEmpty() ? "" : "&" + page) : page;
+            return get("/v1/pf/feed" + (q.isEmpty() ? "" : "?" + q));
+        }
+        if (first.equals("posts")) {
+            if (n == 1 && get) {
+                String raw = asked(query, "of");
+                String of = (raw == null ? "" : raw).replaceAll("^@+", "").toLowerCase(java.util.Locale.ROOT);
+                if (!of.matches(HANDLE_RE)) throw new Refusal(404, "not-found", "There is no such person.");
+                String page = pageOf(query);
+                return get("/v1/pf/posts?of=" + of + (page.isEmpty() ? "" : "&" + page));
+            }
+            if (n == 1 && post) return writePost(body);
+            if (n == 2 && get) return get("/v1/pf/posts/" + idOf(p[1], POST_RE, "post"));
+            if (n == 3 && post) {
+                String id = idOf(p[1], POST_RE, "post");
+                if (!p[2].matches("delete|like|unlike|comments")) throw new Refusal(404, "not-found", "Unknown API route.");
+                JSONObject b = new JSONObject();
+                if (p[2].equals("comments")) copy(b, body, "body");
+                return post("/v1/pf/posts/" + id + "/" + p[2], b);
+            }
+            throw onlyAtHome();
+        }
+        if (first.equals("comments") && n == 3 && p[2].equals("delete") && post) return post("/v1/pf/comments/" + idOf(p[1], COMMENT_RE, "comment") + "/delete", null);
+        if (first.equals("pictures") && n == 2 && get) return picture(idOf(p[1], UPLOAD_RE, "picture"));
+
         throw onlyAtHome();
+    }
+
+    private static String idOf(String v, String re, String what) throws Refusal {
+        if (!v.matches(re)) throw new Refusal(404, "not-found", "There is no such " + what + ".");
+        return v;
+    }
+
+    /** the page of a list: "before=N", or "" */
+    private static String pageOf(JSONObject query) {
+        String before = asked(query, "before");
+        return before != null && before.matches(SEQ_RE) ? "before=" + before : "";
+    }
+
+    /** a post; its pictures (at most 4) are sent first (as the bytes the page made, already made small there) and named in the post */
+    private JSONObject writePost(JSONObject body) throws Exception {
+        java.util.List<String> images = new java.util.ArrayList<>();
+        JSONArray many = body.optJSONArray("images");
+        if (many != null) {
+            for (int i = 0; i < many.length(); i++) images.add(pictureOf(many.opt(i)));
+        } else {
+            Object raw = body.opt("image");
+            if (raw != null && raw != JSONObject.NULL && !"".equals(raw)) images.add(pictureOf(raw));
+        }
+        if (images.size() > 4) throw new Refusal(400, "invalid", "A post has at most 4 pictures.", "images");
+        JSONObject out = new JSONObject();
+        copy(out, body, "body", "link", "listing", "visibility");
+        JSONArray uploads = new JSONArray();
+        for (String image : images) {
+            String upload = str(post("/v1/pf/uploads", new JSONObject().put("kind", "post").put("data", image)), "upload");
+            if (!upload.isEmpty()) uploads.put(upload);
+        }
+        if (uploads.length() > 0) out.put("images", uploads);
+        return post("/v1/pf/posts", out);
+    }
+
+    private static String pictureOf(Object raw) throws Refusal {
+        if (!(raw instanceof String) || !((String) raw).matches(B64_RE) || ((String) raw).length() > IMAGE_B64_MAX) throw new Refusal(400, "invalid", "A picture is a JPEG, PNG or WebP file of at most 400 KB.", "image");
+        return (String) raw;
+    }
+
+    /** a picture by its id: { mime, data }. Only what a picture can be is ever handed to a page. */
+    private JSONObject picture(String id) throws Exception {
+        String[] have = pictures.get(id);
+        if (have == null) {
+            JSONObject got = get("/v1/pf/uploads/" + id);
+            String mime = str(got, "mime");
+            String data = str(got, "data");
+            if (!mime.matches("image/(jpeg|png|webp)") || !data.matches(B64_RE)) throw new Refusal(404, "not-found", "There is no such picture.");
+            have = new String[] { mime, data };
+            pictures.put(id, have);
+            picturesChars += data.length();
+            // the oldest go first; the one just fetched stays
+            for (Iterator<Map.Entry<String, String[]>> i = pictures.entrySet().iterator(); i.hasNext() && (pictures.size() > PICTURES_KEPT || picturesChars > PICTURES_KEPT_CHARS) && pictures.size() > 1;) {
+                picturesChars -= i.next().getValue()[1].length();
+                i.remove();
+            }
+        }
+        return new JSONObject().put("mime", have[0]).put("data", have[1]);
     }
 
     private static String circleId(String v) throws Refusal {
@@ -991,6 +1095,8 @@ final class Community {
             ticket = null;
             viewAccount = null;
             profile = null;
+            pictures.clear();
+            picturesChars = 0;
             return no("not_enrolled", NOT_ENROLLED);
         }
         if (e.status == 0 || e.status >= 500) return no("offline", "The community cannot be reached now.");

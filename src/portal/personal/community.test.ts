@@ -17,6 +17,7 @@ import {
   mergeMessages, messageText, newClientId, newestSeq, noteActivity, noteAsked, oldestSeq, pendingMessage, previewText, readTarget, sendable, shouldAsk,
   sortConversations, startChat, timeText, totalUnread, withState, type ChatMessage,
 } from './communityChat'
+import { applyChanged, canEdit, markEdited, newDeviceLine, newDevices, readMark } from './communityChat'
 import {
   SHARING_LABEL, TASK_ACTION_STATUS, assetKindLabel, bytesText, dueMoment, installsText, mayShare, reportProblem, shareable, sharingState, sideOfListed, sideOfMessage, sortTasks,
   taskActions, taskProblem, taskStatusLabel, taskStatuses, withTaskStatuses,
@@ -25,6 +26,10 @@ import {
   COMMENT_MAX, PHOTO_SIDE, PICTURE_SEND_BYTES, POST_MAX, POST_PICTURE_SIDE, addPage, agoText, base64Bytes, commentProblem, commentsLabel, dataUrlBase64, fitInside, initials,
   isHttpsLink, lastStamp, likeLabel, moderationText, pictureSrc, pictureSteps, postEvent, postProblem, reportBody, reportNote, reportTitle,
 } from './postRules'
+import { APPEAL_MAX, APPEAL_MIN, MENTIONS_MAX, POST_PICTURES_MAX, REPOST_GONE, appealBody, appealLine, appealProblem, appealTitle, mentionParts, mentionsOf, postNoticeText, repostTarget } from './postRules'
+import { memberEvent } from './communityApi'
+import { CIRCLE_ARCHIVED_NOTE, TASKS_ONLY_NOTE, archiveWords, codeProblem, codeUse, isTasksChannel, joinedWords, newCodeProblem, tidyCode } from './circleRules'
+import { TERM_LABEL, lentLine, sideOfChannelTask, termHint } from './shareRules'
 
 const event = (kind: string, ref: string, seq = 1): CommunityEvent => ({ seq, kind, ref, at: '' })
 
@@ -340,6 +345,64 @@ describe('the Community page: the messages of a conversation', () => {
   })
 })
 
+describe('the Community page: changed messages, "Read" and device codes', () => {
+  it('puts a changed message in the place of the copy that is shown, and leaves out one that is not shown', () => {
+    const list = mergeMessages([msg(5), { ...msg(6, true), clientId: 'client_id_aaaaaaaa' }, msg(7)], [pendingMessage('x', 'client_id_bbbbbbbb', '')])
+    const next = applyChanged(list, [msg(6, true, 'new text', { edited: '2026-11-30T10:05:00Z' }), msg(7, false, null, { deleted: true }), msg(2, false, 'older than the view')])
+    expect(seqs(next)).toEqual([5, 6, 7, 'client_id_bbbbbbbb'])
+    expect(next[1]).toMatchObject({ seq: 6, text: 'new text', edited: '2026-11-30T10:05:00Z', clientId: 'client_id_aaaaaaaa' })
+    expect(next[2]).toMatchObject({ seq: 7, text: null, deleted: true })
+    // nothing of it is shown: the same list
+    expect(applyChanged(list, [msg(2)])).toBe(list)
+    expect(applyChanged(list, [])).toBe(list)
+  })
+  it('marks my message as edited once the server took the new text', () => {
+    const list = markEdited([msg(1), msg(2, true, 'old')], 2, 'new', '2026-11-30T10:05:00Z')
+    expect(list[1]).toMatchObject({ seq: 2, text: 'new', edited: '2026-11-30T10:05:00Z' })
+    expect(list[0].edited).toBeUndefined()
+    expect(markEdited([msg(2, true, null, { deleted: true })], 2, 'new', 'x')[0]).toMatchObject({ text: null, deleted: true })
+  })
+  it('offers "Edit" only on a plain message of mine that is shown, for the time the server gives', () => {
+    const at = new Date('2026-11-30T10:00:00Z').getTime()
+    const min = 60_000
+    expect(canEdit(msg(1, true), at + 14 * min, 15 * min)).toBe(true)
+    expect(canEdit(msg(1, true, 'x', { kind: 'text' }), at + 14 * min, 15 * min)).toBe(true)
+    expect(canEdit(msg(1, true), at + 15 * min, 15 * min)).toBe(false)
+    // the time is not known yet: not offered
+    expect(canEdit(msg(1, true), at, 0)).toBe(false)
+    expect(canEdit(msg(1, false), at, 15 * min)).toBe(false)
+    expect(canEdit(msg(1, true, null, { deleted: true }), at, 15 * min)).toBe(false)
+    expect(canEdit(msg(1, true, null, { unreadable: true }), at, 15 * min)).toBe(false)
+    expect(canEdit(msg(1, true, 'x', { kind: 'task' }), at, 15 * min)).toBe(false)
+    expect(canEdit(msg(1, true, 'x', { kind: 'asset' }), at, 15 * min)).toBe(false)
+    expect(canEdit(msg(1, true, 'x', { at: 'not a date' }), at, 15 * min)).toBe(false)
+    // one of mine that is still on its way
+    expect(canEdit(pendingMessage('x', 'client_id_aaaaaaaa', '2026-11-30T10:00:00Z'), at, 15 * min)).toBe(false)
+  })
+  it('puts "Read" under the last of my messages the other person has read', () => {
+    const list = mergeMessages([msg(1, true), msg(2), msg(3, true), msg(4, true), msg(5)], [pendingMessage('x', 'client_id_aaaaaaaa', '')])
+    expect(readMark(list, 0)).toBeNull()
+    expect(readMark(list, null)).toBeNull()
+    expect(readMark(list, undefined)).toBeNull()
+    expect(readMark(list, 1)).toBe(1)
+    expect(readMark(list, 2)).toBe(1)
+    expect(readMark(list, 3)).toBe(3)
+    expect(readMark(list, 99)).toBe(4)
+    // none of mine is read; a deleted one carries no mark
+    expect(readMark([msg(1), msg(2, true)], 1)).toBeNull()
+    expect(readMark([msg(1, true), msg(2, true, null, { deleted: true })], 2)).toBe(1)
+  })
+  it('says when the other person uses a new device, in a direct message only', () => {
+    const codes = { kind: 'dm', mine: [{ id: 'dev_a', code: '11111 22222 33333 44444', here: true }], theirs: [{ id: 'dev_b', code: '1', isNew: false }, { id: 'dev_c', code: '2', isNew: true }] }
+    expect(newDevices(null)).toEqual([])
+    expect(newDevices(codes).map((d) => d.id)).toEqual(['dev_c'])
+    expect(newDevices({ ...codes, kind: 'channel' })).toEqual([])
+    expect(newDevices({ ...codes, theirs: [codes.theirs[0]!] })).toEqual([])
+    expect(newDeviceLine('ravi_k')).toBe('@ravi_k uses a new device. Compare its code with them if you want to be sure.')
+    expect(newDeviceLine('ravi_k', 2)).toBe('@ravi_k uses new devices. Compare their codes with them if you want to be sure.')
+  })
+})
+
 describe('the Community page: the list of conversations', () => {
   const listed = (handle: string, lastAt: string, unread = 0): ListedConversation => ({ id: `cnv_${handle}`, with: { handle, name: handle, headline: '' }, unread, lastSeq: 0, readSeq: 0, lastAt, last: null })
   it('shows the newest conversation first and adds up what is unread', () => {
@@ -482,6 +545,73 @@ describe('the Community page: Circles', () => {
     expect(messageEvent(event('invite', id))).toBeNull()
     expect(newestCircleEvent([])).toBe(0)
     expect(newestCircleEvent([event('invite', id, 4), event('connection', 'request:a_b', 9), event('message', id, 6)])).toBe(6)
+  })
+})
+
+describe('the Community page: codes, archiving, who joined, tasks channels and the term of a shared template', () => {
+  const cir = 'cir_0123456789abcdef01234567'
+  it('takes an invitation code as it is typed by hand, and says what stops it', () => {
+    expect(tidyCode(' abcde-fghjk mnpqr-stuvw ')).toBe('ABCDEFGHJKMNPQRSTUVW')
+    expect(codeProblem('abcde-fghjk-mnpqr-stuvw')).toBe('')
+    expect(codeProblem('ABCDE FGHJK MNPQR 23456')).toBe('')
+    expect(codeProblem('  ')).toMatch(/Type the code/)
+    // too short, too long, and the letters a code never has (I, L, O, 0, 1)
+    for (const bad of ['ABCDE-FGHJK', 'ABCDE-FGHJK-MNPQR-STUVW-X', 'ABCDE-FGHJK-MNPQR-STUVI', 'ABCDE-FGHJK-MNPQR-STUV0', 'ABCDE-FGHJK-MNPQR-STU<>']) expect(codeProblem(bad), bad).toMatch(/20 letters and digits/)
+    expect(joinedWords('Builders', 'member')).toBe('You are in Builders.')
+    expect(joinedWords('Builders', 'requested')).toMatch(/asked to join Builders.*admin/)
+  })
+  it('checks the days and the people of a new code, and words how far one is used', () => {
+    expect(newCodeProblem(7, 25)).toBe('')
+    expect(newCodeProblem(1, 1)).toBe('')
+    expect(newCodeProblem(30, 100)).toBe('')
+    for (const days of [0, 31, 2.5, Number.NaN]) expect(newCodeProblem(days, 25), String(days)).toMatch(/1 to 30 days/)
+    for (const uses of [0, 101, 1.5, Number.NaN]) expect(newCodeProblem(7, uses), String(uses)).toMatch(/1 to 100 people/)
+    expect(codeUse({ uses: 25, used: 3 })).toBe('Used by 3 of 25 people')
+    expect(codeUse({ uses: 1, used: 0 })).toBe('Used by 0 of 1 person')
+  })
+  it('an archived Circle is read only in every channel, whatever the channel allows', () => {
+    const ch = { open: true, archived: false, post: 'everyone' as const }
+    expect(channelNote(ch)).toBe('')
+    expect(channelNote(ch, true)).toBe(CIRCLE_ARCHIVED_NOTE)
+    expect(channelNote({ ...ch, post: 'admins', open: false }, true)).toBe(CIRCLE_ARCHIVED_NOTE)
+    expect(archiveWords('Builders', false)).toMatchObject({ title: 'Archive Builders?', confirm: 'Archive' })
+    expect(archiveWords('Builders', false).sentence).toMatch(/read only.*still read.*leave/)
+    expect(archiveWords('Builders', true)).toMatchObject({ title: 'Bring Builders back?', confirm: 'Bring back' })
+  })
+  it('words a notice that somebody joined or left, and opens the Circle', () => {
+    expect(memberEvent(event('member', `joined:${cir}:ravi_k`))).toEqual({ what: 'joined', circle: cir, handle: 'ravi_k' })
+    expect(eventText(event('member', `joined:${cir}:ravi_k`), 'asha_rao')).toBe('@ravi_k joined a Circle you are in.')
+    expect(eventText(event('member', `left:${cir}:ravi_k`), 'asha_rao')).toBe('@ravi_k left a Circle you are in.')
+    expect(circleEvent(event('member', `left:${cir}:ravi_k`))).toBe(cir)
+    // anything else in its place is not shown as if it were a name
+    for (const ref of ['', cir, `kicked:${cir}:ravi_k`, `joined:${cir}:<b>`, `joined:a b:ravi_k`, `joined:${cir}`]) {
+      expect(memberEvent(event('member', ref)), ref).toBeNull()
+      expect(circleEvent(event('member', ref)), ref).toBeNull()
+      expect(eventText(event('member', ref), 'asha_rao'), ref).toMatch(/update PA Studio/)
+    }
+    expect(memberEvent(event('invite', `joined:${cir}:ravi_k`))).toBeNull()
+    expect(newestCircleEvent([event('invite', cir, 4), event('member', `joined:${cir}:ravi_k`, 8)])).toBe(8)
+  })
+  it('knows a tasks channel, and what stands in place of its composer', () => {
+    expect(isTasksChannel({ type: 'tasks' })).toBe(true)
+    expect(isTasksChannel({ type: 'chat' })).toBe(false)
+    expect(isTasksChannel({})).toBe(false) // an older answer without a type is a conversation
+    expect(TASKS_ONLY_NOTE).toMatch(/tasks only/)
+    const t = { mine: false, from: { handle: 'asha_rao', name: 'Asha' } }
+    expect(sideOfChannelTask(t, 'asha_rao')).toEqual({ forMe: false, fromMe: true })
+    expect(sideOfChannelTask({ ...t, mine: true, from: { handle: 'ravi_k', name: 'Ravi' } }, 'asha_rao')).toEqual({ forMe: true, fromMe: false })
+    expect(sideOfChannelTask(t, 'meera_s')).toEqual({ forMe: false, fromMe: false })
+    expect(sideOfChannelTask(t, '')).toEqual({ forMe: false, fromMe: false })
+    // somebody who is neither is offered nothing
+    expect(taskActions('open', sideOfChannelTask(t, 'meera_s'))).toEqual([])
+    expect(taskActions('open', sideOfChannelTask(t, 'asha_rao'))).toEqual(['cancel'])
+  })
+  it('words the two terms of a template shared into a Circle honestly', () => {
+    expect(TERM_LABEL).toEqual({ copy: 'Keep a copy', member: 'Use while a member of this Circle' })
+    expect(termHint('copy', 'Builders')).toMatch(/keeps it/)
+    expect(termHint('member', 'Builders')).toMatch(/member of Builders.*their own PA Studio removes it.*already made from it stays/)
+    expect(lentLine('Builders')).toBe('Yours while you are a member of Builders')
+    expect(lentLine('')).toBe('Yours while you are a member of its Circle')
   })
 })
 
@@ -705,6 +835,74 @@ describe('posts, pictures and reports', () => {
     expect(eventText(event('notice', 'welcome'), 'asha_rao')).toMatch(/Welcome/)
     expect(eventText(event('notice', 'other'), 'asha_rao')).toBe('A notice from PA Studio.')
   })
+  it('finds the people a text mentions and cuts the text there; the rest stays text', () => {
+    expect(mentionsOf('Hello @asha_rao and @Ravi_K, and @asha_rao again')).toEqual(['asha_rao', 'ravi_k'])
+    // not an address, not inside a word, not a handle that is too short
+    expect(mentionsOf('Write to me@asha_rao.com, or see a@b, x@@ravi_k, user.@ravi_k and @ab')).toEqual([])
+    expect(mentionsOf('(@asha_rao) "@ravi_k": @third_one!')).toEqual(['asha_rao', 'ravi_k', 'third_one'])
+    expect(mentionParts('Hi @Asha_Rao, <b>look</b>')).toEqual([{ text: 'Hi ' }, { text: '@Asha_Rao', handle: 'asha_rao' }, { text: ', <b>look</b>' }])
+    expect(mentionParts('@asha_rao')).toEqual([{ text: '@asha_rao', handle: 'asha_rao' }])
+    expect(mentionParts('No one here')).toEqual([{ text: 'No one here' }])
+    expect(mentionParts('')).toEqual([])
+    // the pieces put together are the text again: nothing is added or lost
+    const text = 'One @asha_rao\ntwo @ravi_k three me@x.com'
+    expect(mentionParts(text).map((p) => p.text).join('')).toBe(text)
+    const six = ['aaa', 'bbb', 'ccc', 'ddd', 'eee', 'fff'].map((h) => `@${h}`).join(' ')
+    expect(MENTIONS_MAX).toBe(5)
+    expect(postProblem({ body: six, link: '' })).toMatch(/at most 5 people/)
+    expect(commentProblem(six)).toMatch(/at most 5 people/)
+    expect(postProblem({ body: six.slice(0, six.lastIndexOf(' ')), link: '' })).toBe('')
+  })
+  it('knows which post may be reposted, and that a repost may go without words', () => {
+    const p = { id: 'pst_1', visibility: 'public' as const }
+    expect(repostTarget(p)).toBe('pst_1')
+    expect(repostTarget({ ...p, visibility: 'connections' })).toBeNull()
+    expect(repostTarget({ ...p, hidden: true })).toBeNull()
+    // a repost of a repost points at the original; none when the original is gone
+    const original = { ...post('pst_0', 1), visibility: 'public' as const }
+    expect(repostTarget({ ...p, repost: { available: true, post: original } })).toBe('pst_0')
+    expect(repostTarget({ ...p, repost: { available: true, post: { ...original, visibility: 'connections' } } })).toBeNull()
+    expect(repostTarget({ ...p, repost: { available: false } })).toBeNull()
+    expect(REPOST_GONE).toBe('This post is no longer available.')
+    expect(postProblem({ body: ' ', link: '', repost: true })).toBe('')
+    expect(postProblem({ body: ' ', link: '' })).toMatch(/Write/)
+    expect(postProblem({ body: 'x'.repeat(POST_MAX + 1), link: '', repost: true })).toMatch(/2000/)
+    expect(POST_PICTURES_MAX).toBe(4)
+  })
+  it('words the notices for a mention and a like, and opens the post they name', () => {
+    const id = 'pst_0123456789abcdef01234567'
+    expect(postEvent(event('post', `mention:${id}`))).toBe(id)
+    expect(postEvent(event('post', `like:${id}`))).toBe(id)
+    expect(postEvent(event('post', `other:${id}`))).toBeNull()
+    expect(postEvent(event('post', 'mention:no/such'))).toBeNull()
+    expect(postEvent(event('notice', `like:${id}`))).toBeNull()
+    expect(postNoticeText(`mention:${id}`)).toBe('Somebody mentioned you in a post.')
+    expect(postNoticeText(`like:${id}`)).toBe('Somebody liked one of your posts.')
+    expect(postNoticeText(id)).toBe('Somebody commented on one of your posts.')
+    expect(eventText(event('post', `mention:${id}`), 'asha_rao')).toMatch(/mentioned you/)
+    expect(eventText(event('post', `like:${id}`), 'asha_rao')).toMatch(/liked/)
+    expect(eventText(event('post', id), 'asha_rao')).toMatch(/commented/)
+  })
+  it('an appeal: 10 to 1000 characters, what is sent, and what the lines and the answer say', () => {
+    expect(appealProblem('Too short')).toMatch(/10/)
+    expect(appealProblem('   Too short     ')).toMatch(/10/)
+    expect(appealProblem('This breaks no rule.')).toBe('')
+    expect(appealProblem('x'.repeat(APPEAL_MAX))).toBe('')
+    expect(appealProblem('x'.repeat(APPEAL_MAX + 1))).toMatch(/1000/)
+    expect(APPEAL_MIN).toBe(10)
+    expect(appealBody({ kind: 'account' }, '  This breaks no rule. ')).toEqual({ kind: 'account', text: 'This breaks no rule.' })
+    expect(appealBody({ kind: 'post', ref: 'pst_1', text: 'shown only' }, 'This breaks no rule.')).toEqual({ kind: 'post', ref: 'pst_1', text: 'This breaks no rule.' })
+    expect(appealTitle('account')).toBe('Appeal the suspension')
+    expect(appealTitle('listing')).toBe('Appeal: your public template was hidden')
+    expect(appealLine({ kind: 'post', appealed: false, answered: false })).toBe('Your post was hidden. You can appeal once.')
+    expect(appealLine({ kind: 'comment', appealed: true, answered: false })).toBe('Your comment was hidden. Your appeal is with us. We will answer it.')
+    expect(appealLine({ kind: 'listing', appealed: true, answered: true })).toBe('Your public template was hidden. We looked at your appeal and it stays hidden.')
+    // the answer that changes nothing
+    expect(moderationText('moderation-keep-post')).toBe('We looked at your appeal. One of your posts stays hidden.')
+    expect(moderationText('moderation-keep-listing')).toBe('We looked at your appeal. One of your public templates stays hidden.')
+    expect(moderationText('moderation-keep-account')).toBe('We looked at your appeal. Your account stays suspended.')
+    expect(moderationText('moderation-keep-planet')).toBe('We made a decision about something of yours after a report.')
+  })
 })
 
 describe('the Community page on a paired phone', () => {
@@ -855,13 +1053,13 @@ describe('the way a community call takes (the computer, or the phone app away fr
     expect(t2.log.length).toBe(2)
   })
 
-  it('leaves the feed out of the tabs of a phone away from home, and nowhere else', () => {
-    expect(communityTabs(true, true)).toEqual(['messages', 'circles', 'tasks', 'people', 'connections', 'notices', 'profile'])
+  it('keeps the tabs of a phone the same away from home: the app brings the feed too', () => {
+    expect(communityTabs(true, true)).toEqual(communityTabs(true))
     expect(communityTabs(true)).toContain('feed')
     expect(communityTabs(false, true)).toEqual(communityTabs(false))
-    expect(asTab('feed', true, 'profile', true)).toBe('profile')
+    expect(asTab('feed', true, 'profile', true)).toBe('feed')
     expect(asTab('feed', true, 'profile')).toBe('feed')
     expect(asTab('tasks', true, undefined, true)).toBe('tasks')
-    expect(AWAY_LINE).toBe('Away from your computer: messages, tasks, Circles and people work. The feed and pictures wait until you are home.')
+    expect(AWAY_LINE).toBe('Away from your computer: the community works through the cloud. Your profile, new Circles and sharing wait until you are home.')
   })
 })

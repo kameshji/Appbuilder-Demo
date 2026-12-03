@@ -9,8 +9,8 @@
  * of communityTransport (package C7: the computer, or the phone app away from home).
  */
 import type { OwnTemplate } from '@/templates/own'
-import { awayNow, communityCall, AWAY_REFUSED } from './communityTransport'
-import { moderationText, reportBody, type ReportTarget } from './postRules'
+import { communityCall } from './communityTransport'
+import { appealBody, moderationText, postNoticeText, reportBody, type AppealItem, type AppealTarget, type ReportTarget } from './postRules'
 
 /* ------------------------------------------------------------------ shapes */
 
@@ -45,6 +45,8 @@ export interface BlockedPerson { handle: string; name: string; at: string }
 /** one message as this computer's server hands it over: `text` is plain text, null when deleted or not readable here */
 export interface Msg {
   seq: number; mine: boolean; /** the account that wrote it; a channel of a Circle shows the name */ sender?: string; text: string | null; at: string; deleted: boolean; unreadable?: true
+  /** changed by its writer after it was sent: when */
+  edited?: string
   /** a task or a shared template is a message of its kind, drawn as a card */
   kind?: 'text' | 'task' | 'asset'; task?: MsgTask; asset?: MsgAsset
 }
@@ -52,13 +54,23 @@ export type TaskStatus = 'open' | 'done' | 'declined' | 'cancelled'
 /** `assignee`: the account the task is for; `due`: a moment (ISO) or null */
 export interface MsgTask { title: string; details: string; due: string | null; assignee: string; status: TaskStatus }
 /** one of the sender's templates, sealed: what it is and what it carries */
-export interface MsgAsset { name: string; kind: string; description: string; contains: string[]; bytes: number; package: string }
+export interface MsgAsset { name: string; kind: string; description: string; contains: string[]; bytes: number; package: string; /** 'member': shared to use while a member of the Circle, not to keep */ term?: ShareTerm }
+/** how a template shared into a Circle's channel may be used: kept ('copy'), or only while a member of that Circle */
+export type ShareTerm = 'copy' | 'member'
 export interface Peer { handle: string; name: string; headline: string }
 /** a conversation in the list; `open` (false: no longer connected) only when the server says it */
-export interface ListedConversation { id: string; with: Peer; unread: number; lastSeq: number; readSeq: number; lastAt: string; last: Msg | null; open?: boolean }
+export interface ListedConversation { id: string; with: Peer; unread: number; lastSeq: number; readSeq: number; lastAt: string; last: Msg | null; open?: boolean; /** no notice for new messages here */ muted?: boolean }
 /** a conversation that is being looked at; `locked`: this computer cannot open its messages yet */
-export interface OpenConversation { id: string; with: Peer; open: boolean; lastSeq: number; readSeq: number; locked: boolean }
-export interface MessagePage { messages: Msg[]; more: boolean }
+export interface OpenConversation { id: string; with: Peer; open: boolean; lastSeq: number; readSeq: number; locked: boolean; muted?: boolean }
+/**
+ * A read of messages also says how the conversation stands: `rev` counts its edits and deletions (handed back with the
+ * next read, which then brings what changed since in `changed`); `peerRead`: how far the other person of a direct
+ * message has read (null in a channel); `muted`; `editMs`: how long after sending a message may be changed.
+ */
+export interface MessagePage { messages: Msg[]; more: boolean; rev?: number; changed?: Msg[]; peerRead?: number | null; muted?: boolean; editMs?: number }
+/** a device and its code, for two people to compare; `here`: this computer; `isNew`: not there when I last said "Seen" */
+export interface DeviceLine { id: string; code: string; here?: boolean; isNew?: boolean }
+export interface DeviceCodes { kind: string; mine: DeviceLine[]; theirs: DeviceLine[] }
 
 /** a Circle: a group of people with channels; a channel is a conversation of the members */
 export type CircleVisibility = 'private' | 'listed'
@@ -66,17 +78,26 @@ export type CircleRole = 'owner' | 'admin' | 'member'
 /** who may invite: only admins (and the owner), or every member */
 export type CircleInvite = 'admins' | 'members'
 export type CircleState = 'member' | 'invited' | 'requested' | null
-export interface CircleCard { id: string; name: string; about: string; visibility: CircleVisibility; members: number }
+export interface CircleCard { id: string; name: string; about: string; visibility: CircleVisibility; members: number; /** read only: nothing is written, nobody joins */ archived?: boolean }
 export interface MyCircle extends CircleCard { role: CircleRole; unread: number }
 export interface CircleInvitation extends CircleCard { by: { handle: string; name: string } | null }
 export interface CircleLists { circles: MyCircle[]; invitations: CircleInvitation[]; requests: CircleCard[]; limits: { join: number; own: number; members: number } }
 export interface FoundCircle extends CircleCard { state: CircleState }
 export interface CirclePerson { id: string; handle: string; name: string; headline: string; role: CircleRole; since: string }
 /** `post`: who writes ('admins': announcements); `open`: I may write there now */
-export interface CircleChannel { id: string; name: string; post: 'everyone' | 'admins'; archived: boolean; lastSeq: number; readSeq: number; unread: number; lastAt: string; open: boolean }
+/** 'tasks': the channel takes tasks only and shows as a task list */
+export type ChannelType = 'chat' | 'tasks'
+/** an invitation code that still works; the code itself is shown once, when it is made */
+export interface CircleCode { id: string; createdAt: string; expiresAt: string; uses: number; used: number; by: { handle: string; name: string } | null }
+export interface NewCircleCode { id: string; code: string; expiresAt: string; uses: number }
+export interface CircleChannel { id: string; name: string; post: 'everyone' | 'admins'; type?: ChannelType; archived: boolean; lastSeq: number; readSeq: number; unread: number; lastAt: string; open: boolean }
 /** a Circle as its members see it; `invited`, `requested` and `banned` only for admins and the owner */
 export interface CircleFull extends CircleCard {
   invite: CircleInvite
+  /** whoever joins with a code waits for an admin */
+  approval?: boolean
+  /** the open invitation codes, for admins */
+  codes?: CircleCode[]
   createdAt: string
   memberLimit: number
   me: { state: 'member'; role: CircleRole; canInvite: boolean }
@@ -88,7 +109,7 @@ export interface CircleFull extends CircleCard {
 }
 /** a Circle as somebody sees it who is invited, or who found it listed */
 export interface CircleBrief extends CircleCard { me: { state: 'invited' | 'requested' | null } }
-export interface CircleInput { name: string; about: string; visibility: CircleVisibility; invite: CircleInvite }
+export interface CircleInput { name: string; about: string; visibility: CircleVisibility; invite: CircleInvite; approval?: boolean }
 
 /** a task for me (`mine`) or from me, as the Tasks tab lists it; `localTask`: the task in my own Tasks it became */
 export interface SharedTask {
@@ -103,7 +124,13 @@ export interface MyListing { id: string; status: 'listed' | 'hidden'; installs: 
 /** where one of my templates stands; a template without an entry is private */
 export interface TemplateSharing { listing: MyListing | null; shared: number }
 /** `limit`: how many templates my plan lets me make public */
-export interface Sharing { templates: Record<string, TemplateSharing>; listings: MyListing[]; limit: number }
+export interface Sharing {
+  templates: Record<string, TemplateSharing>; listings: MyListing[]; limit: number
+  /** templates I took to use while a member of a Circle */
+  terms?: Record<string, { circle: string; circleName: string; from: string }>
+  /** lines about templates that were removed because I am no longer in their Circle */
+  notices?: { at: string; text: string }[]
+}
 
 /** who wrote a post or a comment; `photo`: the id of their picture, or none */
 export interface PostBy { handle: string; name: string; photo: string | null }
@@ -111,13 +138,17 @@ export interface PostBy { handle: string; name: string; photo: string | null }
 export interface Post {
   id: string; by: PostBy; body: string; link: string | null; listing: { id: string; name: string; kind: string } | null; image: string | null
   visibility: Visibility; likes: number; liked: boolean; comments: number; at: string; stamp: number; mine: boolean; hidden?: true
+  /** all its pictures (at most 4; `image` is the first); `edited`: when its writer changed it, or none */
+  images?: string[]; edited?: string | null
+  /** a repost carries the post it points at, or the word that this one is no longer available */
+  repost?: { available: true; post: Post } | { available: false }
 }
 export interface PostComment { id: string; by: PostBy; body: string; at: string; mine: boolean; canDelete: boolean }
 export interface PostPage { posts: Post[]; more: boolean }
 /** 'known': my posts and those of my connections; 'public': the newest public posts */
 export type FeedScope = 'known' | 'public'
 /** `image`: the bytes of a small JPEG, PNG or WebP as base64; `listing`: one of my own public templates */
-export interface PostInput { body: string; link?: string; listing?: string; visibility: Visibility; image?: string }
+export interface PostInput { body: string; link?: string; listing?: string; visibility: Visibility; image?: string; /** up to 4 pictures */ images?: string[]; /** the public post this one reposts */ repost?: string }
 export interface Picture { mime: string; data: string }
 
 /* ------------------------------------------------------------------ calls */
@@ -144,18 +175,29 @@ const talk = (id: string) => `${AT}/conversations/${encodeURIComponent(id)}`
 export const fetchConversations = () => communityCall<{ conversations: ListedConversation[] }>('GET', `${AT}/conversations`)
 export const openConversation = (handle: string) => communityCall<{ conversation: OpenConversation }>('POST', `${AT}/conversations`, { handle })
 /** `after`: what came since that message (oldest first); `before`: the page of history in front of that message */
-export const fetchMessages = (id: string, from: { after: number } | { before: number }) => communityCall<MessagePage>('GET', `${talk(id)}/messages?${'after' in from ? `after=${from.after}` : `before=${from.before}`}`)
+export const fetchMessages = (id: string, from: { after: number; rev?: number } | { before: number }) => communityCall<MessagePage>('GET', `${talk(id)}/messages?${'after' in from ? `after=${from.after}${from.rev === undefined ? '' : `&rev=${from.rev}`}` : `before=${from.before}`}`)
 /** `clientId` is made once per message and sent again unchanged when a send is tried again, so it never doubles */
 export const sendMessage = (id: string, text: string, clientId: string) => communityCall<{ seq: number; at: string; clientId: string }>('POST', `${talk(id)}/messages`, { text, clientId })
 export const markRead = (id: string, upTo: number) => communityCall<unknown>('POST', `${talk(id)}/read`, { upTo })
 export const deleteMessage = (id: string, seq: number) => communityCall<unknown>('POST', `${talk(id)}/messages/${seq}/delete`, {})
+/** my own plain message, for a while after it was sent */
+export const editMessage = (id: string, seq: number, text: string) => communityCall<{ seq: number; text: string; edited: string }>('POST', `${talk(id)}/messages/${seq}/edit`, { text })
+export const muteConversation = (id: string, muted: boolean) => communityCall<{ muted: boolean }>('POST', `${talk(id)}/mute`, { muted })
+export const fetchDeviceCodes = (id: string) => communityCall<DeviceCodes>('GET', `${talk(id)}/devices`)
+/** on the computer only: these new devices of the other person are known from now on */
+export const devicesSeen = (id: string, devices: string[]) => communityCall<DeviceCodes>('POST', `${talk(id)}/devices/seen`, { devices })
 
 
 export const giveTask = (id: string, task: { assignee: string; title: string; details?: string; due?: string }) => communityCall<{ seq: number; at: string; clientId: string }>('POST', `${talk(id)}/tasks`, task)
 export const setTaskStatus = (id: string, seq: number, status: TaskStatus) => communityCall<{ status: TaskStatus; updatedAt: string }>('POST', `${talk(id)}/messages/${seq}/status`, { status })
 /** for me and from me; asking also keeps my own Tasks in step */
 export const fetchTasks = () => communityCall<{ tasks: SharedTask[] }>('GET', `${AT}/tasks`)
-export const shareTemplate = (id: string, templateId: string) => communityCall<{ seq: number; at: string; package: string }>('POST', `${talk(id)}/assets`, { templateId })
+/** `member`: the Circle whose channel this is, when the template is shared to use while a member of it */
+export const shareTemplate = (id: string, templateId: string, member?: { circle: string }) => communityCall<{ seq: number; at: string; package: string }>('POST', `${talk(id)}/assets`, member ? { templateId, term: 'member', circle: member.circle } : { templateId })
+/** every task of one conversation: the list of a tasks channel */
+export const fetchChannelTasks = (id: string) => communityCall<{ tasks: SharedTask[] }>('GET', `${talk(id)}/tasks`)
+/** the lines about removed templates were read */
+export const clearSharingNotices = () => communityCall<{ ok: true }>('POST', `${AT}/sharing/seen`, {})
 /** what somebody shared becomes one of my templates */
 export const takeShared = (id: string, seq: number) => communityCall<{ template: OwnTemplate }>('POST', `${talk(id)}/messages/${seq}/take`, {})
 export const fetchSharing = () => communityCall<Sharing>('GET', `${AT}/sharing`)
@@ -185,6 +227,12 @@ export const deleteComment = (id: string) => communityCall<unknown>('POST', `${A
 export const savePhoto = (image: string | null) => communityCall<{ photo: string | null }>('POST', `${AT}/photo`, { image })
 /** `hidden`: with this report the thing is hidden for everybody */
 export const sendReport = (target: ReportTarget, reason: string) => communityCall<{ ok: true; hidden?: boolean }>('POST', `${AT}/reports`, reportBody(target, reason))
+/** my own post: its words, its link ('' takes it away) and who sees it */
+export const editPost = (id: string, change: { body: string; link: string; visibility: Visibility }) => communityCall<{ post: Post }>('POST', `${post(id)}/edit`, change)
+/** what of mine is hidden now; `suspended`: my account is, and that can be appealed */
+export const fetchAppeals = () => communityCall<{ suspended: boolean; appeals: AppealItem[] }>('GET', `${AT}/appeals`)
+/** once per decision, on the computer */
+export const sendAppeal = (target: AppealTarget, text: string) => communityCall<{ ok: true }>('POST', `${AT}/appeals`, appealBody(target, text))
 
 const PICTURES_KEPT = 150
 const pictures = new Map<string, Promise<Picture>>()
@@ -192,8 +240,7 @@ const pictures = new Map<string, Promise<Picture>>()
 export function fetchPicture(id: string): Promise<Picture> {
   const have = pictures.get(id)
   if (have) return have
-  // away from home pictures are not fetched (the screens show initials); nothing is asked and nothing is kept
-  if (awayNow()) return Promise.reject(new Error(AWAY_REFUSED))
+  // away from home the phone app fetches it (communityTransport): the same { mime, data }
   const asked = communityCall<Picture>('GET', `${AT}/pictures/${encodeURIComponent(id)}`)
   if (pictures.size >= PICTURES_KEPT) pictures.delete(pictures.keys().next().value as string)
   pictures.set(id, asked)
@@ -215,7 +262,13 @@ export const acceptCircle = (id: string) => communityCall<{ circle: CircleFull }
 export type CirclePersonCall = 'invite' | 'approve' | 'reject' | 'remove' | 'ban' | 'unban' | 'owner'
 export const circlePerson = (id: string, what: CirclePersonCall, handle: string) => communityCall<{ circle: CircleFull }>('POST', `${circle(id)}/${what}`, { handle })
 export const circleRole = (id: string, handle: string, role: 'admin' | 'member') => communityCall<{ circle: CircleFull }>('POST', `${circle(id)}/role`, { handle, role })
-export const addChannel = (id: string, name: string, post: CircleChannel['post']) => communityCall<{ circle: CircleFull }>('POST', `${circle(id)}/channels`, { name, post })
+export const addChannel = (id: string, name: string, post: CircleChannel['post'], type: ChannelType = 'chat') => communityCall<{ circle: CircleFull }>('POST', `${circle(id)}/channels`, { name, post, type })
+/** a code typed by hand: 'requested' when the Circle asks for approval */
+export const joinWithCode = (code: string) => communityCall<{ circle: { id: string; name: string }; state: 'member' | 'requested' }>('POST', `${AT}/circle-code`, { code })
+/** the code comes back once, here */
+export const makeCircleCode = (id: string, days: number, uses: number) => communityCall<{ circle: CircleFull; code: NewCircleCode }>('POST', `${circle(id)}/code`, { days, uses })
+export const endCircleCode = (id: string, codeId: string) => communityCall<{ circle: CircleFull }>('POST', `${circle(id)}/endcode`, { id: codeId })
+export const archiveCircle = (id: string, archived: boolean) => communityCall<{ circle: CircleFull }>('POST', `${circle(id)}/${archived ? 'archive' : 'unarchive'}`, {})
 export const saveChannel = (id: string, channelId: string, c: { name?: string; post?: CircleChannel['post']; archived?: boolean }) => communityCall<{ circle: CircleFull }>('POST', `${circle(id)}/channels/${encodeURIComponent(channelId)}`, c)
 
 /* ------------------------------------------------------------------ joining */
@@ -319,9 +372,11 @@ export function connectionEvent(e: CommunityEvent): { what: 'request' | 'accepte
 export function eventText(e: CommunityEvent, handle: string): string {
   if (e.kind === 'notice' && e.ref === 'welcome') return `Welcome to the community, @${handle}. Your account is ready.`
   if (e.kind === 'notice') return moderationText(e.ref) ?? 'A notice from PA Studio.'
-  if (e.kind === 'post') return 'Somebody commented on one of your posts.'
+  if (e.kind === 'post') return postNoticeText(e.ref)
   if (e.kind === 'message') return 'You have a new message.'
   if (e.kind === 'invite') return 'Something new in a Circle: an invitation or a request.'
+  const joined = memberEvent(e)
+  if (joined) return joined.what === 'joined' ? `@${joined.handle} joined a Circle you are in.` : `@${joined.handle} left a Circle you are in.`
   if (e.kind === 'task') return 'Something new about a task: one for you, or an answer to one of yours.'
   if (e.kind === 'asset') return 'Somebody shared a template with you.'
   const c = connectionEvent(e)
@@ -334,7 +389,14 @@ export const eventOpensConnections = (e: CommunityEvent): boolean => connectionE
 /** a 'message' notice (or an 'asset' one: a template was shared) names its conversation, which "Open" shows on the Messages tab; null when it names none */
 export const messageEvent = (e: CommunityEvent): string | null => ((e.kind === 'message' || e.kind === 'asset') && /^[A-Za-z0-9_-]{1,64}$/.test(e.ref) ? e.ref : null)
 /** an 'invite' notice names its Circle (an invitation, a request to join, or being let in), which "Open" shows on the Circles tab; null when it names none */
-export const circleEvent = (e: CommunityEvent): string | null => (e.kind === 'invite' && /^[A-Za-z0-9_-]{1,64}$/.test(e.ref) ? e.ref : null)
+export const circleEvent = (e: CommunityEvent): string | null => (e.kind === 'invite' && /^[A-Za-z0-9_-]{1,64}$/.test(e.ref) ? e.ref : memberEvent(e)?.circle ?? null)
+/** a 'member' notice names what happened, the Circle and who: 'joined:cir_...:asha_rao'; null when it is none */
+export function memberEvent(e: CommunityEvent): { what: 'joined' | 'left'; circle: string; handle: string } | null {
+  if (e.kind !== 'member') return null
+  const [what, circle, handle] = e.ref.split(':')
+  if ((what !== 'joined' && what !== 'left') || !/^[A-Za-z0-9_-]{1,64}$/.test(circle ?? '') || !HANDLE_RE.test(handle ?? '')) return null
+  return { what, circle: circle!, handle: handle! }
+}
 /** a 'task' notice gets an "Open" that shows the Tasks tab */
 export const taskEvent = (e: CommunityEvent): boolean => e.kind === 'task'
 const newestOf = (events: CommunityEvent[], kind: string): number => events.reduce((m, e) => (e.kind === kind && e.seq > m ? e.seq : m), 0)
@@ -345,4 +407,4 @@ export const newestMessageEvent = (events: CommunityEvent[]): number => Math.max
 /** the newest notice about a task (0: none); when it moves, the Tasks tab reads again */
 export const newestTaskEvent = (events: CommunityEvent[]): number => newestOf(events, 'task')
 /** the newest notice about a Circle or a message (0: none); when it moves, the list of Circles is read again */
-export const newestCircleEvent = (events: CommunityEvent[]): number => Math.max(newestOf(events, 'invite'), newestOf(events, 'message'))
+export const newestCircleEvent = (events: CommunityEvent[]): number => Math.max(newestOf(events, 'invite'), newestOf(events, 'message'), newestOf(events, 'member'))

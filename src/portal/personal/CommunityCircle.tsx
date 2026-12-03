@@ -6,9 +6,13 @@
  * open, pauses after two minutes, and ends on "End conversation", another channel, another part or leaving the Circle.
  * The Circle itself is read again every 15 seconds and after each action. The server decides what is allowed; the
  * screen offers only that (circleRules). Everybody but the owner can report the Circle (package C6).
+ * A tasks channel shows its task list first (CommunityShare: ChannelTasks) and its messages, which are the same
+ * tasks as they were given, under it; nothing but a task is written there. An archived Circle says so, and every
+ * channel of it is read only. The channel that is shown knows its Circle (ChannelCircle), so that "Share" can offer
+ * the term "use while a member".
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowLeft, Megaphone } from 'lucide-react'
+import { ArrowLeft, ClipboardCheck, Megaphone } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
@@ -18,11 +22,12 @@ import { ConfirmDialog, Panel, errMsg, useToast } from '../kit'
 import { PeoplePanel, SettingsPanel } from './CommunityCirclePanels'
 import { ConversationView } from './CommunityConversation'
 import { reportLink, useReport } from './CommunityReport'
+import { ChannelCircle, ChannelTasks } from './CommunityShare'
 import { answerCircle, fetchCircle, type CircleChannel, type CircleFull, type ConnectionLists, type OpenConversation } from './communityApi'
 import { isClosed } from './communityChat'
 import { circleParts, offered } from './phoneRules'
 import { useOnPhone } from './useOnPhone'
-import { ROLE_WORD, VISIBILITY_WORD, canManage, channelNote, firstChannel, peopleOf, senderName, sortChannels } from './circleRules'
+import { ARCHIVED_WORD, ROLE_WORD, TASKS_ONLY_NOTE, VISIBILITY_WORD, canManage, channelNote, firstChannel, isTasksChannel, peopleOf, senderName, sortChannels } from './circleRules'
 
 const REFRESH_MS = 15_000
 const PARTS = ['channels', 'people', 'settings'] as const
@@ -121,10 +126,15 @@ export function CircleView({ id, myId, connections, onClose, onRead }: {
   const settings = parts.includes('settings')
   const channels = sortChannels(circle.channels)
   const channel = picked ? circle.channels.find((c) => c.id === picked.id) ?? null : null
-  const note = channel ? channelNote(channel) : ''
+  const frozen = circle.archived === true
+  const closed = frozen || (channel?.archived ?? false)
+  const note = channel ? channelNote(channel, frozen) : ''
+  const tasksOnly = channel ? isTasksChannel(channel) : false
   const conversation: OpenConversation | null = channel && picked
-    ? { id: channel.id, with: { handle: '', name: `# ${channel.name}`, headline: '' }, open: !channel.archived, locked: false, lastSeq: picked.lastSeq, readSeq: picked.readSeq }
+    ? { id: channel.id, with: { handle: '', name: `# ${channel.name}`, headline: '' }, open: !closed, locked: false, lastSeq: picked.lastSeq, readSeq: picked.readSeq }
     : null
+  const others = circle.people.filter((p) => p.id !== myId).map((p) => ({ handle: p.handle, name: p.name }))
+  const myHandle = circle.people.find((p) => p.id === myId)?.handle ?? ''
   const waiting = manages && offered('circlePeople', onPhone) ? circle.requested?.length ?? 0 : 0
   return (
     <div data-testid="community-circle">
@@ -132,7 +142,7 @@ export function CircleView({ id, myId, connections, onClose, onRead }: {
       <Panel className="mb-4 p-4">
         <div className="flex flex-wrap items-start gap-3">
           <div className="min-w-0 flex-1">
-            <h2 className="truncate text-base font-semibold" data-testid="circle-name">{circle.name}</h2>
+            <h2 className="flex items-center gap-2 text-base font-semibold"><span className="truncate" data-testid="circle-name">{circle.name}</span>{frozen && <Badge variant="outline" data-testid="circle-archived">{ARCHIVED_WORD}</Badge>}</h2>
             <div className="text-xs text-muted-foreground" data-testid="circle-facts">{VISIBILITY_WORD[circle.visibility] ?? circle.visibility}, {peopleOf(circle.members, circle.memberLimit)}. You: {(ROLE_WORD[me.role] ?? me.role).toLowerCase()}.</div>
             {circle.about && <p className="mt-1 whitespace-pre-wrap break-words text-sm" data-testid="circle-about">{circle.about}</p>}
           </div>
@@ -146,6 +156,7 @@ export function CircleView({ id, myId, connections, onClose, onRead }: {
             )}
         </div>
       </Panel>
+      {frozen && <p className="mb-3 text-sm text-muted-foreground" data-testid="circle-archived-note">{channelNote({ open: false, archived: false, post: 'everyone' }, true)}{me.role === 'owner' ? (settings ? ' You bring it back in Settings.' : ' You bring it back on the computer.') : ''}</p>}
       {error && <p className="mb-3 text-xs text-muted-foreground" data-testid="circle-error">The Circle could not be read again: {error}</p>}
 
       <Tabs value={parts.includes(part) ? part : 'channels'} onValueChange={(v) => setPart(parts.find((p) => p === v) ?? 'channels')} className="gap-4">
@@ -166,7 +177,7 @@ export function CircleView({ id, myId, connections, onClose, onRead }: {
                   {channels.map((c) => (
                     <button
                       key={c.id} type="button" onClick={() => pick(c)} aria-current={c.id === picked?.id ? 'true' : undefined} data-testid={`circle-channel-${c.id}`}
-                      title={c.archived ? 'Archived: nothing new is written here.' : c.post === 'admins' ? 'Announcements: only admins write here.' : undefined}
+                      title={c.archived ? 'Archived: nothing new is written here.' : isTasksChannel(c) ? 'Tasks: this channel takes tasks only.' : c.post === 'admins' ? 'Announcements: only admins write here.' : undefined}
                       className={cn(
                         'flex w-full items-center gap-1.5 px-3 py-2 text-left text-sm outline-none first:rounded-t-xl last:rounded-b-xl hover:bg-accent/50 focus-visible:bg-accent/50',
                         c.id === picked?.id && 'bg-accent font-medium', c.archived && 'text-muted-foreground opacity-60', c.unread > 0 && c.id !== picked?.id && 'font-semibold',
@@ -174,6 +185,7 @@ export function CircleView({ id, myId, connections, onClose, onRead }: {
                     >
                       <span className="min-w-0 flex-1 truncate"># {c.name}</span>
                       {c.archived && <span className="sr-only">archived</span>}
+                      {isTasksChannel(c) && <ClipboardCheck className="size-3.5 shrink-0 text-muted-foreground" aria-label="Tasks" data-testid={`circle-channel-tasks-${c.id}`} />}
                       {c.post === 'admins' && <Megaphone className="size-3.5 shrink-0 text-muted-foreground" aria-label="Announcements" />}
                       {c.unread > 0 && c.id !== picked?.id && <Badge className="px-1.5" aria-label={`${c.unread} unread ${c.unread === 1 ? 'message' : 'messages'}`} data-testid={`circle-channel-unread-${c.id}`}>{c.unread}</Badge>}
                     </button>
@@ -184,17 +196,22 @@ export function CircleView({ id, myId, connections, onClose, onRead }: {
             </div>
             <div className="min-w-0">
               {conversation && channel ? (
-                <ConversationView
-                  key={conversation.id} conversation={conversation} onClose={() => setPicked(null)} onRead={read} myId={myId}
-                  channel={{
-                    title: `# ${channel.name}`,
-                    subtitle: channel.post === 'admins' ? 'Announcements' : circle.name,
-                    senderName: (sender) => senderName(circle.people, sender),
-                    people: circle.people.filter((p) => p.id !== myId).map((p) => ({ handle: p.handle, name: p.name })),
-                    readOnly: channel.archived ? undefined : note || undefined,
-                    closedText: channel.archived ? note : 'Nothing more can be written here.',
-                  }}
-                />
+                <ChannelCircle.Provider value={{ id: circle.id, name: circle.name }}>
+                  {/* a tasks channel: its task list first; the messages under it are the same tasks as they were given */}
+                  {tasksOnly && <ChannelTasks key={`tasks-${channel.id}`} conversation={channel.id} people={others} myHandle={myHandle} canGive={!closed && channel.open} />}
+                  <ConversationView
+                    key={conversation.id} conversation={conversation} onClose={() => setPicked(null)} onRead={read} myId={myId}
+                    channel={{
+                      title: `# ${channel.name}`,
+                      subtitle: tasksOnly ? 'Tasks' : channel.post === 'admins' ? 'Announcements' : circle.name,
+                      senderName: (sender) => senderName(circle.people, sender),
+                      people: others,
+                      // in a tasks channel nothing is typed: a task is given from the list above
+                      readOnly: closed ? undefined : note || (tasksOnly ? TASKS_ONLY_NOTE : undefined),
+                      closedText: closed ? note : 'Nothing more can be written here.',
+                    }}
+                  />
+                </ChannelCircle.Provider>
               ) : <p className="rounded-xl border border-dashed border-border px-4 py-10 text-center text-sm text-muted-foreground" data-testid="circle-no-channel">{channels.length === 0 ? (settings ? 'Add a channel in Settings.' : manages ? 'Add a channel on the computer.' : 'An admin has to add a channel first.') : 'Choose a channel to read and write.'}</p>}
             </div>
           </div>

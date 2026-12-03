@@ -4,8 +4,11 @@
  * seconds while it is open), the Public templates tab (search, add to my templates, report) and a person's public
  * templates on their profile. Reporting a public template uses the one report dialog (CommunityReport). The rules are in shareRules; the server decides what is allowed and its words are shown
  * when it refuses. What other people wrote is always shown as plain text.
+ * In a channel of a Circle (`ChannelCircle`, set by CommunityCircle around the conversation) "Share" also asks for
+ * the term: keep a copy, or use while a member of the Circle. `ChannelTasks` is the list of a tasks channel: every
+ * task of the channel, read again every 15 seconds, with "Give a task".
  */
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type FormEvent } from 'react'
 import { ClipboardCheck, LayoutTemplate, Search } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -20,17 +23,20 @@ import { Empty, Field, Panel, errMsg, useToast } from '../kit'
 import type { Chats } from './CommunityMessages'
 import { useReport } from './CommunityReport'
 import {
-  SEARCH_MAX, dayText, fetchTasks, findListings, giveTask, installListing, listingsOf, setTaskStatus, shareTemplate,
-  type Listing, type MsgAsset, type SharedTask, type TaskStatus,
+  SEARCH_MAX, dayText, fetchChannelTasks, fetchTasks, findListings, giveTask, installListing, listingsOf, setTaskStatus, shareTemplate,
+  type Listing, type MsgAsset, type ShareTerm, type SharedTask, type TaskStatus,
 } from './communityApi'
 import { ADD_ON_COMPUTER, offered } from './phoneRules'
 import { useOnPhone } from './useOnPhone'
 import {
-  TASK_ACTION_LABEL, TASK_ACTION_STATUS, TASK_DETAILS_MAX, TASK_TITLE_MAX, assetKindLabel, bytesText, dueMoment, installsText, shareable,
-  sideOfListed, sortTasks, taskActions, taskProblem, taskStatusLabel, type TaskAction, type TaskSide,
+  TASK_ACTION_LABEL, TASK_ACTION_STATUS, TASK_DETAILS_MAX, TASK_TITLE_MAX, TERM_LABEL, TERM_MEMBER_LINE, assetKindLabel, bytesText, dueMoment, installsText, shareable,
+  sideOfChannelTask, sideOfListed, sortTasks, taskActions, taskProblem, taskStatusLabel, termHint, type TaskAction, type TaskSide,
 } from './shareRules'
 
 const REFRESH_MS = 15_000
+
+/** the Circle whose channel the conversation is; null in a conversation of two. Set by CommunityCircle around the channel it shows. */
+export const ChannelCircle = createContext<{ id: string; name: string } | null>(null)
 const select = 'h-9 w-full rounded-md border border-input bg-background px-3 text-sm'
 
 /* ------------------------------------------------------------------ a task */
@@ -46,13 +52,13 @@ export function TaskBadge({ status }: { status: TaskStatus }) {
 }
 
 /** the buttons the rule allows for one task */
-export function TaskButtons({ seq, status, side, busy, onAct }: { seq: number; status: TaskStatus; side: TaskSide; busy: boolean; onAct(action: TaskAction): void }) {
+export function TaskButtons({ seq, status, side, busy, onAct, testId = 'task-action' }: { seq: number; status: TaskStatus; side: TaskSide; busy: boolean; onAct(action: TaskAction): void; testId?: string }) {
   const actions = taskActions(status, side)
   if (actions.length === 0) return null
   return (
     <div className="flex flex-wrap gap-1.5">
       {actions.map((a) => (
-        <Button key={a} size="xs" variant={a === 'done' ? 'default' : 'outline'} disabled={busy} onClick={() => onAct(a)} data-testid={`task-action-${a}-${seq}`}>{TASK_ACTION_LABEL[a]}</Button>
+        <Button key={a} size="xs" variant={a === 'done' ? 'default' : 'outline'} disabled={busy} onClick={() => onAct(a)} data-testid={`${testId}-${a}-${seq}`}>{TASK_ACTION_LABEL[a]}</Button>
       ))}
     </div>
   )
@@ -95,6 +101,7 @@ export function AssetCard({ seq, asset, mine, state, onTake }: { seq: number; as
         </div>
       </div>
       {asset.description && <p className="mt-1.5 whitespace-pre-wrap text-sm text-muted-foreground [overflow-wrap:anywhere]">{asset.description}</p>}
+      {asset.term === 'member' && <p className="mt-1.5 text-xs text-muted-foreground" data-testid={`asset-term-${seq}`}>{TERM_MEMBER_LINE}</p>}
       {asset.contains.length > 0 && <ul className="mt-1.5 text-xs text-muted-foreground" data-testid={`asset-contains-${seq}`}>{asset.contains.map((c, i) => <li key={`${i}-${c}`} className="truncate">{c}</li>)}</ul>}
       <div className="mt-2">
         {mine ? <span className="text-xs text-muted-foreground" data-testid={`asset-mine-${seq}`}>You shared this</span>
@@ -173,10 +180,13 @@ export function ShareTemplateDialog({ open, conversation, onClose, onShared }: {
   const [pick, setPick] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  // in a channel of a Circle the sender also picks the term; between two people a shared template is always kept
+  const circle = useContext(ChannelCircle)
+  const [term, setTerm] = useState<ShareTerm>('copy')
   useEffect(() => {
     if (!open) return
     let alive = true
-    setList(null); setPick(''); setError('')
+    setList(null); setPick(''); setError(''); setTerm('copy')
     void fetchOwnTemplates().then(
       (all) => { if (!alive) return; const mine = shareable(all); setList(mine); setPick(mine[0]?.id ?? '') },
       (e) => { if (alive) { setList([]); setError(errMsg(e)) } },
@@ -190,7 +200,7 @@ export function ShareTemplateDialog({ open, conversation, onClose, onShared }: {
     setBusy(true)
     setError('')
     try {
-      await shareTemplate(conversation, chosen.id)
+      await shareTemplate(conversation, chosen.id, circle && term === 'member' ? { circle: circle.id } : undefined)
       onShared()
       onClose()
     } catch (err) {
@@ -214,6 +224,17 @@ export function ShareTemplateDialog({ open, conversation, onClose, onShared }: {
               </select>
             </Field>
           )}
+          {circle && list && list.length > 0 && (
+            <fieldset className="grid gap-1.5" data-testid="share-term">
+              <legend className="mb-1 text-sm font-medium">How it may be used</legend>
+              {(['copy', 'member'] as const).map((t) => (
+                <label key={t} className="flex items-start gap-2 text-sm">
+                  <input type="radio" name="cm-share-term" className="mt-1" checked={term === t} onChange={() => setTerm(t)} data-testid={`share-term-${t}`} />
+                  <span>{t === 'member' ? `Use while a member of ${circle.name}` : TERM_LABEL[t]}<span className="block text-xs text-muted-foreground">{termHint(t, circle.name)}</span></span>
+                </label>
+              ))}
+            </fieldset>
+          )}
           {error && <p className="text-sm text-destructive" role="alert" data-testid="share-error">{error}</p>}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose} disabled={busy}>Cancel</Button>
@@ -222,6 +243,77 @@ export function ShareTemplateDialog({ open, conversation, onClose, onShared }: {
         </form>
       </DialogContent>
     </Dialog>
+  )
+}
+
+/* ------------------------------------------------------------------ the list of a tasks channel */
+
+/**
+ * Every task of one channel, the open ones first: who it is from and for, how it stands, and what the rule lets me
+ * do with it. `canGive`: I may write in the channel, so "Give a task" is offered. `people`: who a task can be for.
+ */
+export function ChannelTasks({ conversation, people, myHandle, canGive, onChanged }: { conversation: string; people: TaskPerson[]; myHandle: string; canGive: boolean; onChanged?(): void }) {
+  const { fail } = useToast()
+  const [tasks, setTasks] = useState<SharedTask[] | null>(null)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(0)
+  const [giving, setGiving] = useState(false)
+  const loadNo = useRef(0)
+  const alive = useRef(true)
+  const load = useCallback(() => {
+    const no = ++loadNo.current
+    void fetchChannelTasks(conversation).then(
+      (r) => { if (alive.current && no === loadNo.current) { setTasks(r.tasks); setError('') } },
+      (e) => { if (alive.current && no === loadNo.current) setError(errMsg(e)) },
+    )
+  }, [conversation])
+  useEffect(() => {
+    alive.current = true
+    load()
+    const t = window.setInterval(() => { if (!document.hidden) load() }, REFRESH_MS)
+    return () => { alive.current = false; window.clearInterval(t) }
+  }, [load])
+  const act = async (t: SharedTask, action: TaskAction) => {
+    setBusy(t.seq)
+    try {
+      const r = await setTaskStatus(t.conversation, t.seq, TASK_ACTION_STATUS[action])
+      loadNo.current++ // what the server just answered is not overwritten by an older read
+      if (alive.current) setTasks((l) => (l ? l.map((x) => (x.seq === t.seq ? { ...x, status: r.status, updatedAt: r.updatedAt } : x)) : l))
+    } catch (e) {
+      fail(e)
+    } finally {
+      if (alive.current) { setBusy(0); load() }
+    }
+  }
+  const list = tasks ? sortTasks(tasks) : []
+  const open = list.filter((t) => t.status === 'open').length
+  return (
+    <section className="mb-4" data-testid="channel-tasks">
+      <div className="mb-2 flex items-center gap-2">
+        <h3 className="flex-1 text-sm font-semibold">Tasks{tasks && <span className="ml-1.5 font-normal text-muted-foreground" data-testid="channel-tasks-count">{open} open of {list.length}</span>}</h3>
+        {canGive && <Button size="xs" variant="outline" onClick={() => setGiving(true)} data-testid="channel-give-task"><ClipboardCheck /> Give a task</Button>}
+      </div>
+      {error && <p className="mb-2 text-xs text-muted-foreground" data-testid="channel-tasks-error">The tasks could not be read: {error}</p>}
+      {!tasks ? (!error && <Spinner />) : list.length === 0 ? <p className="rounded-xl border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground" data-testid="channel-tasks-none">No tasks here yet.</p> : (
+        <Panel className="divide-y divide-border">
+          {list.map((t) => {
+            const due = dayText(t.due)
+            return (
+              <div key={t.seq} className="px-4 py-3" data-testid={`channel-task-${t.seq}`} data-status={t.status}>
+                <div className="flex items-start gap-2">
+                  <div className={cn('min-w-0 flex-1 text-sm font-medium [overflow-wrap:anywhere]', t.unreadable && 'font-normal italic text-muted-foreground', t.status !== 'open' && !t.unreadable && 'text-muted-foreground')}>{t.unreadable ? 'This task cannot be opened on this computer.' : t.title}</div>
+                  <TaskBadge status={t.status} />
+                </div>
+                {t.details && <p className="mt-1 whitespace-pre-wrap text-sm text-muted-foreground [overflow-wrap:anywhere]">{t.details}</p>}
+                <div className="mt-1 text-xs text-muted-foreground">For {t.mine ? 'you' : `${t.to.name} (@${t.to.handle})`}, from {t.from.handle === myHandle ? 'you' : `${t.from.name} (@${t.from.handle})`}.{due && ` Due ${due}.`}</div>
+                {taskActions(t.status, sideOfChannelTask(t, myHandle)).length > 0 && <div className="mt-2"><TaskButtons seq={t.seq} status={t.status} side={sideOfChannelTask(t, myHandle)} busy={busy === t.seq} onAct={(a) => void act(t, a)} testId="channel-task-action" /></div>}
+              </div>
+            )
+          })}
+        </Panel>
+      )}
+      <GiveTaskDialog open={giving && canGive} conversation={conversation} people={people} fixed={false} onClose={() => setGiving(false)} onGiven={() => { load(); onChanged?.() }} />
+    </section>
   )
 }
 

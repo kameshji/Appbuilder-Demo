@@ -6,7 +6,9 @@
  * delete them is the conversation's rule and is written once, there. This file adds only what the gateway must know
  * without reading anything:
  *  - a task: who it is for and how it stands (pf_tasks: open, done, declined, cancelled). Its text is in the sealed
- *    message. The assignee sets open, done or declined; the sender cancels or opens it again.
+ *    message. The assignee sets open, done or declined; the sender cancels or opens it again. A channel of a Circle
+ *    of type 'tasks' (circle.php) takes nothing but tasks: the gateway knows the kind of a message without reading
+ *    it. In an archived Circle a task no longer changes.
  *  - an asset: one sealed package (pf_packages) that belongs to a conversation and is fetched by its members. Its key
  *    travels inside the sealed message, so the gateway holds bytes it cannot open. Sharing into a Circle's channel
  *    needs a plan that allows it (share_plans); between two connected people every plan may.
@@ -20,6 +22,7 @@
  *     GET  /v1/pf/packages/{id}                            a member of its conversation
  *     POST /v1/pf/conversations/{id}/messages/{seq}/status { status }
  *     GET  /v1/pf/tasks                                    tasks for me and from me, newest change first
+ *     GET  /v1/pf/conversations/{id}/tasks                 every task of a conversation I am in, since I joined
  *     GET  /v1/pf/listings                                 mine, and how many I may have
  *     GET  /v1/pf/listings?q=   |  ?of=handle              search  |  one person's
  *     POST /v1/pf/listings                                 { kind, name, summary?, body }       (the computer)
@@ -51,6 +54,8 @@ function px_check_message(GwDb $db, string $me, array $conv, array $body): array
 {
     $kind = $body['kind'] ?? 'text';
     if (!in_array($kind, PX_KINDS, true)) throw new GwError(400, 'bad_request', 'kind is text, task or asset.');
+    // a tasks channel of a Circle takes tasks only
+    if ($kind !== 'task' && $conv['kind'] === 'channel' && ci_channel_type($db, $conv['conv_id']) === 'tasks') throw new GwError(400, 'bad_request', 'This channel takes tasks only.');
     if ($kind === 'text') return ['text', ''];
     if ($kind === 'task') {
         $h = is_string($body['assignee'] ?? null) ? strtolower(ltrim(trim($body['assignee']), '@')) : '';
@@ -221,6 +226,7 @@ function px_route(GwDb $db, array $config, array $req, int $now, array $device, 
         if (!in_array($status, PX_STATUSES, true)) throw new GwError(400, 'bad_request', 'status is ' . implode(', ', PX_STATUSES) . '.');
         $out = $db->transaction(function () use ($db, $me, $mm, $status, $now) {
             $conv = pc_mine($db, $me, $mm[1], true);
+            if ($conv['kind'] === 'channel' && ci_conv_archived($db, $conv['conv_id'])) throw new GwError(409, 'archived', 'This Circle is archived. Its tasks no longer change.');
             $t = $db->one('SELECT sender, assignee, status FROM pf_tasks WHERE conv_id = ? AND seq = ?', [$conv['conv_id'], (int) $mm[2]]);
             if (!$t || ($t['sender'] !== $me && $t['assignee'] !== $me)) throw new GwError(404, 'not_found', 'There is no such task of yours.');
             // the assignee says how it stands; the sender takes it back or opens it again
@@ -236,15 +242,16 @@ function px_route(GwDb $db, array $config, array $req, int $now, array $device, 
         return [200, $out];
     }
 
-    if ($path === '/v1/pf/tasks' && $m === 'GET') {
-        // only in conversations I am still in, and nothing from before I joined
+    $one = $m === 'GET' && preg_match('#^/v1/pf/conversations/([^/]{1,40})/tasks$#', $path, $mm) ? pc_mine($db, $me, $mm[1])['conv_id'] : null;
+    if ($one !== null || ($path === '/v1/pf/tasks' && $m === 'GET')) {
+        // only in conversations I am still in, and nothing from before I joined; of one conversation every task, otherwise the ones for me and from me
         $rows = $db->all(
             'SELECT t.conv_id, t.seq, t.sender, t.assignee, t.status, t.updated_at, g.client_id, g.epoch, g.body, g.at, g.deleted, g.kind, g.ref,'
             . ' s.handle AS s_handle, s.name AS s_name, a.handle AS a_handle, a.name AS a_name'
             . ' FROM pf_tasks t JOIN pf_conv_members k ON k.conv_id = t.conv_id AND k.account_id = ? JOIN pf_messages g ON g.conv_id = t.conv_id AND g.seq = t.seq'
             . ' JOIN pf_accounts s ON s.account_id = t.sender JOIN pf_accounts a ON a.account_id = t.assignee'
-            . ' WHERE (t.assignee = ? OR t.sender = ?) AND g.at >= k.joined_at AND g.deleted = 0 ORDER BY t.updated_at DESC, t.conv_id, t.seq LIMIT 300',
-            [$me, $me, $me]
+            . ' WHERE ' . ($one !== null ? 't.conv_id = ?' : '(t.assignee = ? OR t.sender = ?)') . ' AND g.at >= k.joined_at AND g.deleted = 0 ORDER BY t.updated_at DESC, t.conv_id, t.seq LIMIT 300',
+            $one !== null ? [$me, $one] : [$me, $me, $me]
         );
         return [200, ['tasks' => array_map(fn (array $r) => [
             'conversation' => $r['conv_id'], 'seq' => (int) $r['seq'], 'status' => $r['status'], 'updatedAt' => pf_iso((int) $r['updated_at']), 'mine' => $r['assignee'] === $me,

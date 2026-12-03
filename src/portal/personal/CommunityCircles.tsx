@@ -4,9 +4,12 @@
  * `CirclesTab` shows the lists with the form for a new Circle and the search for listed Circles, or the open Circle in
  * their place (CommunityCircle). The lists have no timer of their own: they are read when the page and the tab open,
  * after every action, when a Circle is left, and when a notice about a Circle or a message arrives.
+ * "Join with a code" takes an invitation code typed by hand (on a phone too). An archived Circle says "Archived".
+ * On the computer the tab also shows the lines about templates that were removed because the person is no longer a
+ * member of the Circle they were shared in (the term "use while a member"), until they are dismissed.
  */
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { CircleDot, Plus, Search } from 'lucide-react'
+import { CircleDot, KeyRound, Plus, Search } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -17,12 +20,12 @@ import { Empty, Field, Panel, errMsg, useToast } from '../kit'
 import { CircleView } from './CommunityCircle'
 import { CircleChoices } from './CommunityCirclePanels'
 import {
-  SEARCH_MAX, acceptCircle, answerCircle, fetchCircles, findCircles, makeCircle, searchProblem,
+  SEARCH_MAX, acceptCircle, answerCircle, clearSharingNotices, fetchCircles, fetchSharing, findCircles, joinWithCode, makeCircle, searchProblem,
   type CircleCard, type CircleInvite, type CircleLists, type CircleVisibility, type ConnectionLists, type FoundCircle,
 } from './communityApi'
 import { offered } from './phoneRules'
 import { useOnPhone } from './useOnPhone'
-import { CIRCLE_ABOUT_MAX, CIRCLE_NAME_MAX, ROLE_WORD, VISIBILITY_WORD, circleProblem, circlesBadge, peopleText } from './circleRules'
+import { ARCHIVED_WORD, CIRCLE_ABOUT_MAX, CIRCLE_NAME_MAX, ROLE_WORD, VISIBILITY_WORD, circleProblem, circlesBadge, codeProblem, joinedWords, peopleText, tidyCode } from './circleRules'
 
 export interface Circles {
   /** null until they were read once */
@@ -81,7 +84,7 @@ function Section({ title, count, children }: { title: string; count: number; chi
 function CircleLine({ circle: c, extra, strong }: { circle: CircleCard; extra?: ReactNode; strong?: boolean }) {
   return (
     <div className="min-w-0 flex-1">
-      <div className={cn('truncate text-sm', strong ? 'font-semibold' : 'font-medium')}>{c.name}</div>
+      <div className="flex items-center gap-2"><span className={cn('truncate text-sm', strong ? 'font-semibold' : 'font-medium')}>{c.name}</span>{c.archived && <Badge variant="outline" data-testid={`circle-archived-${c.id}`}>{ARCHIVED_WORD}</Badge>}</div>
       <div className="truncate text-xs text-muted-foreground">{VISIBILITY_WORD[c.visibility] ?? c.visibility}, {peopleText(c.members)}{extra}</div>
       {c.about && <div className="mt-0.5 whitespace-pre-wrap break-words text-sm">{c.about}</div>}
     </div>
@@ -121,6 +124,7 @@ export function CirclesTab({ circles, myId, connections }: { circles: Circles; m
   return (
     <div data-testid="community-circles">
       {error && <p className="mb-3 text-sm text-destructive" role="alert" data-testid="circles-error">{error}</p>}
+      {!onPhone && <RemovedTemplates stamp={lists} />}
       {lists.invitations.length > 0 && (
         <Section title="Invitations to you" count={lists.invitations.length}>
           {lists.invitations.map((c) => (
@@ -170,6 +174,8 @@ export function CirclesTab({ circles, myId, connections }: { circles: Circles; m
         </Section>
       )}
 
+      <JoinWithCode onJoined={(c, state) => { toast(joinedWords(c.name, state), 'success'); reload(); if (state === 'member') circles.open(c.id) }} />
+
       {offered('findCircles', onPhone) && <FindCircles busy={busy} onAsk={(c) => void act(c.id, () => answerCircle(c.id, 'request'), `You asked to join ${c.name}.`)} onOpen={circles.open} stamp={lists} />}
     </div>
   )
@@ -180,6 +186,7 @@ function NewCircle({ onCancel, onMade }: { onCancel(): void; onMade(id: string, 
   const [about, setAbout] = useState('')
   const [visibility, setVisibility] = useState<CircleVisibility>('private')
   const [invite, setInvite] = useState<CircleInvite>('admins')
+  const [approval, setApproval] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const make = async (e: FormEvent) => {
@@ -189,7 +196,7 @@ function NewCircle({ onCancel, onMade }: { onCancel(): void; onMade(id: string, 
     setBusy(true)
     setError('')
     try {
-      const c = (await makeCircle({ name: name.trim(), about: about.trim(), visibility, invite })).circle
+      const c = (await makeCircle({ name: name.trim(), about: about.trim(), visibility, invite, approval })).circle
       onMade(c.id, c.name)
     } catch (err) {
       setError(errMsg(err))
@@ -203,13 +210,72 @@ function NewCircle({ onCancel, onMade }: { onCancel(): void; onMade(id: string, 
         <Field label="Description (optional)" htmlFor="cc-about" hint={`${about.length} of ${CIRCLE_ABOUT_MAX} characters.`}>
           <Textarea id="cc-about" rows={2} value={about} maxLength={CIRCLE_ABOUT_MAX} onChange={(e) => setAbout(e.target.value)} data-testid="circle-new-about" />
         </Field>
-        <CircleChoices visibility={visibility} onVisibility={setVisibility} invite={invite} onInvite={setInvite} />
+        <CircleChoices visibility={visibility} onVisibility={setVisibility} invite={invite} onInvite={setInvite} approval={approval} onApproval={setApproval} />
         {error && <p className="text-sm text-destructive" role="alert" data-testid="circle-new-error">{error}</p>}
         <div className="flex gap-2">
           <Button type="submit" disabled={busy} data-testid="circle-new-submit">{busy && <Spinner />} Make the Circle</Button>
           <Button type="button" variant="outline" onClick={onCancel}>Cancel</Button>
         </div>
       </form>
+    </Panel>
+  )
+}
+
+/**
+ * An invitation code, typed by hand as it was given (spaces, hyphens and small letters do not matter). It is a code
+ * and not a web link: there is no public web page. The server says whether it is a good one, and brakes guessing.
+ */
+function JoinWithCode({ onJoined }: { onJoined(circle: { id: string; name: string }, state: 'member' | 'requested'): void }) {
+  const [code, setCode] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const join = async (e: FormEvent) => {
+    e.preventDefault()
+    const p = codeProblem(code)
+    if (p) { setError(p); return }
+    setBusy(true)
+    setError('')
+    try {
+      const r = await joinWithCode(tidyCode(code))
+      setCode('')
+      onJoined(r.circle, r.state)
+    } catch (err) {
+      setError(errMsg(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <section className="mb-6" data-testid="circle-join-code">
+      <h2 className="mb-2 text-sm font-semibold">Join with a code</h2>
+      <form className="flex gap-2" onSubmit={(e) => void join(e)} autoComplete="off">
+        <label htmlFor="cc-code" className="sr-only">Invitation code</label>
+        <Input id="cc-code" value={code} maxLength={60} spellCheck={false} autoCapitalize="characters" placeholder="ABCDE-FGHJK-MNPQR-STUVW" className="font-mono" onChange={(e) => setCode(e.target.value)} data-testid="circle-code-input" />
+        <Button type="submit" variant="outline" disabled={busy || !code.trim()} data-testid="circle-code-join">{busy ? <Spinner /> : <KeyRound />} Join</Button>
+      </form>
+      <p className="mt-1 text-xs text-muted-foreground">An admin of a Circle can give you a code. Type it as you got it.</p>
+      {error && <p className="mt-2 text-sm text-destructive" role="alert" data-testid="circle-code-join-error">{error}</p>}
+    </section>
+  )
+}
+
+/**
+ * Lines about templates this computer removed because the person is no longer a member of the Circle they were
+ * shared in "to use while a member". Read when the tab opens and after every action (`stamp`); nothing is drawn
+ * when there is none, or when it cannot be read.
+ */
+function RemovedTemplates({ stamp }: { stamp: unknown }) {
+  const [lines, setLines] = useState<{ at: string; text: string }[]>([])
+  useEffect(() => {
+    let alive = true
+    void fetchSharing().then((s) => { if (alive) setLines(s.notices ?? []) }, () => undefined)
+    return () => { alive = false }
+  }, [stamp])
+  if (lines.length === 0) return null
+  return (
+    <Panel className="mb-6 p-4" data-testid="circle-removed-templates">
+      <ul className="grid gap-1.5 text-sm">{lines.map((n) => <li key={`${n.at}-${n.text}`}>{n.text}</li>)}</ul>
+      <Button size="xs" variant="outline" className="mt-3" onClick={() => { setLines([]); void clearSharingNotices().catch(() => undefined) }} data-testid="circle-removed-dismiss">Dismiss</Button>
     </Panel>
   )
 }

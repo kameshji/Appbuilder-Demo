@@ -4,12 +4,20 @@
  * open. Unlike messages, a post is NOT sealed: it is written to be read by many, and the gateway must be able to
  * check and take down what is reported.
  *
- *  - PICTURES (pf_uploads): a profile photo or one picture of a post. The type is decided by the content (JPEG, PNG
+ *  - PICTURES (pf_uploads): a profile photo or a picture of a post (a post has at most 4). The type is decided by the content (JPEG, PNG
  *    or WebP, nothing else), the size and the dimensions are limited, the bytes are kept in the database (not in the
  *    web folder) and given out only as data with the type the gateway found, never as a file the browser would run.
  *  - POSTS: text, optionally one https link (shown as text, never fetched), one of the writer's public listings as a
  *    card, one picture. For everybody or for connections. Likes and comments. No HTML is ever taken or given.
  *  - The FEED: my own posts and those of my connections; or the newest public posts.
+ *  - EDITING: only the writer; the text, the link and who sees it; the pictures and the card stay. The post says when
+ *    it was edited. Not while it is hidden. (A report keeps the words as they were when it was made: moderation.php.)
+ *  - MENTIONS: "@handle" in a post or a comment, at most 5 in one text. The person gets one notice, only when they
+ *    can see that post (the same rule as everywhere), never across a block, never for oneself; a daily number of them.
+ *    The text stays text: the screens draw the handle as a UI component.
+ *  - A LIKE tells the writer once: one notice per post until the writer has looked at it again.
+ *  - A REPOST is a post that points at another PUBLIC post, with words of one's own or none. It carries the original
+ *    as its reader may see it now, or says that it is no longer available. A repost of a repost points at the original.
  *  - NEW ACCOUNTS (younger than `new_account_ms`) post, comment and ask for connections less per day.
  *  - Reports and what the owner does with them are in moderation.php.
  * A post is seen by: its writer; everybody for a public one; connections for the other kind; never across a block,
@@ -19,7 +27,9 @@
  *     POST /v1/pf/uploads                  { kind: photo | post, data } base64 -> { upload }
  *     GET  /v1/pf/uploads/{id}             { mime, data }
  *     POST /v1/pf/photo                    { upload | null } my profile photo
- *     POST /v1/pf/posts                    { body, link?, listing?, image?, visibility? }
+ *     POST /v1/pf/posts                    { body, link?, listing?, image? | images? (at most 4), visibility? }
+ *                                          or a repost: { repost: post id, body?, visibility? }
+ *     POST /v1/pf/posts/{id}/edit          { body, link?, visibility? } mine, while it is shown
  *     GET  /v1/pf/feed[?scope=public][&before=N]
  *     GET  /v1/pf/posts?of=handle[&before=N]
  *     GET  /v1/pf/posts/{id}               the post and its comments
@@ -37,6 +47,10 @@ const PO_UPLOAD_RE = '/^upl_[0-9a-f]{24}$/';
 const PO_IMAGE_MAX = 400000;
 const PO_IMAGE_SIDE_MAX = 4096;
 const PO_PAGE = 20;
+const PO_IMAGES_MAX = 4;
+const PO_MENTIONS_MAX = 5;
+/** an @handle in a text: not inside a word or an address */
+const PO_MENTION_RE = '/(?<![A-Za-z0-9_@.])@([A-Za-z][A-Za-z0-9_]{2,29})(?![A-Za-z0-9_])/';
 
 /** is this account still new (fewer posts, comments and requests a day) */
 function po_is_new(array $config, array $account, int $now): bool
@@ -69,7 +83,7 @@ function po_body($v, int $max): ?string
     return mb_strlen($s, 'UTF-8') > $max ? null : $s;
 }
 
-const PO_POST_SELECT = 'SELECT p.post_id, p.account_id, p.body, p.link, p.listing_id, p.image, p.visibility, p.status, p.likes, p.comments, p.created_at, a.handle, a.name, a.status AS a_status,'
+const PO_POST_SELECT = 'SELECT p.post_id, p.account_id, p.body, p.link, p.listing_id, p.image, p.visibility, p.status, p.likes, p.comments, p.created_at, p.edited_at, p.repost_of, p.like_notified, a.handle, a.name, a.status AS a_status,'
     . ' ph.upload_id AS photo, l.name AS l_name, l.kind AS l_kind, l.status AS l_status, k.account_id AS liked'
     . ' FROM pf_posts p JOIN pf_accounts a ON a.account_id = p.account_id LEFT JOIN pf_photos ph ON ph.account_id = p.account_id'
     . ' LEFT JOIN pf_listings l ON l.listing_id = p.listing_id LEFT JOIN pf_post_likes k ON k.post_id = p.post_id AND k.account_id = ?';
@@ -79,15 +93,80 @@ const PO_VISIBLE = " p.status = 'shown' AND a.status = 'active'"
     . ' AND NOT EXISTS (SELECT 1 FROM pf_blocks b WHERE (b.blocker = ? AND b.blocked = p.account_id) OR (b.blocker = p.account_id AND b.blocked = ?))'
     . " AND (p.visibility = 'public' OR EXISTS (SELECT 1 FROM pf_connections c WHERE c.state = 'accepted' AND ((c.a = ? AND c.b = p.account_id) OR (c.a = p.account_id AND c.b = ?))))";
 
+/** the handles a text mentions, each once, in small letters; null when there are more than a text may have */
+function po_mentions(string $text): ?array
+{
+    preg_match_all(PO_MENTION_RE, $text, $m);
+    $handles = array_values(array_unique(array_map('strtolower', $m[1])));
+    return count($handles) > PO_MENTIONS_MAX ? null : $handles;
+}
+
+/**
+ * Tells the people a text mentions (inside the caller's transaction). $post is the post the text is in or under;
+ * $skip are accounts that are told another way or were told before. Nobody learns of a post they cannot see.
+ */
+function po_tell_mentioned(GwDb $db, array $config, string $me, bool $new, string $postId, array $handles, array $skip, int $now): void
+{
+    $limit = (int) ($config[$new ? 'mentions_per_day_new' : 'mentions_per_day'] ?? ($new ? 10 : 50));
+    foreach ($handles as $h) {
+        $a = $db->one('SELECT account_id FROM pf_accounts WHERE handle = ? AND status = ?', [$h, 'active']);
+        if (!$a || $a['account_id'] === $me || in_array($a['account_id'], $skip, true)) continue;
+        // never across a block between the two (under somebody else's post the rule for the post does not cover it)
+        if (pp_blocked($db, $me, $a['account_id'])) continue;
+        try {
+            po_post_for($db, $a['account_id'], $postId);
+        } catch (GwError $e) {
+            continue;
+        }
+        if (gw_over_limit($db, 'pn:' . $me, $limit, $now, true, 86400000)) return;
+        pf_event($db, $a['account_id'], 'post', 'mention:' . $postId, $now);
+    }
+}
+
+/** the pictures of a post row (one column, ids with commas between) */
+function po_images(string $column): array
+{
+    return $column === '' ? [] : explode(',', $column);
+}
+
 function po_post_view(array $r, string $me): array
 {
     $mine = $r['account_id'] === $me;
+    $images = po_images($r['image']);
     return [
         'id' => $r['post_id'], 'by' => ['handle' => $r['handle'], 'name' => $r['name'], 'photo' => $r['photo']], 'body' => $r['body'], 'link' => $r['link'] === '' ? null : $r['link'],
         'listing' => $r['listing_id'] !== '' && $r['l_name'] !== null && $r['l_status'] === 'listed' ? ['id' => $r['listing_id'], 'name' => $r['l_name'], 'kind' => $r['l_kind']] : null,
-        'image' => $r['image'] === '' ? null : $r['image'], 'visibility' => $r['visibility'], 'likes' => (int) $r['likes'], 'liked' => $r['liked'] !== null, 'comments' => (int) $r['comments'],
+        'image' => $images[0] ?? null, 'images' => $images, 'edited' => (int) $r['edited_at'] > 0 ? pf_iso((int) $r['edited_at']) : null, 'visibility' => $r['visibility'], 'likes' => (int) $r['likes'], 'liked' => $r['liked'] !== null, 'comments' => (int) $r['comments'],
         'at' => pf_iso((int) $r['created_at']), 'stamp' => (int) $r['created_at'], 'mine' => $mine,
     ] + ($mine && $r['status'] !== 'shown' ? ['hidden' => true] : []);
+}
+
+/**
+ * Posts as $me sees them. A repost carries its original: as $me may see it now, or the word that it is not available
+ * (deleted, hidden, for connections only now, its writer blocked or suspended).
+ */
+function po_views(GwDb $db, array $rows, string $me): array
+{
+    $ids = array_values(array_unique(array_filter(array_map(fn (array $r) => $r['repost_of'], $rows), fn (string $v) => $v !== '')));
+    $originals = [];
+    if ($ids) {
+        $in = implode(', ', array_fill(0, count($ids), '?'));
+        $found = $db->all(PO_POST_SELECT . " WHERE p.post_id IN ($in) AND p.status = 'shown' AND a.status = 'active' AND (p.account_id = ? OR (" . PO_VISIBLE . '))', array_merge([$me], $ids, [$me, $me, $me, $me, $me]));
+        foreach ($found as $o) $originals[$o['post_id']] = po_post_view($o, $me);
+    }
+    return array_map(function (array $r) use ($originals, $me) {
+        $v = po_post_view($r, $me);
+        if ($r['repost_of'] !== '') $v['repost'] = isset($originals[$r['repost_of']]) ? ['available' => true, 'post' => $originals[$r['repost_of']]] : ['available' => false];
+        return $v;
+    }, $rows);
+}
+
+/** the writer has looked at these posts: the next like tells them again */
+function po_likes_seen(GwDb $db, string $me, array $rows): void
+{
+    foreach ($rows as $r) {
+        if ($r['account_id'] === $me && (int) $r['like_notified'] === 1) $db->run('UPDATE pf_posts SET like_notified = 0 WHERE post_id = ?', [$r['post_id']]);
+    }
 }
 
 /** one post as $me may see it, or the refusal that says nothing */
@@ -101,7 +180,7 @@ function po_post_for(GwDb $db, string $me, string $id): array
 function po_delete_post(GwDb $db, string $postId): void
 {
     $p = $db->one('SELECT image FROM pf_posts WHERE post_id = ?', [$postId]);
-    if ($p && $p['image'] !== '') $db->run('DELETE FROM pf_uploads WHERE upload_id = ?', [$p['image']]);
+    foreach ($p ? po_images($p['image']) : [] as $image) $db->run('DELETE FROM pf_uploads WHERE upload_id = ?', [$image]);
     $db->run('DELETE FROM pf_post_likes WHERE post_id = ?', [$postId]);
     $db->run('DELETE FROM pf_comments WHERE post_id = ?', [$postId]);
     $db->run('DELETE FROM pf_posts WHERE post_id = ?', [$postId]);
@@ -118,7 +197,7 @@ function po_forget_account(GwDb $db, string $accountId): void
     $db->run('DELETE FROM pf_comments WHERE account_id = ?', [$accountId]);
     $db->run('DELETE FROM pf_photos WHERE account_id = ?', [$accountId]);
     $db->run('DELETE FROM pf_uploads WHERE account_id = ?', [$accountId]);
-    $db->run('DELETE FROM gw_rate WHERE bucket IN (?, ?, ?)', ['po:' . $accountId, 'pk:' . $accountId, 'pu:' . $accountId]);
+    $db->run('DELETE FROM gw_rate WHERE bucket IN (?, ?, ?, ?, ?)', ['po:' . $accountId, 'pk:' . $accountId, 'pu:' . $accountId, 'pd:' . $accountId, 'pn:' . $accountId]);
 }
 
 /** pictures that were sent but never used */
@@ -198,21 +277,31 @@ function po_route(GwDb $db, array $config, array $req, int $now, array $device, 
             );
         }
         $more = count($rows) > PO_PAGE;
-        return [200, ['posts' => array_map(fn (array $r) => po_post_view($r, $me), array_slice($rows, 0, PO_PAGE)), 'more' => $more]];
+        $rows = array_slice($rows, 0, PO_PAGE);
+        po_likes_seen($db, $me, $rows);
+        return [200, ['posts' => po_views($db, $rows, $me), 'more' => $more]];
     }
     if ($path === '/v1/pf/posts' && $m === 'GET') {
         $brake('pk', 'rate_feed');
         $found = pp_find($db, $me, $q['of'] ?? null);
         $rows = $db->all(PO_POST_SELECT . ' WHERE p.account_id = ? AND p.created_at < ? AND (p.account_id = ? OR (' . PO_VISIBLE . ')) ORDER BY p.created_at DESC, p.post_id LIMIT ' . (PO_PAGE + 1), [$me, $found['account']['account_id'], $before, $me, $me, $me, $me, $me]);
         $more = count($rows) > PO_PAGE;
-        return [200, ['posts' => array_map(fn (array $r) => po_post_view($r, $me), array_slice($rows, 0, PO_PAGE)), 'more' => $more]];
+        $rows = array_slice($rows, 0, PO_PAGE);
+        po_likes_seen($db, $me, $rows);
+        return [200, ['posts' => po_views($db, $rows, $me), 'more' => $more]];
     }
 
     /* ---- writing ---- */
     if ($path === '/v1/pf/posts' && $m === 'POST') {
         $b = gw_json_body($req);
-        $text = po_body($b['body'] ?? null, 2000);
-        if ($text === null || $text === '') throw new GwError(400, 'bad_request', 'A post needs text, at most 2000 characters.');
+        $repost = $b['repost'] ?? '';
+        if ($repost !== '' && !(is_string($repost) && preg_match(PO_POST_RE, $repost))) throw new GwError(404, 'not_found', 'There is no such post.');
+        // a repost may come without words of one's own
+        $text = po_body($b['body'] ?? ($repost !== '' ? '' : null), 2000);
+        if ($text === null || ($text === '' && $repost === '')) throw new GwError(400, 'bad_request', 'A post needs text, at most 2000 characters.');
+        $mentions = po_mentions($text);
+        if ($mentions === null) throw new GwError(400, 'bad_request', 'A post mentions at most ' . PO_MENTIONS_MAX . ' people.');
+        if ($repost !== '' && (($b['link'] ?? '') !== '' || ($b['listing'] ?? '') !== '' || ($b['image'] ?? '') !== '' || ($b['images'] ?? []) !== [])) throw new GwError(400, 'bad_request', 'A repost carries your own words and nothing else.');
         $link = '';
         if (($b['link'] ?? null) !== null && $b['link'] !== '') {
             $link = po_link($b['link']);
@@ -221,18 +310,32 @@ function po_route(GwDb $db, array $config, array $req, int $now, array $device, 
         $visibility = $b['visibility'] ?? 'public';
         if ($visibility !== 'public' && $visibility !== 'connections') throw new GwError(400, 'bad_request', 'visibility is public or connections.');
         $listing = $b['listing'] ?? '';
-        $image = $b['image'] ?? '';
+        // one picture the old way ("image"), or up to four ("images")
+        $images = $b['images'] ?? (($b['image'] ?? '') === '' ? [] : [$b['image']]);
+        if (!is_array($images) || array_values($images) !== $images || count($images) > PO_IMAGES_MAX) throw new GwError(400, 'bad_request', 'A post has at most ' . PO_IMAGES_MAX . ' pictures.');
+        foreach ($images as $image) if (!is_string($image) || !preg_match(PO_UPLOAD_RE, $image)) throw new GwError(400, 'bad_request', 'Send the picture first.');
+        if (count(array_unique($images)) !== count($images)) throw new GwError(400, 'bad_request', 'A picture is in a post once.');
         $brake('po', 'posts_per_day', 86400000);
         $id = 'pst_' . bin2hex(random_bytes(12));
-        $db->transaction(function () use ($db, $me, $id, $text, $link, $visibility, $listing, $image, $now) {
+        $db->transaction(function () use ($db, $config, $me, $new, $id, $text, $link, $visibility, $listing, $images, $repost, $mentions, $now) {
+            $original = '';
+            if ($repost !== '') {
+                $o = po_post_for($db, $me, $repost);
+                // a repost of a repost points at the original
+                if ($o['repost_of'] !== '') $o = po_post_for($db, $me, $o['repost_of']);
+                if ($o['status'] !== 'shown') throw new GwError(404, 'not_found', 'There is no such post.');
+                if ($o['visibility'] !== 'public') throw new GwError(400, 'bad_request', 'Only a post for everybody can be reposted.');
+                $original = $o['post_id'];
+            }
             if ($listing !== '' && !(is_string($listing) && $db->one('SELECT listing_id FROM pf_listings WHERE listing_id = ? AND account_id = ? AND status = ?', [$listing, $me, 'listed']))) throw new GwError(400, 'bad_request', 'The card is one of your own public templates.');
-            if ($image !== '') {
-                if (!(is_string($image) && $db->one('SELECT upload_id FROM pf_uploads WHERE upload_id = ? AND account_id = ? AND kind = ? AND used = 0', [$image, $me, 'post']))) throw new GwError(400, 'bad_request', 'Send the picture first.');
+            foreach ($images as $image) {
+                if (!$db->one('SELECT upload_id FROM pf_uploads WHERE upload_id = ? AND account_id = ? AND kind = ? AND used = 0', [$image, $me, 'post'])) throw new GwError(400, 'bad_request', 'Send the picture first.');
                 $db->run('UPDATE pf_uploads SET used = 1 WHERE upload_id = ?', [$image]);
             }
-            $db->run('INSERT INTO pf_posts (post_id, account_id, body, link, listing_id, image, visibility, status, likes, comments, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?)', [$id, $me, $text, $link, $listing, $image, $visibility, 'shown', $now]);
+            $db->run('INSERT INTO pf_posts (post_id, account_id, body, link, listing_id, image, visibility, status, likes, comments, created_at, edited_at, repost_of, like_notified) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, 0, ?, 0)', [$id, $me, $text, $link, $listing, implode(',', $images), $visibility, 'shown', $now, $original]);
+            po_tell_mentioned($db, $config, $me, $new, $id, $mentions, [], $now);
         });
-        return [201, ['post' => po_post_view(po_post_for($db, $me, $id), $me)]];
+        return [201, ['post' => po_views($db, [po_post_for($db, $me, $id)], $me)[0]]];
     }
 
     if ($m === 'POST' && preg_match('#^/v1/pf/comments/([^/]{1,40})/delete$#', $path, $mm)) {
@@ -252,13 +355,14 @@ function po_route(GwDb $db, array $config, array $req, int $now, array $device, 
     if ($rest === '' && $m === 'GET') {
         $brake('pk', 'rate_feed');
         $p = po_post_for($db, $me, $mm[1]);
+        po_likes_seen($db, $me, [$p]);
         $rows = $db->all(
             'SELECT c.comment_id, c.account_id, c.body, c.created_at, a.handle, a.name, ph.upload_id AS photo FROM pf_comments c JOIN pf_accounts a ON a.account_id = c.account_id LEFT JOIN pf_photos ph ON ph.account_id = c.account_id'
             . " WHERE c.post_id = ? AND c.status = 'shown' AND a.status = 'active'"
             . ' AND NOT EXISTS (SELECT 1 FROM pf_blocks b WHERE (b.blocker = ? AND b.blocked = c.account_id) OR (b.blocker = c.account_id AND b.blocked = ?)) ORDER BY c.created_at, c.comment_id LIMIT 200',
             [$p['post_id'], $me, $me]
         );
-        return [200, ['post' => po_post_view($p, $me), 'comments' => array_map(fn (array $c) => [
+        return [200, ['post' => po_views($db, [$p], $me)[0], 'comments' => array_map(fn (array $c) => [
             'id' => $c['comment_id'], 'by' => ['handle' => $c['handle'], 'name' => $c['name'], 'photo' => $c['photo']], 'body' => $c['body'], 'at' => pf_iso((int) $c['created_at']),
             'mine' => $c['account_id'] === $me, 'canDelete' => $c['account_id'] === $me || $p['account_id'] === $me,
         ], $rows)]];
@@ -271,6 +375,36 @@ function po_route(GwDb $db, array $config, array $req, int $now, array $device, 
         $db->transaction(fn () => po_delete_post($db, $own['post_id']));
         return [200, ['deleted' => $own['post_id']]];
     }
+    if ($rest === '/edit') {
+        $brake('pk', 'rate_feed');
+        $b = gw_json_body($req);
+        $own = preg_match(PO_POST_RE, $mm[1]) ? $db->one('SELECT post_id FROM pf_posts WHERE post_id = ? AND account_id = ?', [$mm[1], $me]) : null;
+        if (!$own) throw new GwError(404, 'not_found', 'There is no such post of yours.');
+        $db->transaction(function () use ($db, $config, $me, $new, $own, $b, $now) {
+            $p = $db->one('SELECT body, link, visibility, status, repost_of FROM pf_posts WHERE post_id = ?' . $db->forUpdate(), [$own['post_id']]);
+            if (!$p) throw new GwError(404, 'not_found', 'There is no such post of yours.');
+            // what was hidden after reports stays as it was reported, until we have looked
+            if ($p['status'] !== 'shown') throw new GwError(403, 'forbidden', 'This post is hidden. It cannot be changed now.');
+            $text = po_body($b['body'] ?? null, 2000);
+            if ($text === null || ($text === '' && $p['repost_of'] === '')) throw new GwError(400, 'bad_request', 'A post needs text, at most 2000 characters.');
+            $mentions = po_mentions($text);
+            if ($mentions === null) throw new GwError(400, 'bad_request', 'A post mentions at most ' . PO_MENTIONS_MAX . ' people.');
+            $link = $p['link'];
+            if (array_key_exists('link', $b)) {
+                $link = $b['link'] === null || $b['link'] === '' ? '' : po_link($b['link']);
+                if ($link === null) throw new GwError(400, 'bad_link', 'A link starts with https:// and is at most 300 characters.');
+                if ($link !== '' && $p['repost_of'] !== '') throw new GwError(400, 'bad_request', 'A repost carries your own words and nothing else.');
+            }
+            $visibility = $b['visibility'] ?? $p['visibility'];
+            if ($visibility !== 'public' && $visibility !== 'connections') throw new GwError(400, 'bad_request', 'visibility is public or connections.');
+            if ($text === $p['body'] && $link === $p['link'] && $visibility === $p['visibility']) return;
+            $db->run('UPDATE pf_posts SET body = ?, link = ?, visibility = ?, edited_at = ? WHERE post_id = ?', [$text, $link, $visibility, $now, $own['post_id']]);
+            // only the people the text names now and did not name before are told
+            $before = po_mentions($p['body']) ?? [];
+            po_tell_mentioned($db, $config, $me, $new, $own['post_id'], array_values(array_diff($mentions, $before)), [], $now);
+        });
+        return [200, ['post' => po_views($db, [po_post_for($db, $me, $own['post_id'])], $me)[0]]];
+    }
     if ($rest === '/like' || $rest === '/unlike') {
         $brake('pk', 'rate_feed');
         $likes = $db->transaction(function () use ($db, $me, $mm, $rest, $now) {
@@ -279,6 +413,8 @@ function po_route(GwDb $db, array $config, array $req, int $now, array $device, 
             if ($rest === '/like' && !$has) {
                 $db->run('INSERT INTO pf_post_likes (post_id, account_id, at) VALUES (?, ?, ?)', [$p['post_id'], $me, $now]);
                 $db->run('UPDATE pf_posts SET likes = likes + 1 WHERE post_id = ?', [$p['post_id']]);
+                // the writer is told once, and again only after they have looked at the post
+                if ($p['account_id'] !== $me && $db->run('UPDATE pf_posts SET like_notified = 1 WHERE post_id = ? AND like_notified = 0', [$p['post_id']])->rowCount() === 1) pf_event($db, $p['account_id'], 'post', 'like:' . $p['post_id'], $now);
             } elseif ($rest === '/unlike' && $has) {
                 $db->run('DELETE FROM pf_post_likes WHERE post_id = ? AND account_id = ?', [$p['post_id'], $me]);
                 $db->run('UPDATE pf_posts SET likes = likes - 1 WHERE post_id = ? AND likes > 0', [$p['post_id']]);
@@ -290,13 +426,18 @@ function po_route(GwDb $db, array $config, array $req, int $now, array $device, 
     if ($rest === '/comments') {
         $text = po_body(gw_json_body($req)['body'] ?? null, 500);
         if ($text === null || $text === '') throw new GwError(400, 'bad_request', 'A comment needs text, at most 500 characters.');
-        $brake('pk', 'comments_per_day', 86400000);
+        $mentions = po_mentions($text);
+        if ($mentions === null) throw new GwError(400, 'bad_request', 'A comment mentions at most ' . PO_MENTIONS_MAX . ' people.');
+        // its own count for the day ('pk' counts requests by the minute)
+        $brake('pd', 'comments_per_day', 86400000);
         $id = 'cmt_' . bin2hex(random_bytes(12));
-        $db->transaction(function () use ($db, $me, $mm, $id, $text, $now) {
+        $db->transaction(function () use ($db, $config, $me, $new, $mm, $id, $text, $mentions, $now) {
             $p = po_post_for($db, $me, $mm[1]);
             $db->run('INSERT INTO pf_comments (comment_id, post_id, account_id, body, status, created_at) VALUES (?, ?, ?, ?, ?, ?)', [$id, $p['post_id'], $me, $text, 'shown', $now]);
             $db->run('UPDATE pf_posts SET comments = comments + 1 WHERE post_id = ?', [$p['post_id']]);
             if ($p['account_id'] !== $me) pf_event($db, $p['account_id'], 'post', $p['post_id'], $now);
+            // the post's writer has the notice of the comment already
+            po_tell_mentioned($db, $config, $me, $new, $p['post_id'], $mentions, [$p['account_id']], $now);
         });
         return [201, ['comment' => $id]];
     }

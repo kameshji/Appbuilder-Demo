@@ -262,4 +262,53 @@ describe.skipIf(!havePhp)('working together at the gateway (PHP): tasks, shared 
     expect((await k.send(maker.pc, 'POST', `/v1/pf/listings/${id}/delete`, {})).data).toEqual({ ok: true })
     expect(k.rows(`SELECT (SELECT COUNT(*) FROM pf_listings WHERE listing_id = '${id}'), (SELECT COUNT(*) FROM pf_reports WHERE ref = '${id}')`)).toEqual([[0, 0]])
   })
+
+  it('a tasks channel of a Circle takes tasks only, and lists every task of the channel to its members', async () => {
+    const owner = await k.person('hero')
+    const [m1, m2, later] = [await k.person(), await k.person(), await k.person()]
+    const { id, channel } = await k.circle(owner, [m1, m2])
+    const made = await k.send(owner.pc, 'POST', `/v1/pf/circles/${id}/channels`, { name: 'todo', type: 'tasks' })
+    expect(made.status, JSON.stringify(made.data)).toBe(200)
+    const todo = (made.data.circle.channels as { id: string; name: string }[]).find((c) => c.name === 'todo')!.id
+    await k.epoch(owner, todo)
+    // a plain message and a shared asset are refused there, without anything being read; the ordinary channel takes them
+    const refused = await k.say(m1, todo)
+    expect([code(refused), refused.data.error.message]).toEqual(['400 bad_request', 'This channel takes tasks only.'])
+    const pkg = (await k.send(owner.pc, 'POST', `/v1/pf/conversations/${todo}/packages`, { body: sealedText(80) })).data.package as string
+    expect(code(await k.say(owner, todo, { kind: 'asset', package: pkg }))).toBe('400 bad_request')
+    expect(code(await k.say(m1, todo, { kind: 'memo' }))).toBe('400 bad_request')
+    expect(code(await k.say(m1, channel))).toBe('201 ok')
+    // tasks are taken, from any member for any other
+    const t1 = (await k.say(owner, todo, { kind: 'task', assignee: m1.handle })).data.seq as number
+    const t2 = (await k.say(m1, todo, { kind: 'task', assignee: m2.handle })).data.seq as number
+    expect([t1, t2]).toEqual([1, 2])
+    expect((await k.read(m2, todo)).map((m) => m.kind)).toEqual(['task', 'task'])
+    expect((await k.status(m1, todo, t1, 'done')).data).toMatchObject({ status: 'done' })
+    // the list of the channel: every task, also the ones that are neither for me nor from me
+    const list = async (p: Person) => k.send(p.pc, 'GET', `/v1/pf/conversations/${todo}/tasks`)
+    const seen = (await list(m2)).data.tasks as { seq: number; status: string; mine: boolean; from: { handle: string }; to: { handle: string }; message: { kind: string } }[]
+    expect(seen.map((t) => [t.seq, t.status, t.mine, t.from.handle, t.to.handle, t.message.kind]).sort()).toEqual([[1, 'done', false, owner.handle, m1.handle, 'task'], [2, 'open', true, m1.handle, m2.handle, 'task']])
+    expect(await k.tasks(m2)).toHaveLength(1) // "my tasks" is still only what is for me or from me
+    // nobody outside, and nothing from before somebody joined
+    const outsider = await k.person()
+    expect(code(await list(outsider))).toBe('404 not_found')
+    await k.connect(owner, later)
+    await k.send(owner.pc, 'POST', `/v1/pf/circles/${id}/invite`, { handle: later.handle })
+    expect((await k.send(later.pc, 'POST', `/v1/pf/circles/${id}/accept`, {})).status).toBe(200)
+    expect((await list(later)).data.tasks).toEqual([])
+  })
+
+  it('in an archived Circle a task no longer changes', async () => {
+    const owner = await k.person('hero')
+    const m1 = await k.person()
+    const { id, channel } = await k.circle(owner, [m1])
+    const seq = (await k.say(owner, channel, { kind: 'task', assignee: m1.handle })).data.seq as number
+    expect((await k.send(owner.pc, 'POST', `/v1/pf/circles/${id}/archive`, {})).status).toBe(200)
+    expect(code(await k.status(m1, channel, seq, 'done'))).toBe('409 archived')
+    expect(code(await k.status(owner, channel, seq, 'cancelled'))).toBe('409 archived')
+    expect(code(await k.say(owner, channel, { kind: 'task', assignee: m1.handle }))).toBe('403 not_connected')
+    expect(await k.tasks(m1)).toMatchObject([{ status: 'open' }])
+    expect((await k.send(owner.pc, 'POST', `/v1/pf/circles/${id}/unarchive`, {})).status).toBe(200)
+    expect((await k.status(m1, channel, seq, 'done')).data).toMatchObject({ status: 'done' })
+  })
 })

@@ -84,6 +84,10 @@ public class CommunityTest {
         String ticket = "";
         int tickets;
         String friendHandle = "friend_one";
+        /** posts and pictures as gateway/site/app/posts.php keeps them: nothing sealed */
+        final List<JSONObject> posts = new ArrayList<>();
+        final Map<String, JSONObject> uploads = new LinkedHashMap<>();
+        final List<JSONObject> comments = new ArrayList<>();
 
         FakeGateway() {
             unsigned.signature = null;
@@ -196,6 +200,49 @@ public class CommunityTest {
             if (path.equals("/v1/pf/reports") && method.equals("POST")) {
                 reports.add(b);
                 return answer(200, new JSONObject().put("ok", true));
+            }
+            if (path.equals("/v1/pf/uploads") && method.equals("POST")) {
+                if (!"post".equals(b.optString("kind")) || !b.optString("data").startsWith("/9j/")) return error(400, "bad_image", "A picture is a JPEG, PNG or WebP file of at most 400 KB.");
+                String id = String.format("upl_%024x", uploads.size() + 1);
+                uploads.put(id, new JSONObject().put("mime", "image/jpeg").put("data", b.getString("data")));
+                return answer(201, new JSONObject().put("upload", id));
+            }
+            if (path.startsWith("/v1/pf/uploads/") && method.equals("GET")) {
+                assertFalse("a picture is asked for with a signed call, as the computer does", byTicket);
+                JSONObject u = uploads.get(path.substring("/v1/pf/uploads/".length()));
+                return u == null ? error(404, "not_found", "There is no such picture.") : answer(200, u);
+            }
+            if (path.equals("/v1/pf/feed") && method.equals("GET")) return answer(200, new JSONObject().put("posts", new JSONArray(posts)).put("more", false).put("asked", query));
+            if (path.equals("/v1/pf/posts") && method.equals("GET")) return answer(200, new JSONObject().put("posts", new JSONArray(posts)).put("more", false).put("asked", query));
+            if (path.equals("/v1/pf/posts") && method.equals("POST")) {
+                if (b.optString("body").isEmpty()) return error(400, "bad_request", "Write something first.");
+                JSONArray named = b.optJSONArray("images");
+                for (int i = 0; named != null && i < named.length(); i++) if (!uploads.containsKey(named.getString(i))) return error(400, "bad_request", "Send the picture first.");
+                JSONObject post = new JSONObject(b.toString()).put("id", String.format("pst_%024x", posts.size() + 1)).put("likes", 0);
+                posts.add(post);
+                return answer(201, new JSONObject().put("post", post));
+            }
+            if (path.startsWith("/v1/pf/posts/")) {
+                String[] p = path.substring("/v1/pf/posts/".length()).split("/");
+                JSONObject post = null;
+                for (JSONObject x : posts) if (x.getString("id").equals(p[0])) post = x;
+                if (post == null) return error(404, "not_found", "There is no such post.");
+                if (p.length == 1 && method.equals("GET")) return answer(200, new JSONObject().put("post", post).put("comments", new JSONArray(comments)));
+                if (p.length == 2 && method.equals("POST")) {
+                    if (p[1].equals("like")) return answer(200, new JSONObject().put("likes", post.put("likes", post.getInt("likes") + 1).getInt("likes")));
+                    if (p[1].equals("unlike")) return answer(200, new JSONObject().put("likes", post.put("likes", post.getInt("likes") - 1).getInt("likes")));
+                    if (p[1].equals("comments")) {
+                        JSONObject c = new JSONObject().put("id", String.format("cmt_%024x", comments.size() + 1)).put("body", b.optString("body"));
+                        comments.add(c);
+                        return answer(201, new JSONObject().put("comment", c));
+                    }
+                    if (p[1].equals("delete")) { posts.remove(post); return answer(200, new JSONObject().put("ok", true)); }
+                }
+            }
+            if (path.startsWith("/v1/pf/comments/") && path.endsWith("/delete") && method.equals("POST")) {
+                String id = path.substring("/v1/pf/comments/".length(), path.length() - "/delete".length());
+                for (JSONObject c : comments) if (c.getString("id").equals(id)) { comments.remove(c); return answer(200, new JSONObject().put("ok", true)); }
+                return error(403, "forbidden", "Only its writer deletes a comment.");
             }
             if (path.equals("/v1/pf/people") && method.equals("GET")) return answer(200, new JSONObject().put("people", new JSONArray().put(new JSONObject().put("handle", friendHandle).put("q", query))).put("more", false));
             if (path.startsWith("/v1/pf/circles/")) {
@@ -465,7 +512,8 @@ public class CommunityTest {
         String conv = "cnv_0123456789abcdef01234567";
         String[][] no = {
             { "POST", "/join" }, { "POST", "/profile" }, { "POST", "/photo" }, { "DELETE", "" }, { "POST", "" }, { "POST", "/phone" },
-            { "GET", "/feed" }, { "GET", "/posts" }, { "POST", "/posts" }, { "GET", "/pictures/upl_0123456789abcdef01234567" },
+            { "POST", "/feed" }, { "POST", "/pictures/upl_0123456789abcdef01234567" }, { "GET", "/pictures" }, { "GET", "/posts/pst_0123456789abcdef01234567/like" }, { "GET", "/comments/cmt_0123456789abcdef01234567/delete" },
+            { "POST", "/posts/pst_0123456789abcdef01234567" }, { "POST", "/uploads" }, { "GET", "/uploads/upl_0123456789abcdef01234567" },
             { "POST", "/circles" }, { "POST", "/circles/" + circle }, { "POST", "/circles/" + circle + "/invite" }, { "POST", "/circles/" + circle + "/delete" }, { "POST", "/circles/" + circle + "/channels" },
             { "POST", "/circles/" + circle + "/channels/" + conv }, { "POST", "/connections/remove" }, { "POST", "/blocks/remove" },
             { "POST", "/conversations/" + conv + "/assets" }, { "POST", "/conversations/" + conv + "/messages/3/take" }, { "GET", "/sharing" }, { "GET", "/listings" }, { "POST", "/listings" },
@@ -484,6 +532,22 @@ public class CommunityTest {
         refusedWith(p.post("/conversations/" + conv + "/tasks", new JSONObject().put("assignee", "friend_one").put("title", "T").put("due", "soon")), 400, "invalid", "The due date is not a date.");
         refusedWith(p.post("/reports", new JSONObject().put("kind", "post").put("ref", "pst_1").put("reason", "no")), 400, "invalid", null);
         refusedWith(p.get("/circles/nothing"), 404, "not-found", "There is no such Circle.");
+        refusedWith(p.get("/posts"), 404, "not-found", "There is no such person.");
+        refusedWith(p.ask("GET", "/posts", new JSONObject().put("of", "x y"), null), 404, "not-found", "There is no such person.");
+        refusedWith(p.get("/posts/nothing"), 404, "not-found", "There is no such post.");
+        refusedWith(p.post("/posts/pst_0123456789abcdef01234567/share", new JSONObject()), 404, "not-found", "Unknown API route.");
+        refusedWith(p.post("/posts/nothing/like", new JSONObject()), 404, "not-found", "There is no such post.");
+        refusedWith(p.post("/comments/nothing/delete", new JSONObject()), 404, "not-found", "There is no such comment.");
+        refusedWith(p.get("/pictures/nothing"), 404, "not-found", "There is no such picture.");
+        refusedWith(p.get("/pictures/upl_0123456789ABCDEF01234567"), 404, "not-found", "There is no such picture.");
+        String picture = "A picture is a JPEG, PNG or WebP file of at most 400 KB.";
+        refusedWith(p.post("/posts", new JSONObject().put("body", "x").put("image", "<svg onload=alert(1)>")), 400, "invalid", picture);
+        refusedWith(p.post("/posts", new JSONObject().put("body", "x").put("image", 7)), 400, "invalid", picture);
+        char[] big = new char[Community.IMAGE_B64_MAX + 1];
+        java.util.Arrays.fill(big, 'A');
+        JSONObject tooBig = p.post("/posts", new JSONObject().put("body", "x").put("image", new String(big)));
+        refusedWith(tooBig, 400, "invalid", picture);
+        assertEquals("image", tooBig.getJSONObject("data").getJSONObject("error").getString("field"));
         assertTrue(p.gw.calls.isEmpty());
         // the gateway's own refusals come through as the computer says them
         refusedWith(p.post("/conversations", new JSONObject().put("handle", "somebody_else")), 403, "denied", "You are not connected with this person.");
@@ -774,6 +838,121 @@ public class CommunityTest {
         assertTrue(gw.calls.indexOf("POST /v1/pf/boxkey") < gw.calls.indexOf("POST /v1/pf/circles/" + circle + "/accept"));
         assertTrue(p.data(p.post("/circles/" + circle + "/leave", null)).getBoolean("ok"));
         assertEquals(circle, p.data(p.get("/circles/" + circle)).getJSONObject("circle").getString("id"));
+    }
+
+    /* ------------------------------------------------------------------ the feed, posts and pictures */
+
+    @Test
+    public void theFeedPostsCommentsAndPicturesAwayFromHome() throws Exception {
+        Phone p = new Phone();
+        assertTrue(p.enrol());
+        FakeGateway gw = p.gw;
+        String jpeg = "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAMCAgICAgMCAgIDAwMDBAYEBAQEBAgGBgUGCQgKCgkICQkKDA8MCgsOCwkJDRENDg8QEBEQCgwSExIQEw8QEBD/yQALCAABAAEBAREA/8wABgAQEAX/2gAIAQEAAD8A0s8g/9k=";
+
+        // a post with a picture: the picture goes first, the post names it; what the page sent besides is passed on as it is
+        JSONObject made = p.data(p.post("/posts", new JSONObject().put("body", "Look at this").put("link", "https://example.org/a").put("visibility", "public").put("image", jpeg).put("upload", "upl_ffffffffffffffffffffffff").put("id", "pst_made_up")));
+        JSONObject post = made.getJSONObject("post");
+        String upload = gw.uploads.keySet().iterator().next();
+        assertEquals("the post carries the picture's id, never the picture", upload, post.getJSONArray("images").getString(0));
+        assertEquals(1, post.getJSONArray("images").length());
+        assertEquals("Look at this", post.getString("body"));
+        assertEquals("https://example.org/a", post.getString("link"));
+        assertEquals("public", post.getString("visibility"));
+        assertFalse("a field the computer does not pass on is not passed on here either", gw.sent.toString().contains("upl_ffffffffffffffffffffffff") || gw.sent.toString().contains("pst_made_up"));
+        assertTrue(gw.calls.indexOf("POST /v1/pf/uploads") >= 0 && gw.calls.indexOf("POST /v1/pf/uploads") < gw.calls.indexOf("POST /v1/pf/posts"));
+        // without a picture nothing is uploaded; null and "" mean "no picture", as on the computer
+        int uploads = gw.uploads.size();
+        p.data(p.post("/posts", new JSONObject().put("body", "Words only").put("image", JSONObject.NULL)));
+        p.data(p.post("/posts", new JSONObject().put("body", "Words only, again").put("image", "")));
+        assertEquals(uploads, gw.uploads.size());
+        // what the gateway does not take as a picture is said with the computer's words; no post is made
+        int posts = gw.posts.size();
+        refusedWith(p.post("/posts", new JSONObject().put("body", "Not a picture").put("image", "AAAA")), 400, "invalid", "A picture is a JPEG, PNG or WebP file of at most 400 KB.");
+        refusedWith(p.post("/posts", new JSONObject().put("image", jpeg)), 400, "invalid", "Write something first.");
+        assertEquals(posts, gw.posts.size());
+
+        // the feed and the posts of one person: the scope and the page are passed on, and nothing else of the query
+        JSONObject feed = p.data(p.get("/feed"));
+        assertEquals(3, feed.getJSONArray("posts").length());
+        assertEquals("", feed.getString("asked"));
+        assertEquals("scope=public&before=12", p.data(p.ask("GET", "/feed", new JSONObject().put("scope", "public").put("before", "12").put("of", "x"), null)).getString("asked"));
+        assertEquals("before=5", p.data(p.ask("GET", "/feed", new JSONObject().put("scope", "mine").put("before", "5"), null)).getString("asked"));
+        assertEquals("", p.data(p.ask("GET", "/feed", new JSONObject().put("before", "5&scope=public"), null)).getString("asked"));
+        assertEquals("of=friend_one", p.data(p.ask("GET", "/posts", new JSONObject().put("of", "@Friend_One"), null)).getString("asked"));
+        assertEquals("of=friend_one&before=9", p.data(p.ask("GET", "/posts", new JSONObject().put("of", "friend_one").put("before", "9"), null)).getString("asked"));
+
+        // one post, a like, a comment and its removal
+        String id = post.getString("id");
+        assertEquals(id, p.data(p.get("/posts/" + id)).getJSONObject("post").getString("id"));
+        assertEquals(1, p.data(p.post("/posts/" + id + "/like", new JSONObject())).getInt("likes"));
+        assertEquals(0, p.data(p.post("/posts/" + id + "/unlike", null)).getInt("likes"));
+        JSONObject comment = p.data(p.post("/posts/" + id + "/comments", new JSONObject().put("body", "Nice one").put("post", "pst_other"))).getJSONObject("comment");
+        assertEquals("Nice one", comment.getString("body"));
+        assertTrue("only the words of a comment are sent", gw.sent.toString().contains("POST /v1/pf/posts/" + id + "/comments {\"body\":\"Nice one\"}\n"));
+        assertTrue("a like carries nothing", gw.sent.toString().contains("POST /v1/pf/posts/" + id + "/like {}\n"));
+        assertEquals(1, p.data(p.get("/posts/" + id)).getJSONArray("comments").length());
+        assertTrue(p.data(p.post("/comments/" + comment.getString("id") + "/delete", null)).getBoolean("ok"));
+        refusedWith(p.post("/comments/" + comment.getString("id") + "/delete", null), 403, "denied", "Only its writer deletes a comment.");
+        refusedWith(p.get("/posts/pst_0123456789abcdef01234567"), 404, "not-found", "There is no such post.");
+
+        // a picture: fetched once, then from what is kept; exactly { mime, data }
+        int before = gw.calls.size();
+        JSONObject pic = p.data(p.get("/pictures/" + upload));
+        assertEquals(2, pic.length());
+        assertEquals("image/jpeg", pic.getString("mime"));
+        assertEquals(jpeg, pic.getString("data"));
+        assertEquals(before + 1, gw.calls.size());
+        assertEquals(jpeg, p.data(p.get("/pictures/" + upload)).getString("data"));
+        assertEquals("the second time the gateway is not asked", before + 1, gw.calls.size());
+        refusedWith(p.get("/pictures/upl_0123456789abcdef01234567"), 404, "not-found", "There is no such picture.");
+        // what is not a picture is never handed to a page, whatever the gateway says, and is not kept
+        String[][] bad = { { "image/svg+xml", "PHN2Zz48L3N2Zz4=" }, { "text/html", "PGI+" }, { "image/png", "<svg onload=alert(1)>" }, { "image/png", "" }, { "image/jpeg\nX", "AAAA" }, { "IMAGE/PNG", "AAAA" } };
+        for (int i = 0; i < bad.length; i++) {
+            String badId = String.format("upl_%024x", 100 + i);
+            gw.uploads.put(badId, new JSONObject().put("mime", bad[i][0]).put("data", bad[i][1]));
+            refusedWith(p.get("/pictures/" + badId), 404, "not-found", "There is no such picture.");
+            gw.uploads.put(badId, new JSONObject().put("mime", "image/png").put("data", "iVBORw0KGgo="));
+            assertEquals("the refusal was not kept", "image/png", p.data(p.get("/pictures/" + badId)).getString("mime"));
+        }
+        gw.uploads.put("upl_0000000000000000000000aa", new JSONObject().put("mime", "image/webp").put("data", "UklGRg==").put("account", ME).put("script", "x"));
+        assertEquals("only the type and the bytes", 2, p.data(p.get("/pictures/upl_0000000000000000000000aa")).length());
+
+        // the cache is small: the oldest go, the newest stay
+        for (int i = 0; i < Community.PICTURES_KEPT + 3; i++) {
+            String more = String.format("upl_%024x", 1000 + i);
+            gw.uploads.put(more, new JSONObject().put("mime", "image/png").put("data", "iVBORw0KGgo="));
+            p.data(p.get("/pictures/" + more));
+        }
+        before = gw.calls.size();
+        p.data(p.get("/pictures/" + String.format("upl_%024x", 1000 + Community.PICTURES_KEPT + 2)));
+        assertEquals("the newest is kept", before, gw.calls.size());
+        p.data(p.get("/pictures/" + upload));
+        assertEquals("the oldest was let go and is fetched again", before + 1, gw.calls.size());
+        // and not much of them: large pictures push earlier ones out before the count is reached
+        char[] large = new char[Community.PICTURES_KEPT_CHARS / 3];
+        java.util.Arrays.fill(large, 'A');
+        for (int i = 0; i < 4; i++) {
+            String more = String.format("upl_%024x", 2000 + i);
+            gw.uploads.put(more, new JSONObject().put("mime", "image/png").put("data", new String(large)));
+            p.data(p.get("/pictures/" + more));
+        }
+        before = gw.calls.size();
+        p.data(p.get("/pictures/" + String.format("upl_%024x", 2003)));
+        assertEquals(before, gw.calls.size());
+        p.data(p.get("/pictures/" + String.format("upl_%024x", 2000)));
+        assertEquals("three large ones do not fit beside a fourth", before + 1, gw.calls.size());
+
+        // nothing of a post or a picture is kept on the phone
+        for (String value : p.store.plain.values()) assertFalse(value.contains("Look at this") || value.contains("/9j/"));
+        for (String value : p.store.secrets.values()) assertFalse(value.contains("Look at this") || value.contains("/9j/"));
+        // deleting a post, and the gateway away
+        assertTrue(p.data(p.post("/posts/" + id + "/delete", new JSONObject())).getBoolean("ok"));
+        gw.down = true;
+        assertEquals("offline", p.get("/feed").getString("reason"));
+        assertEquals("offline", p.post("/posts", new JSONObject().put("body", "Later")).getString("reason"));
+        assertEquals("a picture that is kept is still shown", "image/png", p.data(p.get("/pictures/" + String.format("upl_%024x", 2003))).getString("mime"));
+        // the profile photo stays on the computer
+        refusedWith(p.post("/photo", new JSONObject().put("image", jpeg)), 403, "denied", "This works when the phone reaches your computer.");
     }
 
     @Test

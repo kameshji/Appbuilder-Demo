@@ -5,8 +5,9 @@
  *    The screen keeps a ChatState and asks these functions what to do; the clock is always handed in.
  * 2. The messages of the view: what came from the server merged with what is still being sent, in order, no doubles.
  * 3. Wording and times: the preview in the list, the day dividers, what a deleted or unreadable message says.
+ * 4. Changing a message, the "Read" mark of a direct message, and the line about a new device of the other person.
  */
-import type { ListedConversation, Msg } from './communityApi'
+import type { DeviceCodes, DeviceLine, ListedConversation, Msg } from './communityApi'
 
 /* ------------------------------------------------------------------ the active conversation rule */
 
@@ -87,6 +88,41 @@ export function markSent(list: ChatMessage[], clientId: string, seq: number, at:
   return mine ? mergeMessages(list, [{ seq, mine: true, text: mine.text, at, deleted: false, clientId }]) : list
 }
 export const markDeleted = (list: ChatMessage[], seq: number): ChatMessage[] => list.map((m) => (m.seq === seq ? { ...m, text: null, deleted: true } : m))
+
+/* ------------------------------------------------------------------ changed messages, read marks, device codes */
+
+export const EDITED_TEXT = 'edited'
+export const READ_TEXT = 'Read'
+/**
+ * Messages that were edited or deleted since the last read: each takes the place of the copy that is shown. One that
+ * is not shown (older than what was loaded) is left out, so the view gets no hole.
+ */
+export function applyChanged(list: ChatMessage[], changed: ChatMessage[]): ChatMessage[] {
+  const by = new Map(changed.filter((m) => m.seq !== null).map((m) => [m.seq, m]))
+  if (by.size === 0 || !list.some((m) => m.seq !== null && by.has(m.seq))) return list
+  return list.map((m) => { const c = m.seq === null ? undefined : by.get(m.seq); return c ? { ...c, ...(m.clientId ? { clientId: m.clientId } : {}) } : m })
+}
+/** my message after the server took its new text */
+export const markEdited = (list: ChatMessage[], seq: number, text: string, edited: string): ChatMessage[] => list.map((m) => (m.seq === seq && !m.deleted ? { ...m, text, edited } : m))
+/**
+ * May this message be changed now: mine, taken by the server, a plain one that is shown, and younger than `editMs`
+ * (the server's time for it; 0: not known, so not offered). The server decides again when it is saved.
+ */
+export function canEdit(m: ChatMessage, nowMs: number, editMs: number): boolean {
+  if (!m.mine || m.seq === null || m.state || m.deleted || m.unreadable || (m.kind ?? 'text') !== 'text' || editMs <= 0) return false
+  const at = new Date(m.at).getTime()
+  return !Number.isNaN(at) && nowMs - at < editMs
+}
+/** the message that gets "Read" under it: the last of mine the other person has read; null when there is none (or in a channel) */
+export function readMark(list: ChatMessage[], peerRead: number | null | undefined): number | null {
+  if (!peerRead) return null
+  let top: number | null = null
+  for (const m of list) if (m.mine && m.seq !== null && !m.deleted && m.seq <= peerRead && (top === null || m.seq > top)) top = m.seq
+  return top
+}
+/** the other person's devices that were not there when I last said "Seen" */
+export const newDevices = (d: DeviceCodes | null): DeviceLine[] => (d && d.kind === 'dm' ? d.theirs.filter((x) => x.isNew) : [])
+export const newDeviceLine = (handle: string, count = 1): string => `@${handle} uses ${count > 1 ? 'new devices' : 'a new device'}. Compare ${count > 1 ? 'their codes' : 'its code'} with them if you want to be sure.`
 /** the highest number among the server's messages; 0 when there is none */
 export const newestSeq = (list: { seq: number | null }[]): number => list.reduce((n, m) => (m.seq !== null && m.seq > n ? m.seq : n), 0)
 /** the lowest number among the server's messages; null when there is none */

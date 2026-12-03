@@ -1,15 +1,15 @@
 kind: appbuilder/solution
 packageVersion: 1
-exportedOn: '2026-12-02T13:26:17.860Z'
+exportedOn: '2026-12-03T09:34:25.464Z'
 solution:
-  id: sol_d01d6871d1d9
+  id: sol_ff14c3fde508
   name: AdminCentre
   displayName: Admin Centre
   publisher: Pothipath
   version: 1.0.0
   description: 'Run the PA Studio licence server from a dashboard and buttons: numbers, licences, places, orders, messages and the audit log.'
 apps:
-  - id: app_8adf972c25c8
+  - id: app_f636fda1f7fd
     name: Admin Centre
     definition:
       name: Admin Centre
@@ -1531,7 +1531,7 @@ apps:
                 Items: =SortByColumns(LicReports, "At", SortOrder.Ascending)
                 Width: =1100
                 Height: =880
-                Columns: ="At:Reported, Kind:About a, TargetHandle:Whose, Reports:Reporters, Hidden:Hidden now, Reason:Reason"
+                Columns: ="At:Reported, Appeal:Appeal, Kind:About a, TargetHandle:Whose, Reports:Reporters, Hidden:Hidden now, Reason:Reason"
                 PageSize: =15
                 Searchable: =true
               children: []
@@ -1544,7 +1544,7 @@ apps:
                 Rows: =28
                 Width: =728
                 Height: =880
-                Default: '=If(IsBlank(ReportsTable.Selected), "Choose a report.", "About a " & ReportsTable.Selected.Kind & " of @" & ReportsTable.Selected.TargetHandle & " (" & ReportsTable.Selected.TargetName & ", account " & ReportsTable.Selected.TargetStatus & ")" & Char(10) & "Reported by @" & ReportsTable.Selected.ReporterHandle & ": " & ReportsTable.Selected.Reason & Char(10) & Char(10) & If(ReportsTable.Selected.Kind = "message", "The message, as the reporter''s computer opened it (we cannot read messages ourselves):", "What it says:") & Char(10) & ReportsTable.Selected.Content)'
+                Default: '=If(IsBlank(ReportsTable.Selected), "Choose a report.", "About a " & ReportsTable.Selected.Kind & " of @" & ReportsTable.Selected.TargetHandle & " (" & ReportsTable.Selected.TargetName & ", account " & ReportsTable.Selected.TargetStatus & ")" & Char(10) & If(ReportsTable.Selected.Appeal = "Yes", "APPEAL by @" & ReportsTable.Selected.ReporterHandle & " against our decision. They write: ", "Reported by @" & ReportsTable.Selected.ReporterHandle & ": ") & ReportsTable.Selected.Reason & Char(10) & Char(10) & If(ReportsTable.Selected.Kind = "message", "The message, as the reporter''s computer opened it (we cannot read messages ourselves):", "What it says:") & Char(10) & ReportsTable.Selected.Content)'
               children: []
             - id: ac_RpDismiss
               name: RpDismiss
@@ -1555,7 +1555,7 @@ apps:
                 Text: ="Dismiss"
                 Width: =170
                 Height: =40
-                OnSelect: '=Set(Pending, {Title: "Dismiss this report?", Text: "Nothing is wrong with it. What reports alone had hidden is shown again.", Inputs: {Command: "mod-resolve", ReportId: ReportsTable.Selected.ReportId, Action: "dismiss"}})'
+                OnSelect: '=Set(Pending, {Title: "Dismiss this report?", Text: "A report: nothing is wrong with it, and what reports alone had hidden is shown again. An appeal: our decision stays, and the person is told.", Inputs: {Command: "mod-resolve", ReportId: ReportsTable.Selected.ReportId, Action: "dismiss"}})'
                 DisplayMode: =If(IsBlank(ReportsTable.Selected), DisplayMode.Disabled, DisplayMode.Edit)
               children: []
             - id: ac_RpHide
@@ -1790,7 +1790,7 @@ apps:
       formatVersion: 2
 tables:
   - schema:
-      id: tbl_48a023d753b2
+      id: tbl_8cb7171cc5bd
       name: LicSummary
       columns:
         - name: id
@@ -1854,14 +1854,14 @@ tables:
         - name: SuperHeroLeft
           type: number
           displayName: Super Hero places left
-      createdOn: '2026-12-02T13:26:16.337Z'
-      modifiedOn: '2026-12-02T13:26:16.337Z'
+      createdOn: '2026-12-03T09:34:23.921Z'
+      modifiedOn: '2026-12-03T09:34:23.921Z'
       description: The licence server totals now (one row, replaced on every refresh).
       displayName: Summary
       primaryColumn: RefreshedOn
     events: []
   - schema:
-      id: tbl_31f925c30b24
+      id: tbl_2f3b1c2ade00
       name: LicDailyStats
       columns:
         - name: id
@@ -1913,14 +1913,14 @@ tables:
         - name: Messages
           type: number
           displayName: Messages
-      createdOn: '2026-12-02T13:26:16.429Z'
-      modifiedOn: '2026-12-02T13:26:16.429Z'
+      createdOn: '2026-12-03T09:34:24.011Z'
+      modifiedOn: '2026-12-03T09:34:24.011Z'
       description: One row per day (India time) for the last 30 days.
       displayName: Daily stats
       primaryColumn: Day
     events: []
   - schema:
-      id: tbl_f82076093d42
+      id: tbl_bfba50ebc223
       name: LicPlans
       columns:
         - name: id
@@ -1954,14 +1954,14 @@ tables:
         - name: Count
           type: number
           displayName: Count
-      createdOn: '2026-12-02T13:26:16.489Z'
-      modifiedOn: '2026-12-02T13:26:16.489Z'
+      createdOn: '2026-12-03T09:34:24.072Z'
+      modifiedOn: '2026-12-03T09:34:24.072Z'
       description: Licences by plan and state.
       displayName: Plans
       primaryColumn: Plan
     events: []
   - schema:
-      id: tbl_31336492a949
+      id: tbl_b297513df93d
       name: LicPlaces
       columns:
         - name: id
@@ -1998,14 +1998,14 @@ tables:
         - name: Left
           type: number
           displayName: Left
-      createdOn: '2026-12-02T13:26:16.551Z'
-      modifiedOn: '2026-12-02T13:26:16.551Z'
+      createdOn: '2026-12-03T09:34:24.132Z'
+      modifiedOn: '2026-12-03T09:34:24.132Z'
       description: Founding places per edition.
       displayName: Places
       primaryColumn: Edition
     events: []
   - schema:
-      id: tbl_21bb5fdb05a9
+      id: tbl_d0d2569c12ed
       name: LicLicences
       columns:
         - name: id
@@ -2051,14 +2051,14 @@ tables:
         - name: CreatedAt
           type: datetime
           displayName: Created
-      createdOn: '2026-12-02T13:26:16.616Z'
-      modifiedOn: '2026-12-02T13:26:16.616Z'
+      createdOn: '2026-12-03T09:34:24.197Z'
+      modifiedOn: '2026-12-03T09:34:24.197Z'
       description: The latest licences.
       displayName: Licences
       primaryColumn: LicenceId
     events: []
   - schema:
-      id: tbl_3f9a81aad31e
+      id: tbl_e0f99ed347b3
       name: LicReservations
       columns:
         - name: id
@@ -2107,14 +2107,14 @@ tables:
         - name: ConfirmedAt
           type: datetime
           displayName: Confirmed
-      createdOn: '2026-12-02T13:26:16.678Z'
-      modifiedOn: '2026-12-02T13:26:16.678Z'
+      createdOn: '2026-12-03T09:34:24.259Z'
+      modifiedOn: '2026-12-03T09:34:24.259Z'
       description: Confirmed founding place reservations.
       displayName: Reservations
       primaryColumn: ReservationId
     events: []
   - schema:
-      id: tbl_04d59d391f2f
+      id: tbl_c49c51803744
       name: LicOrders
       columns:
         - name: id
@@ -2163,14 +2163,14 @@ tables:
         - name: RefundedAt
           type: datetime
           displayName: Refunded
-      createdOn: '2026-12-02T13:26:16.741Z'
-      modifiedOn: '2026-12-02T13:26:16.741Z'
+      createdOn: '2026-12-03T09:34:24.307Z'
+      modifiedOn: '2026-12-03T09:34:24.307Z'
       description: Payments received (the latest 500).
       displayName: Orders
       primaryColumn: OrderId
     events: []
   - schema:
-      id: tbl_ca384b2f137f
+      id: tbl_fd68a479c639
       name: LicMessages
       columns:
         - name: id
@@ -2216,14 +2216,14 @@ tables:
         - name: CreatedAt
           type: datetime
           displayName: Received
-      createdOn: '2026-12-02T13:26:16.803Z'
-      modifiedOn: '2026-12-02T13:26:16.803Z'
+      createdOn: '2026-12-03T09:34:24.365Z'
+      modifiedOn: '2026-12-03T09:34:24.365Z'
       description: Contact form messages and other notes from the website.
       displayName: Messages
       primaryColumn: MessageId
     events: []
   - schema:
-      id: tbl_75ed869ca2e4
+      id: tbl_e1e396fdcf52
       name: LicReports
       columns:
         - name: id
@@ -2281,14 +2281,17 @@ tables:
         - name: Hidden
           type: text
           displayName: Hidden now
-      createdOn: '2026-12-02T13:26:16.865Z'
-      modifiedOn: '2026-12-02T13:26:16.865Z'
-      description: 'The community''s moderation queue: reports waiting for a decision (one row per report).'
+        - name: Appeal
+          type: text
+          displayName: Appeal
+      createdOn: '2026-12-03T09:34:24.414Z'
+      modifiedOn: '2026-12-03T09:34:24.414Z'
+      description: 'The community''s moderation queue: reports and appeals waiting for a decision (one row each).'
       displayName: Reports
       primaryColumn: ReportId
     events: []
   - schema:
-      id: tbl_5cfa693e8d3d
+      id: tbl_f825e823ed9f
       name: LicAuditLog
       columns:
         - name: id
@@ -2328,14 +2331,14 @@ tables:
         - name: Details
           type: multiline
           displayName: Details
-      createdOn: '2026-12-02T13:26:16.928Z'
-      modifiedOn: '2026-12-02T13:26:16.928Z'
+      createdOn: '2026-12-03T09:34:24.474Z'
+      modifiedOn: '2026-12-03T09:34:24.474Z'
       description: 'The licence server''s audit log: every owner command.'
       displayName: Audit log
       primaryColumn: At
     events: []
   - schema:
-      id: tbl_85d739694080
+      id: tbl_05511ee6e0c2
       name: LicLicenceFiles
       columns:
         - name: id
@@ -2372,14 +2375,14 @@ tables:
         - name: FileJson
           type: multiline
           displayName: Licence file
-      createdOn: '2026-12-02T13:26:16.991Z'
-      modifiedOn: '2026-12-02T13:26:16.991Z'
+      createdOn: '2026-12-03T09:34:24.538Z'
+      modifiedOn: '2026-12-03T09:34:24.538Z'
       description: 'Licence files made here (each holds an install key: keep them private).'
       displayName: Licence files
       primaryColumn: LicenceId
     events: []
   - schema:
-      id: tbl_f2553e0649c8
+      id: tbl_5ad4d644542c
       name: LicInstalls
       columns:
         - name: id
@@ -2422,15 +2425,15 @@ tables:
         - name: Released
           type: boolean
           displayName: Released
-      createdOn: '2026-12-02T13:26:17.054Z'
-      modifiedOn: '2026-12-02T13:26:17.054Z'
+      createdOn: '2026-12-03T09:34:24.599Z'
+      modifiedOn: '2026-12-03T09:34:24.599Z'
       description: The installs of the licence last shown.
       displayName: Installs
       primaryColumn: LicenceId
     events: []
 roles: []
 connections:
-  - id: conn_ae2231b23254
+  - id: conn_1c22439a4b76
     name: Licence server
     connector: http
     settings:
@@ -2786,6 +2789,7 @@ connections:
                 ref: pst_1
                 kind: post
                 state: new
+                appeal: false
                 reason: Spam
                 target:
                   id: acc_2
@@ -2794,6 +2798,7 @@ connections:
                   status: active
                   createdAt: '2026-11-01T10:00:00Z'
                 content:
+                  now: Buy now, edited
                   text: Buy now
                   hidden: false
                 reports: 1
@@ -2835,6 +2840,8 @@ connections:
                     type: string
                   state:
                     type: string
+                  appeal:
+                    type: boolean
                   reason:
                     type: string
                   target:
@@ -2853,6 +2860,8 @@ connections:
                   content:
                     type: object
                     properties:
+                      now:
+                        type: string
                       text:
                         type: string
                       hidden:
@@ -2879,7 +2888,7 @@ connections:
         timeoutMs: 30000
         idempotent: true
         sideEffect: none
-        description: The community reports that wait for a decision, oldest first.
+        description: The community reports and appeals that wait for a decision, oldest first.
       - id: mod-resolve
         http:
           path: /v1/owner
@@ -2924,7 +2933,7 @@ connections:
         timeoutMs: 30000
         idempotent: false
         sideEffect: external
-        description: 'dismiss, hide, restore, suspend or unsuspend: one decision for every open report about the same thing.'
+        description: 'dismiss, hide, restore, suspend or unsuspend: one decision for every open report and appeal about the same thing. Dismissing an appeal keeps the decision.'
       - id: orders
         http:
           path: /v1/owner
@@ -3734,7 +3743,7 @@ connections:
         description: Updates included for life.
 files: []
 flows:
-  - id: flow_92e8417512a6
+  - id: flow_a06ff3521ed0
     name: Refresh admin data now
     description: Reads the licence server (numbers, licences, reservations, orders, messages, audit log) and replaces the rows of the Admin Centre tables. The Refresh buttons and the schedule run it.
     runAs: owner
@@ -4166,9 +4175,10 @@ flows:
               values:
                 At: DateTimeValue(Rp.at)
                 Kind: Coalesce(Text(Rp.kind), "")
+                Appeal: If(Text(Rp.appeal) = "true", "Yes", "No")
                 Hidden: If(Text(Rp.content.hidden) = "true", "Yes", "No")
                 Reason: Coalesce(Text(Rp.reason), "")
-                Content: Coalesce(Text(Rp.content.text), "")
+                Content: Coalesce(Text(Rp.content.text), "") & If(Coalesce(Text(Rp.content.now), "") = "", "", Char(10) & Char(10) & "As it reads now:" & Char(10) & Coalesce(Text(Rp.content.now), ""))
                 Reports: Value(Text(Rp.reports))
                 ReportId: Rp.id
                 TargetName: Coalesce(Text(Rp.target.name), "")
@@ -4228,11 +4238,11 @@ flows:
         onError: fail
     connections:
       - ref: lic
-        connectionId: conn_ae2231b23254
+        connectionId: conn_1c22439a4b76
         connectionName: Licence server
         connector: http
     runRoles: []
-  - id: flow_0d90c8bf57c1
+  - id: flow_706a9bcf75fc
     name: Refresh admin data
     description: 'Every 30 minutes: runs "Refresh admin data now".'
     runAs: owner
@@ -4255,7 +4265,7 @@ flows:
         onError: fail
     connections: []
     runRoles: []
-  - id: flow_dfe1c08d020b
+  - id: flow_fb414032a7f8
     name: Licence server command
     description: Runs one owner command on the licence server (the Admin Centre app's buttons), answers the result or the licence server's error, then refreshes the tables.
     runAs: owner
@@ -4743,14 +4753,14 @@ flows:
         onError: fail
     connections:
       - ref: lic
-        connectionId: conn_ae2231b23254
+        connectionId: conn_1c22439a4b76
         connectionName: Licence server
         connector: http
     runRoles: []
 approvalPolicies: []
 printTemplates: []
 dashboards:
-  - id: dsh_9f73c620f9acda5e
+  - id: dsh_a1e8da8ba9381118
     name: Licence server
     def:
       range: last30

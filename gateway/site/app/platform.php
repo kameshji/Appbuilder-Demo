@@ -232,6 +232,9 @@ function pf_signed_route(GwDb $db, array $config, array $req, int $now, array $d
         return [200, ['deleted' => true]];
     }
 
+    // the one call a suspended account still has: an appeal (moderation.php decides what it may say)
+    if ($path === '/v1/pf/appeals' && ($appeal = pm_appeal_route($db, $config, $req, $now, $device, $account)) !== null) return $appeal;
+
     if ($account['status'] !== 'active') throw new GwError(403, 'account_suspended', 'This account cannot be used now.');
 
     if ($path === '/v1/pf/profile' && $m === 'POST') {

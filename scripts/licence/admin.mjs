@@ -22,8 +22,10 @@
  *   node scripts/licence/admin.mjs token-new --out <file> [--label text]    an owner token for POST /v1/owner, written to the file only
  *   node scripts/licence/admin.mjs token-list | token-revoke <tok_...>
  *   node scripts/licence/admin.mjs messages [--limit n]                         feedback and support requests, newest first
- *   node scripts/licence/admin.mjs mod-queue [--done] [--limit n]               community reports waiting for a decision (or decided)
+ *   node scripts/licence/admin.mjs mod-queue [--done] [--limit n] [--appeals]   community reports and appeals waiting for a decision (or decided);
+ *                                                                               an appeal has "appeal": true and the person's text as "reason"; --appeals shows only those
  *   node scripts/licence/admin.mjs mod-resolve <report id> <dismiss|hide|restore|suspend|unsuspend> [--note text]
+ *                                                                               on an appeal: restore or unsuspend grants it, dismiss keeps the decision; the person is told
  *   node scripts/licence/admin.mjs mod-account <handle>                         one community account: how it stands, reports about it
  *
  * Options: --url <https://...> (default: the address in gateway/deploy.local.json), --admin-key <file>.
@@ -39,10 +41,13 @@ const root = path.resolve(import.meta.dirname, '..', '..')
 const argv = process.argv.slice(2)
 const flags = {}
 const pos = []
+/** flags that stand alone (every other flag takes the word after it) */
+const SWITCHES = ['done', 'appeals']
 for (let i = 0; i < argv.length; i++) {
-  if (argv[i].startsWith('--')) flags[argv[i].slice(2)] = argv[++i]
+  if (argv[i].startsWith('--')) flags[argv[i].slice(2)] = SWITCHES.includes(argv[i].slice(2)) ? true : argv[++i]
   else pos.push(argv[i])
 }
+const onlyAppeals = flags.appeals === true
 const die = (s) => { console.error(`ERROR: ${s}`); process.exit(1) }
 const [cmd, a1, a2] = pos
 if (!cmd) die('Name a command: create, stamp, plan, updates, suspend, cancel, resume, revoke, release, delete, show, list.')
@@ -105,5 +110,10 @@ if (data.token) {
   fs.writeFileSync(path.resolve(flags.out), data.token + '\n', { mode: 0o600 })
   delete data.token
   data.written = path.resolve(flags.out)
+}
+if (cmd === 'mod-queue' && Array.isArray(data.reports)) {
+  // appeals wait in the same queue: say how many, or show only them
+  data.appealsShown = data.reports.filter((r) => r.appeal).length
+  if (onlyAppeals) data.reports = data.reports.filter((r) => r.appeal)
 }
 console.log(JSON.stringify(data, null, 2))

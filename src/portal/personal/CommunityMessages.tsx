@@ -6,7 +6,7 @@
  * conversation is left, and when a notice about a new message arrives.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { MessagesSquare } from 'lucide-react'
+import { BellOff, MessagesSquare } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
@@ -38,7 +38,7 @@ export interface Chats {
 
 /** a conversation from the list, as it is to be shown: asked for again, and readable but closed when no longer connected */
 async function fromListed(c: ListedConversation): Promise<OpenConversation> {
-  const closed: OpenConversation = { id: c.id, with: c.with, open: false, locked: false, lastSeq: c.lastSeq, readSeq: c.readSeq }
+  const closed: OpenConversation = { id: c.id, with: c.with, open: false, locked: false, lastSeq: c.lastSeq, readSeq: c.readSeq, muted: c.muted }
   if (c.open === false) return closed
   try {
     return (await openConversation(c.with.handle)).conversation
@@ -123,6 +123,7 @@ export function MessagesTab({ chats, myId }: { chats: Chats; myId: string }) {
                 <div className="flex items-baseline gap-2">
                   <span className={cn('truncate text-sm', c.unread > 0 ? 'font-semibold' : 'font-medium')}>{c.with.name}</span>
                   <span className="truncate text-xs text-muted-foreground">@{c.with.handle}</span>
+                  {c.muted && <BellOff className="size-3 shrink-0 text-muted-foreground" aria-label="Muted" data-testid={`community-muted-${c.with.handle}`} />}
                 </div>
                 <div className={cn('mt-0.5 truncate text-sm', c.unread > 0 ? 'text-foreground' : 'text-muted-foreground')} data-testid={`community-preview-${c.with.handle}`}>{previewText(c.last)}</div>
               </div>

@@ -2,6 +2,8 @@
  * Community (PA Studio), package C6: the rules of posts, pictures and reports as plain functions, with nothing drawn.
  * What stops a post or a comment, when a link may be clicked, how a picture is made small before it is sent, what a
  * report dialog says about each kind of thing, and the sentences of the notices about our decisions after a report.
+ * Since the gaps were filled: the people a text mentions ("@handle", drawn as a UI component, the text itself stays
+ * text), several pictures, editing, reposting, the notices for a mention and a like, and an appeal.
  * The server decides what is allowed; the screen only checks what the server would refuse anyway.
  */
 import type { CommunityEvent, Post, PostPage } from './communityApi'
@@ -17,11 +19,38 @@ export const COMMENT_MAX = 500
 /** only such a string is ever shown as a link that can be clicked: https, no spaces */
 export const isHttpsLink = (s: string | null | undefined): s is string => typeof s === 'string' && /^https:\/\/\S+$/.test(s)
 
-/** what stops a post; '' when it can go. The link comes as the person typed it. */
-export function postProblem(p: { body: string; link: string }): string {
+/* ------------------------------------------------------------------ mentions */
+
+/** how many people one text may mention */
+export const MENTIONS_MAX = 5
+/** an @handle in a text: not inside a word or an address (the same rule as the server's) */
+const MENTION_RE = /(?<![A-Za-z0-9_@.])@([A-Za-z][A-Za-z0-9_]{2,29})(?![A-Za-z0-9_])/g
+/** the handles a text mentions, each once, in small letters */
+export const mentionsOf = (text: string): string[] => [...new Set([...text.matchAll(MENTION_RE)].map((m) => m[1]!.toLowerCase()))]
+/** a text cut where it mentions somebody: the pieces in order, a piece with `handle` is drawn as a UI component that opens that person */
+export function mentionParts(text: string): { text: string; handle?: string }[] {
+  const out: { text: string; handle?: string }[] = []
+  let at = 0
+  for (const m of text.matchAll(MENTION_RE)) {
+    if (m.index > at) out.push({ text: text.slice(at, m.index) })
+    out.push({ text: m[0], handle: m[1]!.toLowerCase() })
+    at = m.index + m[0].length
+  }
+  if (at < text.length) out.push({ text: text.slice(at) })
+  return out
+}
+const mentionProblem = (text: string, what: string): string => (mentionsOf(text).length > MENTIONS_MAX ? `A ${what} mentions at most ${MENTIONS_MAX} people.` : '')
+
+/** how many pictures one post may have */
+export const POST_PICTURES_MAX = 4
+
+/** what stops a post; '' when it can go. The link comes as the person typed it. `repost`: it may go without words of one's own. */
+export function postProblem(p: { body: string; link: string; repost?: boolean }): string {
   const body = p.body.trim().length
-  if (body < 1) return 'Write something first.'
+  if (body < 1 && !p.repost) return 'Write something first.'
   if (body > POST_MAX) return `A post is at most ${POST_MAX} characters.`
+  const mentions = mentionProblem(p.body, 'post')
+  if (mentions) return mentions
   const link = p.link.trim()
   if (!link) return ''
   if (!isHttpsLink(link)) return 'A link starts with https:// and has no spaces.'
@@ -30,8 +59,15 @@ export function postProblem(p: { body: string; link: string }): string {
 /** what stops a comment; '' when it can go */
 export function commentProblem(body: string): string {
   const n = body.trim().length
-  return n < 1 ? 'Write something first.' : n > COMMENT_MAX ? `A comment is at most ${COMMENT_MAX} characters.` : ''
+  return n < 1 ? 'Write something first.' : n > COMMENT_MAX ? `A comment is at most ${COMMENT_MAX} characters.` : mentionProblem(body, 'comment')
 }
+/** a post may be reposted when it is for everybody and shown; the original of a repost is what gets reposted */
+export function repostTarget(p: Pick<Post, 'id' | 'visibility' | 'hidden' | 'repost'>): string | null {
+  if (p.hidden) return null
+  if (p.repost) return p.repost.available && p.repost.post.visibility === 'public' ? p.repost.post.id : null
+  return p.visibility === 'public' ? p.id : null
+}
+export const REPOST_GONE = 'This post is no longer available.'
 
 /** "Like", "Like (3)"; "Liked (3)" when I like it */
 export const likeLabel = (likes: number, liked: boolean): string => `${liked ? 'Liked' : 'Like'}${likes > 0 ? ` (${likes})` : ''}`
@@ -134,8 +170,21 @@ export function reportBody(t: ReportTarget, reason: string): Record<string, unkn
 
 /* ------------------------------------------------------------------ notices */
 
-/** a 'post' notice (somebody commented on my post) names the post, which "Open" shows on the Feed tab; null when it names none */
-export const postEvent = (e: CommunityEvent): string | null => (e.kind === 'post' && /^[A-Za-z0-9_-]{1,64}$/.test(e.ref) ? e.ref : null)
+/**
+ * A 'post' notice names its post, which "Open" shows on the Feed tab; null when it names none. The post alone: somebody
+ * commented on mine; 'mention:<post>': somebody mentioned me in it or under it; 'like:<post>': somebody liked mine.
+ */
+export function postEvent(e: CommunityEvent): string | null {
+  if (e.kind !== 'post') return null
+  const m = /^(?:(?:mention|like):)?([A-Za-z0-9_-]{1,64})$/.exec(e.ref)
+  return m ? m[1]! : null
+}
+/** what a 'post' notice says */
+export function postNoticeText(ref: string): string {
+  if (ref.startsWith('mention:')) return 'Somebody mentioned you in a post.'
+  if (ref.startsWith('like:')) return 'Somebody liked one of your posts.'
+  return 'Somebody commented on one of your posts.'
+}
 
 const MODERATION_UNKNOWN = 'We made a decision about something of yours after a report.'
 const MODERATED: Record<string, string> = { post: 'posts', comment: 'comments', listing: 'public templates', circle: 'Circles', message: 'messages' }
@@ -144,10 +193,36 @@ export function moderationText(ref: string): string | null {
   const m = /^moderation-([a-z]+)-([a-z]+)$/.exec(ref)
   if (!m) return ref.startsWith('moderation-') ? MODERATION_UNKNOWN : null
   const [, action, kind] = m
-  if (kind === 'account') return action === 'suspend' ? 'Your account was suspended. Write to support to learn why.' : action === 'unsuspend' ? 'Your account works again.' : MODERATION_UNKNOWN
+  if (kind === 'account') return action === 'suspend' ? 'Your account was suspended. Write to support to learn why.' : action === 'unsuspend' ? 'Your account works again.' : action === 'keep' ? 'We looked at your appeal. Your account stays suspended.' : MODERATION_UNKNOWN
   const things = MODERATED[kind!]
   if (!things) return MODERATION_UNKNOWN
+  // the answer to an appeal that changed nothing
+  if (action === 'keep') return `We looked at your appeal. One of your ${things} stays hidden.`
   if (action === 'hide') return `One of your ${things} was hidden after reports.`
   if (action === 'restore') return `One of your ${things} is shown again.`
   return MODERATION_UNKNOWN
 }
+
+/* ------------------------------------------------------------------ appeals */
+
+export const APPEAL_MIN = 10
+export const APPEAL_MAX = 1000
+export type AppealKind = 'account' | 'post' | 'comment' | 'listing'
+/** something of mine that was hidden; `appealed`: I said why that is wrong (once per decision); `answered`: we looked at it */
+export interface AppealItem { kind: Exclude<AppealKind, 'account'>; ref: string; text: string; appealed: boolean; answered: boolean }
+/** what an appeal is about: my account, or one hidden thing of mine */
+export type AppealTarget = { kind: 'account' } | { kind: Exclude<AppealKind, 'account'>; ref: string; text?: string }
+const APPEALED: Record<AppealKind, string> = { account: 'account', post: 'post', comment: 'comment', listing: 'public template' }
+/** what stops an appeal; '' when it can go */
+export function appealProblem(text: string): string {
+  const n = text.trim().length
+  return n < APPEAL_MIN ? `Say why the decision is wrong, in at least ${APPEAL_MIN} characters.` : n > APPEAL_MAX ? `An appeal is at most ${APPEAL_MAX} characters.` : ''
+}
+export const appealTitle = (kind: AppealKind): string => (kind === 'account' ? 'Appeal the suspension' : `Appeal: your ${APPEALED[kind]} was hidden`)
+/** the line for one hidden thing of mine */
+export function appealLine(a: Pick<AppealItem, 'kind' | 'appealed' | 'answered'>): string {
+  const what = `Your ${APPEALED[a.kind]} was hidden.`
+  return a.answered ? `${what} We looked at your appeal and it stays hidden.` : a.appealed ? `${what} Your appeal is with us. We will answer it.` : `${what} You can appeal once.`
+}
+/** what is sent with an appeal */
+export const appealBody = (t: AppealTarget, text: string): Record<string, unknown> => (t.kind === 'account' ? { kind: 'account', text: text.trim() } : { kind: t.kind, ref: t.ref, text: text.trim() })

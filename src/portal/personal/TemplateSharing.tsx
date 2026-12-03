@@ -3,7 +3,9 @@
  * shared (sent into a conversation) or public (everybody in the community can find and install it), and who it came
  * from when somebody else made it. A published template the person made can be made public; a public one can be sent
  * again as it is now, or taken down. Nothing of this is drawn until the server has said where the templates stand:
- * somebody who has not joined the community sees nothing about sharing.
+ * somebody who has not joined the community sees nothing about sharing. A template that was taken "to use while a
+ * member" of a Circle says so; when one was removed because the person is no longer in that Circle, the line that
+ * says so is shown once here as a message (the Circles tab keeps it until it is dismissed).
  */
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Globe, RefreshCw } from 'lucide-react'
@@ -15,15 +17,27 @@ import { Textarea } from '@/components/ui/textarea'
 import type { OwnTemplate } from '@/templates/own'
 import { ConfirmDialog, Field, errMsg, useToast } from '../kit'
 import { fetchSharing, makePublic, takeDownListing, updateListing, type Sharing } from './communityApi'
-import { SHARING_LABEL, SUMMARY_MAX, installsText, mayShare, sharingState, type SharingState } from './shareRules'
+import { SHARING_LABEL, SUMMARY_MAX, installsText, lentLine, mayShare, sharingState, type SharingState } from './shareRules'
+
+/** the lines about removed templates that were said already while this page is open */
+const said = new Set<string>()
 
 /** where my templates stand; null while it is not known, or when the person has not joined the community */
 export function useTemplateSharing(on: boolean): { sharing: Sharing | null; reload(): void } {
   const [sharing, setSharing] = useState<Sharing | null>(null)
+  const { toast } = useToast()
   const reload = useCallback(() => {
     if (!on) { setSharing(null); return }
-    void fetchSharing().then(setSharing, () => setSharing(null))
-  }, [on])
+    void fetchSharing().then((s) => {
+      setSharing(s)
+      for (const n of s.notices ?? []) {
+        const key = `${n.at} ${n.text}`
+        if (said.has(key)) continue
+        said.add(key)
+        toast(n.text, 'info')
+      }
+    }, () => setSharing(null))
+  }, [on, toast])
   useEffect(() => { reload() }, [reload])
   return { sharing, reload }
 }
@@ -63,6 +77,7 @@ export function TemplateSharingRow({ template: t, sharing, onChanged }: { templa
         <Badge variant="outline" className={STATE_STYLE[state]}>{SHARING_LABEL[state]}</Badge>
         {listing && <span>{installsText(listing.installs)}</span>}
         {t.origin && <span data-testid={`template-from-${t.id}`}>From @{t.origin.from}</span>}
+        {sharing.terms?.[t.id] && <span data-testid={`template-lent-${t.id}`}>{lentLine(sharing.terms[t.id]!.circleName)}</span>}
       </div>
       {(listing || mayShare(t)) && (
         <div className="flex flex-wrap items-center gap-1.5">

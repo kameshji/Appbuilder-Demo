@@ -21,14 +21,33 @@
  *   POST /personal/community/conversations/:id/messages            { text, clientId? }
  *   POST /personal/community/conversations/:id/read                { upTo }
  *   POST /personal/community/conversations/:id/messages/:seq/delete
+ *   POST /personal/community/conversations/:id/messages/:seq/edit  { text } my own plain message, for a while after sending
+ *   POST /personal/community/conversations/:id/mute                { muted } no notice for new messages there
+ *   GET  /personal/community/conversations/:id/devices             the device codes: mine, and the other person's
+ *   POST /personal/community/conversations/:id/devices/seen        { devices } "I have seen these new devices" (computer only)
+ *
+ * The read of the messages also answers, from the same request to the gateway: `rev` (the conversation's count of
+ * edits and deletions; the screen hands it back and is given what changed since in `changed`), `peerRead` (a direct
+ * message: how far the other person has read), `muted` and `editMs` (how long a message may be changed).
+ *
+ * Device codes (what the sealing did not give before: section 16, "What the sealing does not give"). The list of a
+ * person's devices comes from the gateway, so somebody who controls the gateway could add a device and be handed the
+ * key. Every device therefore has a short code made from its identity key (deviceCode below), which two people can
+ * compare by other means. This computer remembers, per other account, the devices it has sealed a conversation key
+ * for and the ones the person has confirmed (<workspace>/community-devices.json, forgotten on leaving the community),
+ * and the conversation says when the other person has a device that was not there at the last confirmation.
+ * This is information, NOT a gate: a new device is handed the key as before (keyFromGateway). Holding the key back
+ * until a person confirms would lock every new phone out of its owner's conversations, and the person on the other
+ * side cannot know whether a device is real without asking anyway.
  */
+import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { HttpError } from '../contracts.ts'
 import type { Ctx, Router } from '../contracts.ts'
 import type { CoreServices } from '../services.ts'
 import type { GatewayDevice } from '../cloud/index.ts'
-import { GatewayError, type ConversationKeys, type SealedMessage } from '../cloud/gateway-client.ts'
+import { GatewayError, type ConversationKeys, type MemberDevice, type SealedMessage } from '../cloud/gateway-client.ts'
 import { deviceIdOf } from '../cloud/gateway-sign.ts'
 import { personalFor } from '../personal/edition.ts'
 import { asDevice, asOurs, communityAccount, readWithTicket } from './index.ts'
@@ -38,7 +57,9 @@ export const KEYS_FILE_NAME = 'community-keys.json'
 export const MESSAGE_MAX = 4000
 /** an open conversation asks once a second; asked faster than this, the answer is "wait" and the gateway is not asked */
 export const MIN_READ_GAP_MS = 700
+export const DEVICES_FILE_NAME = 'community-devices.json'
 const ID_RE = /^cnv_[0-9a-f]{24}$/
+const DEVICE_RE = /^dev_[0-9a-f]{24}$/
 const LOCKED = 'This conversation is locked on this computer. It opens when another person in it, or another device of yours, is online with PA Studio.'
 /** the key of an earlier epoch that the gateway did not have for this computer cannot come later (only the current one is handed on): not asked again for this long */
 const MISSING_RETRY_MS = 600_000
@@ -48,8 +69,8 @@ export interface TaskContent { title: string; details: string; due: string | nul
 export interface AssetContent { name: string; kind: string; description: string; contains: string[]; bytes: number; /** the package's key: never given to a screen */ key: string }
 export interface Content { t: string; task?: TaskContent; asset?: AssetContent }
 export interface PlainTask extends TaskContent { assignee: string; status: string }
-export type PlainAsset = Omit<AssetContent, 'key'> & { package: string }
-export interface PlainMessage { kind?: 'text' | 'task' | 'asset'; task?: PlainTask; asset?: PlainAsset; seq: number; mine: boolean; /** the account that wrote it (a channel shows the name) */ sender: string; text: string | null; at: string; deleted: boolean; unreadable?: true }
+export type PlainAsset = Omit<AssetContent, 'key'> & { package: string; term?: 'member' }
+export interface PlainMessage { kind?: 'text' | 'task' | 'asset'; task?: PlainTask; asset?: PlainAsset; seq: number; mine: boolean; /** the account that wrote it (a channel shows the name) */ sender: string; text: string | null; at: string; deleted: boolean; unreadable?: true; /** changed by its writer after sending: when */ edited?: string }
 
 interface KeysFile {
   v: 1
@@ -59,7 +80,9 @@ interface KeysFile {
   keys: Record<string, { epoch: number; sealed: string; /** the keys of earlier epochs (a channel gets a new key when a member leaves), by epoch */ old?: Record<string, string> }>
 }
 interface Held { epoch: number; key: Buffer }
-interface State { file: KeysFile; dir: string; open: Map<string, Held>; opened: Map<string, Buffer>; missing: Map<string, number>; lastRead: Map<string, number> }
+/** per other account: the devices this computer sealed a conversation key for, and the ones the person has confirmed */
+interface DevicesFile { v: 1; accounts: Record<string, { sealed: string[]; confirmed: string[] }> }
+interface State { file: KeysFile; devices: DevicesFile | null; dir: string; open: Map<string, Held>; opened: Map<string, Buffer>; missing: Map<string, number>; lastRead: Map<string, number> }
 const states = new WeakMap<object, State>()
 
 function readFile(dir: string): KeysFile {
@@ -81,7 +104,7 @@ function stateOf(services: CoreServices): State {
   let s = states.get(services)
   if (!s) {
     const dir = services.config.workspaceDir
-    s = { file: readFile(dir), dir, open: new Map(), opened: new Map(), missing: new Map(), lastRead: new Map() }
+    s = { file: readFile(dir), devices: null, dir, open: new Map(), opened: new Map(), missing: new Map(), lastRead: new Map() }
     states.set(services, s)
   }
   return s
@@ -102,6 +125,73 @@ export function forgetConversationKeys(services: CoreServices): void {
   s.missing.clear()
   s.lastRead.clear()
   try { fs.rmSync(path.join(s.dir, KEYS_FILE_NAME), { force: true }) } catch { /* nothing to remove */ }
+  s.devices = { v: 1, accounts: {} }
+  try { fs.rmSync(path.join(s.dir, DEVICES_FILE_NAME), { force: true }) } catch { /* nothing to remove */ }
+}
+
+/* ------------------------------------------------------------------ device codes */
+
+/**
+ * A device's code: SHA-256 over the text "pf-device-code-v1", a line break, and the 32 bytes of the device's identity
+ * public key (Ed25519). Of the result the first 20 bytes are taken in 4 parts of 5 bytes; each part, read as one
+ * number, is written as its last 5 decimal digits: "04821 77310 59264 00917". The same key always gives the same
+ * code, on every device that works it out, and another key gives another code (about 66 bits).
+ */
+export function deviceCode(publicKey: string): string {
+  const h = createHash('sha256').update('pf-device-code-v1\n').update(Buffer.from(publicKey, 'base64url')).digest()
+  return [0, 5, 10, 15].map((at) => String(h.readUIntBE(at, 5) % 100000).padStart(5, '0')).join(' ')
+}
+
+const idList = (v: unknown): string[] => (Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === 'string' && DEVICE_RE.test(x)))] : [])
+function devicesFile(s: State): DevicesFile {
+  if (s.devices) return s.devices
+  const f: DevicesFile = { v: 1, accounts: {} }
+  try {
+    const o = JSON.parse(fs.readFileSync(path.join(s.dir, DEVICES_FILE_NAME), 'utf8')) as Partial<DevicesFile>
+    if (o && o.v === 1 && o.accounts && typeof o.accounts === 'object') {
+      for (const [account, a] of Object.entries(o.accounts)) if (/^[A-Za-z0-9_]{1,40}$/.test(account) && a) f.accounts[account] = { sealed: idList(a.sealed), confirmed: idList(a.confirmed) }
+    }
+  } catch { /* none yet */ }
+  s.devices = f
+  return f
+}
+function saveDevices(s: State): void {
+  const file = path.join(s.dir, DEVICES_FILE_NAME)
+  const tmp = `${file}.${process.pid}.tmp`
+  fs.writeFileSync(tmp, JSON.stringify(devicesFile(s), null, 2) + '\n', { mode: 0o600 })
+  fs.renameSync(tmp, file)
+}
+/** a device that can hold the conversation key: its id is the one of its identity key, and it has the key or an encryption key it signed itself */
+const usable = (x: MemberDevice): boolean => deviceIdOf(x.publicKey) === x.id && (x.hasKey || (!!x.boxKey && !!x.boxSignature && boxKeyIsOf({ id: x.id, publicKey: x.publicKey }, x.boxKey, x.boxSignature)))
+/**
+ * Remembers the devices of the other accounts. An account seen for the first time starts with the devices it has
+ * now as the known ones (there is nothing earlier to compare with); from then on a device counts as new until the
+ * person says "Seen". `sealedFor`: the devices this computer has just sealed a conversation key for.
+ */
+function rememberDevices(s: State, devices: MemberDevice[], myAccount: string, sealedFor: string[] = []): DevicesFile {
+  const f = devicesFile(s)
+  let changed = false
+  for (const x of devices) {
+    if (x.account === myAccount || !usable(x)) continue
+    if (!f.accounts[x.account]) {
+      f.accounts[x.account] = { sealed: [], confirmed: devices.filter((y) => y.account === x.account && usable(y)).map((y) => y.id) }
+      changed = true
+    }
+    const a = f.accounts[x.account]!
+    if (sealedFor.includes(x.id) && !a.sealed.includes(x.id)) { a.sealed.push(x.id); changed = true }
+  }
+  if (changed) try { saveDevices(s) } catch { /* remembered until the server stops; written with the next change */ }
+  return f
+}
+export interface DeviceLine { id: string; code: string; /** mine: this computer */ here?: boolean; /** theirs: not there when the person last confirmed */ isNew?: boolean }
+/** the codes of a conversation's devices: mine, and (a direct message) the other person's with which are new. A channel only lists mine and never warns. */
+function deviceView(s: State, st: ConversationKeys, myAccount: string, myDevice: string): { kind: string; mine: DeviceLine[]; theirs: DeviceLine[] } {
+  const line = (x: MemberDevice): DeviceLine => ({ id: x.id, code: deviceCode(x.publicKey) })
+  const mine = st.devices.filter((x) => x.account === myAccount && usable(x)).map((x) => ({ ...line(x), here: x.id === myDevice }))
+  if (st.conversation.kind !== 'dm') return { kind: st.conversation.kind, mine, theirs: [] }
+  const f = rememberDevices(s, st.devices, myAccount)
+  const theirs = st.devices.filter((x) => x.account !== myAccount && usable(x)).map((x) => ({ ...line(x), isNew: !f.accounts[x.account]?.confirmed.includes(x.id) }))
+  return { kind: 'dm', mine, theirs }
 }
 
 /* ------------------------------------------------------------------ keys */
@@ -144,6 +234,9 @@ async function keyFromGateway(services: CoreServices, s: State, d: GatewayDevice
   // only devices that signed their box key themselves get a copy
   const trusted = st.devices.filter((x) => x.boxKey && x.boxSignature && boxKeyIsOf({ id: x.id, publicKey: x.publicKey }, x.boxKey, x.boxSignature))
   const sealFor = (key: Buffer, epoch: number, list: typeof trusted) => Object.fromEntries(list.map((x) => [x.id, sealKey(key, x.boxKey!, { conversation: id, epoch, device: x.id })]))
+  // which devices of other people this computer sealed the key for is remembered (device codes). It is not a gate:
+  // a new device of a member gets the key at once, and the person is told about it in the conversation.
+  const sealedFor = (list: typeof trusted) => { const a = communityAccount(services); if (a) rememberDevices(s, st.devices, a.id, list.map((x) => x.id)) }
 
   // A key is made here: for a conversation that has none; for a channel a member left (the gateway takes nothing
   // until there is a new one); and for a channel this computer joined later, which starts a key of its own instead
@@ -154,6 +247,7 @@ async function keyFromGateway(services: CoreServices, s: State, d: GatewayDevice
     const next = st.conversation.epoch + 1
     try {
       await d.client.pfPutConversationKeys(id, next, sealFor(key, next, trusted), true)
+      sealedFor(trusted)
       return { epoch: next, key }
     } catch (e) {
       // another device made it at the same moment: theirs is the key
@@ -171,7 +265,7 @@ async function keyFromGateway(services: CoreServices, s: State, d: GatewayDevice
     throw e
   }
   const without = trusted.filter((x) => !x.hasKey && x.id !== me)
-  if (without.length) await d.client.pfPutConversationKeys(id, epoch, sealFor(key, epoch, without), false).catch(() => { /* the next opening tries again */ })
+  if (without.length) await d.client.pfPutConversationKeys(id, epoch, sealFor(key, epoch, without), false).then(() => sealedFor(without), () => { /* the next opening tries again */ })
   return { epoch, key }
 }
 
@@ -262,7 +356,7 @@ export async function prepareKeys(services: CoreServices, d: GatewayDevice, ids:
 
 /** `locked`: the epochs whose key was not to be had in this request, so a page of locked messages asks the gateway once */
 export async function plain(services: CoreServices, d: GatewayDevice, id: string, me: string, m: SealedMessage, locked = new Set<number>()): Promise<PlainMessage> {
-  const base = { seq: m.seq, mine: m.sender === me, sender: m.sender, at: m.at, deleted: m.deleted }
+  const base = { seq: m.seq, mine: m.sender === me, sender: m.sender, at: m.at, deleted: m.deleted, ...(m.edited && !m.deleted ? { edited: m.edited } : {}) }
   if (m.deleted) return { ...base, text: null }
   if (locked.has(m.epoch)) return { ...base, text: null, unreadable: true }
   try {
@@ -273,7 +367,7 @@ export async function plain(services: CoreServices, d: GatewayDevice, id: string
     if (m.kind === 'task' && m.task && c?.task) return { ...base, text, kind: 'task', task: { title: String(c.task.title ?? ''), details: String(c.task.details ?? ''), due: typeof c.task.due === 'string' ? c.task.due : null, assignee: m.task.assignee, status: m.task.status } }
     if (m.kind === 'asset' && m.package && c?.asset) {
       const a = c.asset
-      return { ...base, text, kind: 'asset', asset: { name: String(a.name ?? ''), kind: String(a.kind ?? ''), description: String(a.description ?? ''), contains: Array.isArray(a.contains) ? a.contains.map(String).slice(0, 20) : [], bytes: Number(a.bytes) || 0, package: m.package } }
+      return { ...base, text, kind: 'asset', asset: { name: String(a.name ?? ''), kind: String(a.kind ?? ''), description: String(a.description ?? ''), contains: Array.isArray(a.contains) ? a.contains.map(String).slice(0, 20) : [], bytes: Number(a.bytes) || 0, package: m.package, ...((a as { term?: unknown }).term === 'member' ? { term: 'member' as const } : {}) } }
     }
     return { ...base, text }
   } catch (e) {
@@ -326,7 +420,7 @@ export function conversationRoutes(router: Router, services: CoreServices): void
     const out = []
     for (const c of list) {
       const last = c.last ? await plain(services, d, c.id, account, c.last) : null
-      out.push({ id: c.id, with: c.with, open: c.open, unread: c.unread, lastSeq: c.lastSeq, readSeq: c.readSeq, lastAt: c.lastAt, last })
+      out.push({ id: c.id, with: c.with, open: c.open, unread: c.unread, lastSeq: c.lastSeq, readSeq: c.readSeq, lastAt: c.lastAt, last, muted: c.muted === true })
     }
     return { conversations: out }
   })), opts)
@@ -340,7 +434,7 @@ export function conversationRoutes(router: Router, services: CoreServices): void
       // opening asks the gateway for the key (it is made when there is none), so the first message does not wait for
       // it, and a member device that came later is handed the key now; a locked conversation is said as it is
       const locked = await keyOf(services, d, c.id, { fresh: true }).then(() => false, (e) => { if (e instanceof HttpError && e.status === 409) return true; throw e })
-      return { conversation: { id: c.id, with: c.with, open: c.open, lastSeq: c.lastSeq, readSeq: c.readSeq, locked } }
+      return { conversation: { id: c.id, with: c.with, open: c.open, lastSeq: c.lastSeq, readSeq: c.readSeq, locked, muted: c.muted === true } }
     })
   }), opts)
 
@@ -349,6 +443,8 @@ export function conversationRoutes(router: Router, services: CoreServices): void
     const num = (v: string | null) => (v !== null && /^[0-9]{1,15}$/.test(v) ? Number(v) : null)
     const before = num(ctx.query.get('before'))
     const after = num(ctx.query.get('after')) ?? 0
+    // the count of edits and deletions the screen knows: what changed since comes with the answer
+    const rev = num(ctx.query.get('rev')) ?? undefined
     const s = stateOf(services)
     if (before === null) {
       // the repeated read: at most about once a second per conversation
@@ -357,11 +453,15 @@ export function conversationRoutes(router: Router, services: CoreServices): void
       s.lastRead.set(id, now)
     }
     return readWithTicket(services, async (ticket, d) => {
-      const page = await d.client.pfMessages(ticket, id, before !== null ? { before } : { after })
+      const page = await d.client.pfMessages(ticket, id, before !== null ? { before } : { after, rev })
       const messages: PlainMessage[] = []
       const locked = new Set<number>()
       for (const m of page.messages) messages.push(await plain(services, d, id, account, m, locked))
-      return { messages, more: page.more }
+      if (typeof page.rev !== 'number') return { messages, more: page.more }
+      const changed: PlainMessage[] = []
+      for (const m of page.changed ?? []) changed.push(await plain(services, d, id, account, m, locked))
+      // from the same answer of the gateway: nothing more is asked and nothing is written for these
+      return { messages, more: page.more, rev: page.rev, changed, peerRead: page.peerRead ?? null, muted: page.muted === true, editMs: page.editMs ?? 0 }
     })
   }), opts)
 
@@ -388,5 +488,65 @@ export function conversationRoutes(router: Router, services: CoreServices): void
     if (!/^[0-9]{1,15}$/.test(ctx.params.seq ?? '')) throw new HttpError(404, 'not-found', 'There is no such message.')
     await asDevice(services, (d) => d.client.pfDeleteMessage(id, Number(ctx.params.seq)))
     return { deleted: Number(ctx.params.seq) }
+  }), opts)
+
+  // Changing my own plain message. The gateway decides whether it still may be changed (its writer, plain, not
+  // deleted, in time). The new text is sealed under the message's own id with the conversation's current key, so
+  // the seal still says which conversation, whose and which message, and every member of today can open it.
+  router.add('POST', '/personal/community/conversations/:id/messages/:seq/edit', guarded(async (ctx, account) => {
+    const id = idOf(ctx)
+    if (!/^[0-9]{1,15}$/.test(ctx.params.seq ?? '')) throw new HttpError(404, 'not-found', 'There is no such message.')
+    const seq = Number(ctx.params.seq)
+    const raw = (ctx.body as { text?: unknown } | null)?.text
+    const text = typeof raw === 'string' ? raw.replace(/\r\n/g, '\n').trim() : ''
+    if (!text) throw new HttpError(400, 'invalid', 'Write something first.', 'text')
+    if (text.length > MESSAGE_MAX) throw new HttpError(400, 'invalid', `A message is at most ${MESSAGE_MAX} characters.`, 'text')
+    const m = await readWithTicket(services, async (ticket, dev) => (await dev.client.pfMessages(ticket, id, { after: seq - 1 })).messages.find((x) => x.seq === seq))
+    if (!m || m.deleted || m.sender !== account) throw new HttpError(404, 'not-found', 'There is no such message of yours.')
+    if ((m.kind ?? 'text') !== 'text') throw new HttpError(409, 'conflict', 'Only a plain message can be changed.')
+    const put = async (d: GatewayDevice, fresh: boolean) => {
+      const k = await keyOf(services, d, id, { fresh })
+      return d.client.pfDo<{ seq: number; edited: string; rev: number }>('POST', `/v1/pf/conversations/${id}/messages/${seq}/edit`, { epoch: k.epoch, body: sealMessage(k.key, { conversation: id, sender: account, epoch: k.epoch, clientId: m.clientId }, { t: text }) })
+    }
+    try {
+      const r = await asDevice(services, (d) => put(d, false).catch((e) => { if (e instanceof GatewayError && e.code === 'epoch_old') return put(d, true); throw e }))
+      return { seq, text, edited: r.edited }
+    } catch (e) {
+      if (e instanceof GatewayError && (e.code === 'not_editable' || e.code === 'edit_closed')) throw new HttpError(409, 'conflict', e.message)
+      throw e
+    }
+  }), opts)
+
+  router.add('POST', '/personal/community/conversations/:id/mute', guarded(async (ctx) => {
+    const id = idOf(ctx)
+    const muted = (ctx.body as { muted?: unknown } | null)?.muted
+    if (typeof muted !== 'boolean') throw new HttpError(400, 'invalid', 'muted is true or false.', 'muted')
+    return asDevice(services, (d) => d.client.pfDo<{ muted: boolean }>('POST', `/v1/pf/conversations/${id}/mute`, { muted }))
+  }), opts)
+
+  // the device codes of a conversation, for two people to compare (see the note at the top: information, not a gate)
+  router.add('GET', '/personal/community/conversations/:id/devices', guarded(async (ctx, account) => {
+    const id = idOf(ctx)
+    return asDevice(services, async (d) => deviceView(stateOf(services), await d.client.pfConversationKeys(id), account, deviceIdOf(d.key.publicKey)))
+  }), opts)
+
+  // "Seen": the new devices the screen showed are known from now on. On the computer only (phone.ts).
+  router.add('POST', '/personal/community/conversations/:id/devices/seen', guarded(async (ctx, account) => {
+    const id = idOf(ctx)
+    const named = idList((ctx.body as { devices?: unknown } | null)?.devices)
+    return asDevice(services, async (d) => {
+      const s = stateOf(services)
+      const st = await d.client.pfConversationKeys(id)
+      if (st.conversation.kind === 'dm') {
+        const f = rememberDevices(s, st.devices, account)
+        // only devices the gateway lists for the other person now, and only the ones the person was shown
+        for (const x of st.devices) {
+          const a = f.accounts[x.account]
+          if (x.account !== account && a && usable(x) && named.includes(x.id) && !a.confirmed.includes(x.id)) a.confirmed.push(x.id)
+        }
+        saveDevices(s)
+      }
+      return deviceView(s, st, account, deviceIdOf(d.key.publicKey))
+    })
   }), opts)
 }

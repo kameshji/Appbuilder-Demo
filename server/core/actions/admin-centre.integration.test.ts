@@ -155,6 +155,8 @@ describe.skipIf(!PG_URL || !havePhp)('Admin Centre package (PostgreSQL, PHP lice
     sql(`INSERT INTO lic_reservations (id, edition, email, name, note, created_at, token_hash, confirmed_at, place) VALUES ('res_1', 'hero', 'r@example.com', 'Ravi', 'founding', ${now}, 'x', ${now}, 1)`)
     // a community report waiting in the moderation queue (a reported message: the text is what the reporter's computer opened)
     sql(`INSERT INTO pf_reports (id, at, reporter, kind, ref, target, reason, evidence, state, resolution, resolved_at) VALUES ('rep1', ${now}, '', 'message', 'cnv_x:1', '', 'A threat', 'Pay me or else', 'new', '', 0)`)
+    // and an appeal by the person concerned (its text is kept where a report keeps its evidence)
+    sql(`INSERT INTO pf_reports (id, at, reporter, kind, ref, target, reason, evidence, state, resolution, resolved_at, appeal) VALUES ('app1', ${now + 1000}, '', 'post', 'pst_x', '', 'Appeal', 'It breaks no rule', 'new', '', 0, 1)`)
     sql(`INSERT INTO lic_messages (id, kind, email, topic, message, meta, created_at) VALUES ('m1', 'contact', 'm@example.com', 'help', 'Hello there', NULL, ${now})`)
     const d = await runFlow(FLOW_REFRESH_NOW)
     expect(d.response).toMatchObject({ Ok: true })
@@ -172,7 +174,13 @@ describe.skipIf(!PG_URL || !havePhp)('Admin Centre package (PostgreSQL, PHP lice
     expect(Math.abs(new Date(res[0].ConfirmedAt).getTime() - now)).toBeLessThan(60_001)
     expect((await rows('Orders')).map((r: any) => [r.OrderId, Number(r.Amount), r.Currency]).sort()).toEqual([['o1', 29.99, 'USD'], ['o2', 29.99, 'USD']])
     expect(await rows('Messages')).toEqual([expect.objectContaining({ MessageId: 'm1', Message: 'Hello there', Email: 'm@example.com' })])
-    expect(await rows('Reports')).toEqual([expect.objectContaining({ ReportId: 'rep1', Kind: 'message', Reason: 'A threat', Content: 'Pay me or else', Reports: 1, Hidden: 'No' })])
+    const reports = await rows('Reports')
+    expect(reports).toHaveLength(2)
+    expect(reports).toEqual(expect.arrayContaining([
+      expect.objectContaining({ ReportId: 'rep1', Kind: 'message', Reason: 'A threat', Content: 'Pay me or else', Reports: 1, Hidden: 'No', Appeal: 'No' }),
+      // an appeal: the reason is what the person wrote
+      expect.objectContaining({ ReportId: 'app1', Kind: 'post', Reason: 'It breaks no rule', Content: '(deleted)', Hidden: 'No', Appeal: 'Yes' }),
+    ]))
     // a second refresh replaces the rows (no duplicates)
     await runFlow(FLOW_REFRESH_NOW)
     expect(await rows('Orders')).toHaveLength(2)
@@ -232,8 +240,11 @@ describe.skipIf(!PG_URL || !havePhp)('Admin Centre package (PostgreSQL, PHP lice
 
   it('Reports: a decision made in the Admin Centre reaches the licence server and empties the queue', async () => {
     expect(await command({ Command: 'mod-resolve', ReportId: 'rep1', Action: 'dismiss' })).toMatchObject({ Ok: true, Message: 'Done: dismiss.' })
+    // the appeal still waits; answering it empties the queue
+    expect(await rows('Reports')).toEqual([expect.objectContaining({ ReportId: 'app1', Appeal: 'Yes' })])
+    expect(await command({ Command: 'mod-resolve', ReportId: 'app1', Action: 'dismiss' })).toMatchObject({ Ok: true, Message: 'Done: dismiss.' })
     expect(await rows('Reports')).toEqual([])
-    expect((await signed({ cmd: 'mod-queue', state: 'done' })).reports).toMatchObject([{ id: 'rep1', state: 'done', resolution: 'dismiss' }])
+    expect((await signed({ cmd: 'mod-queue', state: 'done' })).reports).toMatchObject([{ id: 'app1', appeal: true, state: 'done', resolution: 'dismiss' }, { id: 'rep1', appeal: false, state: 'done', resolution: 'dismiss' }])
     expect((await rows('AuditLog')).map((x: any) => x.Command)).toContain('mod-dismiss')
     expect(await command({ Command: 'mod-resolve', ReportId: 'nothing', Action: 'hide' })).toMatchObject({ Ok: false })
   })

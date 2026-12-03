@@ -12,7 +12,10 @@
  * What the gateway keeps: who is in a conversation, the order, the times, the sizes, and sealed bytes.
  * What this does NOT give: the list of a person's devices comes from the gateway. Somebody who controls the gateway
  * itself could add a device of their own and be handed the key. Sealing protects what is stored; it is not a
- * protection against us. (Closing that needs people to compare device codes; not built.)
+ * protection against us. What people have against it: every device has a short code made from its identity key
+ * (public_key, given with the devices of a conversation), and two people can compare the codes. The computer works
+ * the codes out, remembers the devices it has seen and says when a new one appears (server/core/community/
+ * conversations.ts: deviceCode). The gateway neither makes nor checks a code.
  *
  *   signed with the device key:
  *     POST /v1/pf/boxkey                              { key, signature } this device's encryption key
@@ -23,9 +26,21 @@
  *     POST /v1/pf/conversations/{id}/messages         { clientId, epoch, body } -> { seq, at, stored }
  *     POST /v1/pf/conversations/{id}/read             { upTo }
  *     POST /v1/pf/conversations/{id}/messages/{seq}/delete   my own message: its sealed text goes
+ *     POST /v1/pf/conversations/{id}/messages/{seq}/edit     { epoch, body } my own plain message, for a while after sending
+ *     POST /v1/pf/conversations/{id}/mute             { muted } no notice for new messages there, for this account
  *   with a ticket (reads only; this is what an open conversation asks once a second):
- *     GET  /v1/pf/conversations/{id}/messages?after=N   the messages after N, oldest first
+ *     GET  /v1/pf/conversations/{id}/messages?after=N[&rev=R]  the messages after N, oldest first
  *     GET  /v1/pf/conversations/{id}/messages?before=N  the page before N (history)
+ *
+ * Changing a message. Its writer may put new sealed content in the place of the old one: only a plain message that
+ * is not deleted, and only for message_edit_ms after it was sent. The message keeps its number and its own id, so the
+ * seal still says which conversation, whose, and which message (seal.ts); it is sealed with the conversation's
+ * current key and stored with that epoch. The time of the change is kept and shown ("edited").
+ * How an open conversation learns of it without a write per read: the conversation counts its changes (rev: edits
+ * and deletions) and a changed message carries the number it got. The repeated read answers the conversation's rev;
+ * a reader that says which rev it knows (rev=R) is also given the messages changed since, in `changed`.
+ * The same read answers, in a direct message, how far the other person has read (peerRead: the number the other's
+ * own "read" call stored), whether this account muted the conversation, and how long a message may be changed.
  *
  * Exactly once: the sender gives each message an id of its own (clientId). Sent twice (the answer was lost), it is
  * stored once and answered with the number it already has.
@@ -73,6 +88,8 @@ function pc_message_view(array $r): array
 {
     $kind = $r['kind'] ?? 'text';
     $out = ['seq' => (int) $r['seq'], 'sender' => $r['sender'], 'clientId' => $r['client_id'], 'epoch' => (int) $r['epoch'], 'body' => $r['body'], 'at' => pf_iso((int) $r['at']), 'deleted' => (int) $r['deleted'] === 1, 'kind' => $kind];
+    // changed by its writer after it was sent: when
+    if ((int) ($r['edited_at'] ?? 0) > 0 && (int) $r['deleted'] !== 1) $out['edited'] = pf_iso((int) $r['edited_at']);
     // what the gateway knows about a task or an asset without reading it (share.php)
     if ($kind === 'task') $out['task'] = ['assignee' => $r['ref'], 'status' => $r['task_status'] ?? 'cancelled'];
     if ($kind === 'asset') $out['package'] = $r['ref'];
@@ -83,7 +100,7 @@ function pc_message_view(array $r): array
 function pc_mine(GwDb $db, string $me, string $convId, bool $forUpdate = false): array
 {
     $c = preg_match(PC_ID_RE, $convId) ? $db->one(
-        'SELECT c.conv_id, c.kind, c.pair, c.circle_id, c.epoch, c.rekey, c.last_seq, c.last_at, m.read_seq, m.joined_at FROM pf_conversations c JOIN pf_conv_members m ON m.conv_id = c.conv_id AND m.account_id = ? WHERE c.conv_id = ?' . ($forUpdate ? $db->forUpdate() : ''),
+        'SELECT c.conv_id, c.kind, c.pair, c.circle_id, c.epoch, c.rekey, c.last_seq, c.last_at, c.rev, m.read_seq, m.joined_at, m.muted FROM pf_conversations c JOIN pf_conv_members m ON m.conv_id = c.conv_id AND m.account_id = ? WHERE c.conv_id = ?' . ($forUpdate ? $db->forUpdate() : ''),
         [$me, $convId]
     ) : null;
     if (!$c) throw new GwError(404, 'not_found', 'There is no such conversation.');
@@ -113,7 +130,7 @@ function pc_view(GwDb $db, string $me, array $conv): array
     return [
         'id' => $conv['conv_id'], 'kind' => $conv['kind'], 'epoch' => (int) $conv['epoch'], 'lastSeq' => (int) $conv['last_seq'], 'readSeq' => (int) $conv['read_seq'],
         'with' => $other ? ['handle' => $other['handle'], 'name' => $other['name'], 'headline' => $other['headline']] : null,
-        'open' => pc_open_for($db, $me, $conv),
+        'open' => pc_open_for($db, $me, $conv), 'muted' => (int) ($conv['muted'] ?? 0) === 1,
         // a member left: nothing is taken until a member device has made the next key
         'rekey' => (int) $conv['rekey'] === 1,
     ];
@@ -156,14 +173,38 @@ function pc_ticket_route(GwDb $db, array $config, array $req, int $now, array &$
     $num = fn ($v) => is_string($v) && preg_match('/^[0-9]{1,15}$/', $v) ? (int) $v : null;
     $before = $num($q['before'] ?? null);
     $after = $num($q['after'] ?? null) ?? 0;
-    $base = 'SELECT g.seq, g.sender, g.client_id, g.epoch, g.body, g.at, g.deleted, g.kind, g.ref, t.status AS task_status FROM pf_messages g JOIN pf_conv_members m ON m.conv_id = g.conv_id AND m.account_id = ? LEFT JOIN pf_tasks t ON t.conv_id = g.conv_id AND t.seq = g.seq WHERE g.conv_id = ? AND g.at >= m.joined_at';
+    $base = 'SELECT g.seq, g.sender, g.client_id, g.epoch, g.body, g.at, g.deleted, g.kind, g.ref, g.edited_at, g.rev, t.status AS task_status FROM pf_messages g JOIN pf_conv_members m ON m.conv_id = g.conv_id AND m.account_id = ? LEFT JOIN pf_tasks t ON t.conv_id = g.conv_id AND t.seq = g.seq WHERE g.conv_id = ? AND g.at >= m.joined_at';
     $rows = $before !== null
         ? array_reverse($db->all($base . ' AND g.seq < ? ORDER BY g.seq DESC LIMIT 51', [$t['account'], $mm[1], $before]))
         : $db->all($base . ' AND g.seq > ? ORDER BY g.seq LIMIT 101', [$t['account'], $mm[1], $after]);
     $limit = $before !== null ? 50 : 100;
     $more = count($rows) > $limit;
     if ($more) $rows = $before !== null ? array_slice($rows, 1) : array_slice($rows, 0, $limit);
-    return [200, ['messages' => array_map('pc_message_view', $rows), 'more' => $more]];
+    $out = ['messages' => array_map('pc_message_view', $rows), 'more' => $more];
+    // about the conversation, for a member, in the same answer (one more read, never a write)
+    $mine = $db->one(
+        'SELECT c.kind, c.rev, m.muted, (SELECT MAX(o.read_seq) FROM pf_conv_members o WHERE o.conv_id = c.conv_id AND o.account_id <> m.account_id) AS peer_read'
+        . ' FROM pf_conversations c JOIN pf_conv_members m ON m.conv_id = c.conv_id AND m.account_id = ? WHERE c.conv_id = ?',
+        [$t['account'], $mm[1]]
+    );
+    if (!$mine) return [200, $out];
+    $rev = (int) $mine['rev'];
+    $known = $num($q['rev'] ?? null);
+    $changed = [];
+    if ($known !== null && $known < $rev) {
+        // what was edited or deleted since the reader's rev; a long list is given in parts, the oldest changes first
+        $changed = $db->all($base . ' AND g.rev > ? ORDER BY g.rev LIMIT 101', [$t['account'], $mm[1], $known]);
+        if (count($changed) > 100) {
+            $changed = array_slice($changed, 0, 100);
+            $rev = (int) $changed[99]['rev'];
+        }
+    }
+    return [200, $out + [
+        'rev' => $rev, 'changed' => array_map('pc_message_view', $changed),
+        // how far the other person has read: only between two people
+        'peerRead' => $mine['kind'] === 'dm' ? (int) ($mine['peer_read'] ?? 0) : null,
+        'muted' => (int) $mine['muted'] === 1, 'editMs' => (int) $config['message_edit_ms'],
+    ]];
 }
 
 /* ------------------------------------------------------------------ signed calls */
@@ -199,7 +240,7 @@ function pc_route(GwDb $db, array $config, array $req, int $now, array $device, 
     if ($path === '/v1/pf/conversations' && $m === 'GET') {
         $rows = $db->all(
             'SELECT c.conv_id, c.kind, c.epoch, c.last_seq, c.last_at, m.read_seq, o.account_id AS other_id, o.handle, o.name, o.headline,'
-            . ' g.seq, g.sender, g.client_id, g.epoch AS msg_epoch, g.body, g.at, g.deleted, g.kind AS msg_kind, g.ref,'
+            . ' g.seq, g.sender, g.client_id, g.epoch AS msg_epoch, g.body, g.at, g.deleted, g.kind AS msg_kind, g.ref, g.edited_at, m.muted,'
             // still connected: new messages are taken (the same rule as pc_open_for, for the whole list in one read)
             . ' CASE WHEN EXISTS (SELECT 1 FROM pf_connections x WHERE x.state = ? AND ((x.a = m.account_id AND x.b = o.account_id) OR (x.a = o.account_id AND x.b = m.account_id))) THEN 1 ELSE 0 END AS still_open'
             . ' FROM pf_conv_members m JOIN pf_conversations c ON c.conv_id = m.conv_id'
@@ -213,8 +254,8 @@ function pc_route(GwDb $db, array $config, array $req, int $now, array $device, 
         return [200, ['conversations' => array_map(fn (array $r) => [
             'id' => $r['conv_id'], 'kind' => $r['kind'], 'epoch' => (int) $r['epoch'], 'lastSeq' => (int) $r['last_seq'], 'readSeq' => (int) $r['read_seq'],
             'unread' => max(0, (int) $r['last_seq'] - (int) $r['read_seq']), 'lastAt' => pf_iso((int) $r['last_at']),
-            'with' => ['handle' => $r['handle'], 'name' => $r['name'], 'headline' => $r['headline']], 'open' => (int) $r['still_open'] === 1,
-            'last' => $r['seq'] === null ? null : pc_message_view(['seq' => $r['seq'], 'sender' => $r['sender'], 'client_id' => $r['client_id'], 'epoch' => $r['msg_epoch'], 'body' => $r['body'], 'at' => $r['at'], 'deleted' => $r['deleted'], 'kind' => $r['msg_kind'], 'ref' => $r['ref'], 'task_status' => 'open']),
+            'with' => ['handle' => $r['handle'], 'name' => $r['name'], 'headline' => $r['headline']], 'open' => (int) $r['still_open'] === 1, 'muted' => (int) $r['muted'] === 1,
+            'last' => $r['seq'] === null ? null : pc_message_view(['seq' => $r['seq'], 'sender' => $r['sender'], 'client_id' => $r['client_id'], 'epoch' => $r['msg_epoch'], 'body' => $r['body'], 'at' => $r['at'], 'deleted' => $r['deleted'], 'kind' => $r['msg_kind'], 'ref' => $r['ref'], 'edited_at' => $r['edited_at'], 'task_status' => 'open']),
         ], $rows)]];
     }
 
@@ -307,8 +348,9 @@ function pc_route(GwDb $db, array $config, array $req, int $now, array $device, 
             $told = px_after_message($db, $me, $conv, $seq, $kind, $ref, $now);
             $db->run('UPDATE pf_conversations SET last_seq = ?, last_at = ? WHERE conv_id = ?', [$seq, $now, $conv['conv_id']]);
             $db->run('UPDATE pf_conv_members SET read_seq = ? WHERE conv_id = ? AND account_id = ?', [$seq, $conv['conv_id'], $me]);
-            // the others are told once per stretch of unread messages
-            foreach ($db->all('SELECT account_id FROM pf_conv_members WHERE conv_id = ? AND account_id <> ? AND notified = 0', [$conv['conv_id'], $me]) as $o) {
+            // the others are told once per stretch of unread messages; whoever muted the conversation is not told
+            // (the unread number still counts: it is last_seq against read_seq)
+            foreach ($db->all('SELECT account_id FROM pf_conv_members WHERE conv_id = ? AND account_id <> ? AND notified = 0 AND muted = 0', [$conv['conv_id'], $me]) as $o) {
                 if (in_array($o['account_id'], $told, true)) continue;
                 pf_event($db, $o['account_id'], $kind === 'asset' ? 'asset' : 'message', $conv['conv_id'], $now);
                 $db->run('UPDATE pf_conv_members SET notified = 1 WHERE conv_id = ? AND account_id = ?', [$conv['conv_id'], $o['account_id']]);
@@ -331,11 +373,52 @@ function pc_route(GwDb $db, array $config, array $req, int $now, array $device, 
     }
 
     if ($m === 'POST' && preg_match('#^/messages/([0-9]{1,15})/delete$#', $rest, $sm)) {
-        $conv = pc_mine($db, $me, $mm[1]);
-        $n = $db->run('UPDATE pf_messages SET body = ?, deleted = 1 WHERE conv_id = ? AND seq = ? AND sender = ?', ['', $conv['conv_id'], (int) $sm[1], $me])->rowCount();
-        if (!$n) throw new GwError(404, 'not_found', 'There is no such message of yours.');
-        px_message_deleted($db, $conv['conv_id'], (int) $sm[1]);
+        $db->transaction(function () use ($db, $me, $mm, $sm) {
+            $conv = pc_mine($db, $me, $mm[1], true);
+            // a change of the conversation: whoever has it open learns of it with the next read
+            $rev = (int) $conv['rev'] + 1;
+            $n = $db->run('UPDATE pf_messages SET body = ?, deleted = 1, rev = ? WHERE conv_id = ? AND seq = ? AND sender = ?', ['', $rev, $conv['conv_id'], (int) $sm[1], $me])->rowCount();
+            if (!$n) throw new GwError(404, 'not_found', 'There is no such message of yours.');
+            $db->run('UPDATE pf_conversations SET rev = ? WHERE conv_id = ?', [$rev, $conv['conv_id']]);
+            px_message_deleted($db, $conv['conv_id'], (int) $sm[1]);
+        });
         return [200, ['deleted' => (int) $sm[1]]];
+    }
+
+    if ($m === 'POST' && preg_match('#^/messages/([0-9]{1,15})/edit$#', $rest, $sm)) {
+        $body = gw_json_body($req);
+        $epoch = $body['epoch'] ?? null;
+        $sealed = $body['body'] ?? null;
+        if (!is_int($epoch) || !pc_b64u($sealed, 40, PC_BODY_MAX)) throw new GwError(400, 'bad_request', 'A changed message needs its epoch and its sealed text.');
+        if (gw_over_limit($db, 'pm:' . $me, (int) $config['rate_message'], $now)) throw new GwError(429, 'rate_limited', 'Too many messages. Try again in a minute.');
+        $out = $db->transaction(function () use ($db, $config, $me, $mm, $sm, $epoch, $sealed, $now) {
+            $conv = pc_mine($db, $me, $mm[1], true);
+            $seq = (int) $sm[1];
+            $g = $db->one('SELECT kind, deleted, at FROM pf_messages WHERE conv_id = ? AND seq = ? AND sender = ?', [$conv['conv_id'], $seq, $me]);
+            if (!$g || (int) $g['deleted'] === 1) throw new GwError(404, 'not_found', 'There is no such message of yours.');
+            // a task or a shared asset is more than its text (share.php): it is not changed here
+            if ($g['kind'] !== 'text') throw new GwError(409, 'not_editable', 'Only a plain message can be changed.');
+            $window = (int) $config['message_edit_ms'];
+            if ($now - (int) $g['at'] > $window) throw new GwError(409, 'edit_closed', 'A message can be changed for ' . max(1, intdiv($window, 60000)) . ' minutes after it was sent.');
+            if (!pc_open_for($db, $me, $conv)) throw new GwError(403, 'not_connected', $conv['kind'] === 'channel' ? 'You cannot write in this channel.' : 'You can write to people you are connected with.');
+            // sealed with the key the conversation has now, so every member of today can open it
+            if ($epoch !== (int) $conv['epoch'] || $epoch < 1 || (int) $conv['rekey'] === 1) throw new GwError(409, 'epoch_old', 'This conversation has a newer key.');
+            $rev = (int) $conv['rev'] + 1;
+            // the same number and the same id of its own: only the sealed content, its epoch and the marks change
+            $db->run('UPDATE pf_messages SET body = ?, epoch = ?, edited_at = ?, rev = ? WHERE conv_id = ? AND seq = ?', [$sealed, $epoch, $now, $rev, $conv['conv_id'], $seq]);
+            $db->run('UPDATE pf_conversations SET rev = ? WHERE conv_id = ?', [$rev, $conv['conv_id']]);
+            return ['seq' => $seq, 'edited' => pf_iso($now), 'rev' => $rev];
+        });
+        return [200, $out];
+    }
+
+    if ($rest === '/mute' && $m === 'POST') {
+        $muted = gw_json_body($req)['muted'] ?? null;
+        if (!is_bool($muted)) throw new GwError(400, 'bad_request', 'muted is true or false.');
+        $conv = pc_mine($db, $me, $mm[1]);
+        // per account (every device of the person), a direct message or a channel; a phone may do it too
+        $db->run('UPDATE pf_conv_members SET muted = ? WHERE conv_id = ? AND account_id = ?', [$muted ? 1 : 0, $conv['conv_id'], $me]);
+        return [200, ['muted' => $muted]];
     }
 
     return null;

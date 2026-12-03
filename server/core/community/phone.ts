@@ -6,7 +6,7 @@
  *
  * A phone MAY: see the account and the notices; find people, see a profile, ask to connect, accept or ignore, block;
  * read and write messages (direct and in channels), mark them read, delete its own; give a task and say how a task
- * stands; see its Circles, accept or decline an invitation, leave a Circle; read the feed, post, like, comment, delete
+ * stands; see its Circles, accept or decline an invitation, join a Circle with a code, leave a Circle; read the feed, post, like, comment, delete
  * its own comment; see pictures; report.
  * A phone MAY NOT: join or leave the community, change the profile or the photo, make or change a Circle or its
  * people and channels, share or take a template, make anything public or take it down, unblock, end a connection.
@@ -29,8 +29,8 @@ const PHONE_MAY: ReadonlySet<string> = new Set([
   'GET ', 'POST /check', 'POST /phone',
   'GET /people', 'GET /people/:handle', 'GET /connections', 'POST /connections', 'POST /connections/accept', 'POST /connections/ignore', 'GET /blocks', 'POST /blocks',
   'GET /conversations', 'POST /conversations', 'GET /conversations/:id/messages', 'POST /conversations/:id/messages', 'POST /conversations/:id/read',
-  'POST /conversations/:id/messages/:seq/delete', 'POST /conversations/:id/messages/:seq/status', 'POST /conversations/:id/tasks', 'GET /tasks',
-  'GET /circles', 'GET /circles/:id', 'POST /circles/:id/:action',
+  'POST /conversations/:id/messages/:seq/delete', 'POST /conversations/:id/messages/:seq/edit', 'POST /conversations/:id/mute', 'GET /conversations/:id/devices', 'POST /conversations/:id/messages/:seq/status', 'POST /conversations/:id/tasks', 'GET /tasks',
+  'GET /circles', 'GET /circles/:id', 'POST /circles/:id/:action', 'POST /circle-code', 'GET /conversations/:id/tasks',
   'GET /feed', 'GET /posts', 'POST /posts', 'GET /posts/:id', 'POST /posts/:id/:action', 'POST /comments/:id/delete', 'GET /pictures/:id', 'POST /reports',
 ])
 /** of the Circle actions, the ones about the person themself */

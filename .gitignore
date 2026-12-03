@@ -11,3 +11,6 @@ desktop/licence/personal-licence.json
 gateway/site/config.php
 gateway/config.local.php
 gateway/deploy.local.json
+# Checks keep what they make for one run here (the phone check: a test authority for the test gateway, and the debug
+# resources that name it). Never committed.
+.sandbox/

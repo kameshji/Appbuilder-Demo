@@ -148,4 +148,91 @@ describe.skipIf(!PG_URL || !havePhp)('PA Studio: posts, pictures and reports thr
     const check = await h.admin.post('/personal/community/check')
     expect(check.data.events.map((e: { ref: string }) => e.ref)).toContain('moderation-suspend-account')
   })
+
+  it('several pictures, an edit, a mention, the notice for a like and a repost, through the computer', async () => {
+    const refs = async (): Promise<string[]> => (await h.admin.post('/personal/community/check')).data.events.map((e: { ref: string }) => e.ref)
+    // older than a week, so the smaller numbers of a new account do not stop the posts below
+    k.sql(`UPDATE pf_accounts SET created_at = created_at - ${8 * 86400000}`)
+    expect((await h.admin.post('/personal/community/posts', { body: 'Too many', images: [PNG, PNG, PNG, PNG, PNG] })).status).toBe(400)
+    expect((await h.admin.post('/personal/community/posts', { body: 'Not a picture', images: [PNG, 'not base64 !!'] })).status).toBe(400)
+    const made = await h.admin.post('/personal/community/posts', { body: 'Two pictures of the stock app', images: [PNG, PNG] })
+    expect(made.status, JSON.stringify(made.data)).toBe(200)
+    expect(made.data.post.images).toHaveLength(2)
+    expect(made.data.post).toMatchObject({ image: made.data.post.images[0], edited: null })
+    for (const id of made.data.post.images as string[]) expect((await h.admin.get(`/personal/community/pictures/${id}`)).data).toEqual({ mime: 'image/png', data: PNG })
+    const mine = made.data.post.id as string
+
+    // an edit: the words, the link and who sees it; the pictures stay; the person it now mentions is told
+    expect((await h.admin.post(`/personal/community/posts/${mine}/edit`, { body: '' })).status).toBe(400)
+    expect((await h.admin.post(`/personal/community/posts/${mine}/edit`, { body: 'Hi', link: 'http://example.com' })).status).toBe(400)
+    const edited = await h.admin.post(`/personal/community/posts/${mine}/edit`, { body: 'Two pictures, and thanks to @ravi_k', link: 'https://example.com/stock', visibility: 'connections' })
+    expect(edited.status, JSON.stringify(edited.data)).toBe(200)
+    expect(edited.data.post).toMatchObject({ body: 'Two pictures, and thanks to @ravi_k', link: 'https://example.com/stock', visibility: 'connections', images: made.data.post.images })
+    expect(edited.data.post.edited).toMatch(/^20\d\d-/)
+    expect(JSON.parse(k.sql(`SELECT ref FROM pf_events WHERE account_id = '${ravi.id}' AND ref LIKE 'mention:%'`))).toEqual([[`mention:${mine}`]])
+    // somebody else's post is not mine to edit
+    const theirPost = (await k.send(ravi.pc, 'POST', '/v1/pf/posts', { body: 'A word for @asha_rao' })).data.post.id as string
+    expect((await h.admin.post(`/personal/community/posts/${theirPost}/edit`, { body: 'Changed by somebody else' })).status).toBe(404)
+
+    // a like and a mention arrive as notices that name the post
+    await k.send(ravi.pc, 'POST', `/v1/pf/posts/${mine}/like`, {})
+    const got = await refs()
+    expect(got).toContain(`like:${mine}`)
+    expect(got).toContain(`mention:${theirPost}`)
+
+    // a repost of a public post, with words of my own; it carries the original until that is gone
+    expect((await h.admin.post('/personal/community/posts', { repost: 'nonsense' })).status).toBe(404)
+    expect((await h.admin.post('/personal/community/posts', { repost: mine, body: 'Mine is for connections' })).status).toBe(400)
+    const repost = await h.admin.post('/personal/community/posts', { repost: theirPost, body: 'Read what Ravi wrote' })
+    expect(repost.status, JSON.stringify(repost.data)).toBe(200)
+    expect(repost.data.post).toMatchObject({ body: 'Read what Ravi wrote', mine: true, repost: { available: true, post: { id: theirPost, body: 'A word for @asha_rao', by: { handle: 'ravi_k' } } } })
+    expect((await h.admin.get('/personal/community/feed')).data.posts.find((x: { id: string }) => x.id === repost.data.post.id)).toMatchObject({ repost: { available: true } })
+    await k.send(ravi.pc, 'POST', `/v1/pf/posts/${theirPost}/delete`, {})
+    expect((await h.admin.get(`/personal/community/posts/${repost.data.post.id}`)).data.post).toMatchObject({ body: 'Read what Ravi wrote', repost: { available: false } })
+    for (const id of [mine, repost.data.post.id as string]) expect((await h.admin.post(`/personal/community/posts/${id}/delete`, {})).status).toBe(200)
+  })
+
+  it('an appeal from this computer reaches the owner\'s queue, once per decision; a suspended account can still send one', async () => {
+    const queue = async (): Promise<any[]> => (await owner({ cmd: 'mod-queue' })).body.reports // eslint-disable-line @typescript-eslint/no-explicit-any
+    const why = 'This post is my own work and breaks no rule.'
+    const mine = (await h.admin.post('/personal/community/posts', { body: 'My honest offer' })).data.post.id as string
+    expect((await h.admin.get('/personal/community/appeals')).data).toEqual({ suspended: false, appeals: [] })
+    expect((await k.send(ravi.pc, 'POST', '/v1/pf/reports', { kind: 'post', ref: mine, reason: 'Looks like a scam' })).status).toBe(200)
+    const report = (await queue()).find((r) => r.ref === mine)
+    expect((await owner({ cmd: 'mod-resolve', id: report.id, action: 'hide' })).status).toBe(200)
+    expect((await h.admin.get('/personal/community/appeals')).data).toEqual({ suspended: false, appeals: [{ kind: 'post', ref: mine, text: 'My honest offer', appealed: false, answered: false }] })
+    // hidden: it cannot be edited now
+    expect((await h.admin.post(`/personal/community/posts/${mine}/edit`, { body: 'Nothing to see here' })).status).toBe(403)
+
+    for (const body of [{ kind: 'post', ref: mine, text: 'Too short' }, { kind: 'post', ref: mine }, { kind: 'planet', ref: mine, text: why }, { kind: 'account', text: why }]) expect((await h.admin.post('/personal/community/appeals', body)).status, JSON.stringify(body)).toBe(400)
+    expect((await h.admin.post('/personal/community/appeals', { kind: 'post', ref: 'nonsense', text: why })).status).toBe(404)
+    expect((await h.admin.post('/personal/community/appeals', { kind: 'post', ref: mine, text: why })).status).toBe(200)
+    const again = await h.admin.post('/personal/community/appeals', { kind: 'post', ref: mine, text: why })
+    expect([again.status, code(again)]).toEqual([409, 'conflict'])
+    expect(again.data.error.message).toMatch(/once/)
+    expect((await h.admin.get('/personal/community/appeals')).data.appeals).toMatchObject([{ ref: mine, appealed: true, answered: false }])
+    const appeal = (await queue()).find((r) => r.ref === mine)
+    expect(appeal).toMatchObject({ appeal: true, kind: 'post', reason: why, reporter: { handle: 'asha_rao' }, target: { handle: 'asha_rao' }, content: { text: 'My honest offer', hidden: true } })
+    // granted: the post is shown again and the answer arrives as the notice there already was
+    expect((await owner({ cmd: 'mod-resolve', id: appeal.id, action: 'restore' })).status).toBe(200)
+    expect((await h.admin.post('/personal/community/check')).data.events.map((e: { ref: string }) => e.ref)).toContain('moderation-restore-post')
+    expect((await h.admin.get('/personal/community/appeals')).data).toEqual({ suspended: false, appeals: [] })
+    expect((await k.send(ravi.pc, 'GET', `/v1/pf/posts/${mine}`)).status).toBe(200)
+
+    // suspended: everything is refused, the screen learns why, and the one appeal goes through
+    expect((await k.send(ravi.pc, 'POST', '/v1/pf/reports', { kind: 'account', ref: 'asha_rao', reason: 'Testing the appeal' })).status).toBe(200)
+    const about = (await queue()).find((r) => r.kind === 'account' && !r.appeal)
+    expect((await owner({ cmd: 'mod-resolve', id: about.id, action: 'suspend' })).status).toBe(200)
+    expect((await h.admin.get('/personal/community/feed')).status).toBe(403)
+    expect((await h.admin.get('/personal/community/appeals')).data).toEqual({ suspended: true, appeals: [] })
+    expect((await h.admin.post('/personal/community/appeals', { kind: 'post', ref: mine, text: why })).status).toBe(403)
+    expect((await h.admin.post('/personal/community/appeals', { kind: 'account', text: 'I did nothing of the kind. Please look again.' })).status).toBe(200)
+    expect((await h.admin.post('/personal/community/appeals', { kind: 'account', text: 'I did nothing of the kind. Please look again.' })).status).toBe(409)
+    const suspension = (await queue()).find((r) => r.kind === 'account' && r.appeal)
+    expect(suspension).toMatchObject({ reason: 'I did nothing of the kind. Please look again.', reporter: { handle: 'asha_rao', status: 'suspended' } })
+    expect((await owner({ cmd: 'mod-resolve', id: suspension.id, action: 'unsuspend' })).status).toBe(200)
+    expect((await h.admin.get('/personal/community/feed')).status).toBe(200)
+    expect((await h.admin.get('/personal/community/appeals')).data).toEqual({ suspended: false, appeals: [] })
+    expect((await h.admin.post('/personal/community/check')).data.events.map((e: { ref: string }) => e.ref)).toContain('moderation-unsuspend-account')
+  })
 })

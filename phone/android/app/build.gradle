@@ -12,6 +12,12 @@ def releaseKeys = (project.findProperty('abReleaseKeys') ?: new groovy.json.Json
 def updateUrl = (project.findProperty('abUpdateUrl') ?: '').toString()
 // the app signing key of a release: phone/android/keystore.properties (never committed, filled in by the owner):
 //   storeFile=C:/Users/<you>/keys/appbuilder-upload.jks  storePassword=...  keyAlias=appbuilder  keyPassword=...
+// TEST ONLY, and the DEBUG build only: -PabTestGatewayRes=<folder> takes the debug build's own resources from that folder
+// instead of src/debug/res. scripts/exit-check/personal-c7-android.mjs makes the folder in .sandbox (never committed):
+// a copy of src/debug/res whose network rules also trust ONE test authority made for that run, inside <debug-overrides>,
+// which Android reads only in an app that can be debugged. The release build has no such folder and no such switch: its
+// rules are src/main/res/xml/network.xml alone (ReleaseNetworkTest, and the check builds the release resources to see it).
+def testGatewayRes = (project.findProperty('abTestGatewayRes') ?: '').toString()
 def keystoreFile = rootProject.file('keystore.properties')
 def keystore = new Properties()
 if (keystoreFile.exists()) keystoreFile.withInputStream { keystore.load(it) }
@@ -42,6 +48,11 @@ android {
     }
     buildFeatures {
         buildConfig true
+    }
+    sourceSets {
+        debug {
+            if (testGatewayRes) res.srcDirs = [testGatewayRes]
+        }
     }
     buildTypes {
         release {

@@ -12,9 +12,16 @@
  * once a second brings only new messages, so the statuses of the task cards are read again every 15 seconds. Where the
  * person may write, "Give a task" and "Share" stand under the composer.
  * Reports (package C6): a message of somebody else has a small "Report"; this computer sends its text with the report.
+ * Changing a message: "Edit" on a plain message of mine, for as long as the server says; its text goes into the composer
+ * and "Save" puts it back. The read once a second also brings what others changed or deleted, how far the other person
+ * of a direct message has read ("Read" under my last message they have read), and nothing is asked or written for it.
+ * "Mute": no notice for new messages here (a direct message or a channel); the unread number still counts.
+ * Device codes (a direct message): a line says when the other person uses a device that was not there before, with
+ * "Seen" (on the computer), and a panel lists my devices' codes and theirs so two people can compare them. It only tells:
+ * a new device gets the key without waiting for this.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
-import { ArrowLeft, ClipboardCheck, LayoutTemplate, Send } from 'lucide-react'
+import { ArrowLeft, Bell, BellOff, ClipboardCheck, KeyRound, LayoutTemplate, Send } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
@@ -22,13 +29,17 @@ import { Textarea } from '@/components/ui/textarea'
 import { ConfirmDialog, Panel, errMsg, useToast } from '../kit'
 import { useReport } from './CommunityReport'
 import { AssetCard, GiveTaskDialog, ShareTemplateDialog, TaskCard, type TaskPerson } from './CommunityShare'
-import { deleteMessage, fetchMessages, fetchTasks, markRead, sendMessage, setTaskStatus, takeShared, type OpenConversation } from './communityApi'
 import {
-  COUNTER_FROM, MESSAGE_MAX, atBottom, chatPhase, dayLabel, groupByDay, isClosed, isTooFast, markDeleted, markSent, mergeMessages, messageText, newClientId,
-  newestSeq, noteActivity, noteAsked, oldestSeq, pendingMessage, readTarget, sendable, shouldAsk, startChat, timeText, withState, type ChatMessage, type ChatPhase,
+  deleteMessage, devicesSeen, editMessage, fetchDeviceCodes, fetchMessages, fetchTasks, markRead, muteConversation, sendMessage, setTaskStatus, takeShared,
+  type DeviceCodes, type DeviceLine, type MessagePage, type OpenConversation,
+} from './communityApi'
+import {
+  COUNTER_FROM, EDITED_TEXT, MESSAGE_MAX, READ_TEXT, applyChanged, atBottom, canEdit, chatPhase, dayLabel, groupByDay, isClosed, isTooFast, markDeleted, markEdited, markSent,
+  mergeMessages, messageText, newClientId, newDeviceLine, newDevices, newestSeq, noteActivity, noteAsked, oldestSeq, pendingMessage, readMark, readTarget, sendable, shouldAsk,
+  startChat, timeText, withState, type ChatMessage, type ChatPhase,
 } from './communityChat'
 import { offered } from './phoneRules'
-import { useOnPhone } from './useOnPhone'
+import { useAwayFromHome, useOnPhone } from './useOnPhone'
 import { TASK_ACTION_STATUS, sideOfMessage, taskStatuses, withTaskStatuses, type TaskAction } from './shareRules'
 
 /** how often the rule is looked at; a request still starts at most once a second */
@@ -131,7 +142,21 @@ export function ConversationView({ conversation: c, onClose, onRead, channel, my
   const [taken, setTaken] = useState<Set<number>>(new Set())
   const reporting = useReport()
   // on a phone a template is neither shared nor taken; a task is given and answered as on the computer
-  const shares = offered('shareTemplate', useOnPhone())
+  const onPhone = useOnPhone()
+  const shares = offered('shareTemplate', onPhone)
+  // away from home the phone app asks in the computer's place: it reads and answers, and does not change, mute or list devices
+  const away = useAwayFromHome()
+  const isChannel = channel !== undefined
+  const [peerRead, setPeerRead] = useState<number | null>(null)
+  const [editMs, setEditMs] = useState(0)
+  const [editing, setEditing] = useState<number | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [muted, setMuted] = useState(c.muted === true)
+  const [muting, setMuting] = useState(false)
+  const [codes, setCodes] = useState<DeviceCodes | null>(null)
+  const [codesOpen, setCodesOpen] = useState(false)
+  const rev = useRef<number | undefined>(undefined) // the conversation's count of edits and deletions as this view knows it
+  const composer = useRef<HTMLTextAreaElement>(null)
   const alive = useRef(true)
   const cursor = useRef(0) // the last message the server handed over; what comes after it is asked for
   const marked = useRef(c.readSeq)
@@ -150,17 +175,58 @@ export function ConversationView({ conversation: c, onClose, onRead, channel, my
     let on = true
     setError('')
     void fetchMessages(id, { before: c.lastSeq + 1 }).then(
-      (page) => { if (!on) return; cursor.current = newestSeq(page.messages); setMessages((m) => mergeMessages(m, page.messages)); setEarlier(page.more); setLoaded(true) },
+      (page) => { if (!on) return; cursor.current = newestSeq(page.messages); setMessages((m) => mergeMessages(m, page.messages)); setEarlier(page.more); noteMarks(page); if (page.muted !== undefined) setMuted(page.muted); setLoaded(true) },
       (e) => { if (on) setError(errMsg(e)) },
     )
     return () => { on = false }
   }, [id, c.lastSeq, c.locked, attempt])
 
+  /** what a read says besides the messages: what changed since, how far the other person has read, how long a message may be changed */
+  const noteMarks = (page: MessagePage) => {
+    if (typeof page.rev === 'number') rev.current = Math.max(rev.current ?? 0, page.rev)
+    if (page.peerRead !== undefined) setPeerRead(page.peerRead)
+    if (page.editMs !== undefined) setEditMs(page.editMs)
+    const changed = page.changed
+    if (changed?.length) setMessages((m) => applyChanged(m, changed))
+  }
+
+  // the device codes of a direct message, read when it opens
+  useEffect(() => {
+    if (isChannel || c.locked || away) return
+    let on = true
+    void fetchDeviceCodes(id).then((d) => { if (on) setCodes(d) }, () => undefined)
+    return () => { on = false }
+  }, [id, isChannel, c.locked, away])
+  const fresh = newDevices(codes)
+  const showCodes = () => { setCodesOpen(true); void fetchDeviceCodes(id).then((d) => { if (alive.current) setCodes(d) }, (e) => { if (alive.current) setError(errMsg(e)) }) }
+  const seenDevices = async () => {
+    try {
+      const d = await devicesSeen(id, fresh.map((x) => x.id))
+      if (alive.current) setCodes(d)
+    } catch (e) {
+      if (alive.current) setError(errMsg(e))
+    }
+  }
+  const toggleMute = async () => {
+    setMuting(true)
+    try {
+      const r = await muteConversation(id, !muted)
+      if (!alive.current) return
+      setMuted(r.muted)
+      toast(r.muted ? 'Muted. New messages here make no notice.' : 'Notices for new messages here are on again.', 'success')
+    } catch (e) {
+      if (alive.current) setError(errMsg(e))
+    } finally {
+      if (alive.current) setMuting(false)
+    }
+  }
+
   const ask = async (): Promise<boolean> => {
     try {
-      const page = await fetchMessages(id, { after: cursor.current })
+      const page = await fetchMessages(id, { after: cursor.current, rev: rev.current })
       if (!alive.current) return false
       setQuiet('')
+      noteMarks(page)
       if (page.messages.length === 0) return false
       cursor.current = Math.max(cursor.current, newestSeq(page.messages))
       setMessages((m) => mergeMessages(m, page.messages))
@@ -281,9 +347,28 @@ export function ConversationView({ conversation: c, onClose, onRead, channel, my
       setError(errMsg(e))
     }
   }
+  const startEdit = (m: ChatMessage) => { setEditing(m.seq); setDraft(m.text ?? ''); setError(''); composer.current?.focus() }
+  const stopEdit = () => { setEditing(null); setDraft('') }
+  /** my changed text goes to the server, which decides whether the message still may be changed */
+  const saveEdit = async (seq: number, text: string) => {
+    if (saving) return
+    setSaving(true)
+    setError('')
+    try {
+      const r = await editMessage(id, seq, text)
+      if (!alive.current) return
+      setMessages((m) => markEdited(m, seq, r.text, r.edited))
+      stopEdit()
+    } catch (e) {
+      if (alive.current) setError(errMsg(e))
+    } finally {
+      if (alive.current) setSaving(false)
+    }
+  }
   const send = () => {
     const text = sendable(draft)
     if (!text || !open || channel?.readOnly) return
+    if (editing !== null) { touch(); void saveEdit(editing, text); return }
     const mine = pendingMessage(text, newClientId(), new Date().toISOString())
     stick.current = true
     setMessages((m) => mergeMessages(m, [mine]))
@@ -299,6 +384,7 @@ export function ConversationView({ conversation: c, onClose, onRead, channel, my
   const leave = (e: MouseEvent) => { e.stopPropagation(); onClose() }
 
   const now = Date.now()
+  const readAt = isChannel ? null : readMark(messages, peerRead)
   return (
     <div onClick={touch} data-testid="community-conversation">
       {!channel && <Button size="xs" variant="ghost" className="mb-2" onClick={leave} data-testid="community-conversation-back"><ArrowLeft /> Back</Button>}
@@ -313,8 +399,34 @@ export function ConversationView({ conversation: c, onClose, onRead, channel, my
               <span className="size-1.5 rounded-full bg-emerald-500" aria-hidden="true" /> Live
             </span>
           )}
+          {!isChannel && !c.locked && !away && <Button size="xs" variant="ghost" aria-expanded={codesOpen} onClick={() => (codesOpen ? setCodesOpen(false) : showCodes())} data-testid="community-codes-open"><KeyRound /> Device codes</Button>}
+          {!c.locked && !away && (
+            <Button size="xs" variant="ghost" disabled={muting} aria-pressed={muted} title={muted ? 'New messages here make no notice.' : 'Stop notices for new messages here.'} onClick={() => void toggleMute()} data-testid="community-mute">
+              {muted ? <><Bell /> Unmute</> : <><BellOff /> Mute</>}
+            </Button>
+          )}
           <Button size="xs" variant="outline" onClick={leave} data-testid="community-end">End conversation</Button>
         </div>
+        {fresh.length > 0 && (
+          <div role="status" className="mt-3 flex flex-wrap items-center gap-3 rounded-md bg-muted px-3 py-2 text-sm" data-testid="community-new-device">
+            <span className="min-w-0 flex-1">{newDeviceLine(c.with.handle, fresh.length)}</span>
+            {!codesOpen && <Button size="xs" variant="outline" onClick={showCodes}>Device codes</Button>}
+            {!onPhone && <Button size="xs" onClick={() => void seenDevices()} data-testid="community-device-seen">Seen</Button>}
+          </div>
+        )}
+        {codesOpen && codes && (
+          <div className="mt-3 rounded-md border border-border p-3" data-testid="community-device-codes">
+            <div className="flex items-center gap-2">
+              <h3 className="flex-1 text-sm font-semibold">Device codes</h3>
+              <Button size="xs" variant="ghost" onClick={() => setCodesOpen(false)}>Close</Button>
+            </div>
+            <p className="mt-1 text-xs text-muted-foreground">Every device has a code. Ask @{c.with.handle} to open this panel too, on a call or face to face. When you both see the same codes, your messages go to these devices only.</p>
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              <CodeList title="Your devices" list={codes.mine} testId="community-codes-mine" />
+              <CodeList title={`Devices of @${c.with.handle}`} list={codes.theirs} testId="community-codes-theirs" />
+            </div>
+          </div>
+        )}
         {live && phase === 'paused' && (
           <div role="status" className="mt-3 flex items-center gap-3 rounded-md bg-muted px-3 py-2 text-sm" data-testid="community-paused">
             <span className="flex-1">Paused after 2 minutes without activity.</span>
@@ -343,6 +455,8 @@ export function ConversationView({ conversation: c, onClose, onRead, channel, my
                       key={m.clientId ? `c${m.clientId}` : `s${m.seq}`} m={m} name={channel && !m.mine ? channel.senderName(m.sender) : c.with.name} named={channel !== undefined}
                       onRetry={open && !channel?.readOnly && m.clientId ? () => void deliver(m.clientId ?? '', m.text ?? '') : undefined}
                       onDelete={m.seq !== null ? () => setToDelete(m.seq) : undefined}
+                      onEdit={writes && !away && canEdit(m, now, editMs) ? () => startEdit(m) : undefined}
+                      read={readAt !== null && m.seq === readAt}
                       onReport={m.seq !== null && !m.mine ? () => reporting.report({ kind: 'message', conversation: id, seq: m.seq ?? 0, name: channel ? channel.senderName(m.sender) : c.with.name }) : undefined}
                       card={cardOf(m)}
                     />
@@ -355,13 +469,19 @@ export function ConversationView({ conversation: c, onClose, onRead, channel, my
             {!open ? <p className="mt-3 text-sm text-muted-foreground" data-testid="community-closed">{channel?.closedText ?? 'You are no longer connected, so no new messages can be sent.'}</p>
               : channel?.readOnly ? <p className="mt-3 text-sm text-muted-foreground" data-testid="community-read-only">{channel.readOnly}</p> : (
               <form className="mt-3" onSubmit={(e) => { e.preventDefault(); send() }}>
-                <label htmlFor="cm-composer" className="sr-only">Message to {title}</label>
+                <label htmlFor="cm-composer" className="sr-only">{editing !== null ? 'Your message, changed' : `Message to ${title}`}</label>
+                {editing !== null && (
+                  <div className="mb-1 flex items-center gap-2 text-xs text-muted-foreground" data-testid="community-editing">
+                    <span>Changing your message.</span>
+                    <button type="button" className={linkButton} onClick={stopEdit} data-testid="community-edit-cancel">Cancel</button>
+                  </div>
+                )}
                 <div className="flex items-end gap-2">
                   <Textarea
-                    id="cm-composer" rows={2} value={draft} maxLength={MESSAGE_MAX} placeholder="Write a message" className="max-h-40 resize-none"
+                    id="cm-composer" ref={composer} rows={2} value={draft} maxLength={MESSAGE_MAX} placeholder="Write a message" className="max-h-40 resize-none"
                     onChange={(e) => { setDraft(e.target.value); touch() }} onKeyDown={onKey} data-testid="community-composer"
                   />
-                  <Button type="submit" disabled={!sendable(draft)} data-testid="community-send"><Send /> Send</Button>
+                  <Button type="submit" disabled={!sendable(draft) || saving} data-testid="community-send">{editing !== null ? <>{saving && <Spinner />} Save</> : <><Send /> Send</>}</Button>
                 </div>
                 <div className="mt-1 flex gap-3 text-xs text-muted-foreground">
                   {shares && <span>Enter sends. Shift+Enter makes a new line.</span>}
@@ -382,7 +502,9 @@ export function ConversationView({ conversation: c, onClose, onRead, channel, my
         onConfirm={async () => {
           if (toDelete === null) return
           await deleteMessage(id, toDelete)
-          if (alive.current) setMessages((m) => markDeleted(m, toDelete))
+          if (!alive.current) return
+          setMessages((m) => markDeleted(m, toDelete))
+          if (editing === toDelete) stopEdit()
         }}
       />
       {/* what was given or shared arrives as a message with the next read, at most a second later */}
@@ -394,7 +516,7 @@ export function ConversationView({ conversation: c, onClose, onRead, channel, my
 }
 
 /** one message: its text as plain text (line breaks kept, long words wrapped), and under it the time or where it stands */
-function Bubble({ m, name, named, onRetry, onDelete, onReport, card }: { m: ChatMessage; name: string; named?: boolean; onRetry?: () => void; onDelete?: () => void; onReport?: () => void; /** a task or a shared template: drawn in place of the text */ card?: ReactNode }) {
+function Bubble({ m, name, named, onRetry, onDelete, onEdit, onReport, read, card }: { m: ChatMessage; name: string; named?: boolean; onRetry?: () => void; onDelete?: () => void; /** my plain message while it still may be changed */ onEdit?: () => void; onReport?: () => void; /** the other person has read up to this one of mine */ read?: boolean; /** a task or a shared template: drawn in place of the text */ card?: ReactNode }) {
   const gone = m.deleted || m.unreadable === true
   return (
     <div className={cn('mb-2 flex flex-col', m.mine ? 'items-end' : 'items-start')} data-testid={m.seq !== null ? `community-msg-${m.seq}` : 'community-msg-waiting'}>
@@ -407,9 +529,32 @@ function Bubble({ m, name, named, onRetry, onDelete, onReport, card }: { m: Chat
         {m.state === 'sending' ? <span>Sending...</span>
           : m.state === 'failed' ? <span className="text-destructive" data-testid="community-not-sent">Not sent.{onRetry && <> <button type="button" className="underline underline-offset-2" onClick={onRetry} data-testid="community-retry">Try again</button></>}</span>
             : <time dateTime={m.at}>{timeText(m.at)}</time>}
+        {m.edited && !gone && !m.state && <span title={`Changed at ${timeText(m.edited)}`} data-testid={`community-edited-${m.seq}`}>{EDITED_TEXT}</span>}
+        {read && !m.state && <span data-testid={`community-read-${m.seq}`}>{READ_TEXT}</span>}
+        {m.mine && !gone && !m.state && onEdit && <button type="button" className={linkButton} onClick={onEdit} data-testid={`community-edit-${m.seq}`}>Edit</button>}
         {m.mine && !gone && !m.state && onDelete && <button type="button" className={linkButton} onClick={onDelete} data-testid={`community-delete-${m.seq}`}>Delete</button>}
         {!m.mine && !gone && !m.state && onReport && <button type="button" className={linkButton} onClick={onReport} data-testid={`message-report-${m.seq}`}>Report</button>}
       </div>
+    </div>
+  )
+}
+
+/** the codes of one side's devices, each in a line of its own */
+function CodeList({ title, list, testId }: { title: string; list: DeviceLine[]; testId: string }) {
+  return (
+    <div data-testid={testId}>
+      <div className="text-xs font-medium text-muted-foreground">{title}</div>
+      {list.length === 0 ? <p className="mt-1 text-xs text-muted-foreground">No device yet.</p> : (
+        <ul className="mt-1 space-y-1">
+          {list.map((d) => (
+            <li key={d.id} className="flex flex-wrap items-baseline gap-2 text-sm">
+              <span className="font-mono tabular-nums">{d.code}</span>
+              {d.here && <span className="text-xs text-muted-foreground">this computer</span>}
+              {d.isNew && <span className="text-xs font-medium">new</span>}
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   )
 }

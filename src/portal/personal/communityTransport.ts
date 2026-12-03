@@ -4,6 +4,11 @@
  * the computer, inside the phone app, it goes through the app (src/phone/cloud-bridge.ts `communityRequest`), and the
  * answer becomes the same result or the same kind of error, so the screens show the message unchanged.
  *
+ * Every path goes the same way: the transport does not know what a path is for. Away from home the app answers the
+ * account and notices, messages, tasks, Circles, people, reports and, since the gaps after C7, the feed, posts,
+ * comments and pictures (phone/android Community.java); what stays on the computer it refuses with 403, and that
+ * refusal comes back here as the error the computer would give.
+ *
  * The decisions are plain functions (`communityRoute`, `splitPath`, `bridgeResult`, `isNetworkFailure`) and the
  * transport is made from its parts (`makeCommunityCall`), so all of it is tested without a browser.
  */
@@ -23,7 +28,7 @@ export const communityRoute = (s: Situation): 'computer' | 'bridge' => (s.onPhon
 /** is this phone away from home (the screens then leave out what waits for the computer) */
 export const isAway = (s: Situation): boolean => communityRoute(s) === 'bridge'
 
-export const AWAY_LINE = 'Away from your computer: messages, tasks, Circles and people work. The feed and pictures wait until you are home.'
+export const AWAY_LINE = 'Away from your computer: the community works through the cloud. Your profile, new Circles and sharing wait until you are home.'
 export const AWAY_REFUSED = 'This works when the phone reaches your computer.'
 export const AWAY_OFFLINE = 'No connection. Try again when the phone is online.'
 

@@ -18,7 +18,7 @@ import { deviceIdOf, newDeviceKey, type DeviceKey } from '../cloud/gateway-sign.
 import { gatewayKit, havePhp, sleep, startTestGateway, type TestGateway } from '../cloud/gateway-testkit.ts'
 import { startPersonalHarness, type PersonalHarness } from '../personal/testkit.ts'
 import { startCommunity, stopCommunity } from './index.ts'
-import { KEYS_FILE_NAME, MIN_READ_GAP_MS } from './conversations.ts'
+import { DEVICES_FILE_NAME, KEYS_FILE_NAME, MIN_READ_GAP_MS, deviceCode } from './conversations.ts'
 import { newBoxKey, newClientId, newConversationKey, openKey, openMessage, sealKey, sealMessage, signBoxKey, type BoxKey } from './seal.ts'
 
 // each test talks to a real PHP server (and some to a whole install): slow when the full suite runs beside it
@@ -142,7 +142,7 @@ describe.skipIf(!PG_URL || !havePhp)('PA Studio: direct messages through the com
     // asked again at once: told to wait, and the gateway is not asked
     const fast = await h.admin.get(`/personal/community/conversations/${conv}/messages?after=3`)
     expect([fast.status, code(fast)]).toEqual([429, 'rate_limited'])
-    expect((await messages(conv, 'after=3')).data).toEqual({ messages: [], more: false })
+    expect((await messages(conv, 'after=3')).data).toMatchObject({ messages: [], more: false })
     // history is not held back by that rule
     expect((await h.admin.get(`/personal/community/conversations/${conv}/messages?before=3`)).data.messages.map((m: { seq: number }) => m.seq)).toEqual([1, 2])
     expect((await h.admin.post(`/personal/community/conversations/${conv}/read`, { upTo: 3 })).data).toEqual({ readSeq: 3 })
@@ -155,6 +155,103 @@ describe.skipIf(!PG_URL || !havePhp)('PA Studio: direct messages through the com
     const got = (await messages(conv, 'after=1')).data.messages
     expect(got[0]).toMatchObject({ seq: 2, mine: true, text: null, deleted: true })
     expect((await k.read(await k.ticket(ravi.pc), `/v1/pf/conversations/${conv}/messages?after=1`)).data.messages[0]).toMatchObject({ seq: 2, body: '', deleted: true })
+  })
+
+  it('my own plain message can be changed: sealed again under its own id; what the other person changed arrives with the next read, marked as edited', async () => {
+    expect((await h.admin.post(`/personal/community/conversations/${conv}/messages`, { text: 'SECRETWORD draft one' })).data).toMatchObject({ seq: 4 })
+    // the read says how the conversation stands (the deletion before was its first change)
+    const before = (await messages(conv, 'after=3')).data
+    expect(before).toMatchObject({ messages: [{ seq: 4, mine: true, text: 'SECRETWORD draft one' }], rev: 1, changed: [], muted: false, editMs: 900000 })
+    expect(before.messages[0].edited).toBeUndefined()
+    const e = await h.admin.post(`/personal/community/conversations/${conv}/messages/4/edit`, { text: '  SECRETWORD final\r\nversion  ' })
+    expect(e.status, JSON.stringify(e.data)).toBe(200)
+    expect(e.data).toEqual({ seq: 4, text: 'SECRETWORD final\nversion', edited: expect.stringMatching(/^20\d\d-/) })
+    // the other person's computer opens it: the same number and id, the new text, and nothing readable at the gateway
+    const g = (await k.read(await k.ticket(ravi.pc), `/v1/pf/conversations/${conv}/messages?after=3`)).data.messages[0]
+    expect(g).toMatchObject({ seq: 4, sender: asha, epoch: 1, deleted: false, edited: e.data.edited })
+    expect(openMessage(key, { conversation: conv, sender: asha, epoch: 1, clientId: g.clientId }, g.body)).toEqual({ t: 'SECRETWORD final\nversion' })
+    expect(fs.readFileSync(gw.databaseFile).toString('latin1').includes('SECRETWORD')).toBe(false)
+    // refused: nothing, too long, the other person's message, a deleted one, one that is not there
+    const edit = (seq: number, text: string) => h.admin.post(`/personal/community/conversations/${conv}/messages/${seq}/edit`, { text })
+    expect((await edit(4, '   ')).status).toBe(400)
+    expect((await edit(4, 'x'.repeat(4001))).status).toBe(400)
+    for (const seq of [3, 2, 99]) expect((await edit(seq, 'Not mine to change')).status, String(seq)).toBe(404)
+    // the other person changes theirs: the screen hands back the rev it knows and is given what changed since
+    const theirs = (await k.read(await k.ticket(ravi.pc), `/v1/pf/conversations/${conv}/messages?after=2`)).data.messages[0]
+    expect((await k.send(ravi.pc, 'POST', `/v1/pf/conversations/${conv}/messages/3/edit`, { epoch: 1, body: sealMessage(key, { conversation: conv, sender: ravi.id, epoch: 1, clientId: theirs.clientId }, { t: 'Thanks. Tomorrow at eleven?' }) })).status).toBe(200)
+    const next = (await messages(conv, 'after=4&rev=2')).data
+    expect(next).toMatchObject({ messages: [], rev: 3, changed: [{ seq: 3, mine: false, text: 'Thanks. Tomorrow at eleven?', edited: expect.any(String) }] })
+    expect((await messages(conv, 'after=4&rev=3')).data).toMatchObject({ messages: [], rev: 3, changed: [] })
+    // "Read": how far the other person has read comes with the same read
+    expect(next.peerRead).toBe(3)
+    expect((await k.send(ravi.pc, 'POST', `/v1/pf/conversations/${conv}/read`, { upTo: 4 })).status).toBe(200)
+    expect((await messages(conv, 'after=4&rev=3')).data.peerRead).toBe(4)
+    // too late: the gateway's time for it has passed
+    k.sql(`UPDATE pf_conv_members SET joined_at = joined_at - 901000 WHERE conv_id = '${conv}'`)
+    k.sql(`UPDATE pf_messages SET at = at - 901000 WHERE conv_id = '${conv}' AND seq = 4`)
+    const late = await edit(4, 'Too late')
+    expect([late.status, code(late), late.data.error.message]).toEqual([409, 'conflict', 'A message can be changed for 15 minutes after it was sent.'])
+    expect((await h.admin.get('/personal/community/conversations')).data.conversations.find((c: { id: string }) => c.id === conv).last).toMatchObject({ seq: 4, text: 'SECRETWORD final\nversion', edited: e.data.edited })
+  })
+
+  it('a muted conversation makes no notice for new messages; the unread number still counts; unmuted, the next message tells again', async () => {
+    const lastEvent = () => JSON.parse(k.sql(`SELECT last_event FROM pf_accounts WHERE account_id = '${asha}'`))[0][0] as number
+    const mute = (body: unknown) => h.admin.post(`/personal/community/conversations/${conv}/mute`, body)
+    expect((await mute({})).status).toBe(400)
+    expect((await h.admin.post(`/personal/community/conversations/cnv_${'0'.repeat(24)}/mute`, { muted: true })).status).toBe(404)
+    expect((await mute({ muted: true })).data).toEqual({ muted: true })
+    const told = lastEvent()
+    expect(await say(ravi, conv, key, 'Are you there?')).toBe(5)
+    expect(lastEvent()).toBe(told)
+    expect((await h.admin.get('/personal/community/conversations')).data.conversations.find((c: { id: string }) => c.id === conv)).toMatchObject({ unread: 1, muted: true })
+    expect((await messages(conv, 'after=5')).data.muted).toBe(true)
+    expect((await h.admin.post('/personal/community/conversations', { handle: 'ravi_k' })).data.conversation.muted).toBe(true)
+    expect((await mute({ muted: false })).data).toEqual({ muted: false })
+    expect(await say(ravi, conv, key, 'Hello?')).toBe(6)
+    expect(lastEvent()).toBe(told + 1)
+  })
+
+  it('device codes: the same code for a device wherever it is worked out; a new device of the other person is said, is handed the key anyway, and is known after "Seen"', async () => {
+    const dina = await other('dina_p', 'Dina Patel')
+    await connect(dina)
+    const id = (await h.admin.post('/personal/community/conversations', { handle: 'dina_p' })).data.conversation.id as string
+    const file = () => JSON.parse(fs.readFileSync(path.join(h.app.services.config.workspaceDir, DEVICES_FILE_NAME), 'utf8')) as { v: number; accounts: Record<string, { sealed: string[]; confirmed: string[] }> }
+    // the key was sealed for her computer: remembered, and what she has now is what is known
+    expect(file()).toMatchObject({ v: 1, accounts: { [dina.id]: { sealed: [dina.device], confirmed: [dina.device] } } })
+    const view = async () => (await h.admin.get(`/personal/community/conversations/${id}/devices`)).data as { kind: string; mine: { id: string; code: string; here?: boolean }[]; theirs: { id: string; code: string; isNew?: boolean }[] }
+    const first = await view()
+    expect(first.kind).toBe('dm')
+    expect(first.theirs).toEqual([{ id: dina.device, code: deviceCode(dina.pc.publicKey), isNew: false }])
+    expect(first.mine).toHaveLength(1)
+    expect(first.mine[0]).toMatchObject({ here: true, code: expect.stringMatching(/^\d{5} \d{5} \d{5} \d{5}$/) })
+    // she works out this computer's code from what the gateway gives her: the same; her own is another
+    const hers = (await k.send(dina.pc, 'GET', `/v1/pf/conversations/${id}/keys`)).data.devices as { id: string; account: string; publicKey: string }[]
+    expect(deviceCode(hers.find((d) => d.account === asha)!.publicKey)).toBe(first.mine[0]!.code)
+    expect(first.theirs[0]!.code).not.toBe(first.mine[0]!.code)
+    // a second device of hers appears (a phone with an encryption key it signed itself)
+    const phone = newDeviceKey()
+    const phoneId = deviceIdOf(phone.publicKey)
+    expect((await k.send(dina.pc, 'POST', '/v1/devices', { publicKey: phone.publicKey, name: 'Phone' })).status).toBe(201)
+    const box = newBoxKey()
+    expect((await k.send(phone, 'POST', '/v1/pf/boxkey', { key: box.publicKey, signature: signBoxKey(phone, box.publicKey) })).status).toBe(200)
+    const isNew = async () => Object.fromEntries((await view()).theirs.map((d) => [d.id, d.isNew]))
+    expect(await isNew()).toEqual({ [dina.device]: false, [phoneId]: true })
+    expect((await view()).theirs.find((d) => d.id === phoneId)!.code).toBe(deviceCode(phone.publicKey))
+    // information, not a gate: the new device is handed the key when this computer next opens the conversation, before anybody said "Seen"
+    expect((await h.admin.post('/personal/community/conversations', { handle: 'dina_p' })).data.conversation).toMatchObject({ id, locked: false })
+    const st = (await k.send(phone, 'GET', `/v1/pf/conversations/${id}/keys`)).data
+    expect(openKey(box, st.mine, { conversation: id, epoch: 1, device: phoneId }).equals(await keyOfOther(dina, id))).toBe(true)
+    expect(file().accounts[dina.id]).toEqual({ sealed: [dina.device, phoneId], confirmed: [dina.device] })
+    expect(await isNew()).toEqual({ [dina.device]: false, [phoneId]: true })
+    // "Seen" takes only devices the gateway lists for her now, and only the ones named
+    const seen = (devices: unknown) => h.admin.post(`/personal/community/conversations/${id}/devices/seen`, { devices })
+    expect((await seen([`dev_${'f'.repeat(24)}`, 'nonsense', 7])).status).toBe(200)
+    expect(await isNew()).toEqual({ [dina.device]: false, [phoneId]: true })
+    expect((await seen([phoneId])).data.theirs.map((d: { isNew: boolean }) => d.isNew)).toEqual([false, false])
+    expect(file().accounts[dina.id]!.confirmed).toEqual([dina.device, phoneId])
+    expect(await isNew()).toEqual({ [dina.device]: false, [phoneId]: false })
+    // a conversation that is not mine: nothing
+    expect((await h.admin.get(`/personal/community/conversations/cnv_${'0'.repeat(24)}/devices`)).status).toBe(404)
   })
 
   it('a conversation whose key this computer was not given is locked, and opens when a device that has it hands it on', async () => {
@@ -209,9 +306,10 @@ describe.skipIf(!PG_URL || !havePhp)('PA Studio: direct messages through the com
     expect((await h.admin.post('/personal/community/connections/remove', { handle: 'ravi_k' })).status).toBe(200)
     const refused = await h.admin.post(`/personal/community/conversations/${conv}/messages`, { text: 'Hello again' })
     expect([refused.status, code(refused)]).toEqual([403, 'denied'])
-    expect((await messages(conv, 'after=0')).data.messages).toHaveLength(3)
+    expect((await messages(conv, 'after=0')).data.messages).toHaveLength(6)
     expect((await h.admin.req('DELETE', '/personal/community')).status).toBe(200)
     expect(fs.existsSync(path.join(h.app.services.config.workspaceDir, KEYS_FILE_NAME))).toBe(false)
+    expect(fs.existsSync(path.join(h.app.services.config.workspaceDir, DEVICES_FILE_NAME))).toBe(false)
     expect(code(await h.admin.get('/personal/community/conversations'))).toBe('community_not_joined')
   })
 })

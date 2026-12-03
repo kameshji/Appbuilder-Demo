@@ -8,7 +8,8 @@
 import { randomBytes } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { deviceIdOf, type DeviceKey } from './gateway-sign.ts'
-import { code, gatewayKit, havePhp, startTestGateway, type Sent, type TestGateway } from './gateway-testkit.ts'
+import { code, gatewayKit, havePhp, roomInThisMinute, startTestGateway, type Sent, type TestGateway } from './gateway-testkit.ts'
+import { newDeviceKey } from './gateway-sign.ts'
 import { newBoxKey, newClientId, newConversationKey, openKey, openMessage, sealKey, sealMessage, signBoxKey, type BoxKey } from '../community/seal.ts'
 
 // each test talks to a real PHP server: slow when the full suite runs beside it
@@ -81,7 +82,7 @@ describe.skipIf(!havePhp)('Circles at the gateway (PHP): one class, its permissi
   let gw: TestGateway
   const k = circleKit(() => gw)
   beforeAll(async () => {
-    gw = await startTestGateway([`'ticket_secret' => '${randomBytes(32).toString('base64')}'`, `'rate_ticket' => 100000`, `'rate_circle' => 100000`, `'connect_per_day' => 100000`,
+    gw = await startTestGateway([`'ticket_secret' => '${randomBytes(32).toString('base64')}'`, `'rate_ticket' => 100000`, `'rate_circle' => 100000`, `'connect_per_day' => 100000`, `'circle_tell_all_max' => 3`, `'circle_codes_max' => 3`,
       `'circle_limits' => ['personal-free' => [2, 0, 0], 'personal-hero' => [20, 2, 4], 'personal-superhero' => [1000000, 20, 100]]`])
   }, 30_000)
   afterAll(() => gw?.stop())
@@ -129,7 +130,7 @@ describe.skipIf(!havePhp)('Circles at the gateway (PHP): one class, its permissi
     // the invited person: an event, the card and nothing more, the invitation in their list
     expect(k.rows(`SELECT kind, ref FROM pf_events WHERE account_id = '${friend.id}' AND seq > ${before}`)).toEqual([['invite', id]])
     const card = await k.get(friend, `/${id}`)
-    expect(card.data.circle).toEqual({ id, name: 'Stock builders', about: '', visibility: 'private', members: 1, me: { state: 'invited' } })
+    expect(card.data.circle).toEqual({ id, name: 'Stock builders', about: '', visibility: 'private', archived: false, members: 1, me: { state: 'invited' } })
     expect((await k.get(friend)).data.invitations).toMatchObject([{ id, by: { handle: owner.handle } }])
     // declined: gone again
     expect((await k.post(friend, `/${id}/decline`)).status).toBe(200)
@@ -207,7 +208,7 @@ describe.skipIf(!havePhp)('Circles at the gateway (PHP): one class, its permissi
     const id = await k.make(owner, { name: 'Billing Makers Guild', about: 'Invoices and GST', visibility: 'listed' })
     const hidden = await k.make(owner, { name: 'Billing in private' })
     const found = await k.get(a, '?q=' + encodeURIComponent('BILLING'))
-    expect(found.data.circles).toEqual([{ id, name: 'Billing Makers Guild', about: 'Invoices and GST', visibility: 'listed', members: 1, state: null }])
+    expect(found.data.circles).toEqual([{ id, name: 'Billing Makers Guild', about: 'Invoices and GST', visibility: 'listed', archived: false, members: 1, state: null }])
     expect((await k.get(a, '?q=gst')).data.circles).toHaveLength(1)
     expect((await k.get(a, '?q=' + encodeURIComponent('%'))).data.circles).toEqual([])
     expect((await k.get(a, `/${id}`)).data.circle).toMatchObject({ members: 1, me: { state: null } })
@@ -361,5 +362,241 @@ describe.skipIf(!havePhp)('Circles at the gateway (PHP): one class, its permissi
     expect(k.rows(`SELECT COUNT(*) FROM pf_circles WHERE circle_id = '${alone}'`)).toEqual([[0]])
     expect(k.rows(`SELECT COUNT(*) FROM pf_conversations WHERE circle_id = '${alone}'`)).toEqual([[0]])
     expect(k.rows(`SELECT COUNT(*) FROM pf_circle_members WHERE account_id = '${owner.id}'`)).toEqual([[0]])
+  })
+
+  /* ---- invitation codes, archiving, who is told, the type of a channel ---- */
+  const CODE_RE = /^([A-HJKMNP-Z2-9]{5}-){3}[A-HJKMNP-Z2-9]{5}$/
+  const join = (p: Person, typed: unknown): Promise<Sent> => k.post(p, '/join', { code: typed })
+  const newCode = async (by: Person, circle: string, body: Record<string, unknown> = {}): Promise<{ id: string; code: string }> => {
+    const r = await k.post(by, `/${circle}/code`, body)
+    if (r.status !== 200) throw new Error(`code: ${code(r)}`)
+    return r.data.code as { id: string; code: string }
+  }
+  const told = (p: Person): string[] => k.rows(`SELECT ref FROM pf_events WHERE account_id = '${p.id}' AND kind = 'member' ORDER BY seq`).map((r) => String(r[0]))
+
+  it('an invitation code: made and ended by an admin on the computer, kept as a hash, and whoever has it joins', async () => {
+    const owner = await k.person('hero')
+    const [member, x] = [await k.person(), await k.person()]
+    const id = await k.make(owner)
+    await k.bring(id, owner, member)
+    // who makes one, and what is asked for
+    expect(code(await k.post(member, `/${id}/code`))).toBe('403 forbidden')
+    expect(code(await k.post(x, `/${id}/code`))).toBe('404 not_found')
+    for (const body of [{ days: 0 }, { days: 31 }, { days: '7' }, { uses: 0 }, { uses: 101 }, { uses: 2.5 }]) expect(code(await k.post(owner, `/${id}/code`, body)), JSON.stringify(body)).toBe('400 bad_request')
+    const before = Date.now()
+    const made = await k.post(owner, `/${id}/code`)
+    expect(made.status, JSON.stringify(made.data)).toBe(200)
+    const c = made.data.code as { id: string; code: string; expiresAt: string; uses: number }
+    expect(c.code).toMatch(CODE_RE)
+    expect(c.uses).toBe(25)
+    expect(Math.abs(Date.parse(c.expiresAt) - before - 7 * 86400_000)).toBeLessThan(120_000)
+    expect(made.data.circle.codes).toMatchObject([{ id: c.id, uses: 25, used: 0, by: { handle: owner.handle } }])
+    expect(JSON.stringify(made.data.circle)).not.toContain(c.code)
+    // only its SHA-256 is kept, and the audit names the code's id, never the code
+    const kept = k.rows(`SELECT hash FROM pf_circle_codes WHERE code_id = '${c.id}'`)[0]![0] as string
+    expect(kept).toMatch(/^[0-9a-f]{64}$/)
+    expect(k.sql('SELECT hash FROM pf_circle_codes') + k.sql("SELECT detail FROM pf_audit WHERE action LIKE 'circle%'")).not.toContain(c.code.slice(0, 5))
+    // a member does not see the codes; a phone of the owner cannot make or end one
+    expect((await k.get(member, `/${id}`)).data.circle.codes).toBeUndefined()
+    const ownerPhone = newDeviceKey()
+    expect(code(await k.send(owner.pc, 'POST', '/v1/devices', { publicKey: ownerPhone.publicKey, name: 'Phone' }))).toBe('201 ok')
+    expect(code(await k.send(ownerPhone, 'POST', `/v1/pf/circles/${id}/code`, {}))).toBe('403 computer_only')
+    expect(code(await k.send(ownerPhone, 'POST', `/v1/pf/circles/${id}/endcode`, { id: c.id }))).toBe('403 computer_only')
+
+    // what is not a code, and a code nobody made, get the same answer
+    for (const typed of ['', 'hello', 5, null, 'AAAAA-AAAAA-AAAAA-AAAAA', c.code + 'A']) expect(code(await join(x, typed)), String(typed)).toBe('404 bad_code')
+    // joining from a phone, typed in small letters with spaces: a member at once (this Circle does not ask for approval)
+    const phone = newDeviceKey()
+    expect(code(await k.send(x.pc, 'POST', '/v1/devices', { publicKey: phone.publicKey, name: 'Phone' }))).toBe('201 ok')
+    const joined = await k.send(phone, 'POST', '/v1/pf/circles/join', { code: ` ${c.code.toLowerCase().replace(/-/g, ' ')} ` })
+    expect(joined.status, JSON.stringify(joined.data)).toBe(200)
+    expect(joined.data).toEqual({ circle: { id, name: 'Stock builders' }, state: 'member' })
+    expect((await k.get(x, `/${id}`)).data.circle).toMatchObject({ members: 3, me: { state: 'member', role: 'member' } })
+    expect((await k.channels(x, id)).map((ch) => ch.name)).toEqual(['general'])
+    expect((await k.get(owner, `/${id}`)).data.circle.codes).toMatchObject([{ id: c.id, used: 1 }])
+    expect(code(await join(x, c.code))).toBe('409 already')
+    expect(k.rows(`SELECT action FROM pf_audit WHERE account_id = '${x.id}' AND action = 'circle.code.join'`)).toHaveLength(1)
+
+    // ended by an admin: it no longer works, and it is no longer listed
+    const y = await k.person()
+    expect(code(await k.post(member, `/${id}/endcode`, { id: c.id }))).toBe('403 forbidden')
+    expect(code(await k.post(owner, `/${id}/endcode`, { id: 'cic_nope' }))).toBe('404 not_found')
+    expect((await k.post(owner, `/${id}/endcode`, { id: c.id })).data.circle.codes).toEqual([])
+    expect(code(await k.post(owner, `/${id}/endcode`, { id: c.id }))).toBe('404 not_found')
+    expect(code(await join(y, c.code))).toBe('404 bad_code')
+    // a code of another Circle cannot be ended from here
+    const other = await k.make(owner, { name: 'Another one' })
+    const theirs = await newCode(owner, other)
+    expect(code(await k.post(owner, `/${id}/endcode`, { id: theirs.id }))).toBe('404 not_found')
+  })
+
+  it('a code ends with its day and its uses; never past a ban, the Circle\'s size or the person\'s own limit; so many open codes', async () => {
+    const owner = await k.person('hero')
+    const [a, b, banned] = [await k.person(), await k.person(), await k.person()]
+    const id = await k.make(owner)
+    // one use
+    const once = await newCode(owner, id, { uses: 1, days: 30 })
+    expect(code(await join(a, once.code))).toBe('200 ok')
+    expect(code(await join(b, once.code))).toBe('404 bad_code')
+    expect((await k.get(owner, `/${id}`)).data.circle.codes).toEqual([])
+    // its day has passed
+    const old = await newCode(owner, id)
+    k.sql(`UPDATE pf_circle_codes SET expires_at = ${Date.now() - 1000} WHERE code_id = '${old.id}'`)
+    expect(code(await join(b, old.code))).toBe('404 bad_code')
+    // a banned person is not let in, is told nothing, and uses nothing up
+    await k.bring(id, owner, banned)
+    expect((await k.post(owner, `/${id}/ban`, { handle: banned.handle })).status).toBe(200)
+    const good = await newCode(owner, id)
+    expect(code(await join(banned, good.code))).toBe('404 bad_code')
+    expect(k.rows(`SELECT used FROM pf_circle_codes WHERE code_id = '${good.id}'`)).toEqual([[0]])
+    // the Circle's size by its owner's plan (4 in this test): owner, a, b, and one more
+    const [c, d] = [await k.person(), await k.person()]
+    expect(code(await join(b, good.code))).toBe('200 ok')
+    expect(code(await join(c, good.code))).toBe('200 ok')
+    expect(code(await join(d, good.code))).toBe('409 circle_full')
+    expect(k.rows(`SELECT used FROM pf_circle_codes WHERE code_id = '${good.id}'`)).toEqual([[2]])
+    // the person's own limit (a free plan is in 2 Circles in this test)
+    const [o2, o3] = [await k.person('hero'), await k.person('hero')]
+    const [second, third] = [await k.make(o2), await k.make(o3)]
+    expect(code(await join(a, (await newCode(o2, second)).code))).toBe('200 ok')
+    expect(code(await join(a, (await newCode(o3, third)).code))).toBe('409 limit_reached')
+    // codes that no longer work are not kept, and only so many are open at once (3 in this test)
+    expect(k.rows(`SELECT COUNT(*) FROM pf_circle_codes WHERE circle_id = '${id}' AND code_id IN ('${once.id}', '${old.id}')`)).toEqual([[0]])
+    await newCode(owner, id)
+    await newCode(owner, id)
+    expect(code(await k.post(owner, `/${id}/code`))).toBe('409 limit_reached')
+    // deleting the Circle takes its codes along
+    expect((await k.post(owner, `/${id}/delete`)).status).toBe(200)
+    expect(k.rows(`SELECT COUNT(*) FROM pf_circle_codes WHERE circle_id = '${id}'`)).toEqual([[0]])
+    expect(code(await join(d, good.code))).toBe('404 bad_code')
+  })
+
+  it('a Circle that asks for approval: a code makes a request, which an admin answers; an invited person comes straight in', async () => {
+    const owner = await k.person('hero')
+    const [y, invited] = [await k.person(), await k.person()]
+    for (const approval of ['yes', 1]) expect(code(await k.post(owner, '', { name: 'Careful people', approval }))).toBe('400 bad_request')
+    const id = await k.make(owner, { name: 'Careful people', approval: true })
+    expect((await k.get(owner, `/${id}`)).data.circle).toMatchObject({ approval: true, visibility: 'private' })
+    const c = await newCode(owner, id)
+    const r = await join(y, c.code)
+    expect(r.data).toEqual({ circle: { id, name: 'Careful people' }, state: 'requested' })
+    expect(code(await join(y, c.code))).toBe('409 already')
+    // the person sees the card and their request, and nothing inside; the owner is told and sees who waits
+    expect((await k.get(y, `/${id}`)).data.circle).toEqual({ id, name: 'Careful people', about: '', visibility: 'private', archived: false, members: 1, me: { state: 'requested' } })
+    expect((await k.get(y)).data).toMatchObject({ circles: [], requests: [{ id }] })
+    expect(k.rows(`SELECT COUNT(*) FROM pf_events WHERE account_id = '${owner.id}' AND kind = 'invite' AND ref = '${id}'`)).toEqual([[1]])
+    // saving the settings of a private Circle does not throw out who came with a code
+    const saved = await k.post(owner, `/${id}`, { about: 'We look first' })
+    expect(saved.data.circle).toMatchObject({ approval: true, requested: [{ handle: y.handle }] })
+    expect((await k.post(owner, `/${id}/approve`, { handle: y.handle })).data.circle).toMatchObject({ members: 2, requested: [] })
+    expect((await k.get(y, `/${id}`)).data.circle.me).toMatchObject({ state: 'member' })
+    // whoever let them in is not told that they joined
+    expect(told(owner)).toEqual([])
+    // somebody who is invited already has been looked at: the code lets them in
+    await k.connect(owner, invited)
+    expect((await k.post(owner, `/${id}/invite`, { handle: invited.handle })).status).toBe(200)
+    expect((await join(invited, c.code)).data).toMatchObject({ state: 'member' })
+    expect(told(owner)).toEqual([`joined:${id}:${invited.handle}`])
+    // approval can be switched off again
+    expect((await k.post(owner, `/${id}`, { approval: false })).data.circle).toMatchObject({ approval: false })
+  })
+
+  it('trying codes has a brake', async () => {
+    const p = await k.person()
+    await roomInThisMinute(20)
+    for (let i = 0; i < 10; i++) expect(code(await join(p, 'AAAAA-BBBBB-CCCCC-DDDDD')), String(i)).toBe('404 bad_code')
+    expect(code(await join(p, 'AAAAA-BBBBB-CCCCC-DDDDD'))).toBe('429 rate_limited')
+  })
+
+  it('an archived Circle is read only: nothing is written, nobody is invited or joins; members read and leave; the owner brings it back', async () => {
+    const owner = await k.person('hero')
+    const [admin, member, invited, asks, late] = [await k.person(), await k.person(), await k.person(), await k.person(), await k.person()]
+    const id = await k.make(owner, { visibility: 'listed', name: 'Winter sale helpers' })
+    for (const p of [admin, member]) await k.bring(id, owner, p)
+    await k.post(owner, `/${id}/role`, { handle: admin.handle, role: 'admin' })
+    const general = (await k.channels(owner, id))[0]!.id
+    const key = await k.makeKey(owner, general, 1)
+    expect((await k.say(member, general, key, 'before')).status).toBe(201)
+    await k.connect(owner, invited)
+    expect((await k.post(owner, `/${id}/invite`, { handle: invited.handle })).status).toBe(200)
+    expect((await k.post(asks, `/${id}/request`)).status).toBe(200)
+    const c = await newCode(owner, id)
+
+    // only the owner, on the computer
+    for (const p of [admin, member]) expect(code(await k.post(p, `/${id}/archive`)), p.handle).toBe('403 forbidden')
+    expect(code(await k.post(owner, `/${id}/unarchive`))).toBe('409 already')
+    const done = await k.post(owner, `/${id}/archive`)
+    expect(done.data.circle).toMatchObject({ archived: true, me: { canInvite: false } })
+    expect((done.data.circle.channels as Channel[]).map((ch) => ch.open)).toEqual([false])
+    expect(code(await k.post(owner, `/${id}/archive`))).toBe('409 already')
+    expect(k.rows(`SELECT COUNT(*) FROM pf_audit WHERE account_id = '${owner.id}' AND action = 'circle.archive'`)).toEqual([[1]])
+
+    // nothing is written, by anybody
+    for (const p of [owner, admin, member]) expect(code(await k.say(p, general, key, 'after')), p.handle).toBe('403 not_connected')
+    // nobody is invited, let in, or joins; it is not found any more
+    await k.connect(owner, late)
+    expect(code(await k.post(owner, `/${id}/invite`, { handle: late.handle }))).toBe('409 archived')
+    expect(code(await k.post(owner, `/${id}/code`))).toBe('409 archived')
+    expect(code(await k.post(owner, `/${id}/approve`, { handle: asks.handle }))).toBe('409 archived')
+    expect(code(await k.post(invited, `/${id}/accept`))).toBe('409 archived')
+    expect(code(await join(late, c.code))).toBe('409 archived')
+    expect(code(await k.post(late, `/${id}/request`))).toBe('409 archived')
+    expect((await k.get(late, '?q=winter')).data.circles).toEqual([])
+    // members still read, see that it is archived, and can leave
+    expect(await k.read(member, general, { 1: key })).toEqual(['before'])
+    expect((await k.get(member)).data.circles).toMatchObject([{ id, archived: true }])
+    expect((await k.get(member, `/${id}`)).data.circle).toMatchObject({ archived: true, members: 3 })
+    expect((await k.post(member, `/${id}/leave`)).status).toBe(200)
+
+    // brought back: everything works again (a member left meanwhile, so the channel wants a new key first)
+    const back = await k.post(owner, `/${id}/unarchive`)
+    expect(back.data.circle).toMatchObject({ archived: false, me: { canInvite: true } })
+    const key2 = await k.makeKey(owner, general, 2)
+    expect((await k.say(admin, general, key2, 'again', 2)).status).toBe(201)
+    expect(code(await k.post(invited, `/${id}/accept`))).toBe('200 ok')
+    expect(code(await join(late, c.code))).toBe('200 ok')
+    expect((await k.get(late, '?q=winter')).data.circles).toMatchObject([{ id, archived: false, state: 'member' }])
+  })
+
+  it('when somebody joins or leaves: a small Circle tells every member, a larger one its owner and admins; never the person', async () => {
+    // in this test a Circle of at most 3 people tells everybody
+    const owner = await k.person('superhero')
+    const [admin, m1, m2, m3] = [await k.person(), await k.person(), await k.person(), await k.person()]
+    const id = await k.make(owner)
+    const j = (p: Person) => `joined:${id}:${p.handle}`
+    const l = (p: Person) => `left:${id}:${p.handle}`
+    await k.bring(id, owner, admin)
+    await k.post(owner, `/${id}/role`, { handle: admin.handle, role: 'admin' })
+    await k.bring(id, owner, m1) // 3 people: everybody else is told
+    expect([told(owner), told(admin), told(m1)]).toEqual([[j(admin), j(m1)], [j(m1)], []])
+    await k.bring(id, owner, m2) // 4 people: the owner and the admin
+    const c = await newCode(owner, id)
+    expect((await join(m3, c.code)).data).toMatchObject({ state: 'member' }) // 5 people, by code
+    expect([told(owner), told(admin), told(m1), told(m2), told(m3)]).toEqual([[j(admin), j(m1), j(m2), j(m3)], [j(m1), j(m2), j(m3)], [], [], []])
+    // leaving: 4 stay, so the owner and the admin; then 3 stay, so everybody
+    expect((await k.post(m3, `/${id}/leave`)).status).toBe(200)
+    expect([told(owner).at(-1), told(admin).at(-1), told(m1), told(m2), told(m3)]).toEqual([l(m3), l(m3), [], [], []])
+    expect((await k.post(m2, `/${id}/leave`)).status).toBe(200)
+    expect([told(owner).at(-1), told(admin).at(-1), told(m1), told(m2)]).toEqual([l(m2), l(m2), [l(m2)], []])
+    // being removed is not leaving: nobody gets a notice about it
+    const n = told(owner).length
+    expect((await k.post(owner, `/${id}/remove`, { handle: m1.handle })).status).toBe(200)
+    expect(told(owner)).toHaveLength(n)
+    // the notice counts as something new for the account
+    expect((await k.send(admin.pc, 'GET', '/v1/pf/account')).data.account).toMatchObject({ pending: true })
+  })
+
+  it('a channel has a type, chosen when it is made: chat or tasks', async () => {
+    const owner = await k.person('hero')
+    const id = await k.make(owner)
+    expect((await k.channels(owner, id)) as unknown[]).toMatchObject([{ name: 'general', type: 'chat' }])
+    expect(code(await k.post(owner, `/${id}/channels`, { name: 'todo', type: 'board' }))).toBe('400 bad_request')
+    const made = await k.post(owner, `/${id}/channels`, { name: 'todo', type: 'tasks' })
+    expect(made.data.circle.channels).toMatchObject([{ name: 'general', type: 'chat' }, { name: 'todo', type: 'tasks', open: true }])
+    const todo = (made.data.circle.channels as Channel[])[1]!.id
+    expect(code(await k.post(owner, `/${id}/channels/${todo}`, { type: 'chat' }))).toBe('400 bad_request')
+    // it takes no plain message (what it does take: share.php.test.ts)
+    const key = await k.makeKey(owner, todo, 1)
+    expect(code(await k.say(owner, todo, key, 'hello'))).toBe('400 bad_request')
   })
 })

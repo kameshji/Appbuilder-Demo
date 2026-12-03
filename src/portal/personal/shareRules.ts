@@ -5,7 +5,7 @@
  * stands: private, shared or public.
  */
 import { OWN_KIND_LABEL, type OwnTemplate, type OwnTemplateKind } from '@/templates/own'
-import type { Msg, SharedTask, TaskStatus, TemplateSharing } from './communityApi'
+import type { Msg, ShareTerm, SharedTask, TaskStatus, TemplateSharing } from './communityApi'
 
 /* ------------------------------------------------------------------ tasks */
 
@@ -20,6 +20,8 @@ export const taskStatusLabel = (status: string): string => TASK_STATUS_LABEL[sta
 export interface TaskSide { forMe: boolean; fromMe: boolean }
 /** a task in a conversation: mine to do when I am its assignee, mine to cancel when I wrote the message */
 export const sideOfMessage = (m: Pick<Msg, 'mine' | 'task'>, myAccountId: string): TaskSide => ({ forMe: !!myAccountId && m.task?.assignee === myAccountId, fromMe: m.mine })
+/** a task in the list of a tasks channel: for me, from me (by my handle), or neither */
+export const sideOfChannelTask = (t: Pick<SharedTask, 'mine' | 'from'>, myHandle: string): TaskSide => ({ forMe: t.mine, fromMe: !!myHandle && t.from.handle === myHandle })
 /** a task in the Tasks tab: for me, or from me */
 export const sideOfListed = (t: Pick<SharedTask, 'mine'>): TaskSide => ({ forMe: t.mine, fromMe: !t.mine })
 
@@ -86,6 +88,20 @@ export const installsText = (n: number): string => `${n} ${n === 1 ? 'install' :
 export const mayShare = (t: Pick<OwnTemplate, 'status' | 'origin' | 'kind'>): boolean => t.status === 'published' && !t.origin && t.kind !== 'connection'
 /** the templates I may share */
 export const shareable = <T extends Pick<OwnTemplate, 'status' | 'origin' | 'kind'>>(templates: T[]): T[] => templates.filter(mayShare)
+
+/* ------------------------------------------------------------------ the term of a template shared into a Circle */
+
+export const TERM_LABEL: Record<ShareTerm, string> = { copy: 'Keep a copy', member: 'Use while a member of this Circle' }
+/** what the sender is honestly told about each term */
+export function termHint(term: ShareTerm, circle: string): string {
+  return term === 'copy'
+    ? 'Whoever adds it keeps it, also after leaving the Circle.'
+    : `Whoever adds it has it while they are a member of ${circle}. After that their own PA Studio removes it from their templates. What they already made from it stays with them.`
+}
+/** the line on a template I took under the term "member" */
+export const lentLine = (circle: string): string => `Yours while you are a member of ${circle || 'its Circle'}`
+/** the line on the card of a template shared under the term "member" */
+export const TERM_MEMBER_LINE = 'To use while a member of this Circle.'
 
 export type SharingState = 'private' | 'shared' | 'public' | 'hidden'
 export const SHARING_LABEL: Record<SharingState, string> = { private: 'Private', shared: 'Shared', public: 'Public', hidden: 'Hidden after reports' }

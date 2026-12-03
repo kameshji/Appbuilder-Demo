@@ -4,7 +4,7 @@
  * a message of a channel, what the forms accept, and the wording of roles, counts and the questions asked before
  * something is ended.
  */
-import type { CircleChannel, CircleFull, CircleLists, CirclePerson, CircleRole, CircleVisibility } from './communityApi'
+import type { CircleChannel, CircleCode, CircleFull, CircleLists, CirclePerson, CircleRole, CircleVisibility } from './communityApi'
 
 /* ------------------------------------------------------------------ who may do what */
 
@@ -50,14 +50,57 @@ export const circlesBadge = (lists: CircleLists | null): number => (lists ? list
 
 /** channels in use first, archived ones after them; otherwise as the server orders them */
 export const sortChannels = (channels: CircleChannel[]): CircleChannel[] => [...channels.filter((c) => !c.archived), ...channels.filter((c) => c.archived)]
-/** the line in place of the composer where I cannot write; '' where I can */
-export function channelNote(c: Pick<CircleChannel, 'open' | 'archived' | 'post'>): string {
+/** the line in place of the composer where I cannot write; '' where I can. An archived Circle is read only in every channel. */
+export function channelNote(c: Pick<CircleChannel, 'open' | 'archived' | 'post'>, circleArchived = false): string {
+  if (circleArchived) return CIRCLE_ARCHIVED_NOTE
   if (c.archived) return 'This channel is archived.'
   if (c.open) return ''
   return c.post === 'admins' ? 'Only admins write here.' : 'Nothing can be written here right now.'
 }
 /** the channel that is shown when a Circle opens: the first one in use; null when there is none at all */
 export const firstChannel = (channels: CircleChannel[]): CircleChannel | null => sortChannels(channels)[0] ?? null
+
+/** a tasks channel takes tasks only, and shows as a task list first */
+export const isTasksChannel = (c: Pick<CircleChannel, 'type'>): boolean => c.type === 'tasks'
+/** in place of the composer of a tasks channel I may write in: tasks are given from the list above it */
+export const TASKS_ONLY_NOTE = 'This channel takes tasks only. Give a task with the button above.'
+
+/* ------------------------------------------------------------------ archiving the whole Circle */
+
+export const ARCHIVED_WORD = 'Archived'
+export const CIRCLE_ARCHIVED_NOTE = 'This Circle is archived. It can be read, and nothing new is written.'
+/** what the page asks before the owner archives the Circle or brings it back, and what it honestly says will happen */
+export function archiveWords(circle: string, archived: boolean): { title: string; sentence: string; confirm: string } {
+  return archived
+    ? { title: `Bring ${circle} back?`, sentence: 'People write in its channels again, and can be invited and join again.', confirm: 'Bring back' }
+    : { title: `Archive ${circle}?`, sentence: 'Every channel becomes read only. Nobody is invited and nobody joins. The members can still read everything, and can leave. You can bring the Circle back at any time.', confirm: 'Archive' }
+}
+
+/* ------------------------------------------------------------------ invitation codes */
+
+export const CODE_DAYS_DEFAULT = 7
+export const CODE_DAYS_MAX = 30
+export const CODE_USES_DEFAULT = 25
+export const CODE_USES_MAX = 100
+/** the letters and digits of a code: no I, L, O, 0 or 1, so it can be read out and typed by hand */
+const CODE_RE = /^[A-HJKMNP-Z2-9]{20}$/
+/** a code as it is sent: capitals, without the spaces and hyphens it was written with */
+export const tidyCode = (typed: string): string => typed.toUpperCase().replace(/[\s-]+/g, '')
+/** what stops joining with a code; '' when it can be tried (whether it is a good one, only the server knows) */
+export function codeProblem(typed: string): string {
+  const c = tidyCode(typed)
+  if (!c) return 'Type the code you were given.'
+  return CODE_RE.test(c) ? '' : 'A code is 20 letters and digits, written in four groups of five. Check what you typed.'
+}
+/** what stops making a code; '' when the form can go */
+export function newCodeProblem(days: number, uses: number): string {
+  if (!Number.isInteger(days) || days < 1 || days > CODE_DAYS_MAX) return `A code lasts 1 to ${CODE_DAYS_MAX} days.`
+  return !Number.isInteger(uses) || uses < 1 || uses > CODE_USES_MAX ? `A code is for 1 to ${CODE_USES_MAX} people.` : ''
+}
+/** "Used by 3 of 25 people" */
+export const codeUse = (c: Pick<CircleCode, 'uses' | 'used'>): string => `Used by ${c.used} of ${c.uses} ${c.uses === 1 ? 'person' : 'people'}`
+/** what is said after a code was taken */
+export const joinedWords = (name: string, state: 'member' | 'requested'): string => (state === 'member' ? `You are in ${name}.` : `You asked to join ${name}. An admin has to let you in.`)
 
 /* ------------------------------------------------------------------ the forms */
 

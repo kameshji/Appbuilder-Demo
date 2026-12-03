@@ -13,6 +13,15 @@
  *    packed, sealed with a key of its own and sent as a package; the key travels inside the sealed message. Taking
  *    one makes a template here that says who it came from. A template that came from somebody else is not shared on
  *    and not made public: that is its maker's to do.
+ *  - THE TERM of a template shared into a Circle's channel: "copy" (the taker keeps it, as between two people), or
+ *    "member" (to use while a member of that Circle). The term and the Circle travel inside the sealed message. The
+ *    taker's computer writes them into the template's origin and into community-shared.json, and whenever sharing is
+ *    looked after (GET sharing, GET tasks) it removes a template taken under "member" once its person is no longer in
+ *    that Circle, and leaves a line that says so. Honestly: it is the TAKER'S OWN computer that keeps this rule. The
+ *    gateway cannot (it never sees the template), and the sender's computer cannot reach in. Somebody who changes
+ *    their own copy of PA Studio keeps the template; and what was already made from it (an app installed from it)
+ *    stays in any case.
+ *  - A TASKS CHANNEL of a Circle takes tasks only (the gateway's rule); its list is every task of the channel.
  *  - PUBLIC: a template is sent readable to the gateway only when the person makes it public. Everything else stays
  *    on this computer. <workspace>/community-shared.json remembers what was shared where, so the screens can say
  *    "Private", "Shared" or "Public" for each template.
@@ -21,9 +30,12 @@
  *   POST /personal/community/conversations/:id/tasks                 { assignee, title, details?, due? }
  *   POST /personal/community/conversations/:id/messages/:seq/status  { status }
  *   GET  /personal/community/tasks                                   for me and from me; keeps my own Tasks in step
- *   POST /personal/community/conversations/:id/assets                { templateId }
+ *   GET  /personal/community/conversations/:id/tasks                 every task of a conversation (a tasks channel)
+ *   POST /personal/community/conversations/:id/assets                { templateId, term?: copy | member, circle? }
  *   POST /personal/community/conversations/:id/messages/:seq/take    the shared asset becomes a template here
- *   GET  /personal/community/sharing                                 per own template: public or not, shared how often
+ *   GET  /personal/community/sharing                                 per own template: public or not, shared how often,
+ *                                                                    under which term it was taken; lines about removed ones
+ *   POST /personal/community/sharing/seen                            the lines were read: they go
  *   GET  /personal/community/listings?q= | ?of=handle                public listings
  *   POST /personal/community/listings                                { templateId, summary? } make it public
  *   POST /personal/community/listings/:id/:action                    update { summary?, templateId? }, delete, install, report { reason }
@@ -36,12 +48,12 @@ import { HttpError } from '../contracts.ts'
 import type { Ctx, Router, UserContext } from '../contracts.ts'
 import type { CoreServices } from '../services.ts'
 import type { GatewayDevice } from '../cloud/index.ts'
-import type { GatewayTask, SealedMessage, TaskStatus } from '../cloud/gateway-client.ts'
+import { GatewayError, type GatewayTask, type SealedMessage, type TaskStatus } from '../cloud/gateway-client.ts'
 import { SYS } from '../../../src/platform/system-tables.ts'
 import { personalFor } from '../personal/edition.ts'
-import { PACKAGE_JSON_MAX, listOwn, packageOfOwn, takeOwnPackage, type OwnPackage } from '../templates/own.ts'
+import { PACKAGE_JSON_MAX, deleteOwn, listOwn, packageOfOwn, takeOwnPackage, type OwnOrigin, type OwnPackage } from '../templates/own.ts'
 import { asDevice, asOurs, communityAccount, readWithTicket } from './index.ts'
-import { openContent, sendSealed, type Content } from './conversations.ts'
+import { openContent, sendSealed, type AssetContent, type Content } from './conversations.ts'
 import { openMessage, sealMessage } from './seal.ts'
 
 export const SHARED_FILE_NAME = 'community-shared.json'
@@ -49,6 +61,10 @@ export const SHARED_FILE_NAME = 'community-shared.json'
 const SEALED_MAX = 900_000
 const CONV_RE = /^cnv_[0-9a-f]{24}$/
 const LISTING_RE = /^lst_[0-9a-f]{24}$/
+const CIRCLE_RE = /^cir_[0-9a-f]{24}$/
+/** how a template shared into a Circle's channel may be used: kept, or only while a member of that Circle */
+export type ShareTerm = 'copy' | 'member'
+const NOTICES_KEPT = 20
 const HANDLE_RE = /^[a-z][a-z0-9_]{2,29}$/
 const STATUSES: TaskStatus[] = ['open', 'done', 'declined', 'cancelled']
 
@@ -60,15 +76,23 @@ interface SharedFile {
   shared: Record<string, { conversation: string; seq: number; at: string }[]>
   /** own template -> its public listing */
   listings: Record<string, string>
+  /** a template TAKEN to use while a member of a Circle -> that Circle, and who shared it where */
+  terms: Record<string, TakenTerm>
+  /** lines for the person: a template was removed because they are no longer in its Circle */
+  notices: { at: string; text: string }[]
 }
-const empty = (): SharedFile => ({ v: 1, tasks: {}, shared: {}, listings: {} })
+export interface TakenTerm { circle: string; circleName: string; from: string; conversation: string; seq: number; at: string }
+const empty = (): SharedFile => ({ v: 1, tasks: {}, shared: {}, listings: {}, terms: {}, notices: [] })
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 
 function readShared(dir: string): SharedFile {
   try {
     const o = JSON.parse(fs.readFileSync(path.join(dir, SHARED_FILE_NAME), 'utf8')) as Partial<SharedFile>
     if (!o || o.v !== 1) return empty()
-    return { v: 1, tasks: isObj(o.tasks) ? o.tasks as SharedFile['tasks'] : {}, shared: isObj(o.shared) ? o.shared as SharedFile['shared'] : {}, listings: isObj(o.listings) ? o.listings as SharedFile['listings'] : {} }
+    return { v: 1, tasks: isObj(o.tasks) ? o.tasks as SharedFile['tasks'] : {}, shared: isObj(o.shared) ? o.shared as SharedFile['shared'] : {}, listings: isObj(o.listings) ? o.listings as SharedFile['listings'] : {},
+      terms: isObj(o.terms) ? Object.fromEntries(Object.entries(o.terms).filter(([, t]) => isObj(t) && typeof t.circle === 'string' && CIRCLE_RE.test(t.circle))) as SharedFile['terms'] : {},
+      notices: Array.isArray(o.notices) ? o.notices.filter((n) => isObj(n) && typeof n.text === 'string' && typeof n.at === 'string').slice(-NOTICES_KEPT) : [],
+    }
   } catch {
     return empty()
   }
@@ -115,6 +139,20 @@ export async function messageAt(services: CoreServices, id: string, seq: number)
 
 interface ShownTask { conversation: string; seq: number; status: TaskStatus; updatedAt: string; mine: boolean; from: { handle: string; name: string }; to: { handle: string; name: string }; title: string; details: string; due: string | null; unreadable?: true; localTask: string | null }
 
+/** a task as the screens list it: what the gateway knows, and what this computer can open of its sealed message */
+async function shownTask(services: CoreServices, d: GatewayDevice, t: GatewayTask, file: SharedFile): Promise<{ shown: ShownTask; task: Content['task'] }> {
+  let c: Content | null = null
+  try { c = await openContent(services, d, t.conversation, t.message) } catch { /* locked here: shown as such */ }
+  const task = c?.task
+  return {
+    task,
+    shown: {
+      conversation: t.conversation, seq: t.seq, status: t.status, updatedAt: t.updatedAt, mine: t.mine, from: { handle: t.from.handle, name: t.from.name }, to: { handle: t.to.handle, name: t.to.name },
+      title: task ? String(task.title ?? '') : '', details: task ? String(task.details ?? '') : '', due: task && typeof task.due === 'string' ? task.due : null, ...(task ? {} : { unreadable: true as const }), localTask: file.tasks[`${t.conversation}:${t.seq}`]?.local ?? null,
+    },
+  }
+}
+
 async function tasksInStep(services: CoreServices, user: UserContext, d: GatewayDevice, list: GatewayTask[]): Promise<ShownTask[]> {
   const dir = services.config.workspaceDir
   const file = readShared(dir)
@@ -123,13 +161,7 @@ async function tasksInStep(services: CoreServices, user: UserContext, d: Gateway
   const out: ShownTask[] = []
   for (const t of list) {
     const key = `${t.conversation}:${t.seq}`
-    let c: Content | null = null
-    try { c = await openContent(services, d, t.conversation, t.message) } catch { /* locked here: shown as such */ }
-    const task = c?.task
-    const shown: ShownTask = {
-      conversation: t.conversation, seq: t.seq, status: t.status, updatedAt: t.updatedAt, mine: t.mine, from: { handle: t.from.handle, name: t.from.name }, to: { handle: t.to.handle, name: t.to.name },
-      title: task ? String(task.title ?? '') : '', details: task ? String(task.details ?? '') : '', due: task && typeof task.due === 'string' ? task.due : null, ...(task ? {} : { unreadable: true as const }), localTask: file.tasks[key]?.local ?? null,
-    }
+    const { shown, task } = await shownTask(services, d, t, file)
     out.push(shown)
     if (!t.mine || !acts) continue
     const rec = file.tasks[key]
@@ -165,6 +197,47 @@ async function tasksInStep(services: CoreServices, user: UserContext, d: Gateway
   return out
 }
 
+/* ------------------------------------------------------------------ "use while a member" */
+
+/** am I a member of this Circle now? null: it cannot be said (no answer, or an answer that is neither yes nor no) */
+async function memberOf(services: CoreServices, circle: string): Promise<{ member: boolean; name: string; channels: string[] } | null> {
+  try {
+    const c = (await asDevice(services, (d) => d.client.pfCircle(circle))).circle as { name?: unknown; me?: { state?: unknown }; channels?: { id?: unknown }[] }
+    return { member: c?.me?.state === 'member', name: typeof c?.name === 'string' ? c.name : '', channels: Array.isArray(c?.channels) ? c.channels.map((x) => String(x.id)) : [] }
+  } catch (e) {
+    // "there is no such Circle" is what somebody outside a private Circle is told, and what a deleted one answers
+    if (e instanceof GatewayError && e.status === 404 && e.code === 'not_found') return { member: false, name: '', channels: [] }
+    return null
+  }
+}
+
+/**
+ * Templates taken "to use while a member": one whose person is no longer in its Circle is removed from their own
+ * templates, with a line that says so. Only on a clear "not a member" from the gateway: when it cannot be reached,
+ * nothing is removed. This is this computer keeping its person's word; see the head of this file for what it is not.
+ */
+async function termsInStep(services: CoreServices, ctx: Ctx): Promise<void> {
+  const dir = services.config.workspaceDir
+  if (Object.keys(readShared(dir).terms).length === 0) return
+  const own = new Map((await listOwn(services)).map((t) => [t.id, t.name]))
+  const asked = new Map<string, Awaited<ReturnType<typeof memberOf>>>()
+  for (const [tpl, term] of Object.entries(readShared(dir).terms)) {
+    const forget = (line?: string) => {
+      const file = readShared(dir)
+      delete file.terms[tpl]
+      if (line) file.notices = [...file.notices, { at: new Date().toISOString(), text: line }].slice(-NOTICES_KEPT)
+      writeShared(dir, file)
+    }
+    // deleted here by the person: nothing left to look after
+    if (!own.has(tpl)) { forget(); continue }
+    if (!asked.has(term.circle)) asked.set(term.circle, await memberOf(services, term.circle))
+    const now = asked.get(term.circle)
+    if (!now || now.member) continue
+    await deleteOwn(services, ctx, tpl)
+    forget(`"${own.get(tpl)}" was removed from your templates. @${term.from} shared it to use while you are a member of ${term.circleName || 'a Circle'}, and you are no longer a member. What you already made from it stays.`)
+  }
+}
+
 /* ------------------------------------------------------------------ routes */
 
 export function shareRoutes(router: Router, services: CoreServices): void {
@@ -178,6 +251,8 @@ export function shareRoutes(router: Router, services: CoreServices): void {
     try {
       return await fn(ctx, a.id)
     } catch (e) {
+      // an archived Circle: its tasks no longer change, nothing is shared into it
+      if (e instanceof GatewayError && e.code === 'archived') throw new HttpError(409, 'conflict', e.message)
       return asOurs(e)
     }
   }
@@ -228,20 +303,50 @@ export function shareRoutes(router: Router, services: CoreServices): void {
 
   router.add('GET', '/personal/community/tasks', guarded(async (ctx) => {
     const user = userOf(ctx)
-    return asDevice(services, async (d) => ({ tasks: await tasksInStep(services, user, d, await d.client.pfTasks()) }))
+    const out = await asDevice(services, async (d) => ({ tasks: await tasksInStep(services, user, d, await d.client.pfTasks()) }))
+    // looked after here too, so it does not wait for the Templates page; a failure there never hides the tasks
+    await termsInStep(services, ctx).catch(() => undefined)
+    return out
   }), inside)
+
+  // every task of one conversation, also the ones that are neither for me nor from me: the list of a tasks channel
+  router.add('GET', '/personal/community/conversations/:id/tasks', guarded(async (ctx) => {
+    const id = convOf(ctx)
+    return asDevice(services, async (d) => {
+      const list = (await d.client.pfDo<{ tasks: GatewayTask[] }>('GET', `/v1/pf/conversations/${id}/tasks`)).tasks
+      const file = readShared(dir())
+      const tasks: ShownTask[] = []
+      for (const t of list) tasks.push((await shownTask(services, d, t, file)).shown)
+      return { tasks }
+    })
+  }), outside)
 
   /* ---- assets in a conversation ---- */
   router.add('POST', '/personal/community/conversations/:id/assets', guarded(async (ctx, account) => {
     const id = convOf(ctx)
-    const templateId = templateIdOf(bodyOf(ctx))
+    const b = bodyOf(ctx)
+    const templateId = templateIdOf(b)
+    if (b.term !== undefined && b.term !== 'copy' && b.term !== 'member') throw new HttpError(400, 'invalid', 'The term is "copy" or "member".', 'term')
+    // "to use while a member" belongs to a Circle: the conversation must be a channel of that Circle, and I in it
+    let circle: { id: string; name: string } | null = null
+    if (b.term === 'member') {
+      const cid = typeof b.circle === 'string' && CIRCLE_RE.test(b.circle) ? b.circle : ''
+      const at = cid ? await memberOf(services, cid) : null
+      if (!at?.member || !at.channels.includes(id)) throw new HttpError(400, 'invalid', 'A template can be shared "to use while a member" only in a channel of a Circle.', 'term')
+      circle = { id: cid, name: at.name }
+    }
     const p = await packageOfOwn(services, templateId)
     const key = randomBytes(32)
     const sealed = sealMessage(key, packageAd(id, account), { z: pack(p) })
     if (sealed.length > SEALED_MAX) throw new HttpError(413, 'invalid', `"${p.name}" is too large to share (about 500 KB packed is the most).`)
     return asDevice(services, async (d) => {
       const pkg = await d.client.pfPackagePut(id, sealed)
-      const sent = await sendSealed(services, d, id, account, { t: `Shared: ${p.name}`, asset: { name: p.name, kind: p.kind, description: p.description, contains: p.contains, bytes: sealed.length, key: key.toString('base64url') } }, { kind: 'asset', package: pkg })
+      // the term travels inside the sealed message: the gateway does not know it
+      const asset: AssetContent & { term?: ShareTerm; circle?: string; circleName?: string } = {
+        name: p.name, kind: p.kind, description: p.description, contains: p.contains, bytes: sealed.length, key: key.toString('base64url'),
+        ...(circle ? { term: 'member' as const, circle: circle.id, circleName: circle.name } : {}),
+      }
+      const sent = await sendSealed(services, d, id, account, { t: `Shared: ${p.name}${circle ? ` (to use while a member of ${circle.name})` : ''}`, asset }, { kind: 'asset', package: pkg })
       const file = readShared(dir())
       file.shared[templateId] = [...(file.shared[templateId] ?? []), { conversation: id, seq: sent.seq, at: sent.at }].slice(-50)
       writeShared(dir(), file)
@@ -259,17 +364,35 @@ export function shareRoutes(router: Router, services: CoreServices): void {
     try { content = await openContent(services, d, id, m) } catch { throw new HttpError(409, 'conflict', 'This conversation is locked on this computer, so what was shared cannot be opened here.') }
     const key = typeof content.asset?.key === 'string' ? Buffer.from(content.asset.key, 'base64url') : null
     if (!key || key.length !== 32) throw new HttpError(422, 'invalid', 'This package is damaged or was not made by PA Studio.')
+    // shared "to use while a member": it is taken only in a channel of that Circle, by a member, and remembered
+    const said = content.asset as (AssetContent & { term?: unknown; circle?: unknown }) | undefined
+    let term: Omit<TakenTerm, 'from' | 'at'> | null = null
+    if (said?.term === 'member') {
+      const cid = typeof said.circle === 'string' && CIRCLE_RE.test(said.circle) ? said.circle : ''
+      const at = cid ? await memberOf(services, cid) : null
+      if (cid && at === null) throw new HttpError(503, 'cloud_unavailable', 'The community could not be reached. Try again when this computer is online.')
+      if (!at?.member || !at.channels.includes(id)) throw new HttpError(409, 'conflict', 'This template was shared for the members of a Circle, and this is not a channel of a Circle you are in.')
+      term = { circle: cid, circleName: at.name, conversation: id, seq }
+    } else if (said?.term !== undefined && said.term !== 'copy') {
+      throw new HttpError(409, 'conflict', 'This template was shared under a term this copy of PA Studio does not know. Update PA Studio.')
+    }
     const got = await asDevice(services, (dd) => dd.client.pfPackageGet(m.package!))
     let inner: { z?: unknown }
     try { inner = openMessage<{ z?: unknown }>(key, packageAd(id, m.sender), got.body) } catch { throw new HttpError(422, 'invalid', 'This package is not what its sender sealed.') }
     if (typeof inner?.z !== 'string') throw new HttpError(422, 'invalid', 'This package is damaged or was not made by PA Studio.')
-    const template = await takeOwnPackage(services, ctx, unpack(inner.z), { from: got.by.handle, name: got.by.name, via: 'conversation', ref: `${id}:${seq}`, at: new Date().toISOString() })
-    return { template }
+    const origin: OwnOrigin & { term?: ShareTerm; circle?: string } = { from: got.by.handle, name: got.by.name, via: 'conversation', ref: `${id}:${seq}`, at: new Date().toISOString(), ...(term ? { term: 'member' as const, circle: term.circle } : {}) }
+    const template = await takeOwnPackage(services, ctx, unpack(inner.z), origin)
+    if (!term) return { template }
+    const file = readShared(dir())
+    file.terms[template.id] = { ...term, from: got.by.handle, at: origin.at }
+    writeShared(dir(), file)
+    return { template, term: 'member' as const, circle: { id: term.circle, name: term.circleName } }
   }), inside)
 
   /* ---- private, shared or public ---- */
-  router.add('GET', '/personal/community/sharing', guarded(async () => {
+  router.add('GET', '/personal/community/sharing', guarded(async (ctx) => {
     const mine = await asDevice(services, (d) => d.client.pfListings())
+    await termsInStep(services, ctx).catch(() => undefined)
     const file = readShared(dir())
     const byId = new Map(mine.listings.map((l) => [l.id, l]))
     // a listing that is gone at the gateway (taken down from another place) is forgotten here
@@ -290,7 +413,13 @@ export function shareRoutes(router: Router, services: CoreServices): void {
     const ids = new Set([...Object.keys(file.listings), ...Object.keys(file.shared)])
     const templates: Record<string, { listing: unknown; shared: number }> = {}
     for (const id of ids) templates[id] = { listing: file.listings[id] ? byId.get(file.listings[id]!) ?? null : null, shared: file.shared[id]?.length ?? 0 }
-    return { templates, listings: mine.listings, limit: mine.limit ?? 0 }
+    return { templates, listings: mine.listings, limit: mine.limit ?? 0, terms: file.terms, notices: file.notices }
+  }), inside)
+
+  router.add('POST', '/personal/community/sharing/seen', guarded(async () => {
+    const file = readShared(dir())
+    if (file.notices.length) { file.notices = []; writeShared(dir(), file) }
+    return { ok: true as const }
   }), inside)
 
   router.add('GET', '/personal/community/listings', guarded(async (ctx) => {

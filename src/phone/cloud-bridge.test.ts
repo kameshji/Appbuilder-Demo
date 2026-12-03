@@ -165,9 +165,19 @@ describe('a call of the Community page through the phone app', () => {
     expect(seen[1].id).not.toBe(seen[0].id)
   })
 
+  it('carries the feed, a post with its picture and a picture the same way, whatever their size', async () => {
+    const image = 'A'.repeat(540_000)
+    const seen = fakeApp((r) => (r.path === '/feed' ? { ok: true, status: 200, data: { posts: [{ id: 'pst_1', image: 'upl_1' }], more: true } } : r.method === 'POST' ? { ok: true, status: 201, data: { post: { id: 'pst_2' } } } : { ok: true, status: 200, data: { mime: 'image/webp', data: image } }))
+    expect(await communityRequest('GET', '/feed', { scope: 'public', before: '12' })).toEqual({ ok: true, status: 200, data: { posts: [{ id: 'pst_1', image: 'upl_1' }], more: true } })
+    expect(await communityRequest('POST', '/posts', {}, { body: 'With a picture', visibility: 'public', image })).toEqual({ ok: true, status: 201, data: { post: { id: 'pst_2' } } })
+    expect(await communityRequest('GET', '/pictures/upl_1')).toEqual({ ok: true, status: 200, data: { mime: 'image/webp', data: image } })
+    expect(seen.map((r) => [r.type, r.method, r.path, r.query])).toEqual([['community', 'GET', '/feed', { scope: 'public', before: '12' }], ['community', 'POST', '/posts', {}], ['community', 'GET', '/pictures/upl_1', {}]])
+    expect((seen[1].body as { image: string }).image).toHaveLength(540_000)
+  })
+
   it('hands an error status over as the computer answers it', async () => {
     fakeApp(() => ({ ok: true, status: 403, data: { error: { code: 'denied', message: 'This works when the phone reaches your computer.' } } }))
-    expect(await communityRequest('GET', '/feed')).toEqual({ ok: true, status: 403, data: { error: { code: 'denied', message: 'This works when the phone reaches your computer.' } } })
+    expect(await communityRequest('POST', '/photo', {}, { image: null })).toEqual({ ok: true, status: 403, data: { error: { code: 'denied', message: 'This works when the phone reaches your computer.' } } })
   })
 
   it('says why the app could not ask, and counts an answer without a status as no answer', async () => {

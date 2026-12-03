@@ -483,3 +483,57 @@ gateway is deployed: pair an emulator, leave "home", send and read a message.
 **Not in this version:** push notifications (the app learns of new things while it is open), the feed and pictures
 away from home, tasks landing in the phone's own task list while away (they show in Community; they land in Tasks
 on the computer).
+
+### The gaps filled on 3 Dec 2026
+
+Everything below was listed above as "not in" or "not proven". The lists above are left as they were written; this
+section says what is closed now and what is still open.
+
+**Messages** (`conversation.php`, `conversations.ts`)
+- **Edit a message:** its writer, a plain message, within 15 minutes (`message_edit_ms`). Same id and number, sealed
+  again with the current key, shown as "edited". Each conversation has a change counter (`rev`); the once-a-second
+  read brings what changed since (edits and, new, deletions) without any extra write.
+- **"Read":** in a direct message the read answers how far the other person has read; shown under my last message.
+- **Mute** a conversation or a channel, per account: no notice for new messages there; unread counts stay.
+- **Device codes:** each device has a code from its identity key (SHA-256, four groups of five digits). The computer
+  remembers which devices of another person it sealed a key for (`community-devices.json`). A new device shows a
+  line in the conversation with "Seen", and a panel lists my codes and theirs to compare. It informs; it does not
+  hold a key back.
+
+**Circles and sharing** (`circle.php`, `share.php`, `circles.ts`, `share.ts`)
+- **Join with a code:** an admin makes a code (20 characters, kept hashed, 7 days and 25 uses by default, at most 10
+  open). Typed into "Join with a code". A new Circle setting says whether a code joins at once or asks for approval.
+- **Archive a Circle** (owner): read only, no invitations, not found; members can read and leave. Brought back.
+- **Notices when somebody joins or leaves:** to the owner and admins; to everybody up to 50 members.
+- **"Use while a member":** a template shared into a channel can be for as long as the taker is a member. The taker's
+  own computer removes it after they are out and says so. What was already made from it stays.
+- **A tasks channel:** a channel that takes tasks only and shows as a task list.
+
+**Posts and moderation** (`posts.php`, `moderation.php`, `posts.ts`)
+- **Edit a post** (text, link, who sees it), shown as "edited"; a report keeps the words as they were reported.
+- **Up to 4 pictures** on a post. **Mentions** (@handle, at most 5, a notice only to who may see the post).
+  **A notice for likes** (one per post until looked at). **Repost** of a public post, with words of one's own.
+- **Appeal:** once per decision, in the owner's queue (Admin Centre and `admin.mjs`). It is the one thing a
+  suspended account can still do.
+
+**The phone app**
+- **The feed and pictures away from home:** `Community.java` reads the feed, a person's posts, a post, writes a post
+  with pictures, likes, comments, and brings pictures. The Feed tab stays when away.
+- **Proven against a real gateway on the emulator:** `scripts/exit-check/personal-c7-android.mjs` (8 checks). The
+  PHP gateway runs behind https with a test authority made for the run; only a debug build made with
+  `-PabTestGatewayRes` trusts it, and a test shows a release never does. Cut off from the computer, the phone opens
+  Community, writes a sealed message that a second account opens, and reads that account's message.
+
+**Also:** several creations at the same moment can no longer pass an edition limit (whiteboards, tables,
+automations, the one person).
+
+**Still open, and why**
+- Typing signs, attachments in messages, link previews (a link is never fetched, on purpose), open channels, a
+  Circle's handle and icon, seats for purchases (nothing is sold yet).
+- On the phone away from home: editing a message, mute, device codes, joining with a code, the task list of a tasks
+  channel, editing and reposting a post, appeals. They work on the phone at home; the screens hide them when away.
+- Push notifications (they need an account at a push service, the owner's to open). Tasks landing in the phone's own
+  task list while away (the phone has no task list of its own without the computer yet).
+- The emulator check starts with the app open; a cold start away from home and a real phone were not tried.
+- Not checked by eye: the new screens were checked by their rule tests and typechecks, not all in a browser.
+- The owner's: deploy the gateway, the lawyer's texts (C9), a real push service.

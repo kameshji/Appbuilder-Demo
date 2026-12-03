@@ -97,10 +97,14 @@ function gw_config(string $path): array
         'rate_search' => 30, 'rate_profile' => 120, 'connect_per_day' => 20, 'connect_pending_max' => 50,
         // conversations (conversation.php): messages a minute per account
         'rate_message' => 60,
+        // how long after sending its writer may still change a message
+        'message_edit_ms' => 15 * 60000,
         // Circles (circle.php), per plan: [circles a person may be in, circles a person may own, members of an owned circle];
         // channels in a circle; changes to circles a minute per account
         'circle_limits' => ['personal-free' => [3, 0, 0], 'personal-hero' => [20, 3, 25], 'personal-superhero' => [1000000, 20, 100]],
         'circle_channels_max' => 20, 'rate_circle' => 30,
+        // invitation codes of a Circle: open codes per Circle, tries of a code a minute per account, a Circle up to this size tells every member who joined or left
+        'circle_codes_max' => 10, 'rate_circle_code' => 10, 'circle_tell_all_max' => 50,
         // working together (share.php): plans that share assets into a Circle, all the sealed packages one account may hold,
         // packages a minute, public listings per plan, different reporters that hide a listing
         'share_plans' => ['personal-hero', 'personal-superhero'], 'package_total_bytes' => 20 * 1024 * 1024, 'rate_package' => 30,

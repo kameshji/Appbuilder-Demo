@@ -45,12 +45,14 @@ export interface Person extends PersonCard { about: string; skills: string[]; li
 export interface ConnectionLists { connections: (PersonCard & { since: string })[]; incoming: (PersonCard & { note: string; at: string })[]; outgoing: (PersonCard & { at: string })[] }
 
 /** conversations (gateway/site/app/conversation.php): everything in `body` and `mine` is sealed (community/seal.ts) */
-export interface SealedMessage { seq: number; sender: string; clientId: string; epoch: number; body: string; at: string; deleted: boolean; kind?: 'text' | 'task' | 'asset'; task?: { assignee: string; status: TaskStatus }; package?: string }
+export interface SealedMessage { seq: number; sender: string; clientId: string; epoch: number; body: string; at: string; deleted: boolean; /** changed by its writer after sending: when */ edited?: string; kind?: 'text' | 'task' | 'asset'; task?: { assignee: string; status: TaskStatus }; package?: string }
+/** what the read of a conversation says besides the messages (conversation.php): the count of its edits and deletions, the messages changed since the reader's `rev`, how far the other person of a direct message has read, muted for this account, how long a message may be changed */
+export interface ConversationMarks { rev?: number; changed?: SealedMessage[]; peerRead?: number | null; muted?: boolean; editMs?: number }
 export type TaskStatus = 'open' | 'done' | 'declined' | 'cancelled'
 export interface GatewayTask { conversation: string; seq: number; status: TaskStatus; updatedAt: string; mine: boolean; from: { id: string; handle: string; name: string }; to: { id: string; handle: string; name: string }; message: SealedMessage }
 export interface ListingCard { id: string; kind: string; name: string; summary: string; bytes: number; installs: number; updatedAt: string; by: { handle: string; name: string }; status?: 'listed' | 'hidden' }
-export interface ConversationState { id: string; kind: string; epoch: number; lastSeq: number; readSeq: number; with: { handle: string; name: string; headline: string } | null; open: boolean; /** a member left: a new key before anything is taken */ rekey: boolean }
-export interface ConversationListed { id: string; kind: string; epoch: number; lastSeq: number; readSeq: number; unread: number; lastAt: string; with: { handle: string; name: string; headline: string }; open: boolean; last: SealedMessage | null }
+export interface ConversationState { id: string; kind: string; epoch: number; lastSeq: number; readSeq: number; with: { handle: string; name: string; headline: string } | null; open: boolean; /** a member left: a new key before anything is taken */ rekey: boolean; /** no notice for new messages, for this account */ muted?: boolean }
+export interface ConversationListed { id: string; kind: string; epoch: number; lastSeq: number; readSeq: number; unread: number; lastAt: string; with: { handle: string; name: string; headline: string }; open: boolean; muted?: boolean; last: SealedMessage | null }
 export interface MemberDevice { id: string; account: string; publicKey: string; boxKey: string | null; boxSignature: string | null; hasKey: boolean }
 export interface ConversationKeys { conversation: ConversationState; /** the epoch `mine` and `hasKey` are about */ epoch: number; mine: string | null; devices: MemberDevice[] }
 /** a Circle as the gateway gives it (gateway/site/app/circle.php): the card for everybody who may see it, the rest for a member */
@@ -150,7 +152,7 @@ export function gatewayClient(o: GatewayClientOptions) {
     pfMarkRead: async (id: string, upTo: number) => (await call<{ readSeq: number }>('POST', `/v1/pf/conversations/${id}/read`, { upTo })).data,
     pfDeleteMessage: async (id: string, seq: number) => { await call('POST', `/v1/pf/conversations/${id}/messages/${seq}/delete`, {}) },
     /** with a ticket: what an open conversation asks once a second (after), and its history (before) */
-    pfMessages: (ticket: string, id: string, at: { after: number } | { before: number }) => read<{ messages: SealedMessage[]; more: boolean }>(ticket, `/v1/pf/conversations/${id}/messages?${'after' in at ? `after=${at.after}` : `before=${at.before}`}`),
+    pfMessages: (ticket: string, id: string, at: { after: number; rev?: number } | { before: number }) => read<{ messages: SealedMessage[]; more: boolean } & ConversationMarks>(ticket, `/v1/pf/conversations/${id}/messages?${'after' in at ? `after=${at.after}${at.rev === undefined ? '' : `&rev=${at.rev}`}` : `before=${at.before}`}`),
     /* people, connections, blocks (people.php) */
     pfPeople: async (q: string) => (await call<{ people: PersonCard[]; more: boolean }>('GET', `/v1/pf/people?q=${encodeURIComponent(q)}`)).data,
     pfPerson: async (handle: string) => (await call<{ person: Person }>('GET', `/v1/pf/people/${encodeURIComponent(handle)}`)).data.person,
