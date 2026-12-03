@@ -1111,6 +1111,38 @@ try {
     trouble.length === 0 && others.length === 0 && tooFast.length <= 3,
     `console and page errors, failed requests: ${trouble.length}${trouble.length ? ` (${[...new Set(trouble)].slice(0, 6).join(' | ')})` : ''}; refused calls nobody asked for: ${others.length}${others.length ? ` (${[...new Set(others.map((c) => `${c.status} ${c.method} ${c.url}`))].slice(0, 8).join(' | ')})` : ''}${tooFast.length ? `; a repeated read answered "wait" (429, the computer's own rule for a conversation opened again within 700 ms; the screen asks again a second later): ${tooFast.length} (${[...new Set(tooFast.map((c) => `${c.method} ${c.url.replace(/\?.*$/, '')}`))].slice(0, 4).join(' | ')})` : ''}; refusals asked for on purpose: ${refusedCalls.length - unmeant.length}; presses that waited because something lay over the UI component: ${covered.length}${covered.length ? ` (${covered.slice(0, 6).join(' | ')})` : ''}`)
 
+  /* ================================================================ LOOK=1: pictures of the main pages, for a person to look at.
+     Not a check: nothing here passes or fails. Light and dark, at twice the sharpness (look-*.png in the same folder). */
+  if (E.LOOK === '1') {
+    await page.setViewport({ width: 1360, height: 860, deviceScaleFactor: 2 })
+    const pages = [['home', '#home'], ['apps', '#apps'], ['tables', '#tables'], ['tasks', '#u-tasks'], ['notes', '#u-notes'], ['automations', '#flows'], ['templates', '#templates'], ['assistant', '#u-assistant'], ['phone', '#u-phonesync'], ['community', '#u-community'], ['settings', '#settings']]
+    const tour = async (suffix) => {
+      for (const [name, hash] of pages) {
+        await page.evaluate((h) => { location.hash = h }, hash)
+        await page.mouse.move(900, 700).catch(() => {}) // off the menu, so no entry looks pressed
+        await sleep(1800)
+        await page.screenshot({ path: path.join(OUT, `look-${name}${suffix}.png`) }).catch(() => {})
+      }
+    }
+    await tour('')
+    await page.evaluate((h) => { location.hash = h }, '#home')
+    await sleep(600)
+    await press(T('portal-theme-toggle')).catch(() => {})
+    await tour('-dark')
+    await page.evaluate((h) => { location.hash = h }, '#home')
+    await sleep(600)
+    await press(T('portal-theme-toggle')).catch(() => {})
+    await sleep(400)
+    await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2 })
+    await page.evaluate((h) => { location.hash = h }, '#home')
+    await sleep(1500)
+    await page.screenshot({ path: path.join(OUT, 'look-home-phone.png') }).catch(() => {})
+    await press(T('nav-toggle')).catch(() => {})
+    await sleep(600)
+    await page.screenshot({ path: path.join(OUT, 'look-menu-phone.png') }).catch(() => {})
+    await page.setViewport({ width: 1360, height: 860, deviceScaleFactor: 1 })
+  }
+
   const cdp = await browser.target().createCDPSession()
   await cdp.send('Browser.close').catch(() => {})
   await Promise.race([shell.exited, sleep(30_000)])

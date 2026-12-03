@@ -10,7 +10,7 @@ import { Empty } from './kit'
 /** the small "Soon" badge of a planned module */
 export function SoonBadge({ className }: { className?: string }) {
   return (
-    <Badge variant="secondary" className={cn('h-4 rounded px-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground', className)} data-testid="soon-badge">
+    <Badge variant="secondary" className={cn('h-4 rounded px-1 text-[10px] font-medium text-muted-foreground', className)} data-testid="soon-badge">
       Soon
     </Badge>
   )

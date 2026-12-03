@@ -198,7 +198,7 @@ export function TabStrip({ activeId }: { activeId: string | null }) {
   return (
     <>
     <PhoneTabSwitcher activeId={activeId} />
-    <div role="tablist" aria-label="Open apps" data-testid="tab-strip" className="hidden h-10 shrink-0 items-end gap-1 overflow-x-auto border-b border-border bg-muted/50 px-2 pt-1.5 md:flex">
+    <div role="tablist" aria-label="Open apps" data-testid="tab-strip" className="frame hidden h-9 shrink-0 items-center gap-1 overflow-x-auto px-2 pb-1 md:flex">
       <button
         type="button"
         role="tab"
@@ -206,8 +206,8 @@ export function TabStrip({ activeId }: { activeId: string | null }) {
         data-testid="tab-launcher"
         onClick={() => go({ page: 'u' })}
         className={cn(
-          'flex h-full shrink-0 items-center gap-1.5 rounded-t-lg border border-b-0 px-3 text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring/40',
-          activeId === null ? 'border-border bg-background text-foreground' : 'border-transparent text-muted-foreground hover:bg-background/60 hover:text-foreground',
+          'flex h-7 shrink-0 items-center gap-1.5 rounded-md px-3 text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring/40',
+          activeId === null ? 'bg-accent text-accent-foreground' : 'text-muted-foreground hover:bg-muted hover:text-foreground',
         )}
       >
         <LayoutGrid className="size-3.5" /> My apps
@@ -241,8 +241,8 @@ export function TabStrip({ activeId }: { activeId: string | null }) {
               }
             }}
             className={cn(
-              'group flex h-full min-w-0 max-w-56 shrink-0 cursor-default items-center gap-1.5 rounded-t-lg border border-b-0 pl-3 pr-1 text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring/40',
-              active ? 'border-border bg-background text-foreground' : 'border-transparent text-muted-foreground hover:bg-background/60 hover:text-foreground',
+              'group flex h-7 min-w-0 max-w-56 shrink-0 cursor-default items-center gap-1.5 rounded-md pl-3 pr-1 text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring/40',
+              active ? 'bg-accent text-accent-foreground' : 'text-muted-foreground hover:bg-muted hover:text-foreground',
             )}
           >
             {app ? <DeviceIcon app={app} className="size-3.5 shrink-0" /> : <AppWindow className="size-3.5 shrink-0" />}

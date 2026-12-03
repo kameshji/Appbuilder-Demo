@@ -144,12 +144,10 @@ export function PageHeader({ title, subtitle, actions, icon: Icon, back }: { tit
       {back}
       <div className="flex items-start gap-3">
         {Icon && (
-          <div className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-lg bg-accent text-accent-foreground">
-            <Icon className="size-[18px]" />
-          </div>
+          <Icon className="mt-1.5 size-5 shrink-0 text-primary" />
         )}
         <div className="min-w-0 flex-1">
-          <h1 className="truncate text-xl font-semibold tracking-tight">{title}</h1>
+          <h1 className="truncate text-[22px] font-semibold leading-snug">{title}</h1>
           {subtitle && <p className="mt-0.5 text-sm text-muted-foreground">{subtitle}</p>}
         </div>
         {actions && <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">{actions}</div>}
@@ -161,9 +159,7 @@ export function PageHeader({ title, subtitle, actions, icon: Icon, back }: { tit
 export function Empty({ icon: Icon, title, description, action, className }: { icon: ComponentType<{ className?: string }>; title: string; description?: string; action?: ReactNode; className?: string }) {
   return (
     <div className={cn('flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border px-6 py-12 text-center', className)}>
-      <div className="grid size-11 place-items-center rounded-full bg-accent text-accent-foreground">
-        <Icon className="size-5" />
-      </div>
+      <Icon className="size-6 text-muted-foreground/70" />
       <div className="text-sm font-semibold">{title}</div>
       {description && <p className="max-w-sm text-sm text-muted-foreground">{description}</p>}
       {action && <div className="mt-2">{action}</div>}

@@ -105,6 +105,21 @@ if (missing.length > 0) {
     }
   }
 
+  // The typefaces of the user interface (src/fonts, not npm packages): SIL Open Font License 1.1, texts next to the files
+  const uiFontDir = join(ROOT, 'src', 'fonts')
+  let uiFontFiles = []
+  try { uiFontFiles = readdirSync(uiFontDir).sort() } catch { uiFontFiles = [] }
+  if (uiFontFiles.length) {
+    out.push('## Fonts of the user interface', '', 'The pages of the product (src/fonts) are shown in these fonts, shipped as files with the product, which the SIL Open Font License 1.1 allows:', '')
+    for (const f of uiFontFiles.filter((x) => x.endsWith('.woff2'))) out.push(`- ${f}`)
+    out.push('')
+    for (const f of uiFontFiles.filter((x) => /^OFL.*\.txt$/.test(x))) {
+      const text = readFileSync(join(uiFontDir, f), 'utf8').replace(/\r\n?/g, '\n').trimEnd()
+      const fence = fenceFor(text)
+      out.push(`### ${f}`, '', `${fence}text`, text, fence, '')
+    }
+  }
+
   writeFileSync(OUT, out.join('\n') + '\n')
   console.log(`${entries.length} production packages, ${review.length} need review. Wrote ${OUT}`)
 }

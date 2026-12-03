@@ -72,7 +72,7 @@ export function ActivationScreen() {
 
   if (waiting && !busy) {
     return (
-      <div className="grid h-full place-items-center bg-canvas p-6 text-foreground" data-testid="activation-checking">
+      <div className="frame grid h-full place-items-center p-6" data-testid="activation-checking">
         <div className="flex flex-col items-center gap-3 text-center">
           <Loader2 className="size-8 animate-spin text-primary" aria-hidden />
           <p className="text-sm font-medium">Checking your licence...</p>
@@ -83,8 +83,8 @@ export function ActivationScreen() {
   }
   if (stamped) {
     return (
-      <div className="grid h-full place-items-center overflow-auto bg-canvas p-6 text-foreground" data-testid="activation-screen" data-stamped="true">
-        <div className="w-full max-w-md rounded-2xl border border-border bg-card p-7 shadow-xs">
+      <div className="frame grid h-full place-items-center overflow-auto p-6" data-testid="activation-screen" data-stamped="true">
+        <div className="sheet w-full max-w-md rounded-2xl bg-card p-7 shadow-xl">
           <div className="mb-5 flex items-center gap-3">
             <span className="grid size-10 place-items-center rounded-xl bg-primary text-primary-foreground"><Shapes className="size-5" /></span>
             <div>
@@ -105,11 +105,11 @@ export function ActivationScreen() {
       </div>
     )
   }
-  if (stamped === null) return <div className="grid h-full place-items-center bg-canvas text-sm text-muted-foreground" data-testid="activation-screen" data-stamped="unknown">Starting...</div>
+  if (stamped === null) return <div className="frame grid h-full place-items-center text-sm text-muted-foreground" data-testid="activation-screen" data-stamped="unknown">Starting...</div>
 
   return (
-    <div className="grid h-full place-items-center overflow-auto bg-canvas p-6 text-foreground" data-testid="activation-screen" data-stamped="false">
-      <form onSubmit={submit} className="w-full max-w-md rounded-2xl border border-border bg-card p-7 shadow-xs">
+    <div className="frame grid h-full place-items-center overflow-auto p-6" data-testid="activation-screen" data-stamped="false">
+      <form onSubmit={submit} className="sheet w-full max-w-md rounded-2xl bg-card p-7 shadow-xl">
         <div className="mb-5 flex items-center gap-3">
           <span className="grid size-10 place-items-center rounded-xl bg-primary text-primary-foreground"><Shapes className="size-5" /></span>
           <div>
