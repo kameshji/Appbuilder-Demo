@@ -36,6 +36,7 @@
  *  F5. a repost with words; the original is deleted: "This post is no longer available.";
  *  A1. Appeal: a post hidden by the owner shows the appeal strip; the appeal reaches the owner's queue;
  *  A2. restored: the post is back and the notice says so;
+ *  A3. a public template the owner hides says "Hidden after we looked" on the Templates page;
  *  W1. the Community page at 390 px: every tab opens with no sideways scroll;
  *  Z1. no unexpected console error or failed request in the whole run.
  *
@@ -326,7 +327,8 @@ try {
     const el = await page.waitForSelector(sel, { timeout: ms, visible: true }).catch(() => null)
     if (!el) throw new Error(`nothing to press: ${sel}`)
     await el.evaluate((e) => e.scrollIntoView({ block: 'center', inline: 'nearest' }))
-    // a toast lies over the bottom middle of the window for 3.5 seconds: a person waits until it is gone, and so does this
+    // something may lie over it for a moment (an error message under the header bar, a dialog that closes): a person
+    // waits until it is gone, and so does this. A message that only passes lets the press through and is not counted.
     const over = () => el.evaluate((e) => {
       const r = e.getBoundingClientRect()
       const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
@@ -1032,6 +1034,29 @@ try {
     return {
       ok: restored.status === 200 && said.length === 1 && hiddenSaid.length === 1 && back && !mark && !!strip && forOthers.status === 200 && forOthers.data.post.body === OFFER,
       note: `restore: ${restored.status}; notices: "shown again" ${said.length}, "was hidden" ${hiddenSaid.length}; the post is in the feed: ${back}, marked hidden: ${mark}; the strip is gone: ${!!strip}; the second account reads it: ${forOthers.status}`,
+    }
+  })
+
+  await check('A3', 'a public template of mine: the Templates page says "Public"; the second account reports it and the owner hides it; the page then says "Hidden after we looked" (not "Hidden after reports": one report alone hides nothing)', async () => {
+    const made = await inPage('POST', '/personal/community/listings', { templateId: ownTemplate })
+    const lid = made.data?.listing?.id ?? ''
+    await goTo('#home', T('portal-root'))
+    await goTo('#templates', T('templates-page'))
+    const before = await waitText(T(`template-state-${ownTemplate}`), 'Public')
+    must(await k.send(ravi.pc, 'POST', `/v1/pf/listings/${lid}/report`, { reason: 'Copied from me' }), 'the report', 200)
+    const report = ((await ownerCmd({ cmd: 'mod-queue' })).body.reports ?? []).find((r) => r.ref === lid)
+    const stillPublic = (await k.send(ravi.pc, 'GET', `/v1/pf/listings/${lid}/package`)).status
+    const hid = await ownerCmd({ cmd: 'mod-resolve', id: report?.id, action: 'hide', note: 'A copy' })
+    const forOthers = (await k.send(ravi.pc, 'GET', `/v1/pf/listings/${lid}/package`)).status
+    await goTo('#home', T('portal-root'))
+    await goTo('#templates', T('templates-page'))
+    const after = await waitText(T(`template-state-${ownTemplate}`), 'Hidden')
+    await shot('c8-template-hidden.png')
+    // the checks after this one start on the Community page
+    await goTo('#u-community', T('community-page'))
+    return {
+      ok: !!lid && before === 'Public' && !!report && stillPublic === 200 && hid.status === 200 && forOthers === 404 && after === 'Hidden after we looked',
+      note: `the listing ${lid || `NOT MADE (${made.status})`}; the label before: "${before ?? 'NOTHING'}"; reported, in the queue: ${!!report}, others still get it: ${stillPublic}; hidden by the owner: ${hid.status}, others then get ${forOthers}; the label after: "${after ?? 'NOTHING'}"`,
     }
   })
 

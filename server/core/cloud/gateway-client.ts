@@ -50,7 +50,7 @@ export interface SealedMessage { seq: number; sender: string; clientId: string; 
 export interface ConversationMarks { rev?: number; changed?: SealedMessage[]; peerRead?: number | null; muted?: boolean; editMs?: number }
 export type TaskStatus = 'open' | 'done' | 'declined' | 'cancelled'
 export interface GatewayTask { conversation: string; seq: number; status: TaskStatus; updatedAt: string; mine: boolean; from: { id: string; handle: string; name: string }; to: { id: string; handle: string; name: string }; message: SealedMessage }
-export interface ListingCard { id: string; kind: string; name: string; summary: string; bytes: number; installs: number; updatedAt: string; by: { handle: string; name: string }; status?: 'listed' | 'hidden' }
+export interface ListingCard { id: string; kind: string; name: string; summary: string; bytes: number; installs: number; updatedAt: string; by: { handle: string; name: string }; status?: 'listed' | 'hidden'; decided?: true }
 export interface ConversationState { id: string; kind: string; epoch: number; lastSeq: number; readSeq: number; with: { handle: string; name: string; headline: string } | null; open: boolean; /** a member left: a new key before anything is taken */ rekey: boolean; /** no notice for new messages, for this account */ muted?: boolean }
 export interface ConversationListed { id: string; kind: string; epoch: number; lastSeq: number; readSeq: number; unread: number; lastAt: string; with: { handle: string; name: string; headline: string }; open: boolean; muted?: boolean; last: SealedMessage | null }
 export interface MemberDevice { id: string; account: string; publicKey: string; boxKey: string | null; boxSignature: string | null; hasKey: boolean }

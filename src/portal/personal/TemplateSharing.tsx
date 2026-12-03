@@ -17,7 +17,7 @@ import { Textarea } from '@/components/ui/textarea'
 import type { OwnTemplate } from '@/templates/own'
 import { ConfirmDialog, Field, errMsg, useToast } from '../kit'
 import { fetchSharing, makePublic, takeDownListing, updateListing, type Sharing } from './communityApi'
-import { SHARING_LABEL, SUMMARY_MAX, installsText, lentLine, mayShare, sharingState, type SharingState } from './shareRules'
+import { SUMMARY_MAX, installsText, lentLine, mayShare, sharingLabel, sharingState, type SharingState } from './shareRules'
 
 /** the lines about removed templates that were said already while this page is open */
 const said = new Set<string>()
@@ -74,7 +74,7 @@ export function TemplateSharingRow({ template: t, sharing, onChanged }: { templa
   return (
     <div className="grid gap-1.5" data-testid={`template-sharing-${t.id}`} data-sharing={state}>
       <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-        <Badge variant="outline" className={STATE_STYLE[state]}>{SHARING_LABEL[state]}</Badge>
+        <Badge variant="outline" className={STATE_STYLE[state]} data-testid={`template-state-${t.id}`}>{sharingLabel(entry)}</Badge>
         {listing && <span>{installsText(listing.installs)}</span>}
         {t.origin && <span data-testid={`template-from-${t.id}`}>From @{t.origin.from}</span>}
         {sharing.terms?.[t.id] && <span data-testid={`template-lent-${t.id}`}>{lentLine(sharing.terms[t.id]!.circleName)}</span>}

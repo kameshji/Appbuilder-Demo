@@ -546,3 +546,9 @@ appeal, and the page at 390 px. 25 checks. It found two faults, both fixed: pres
 not close the open Circle or conversation, and a lent template stayed on the Templates page after it was removed.
 Not covered by it: the paired-phone layout (that is in `personal-p7.mjs`), and `admin.mjs` itself (the owner commands
 are sent directly).
+
+Changed after it, and checked by it (26 checks now): the passing message (toast) of every page sits under the header
+bar in the middle, not over the buttons at the bottom, and lets a press through; an error message still catches the
+pointer. Something of mine that is hidden says who hid it: "Hidden after reports" while the reports alone hide it,
+and "We looked at a report and hid this post" / "Hidden after we looked" (a public template) after a decision. The
+gateway says which with `decided` on my own hidden post and listing: no report about it waits any more.

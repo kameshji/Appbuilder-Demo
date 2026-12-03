@@ -119,8 +119,8 @@ export interface SharedTask {
 }
 /** a template somebody made public */
 export interface Listing { id: string; kind: string; name: string; summary: string; bytes: number; installs: number; updatedAt: string; by: { handle: string; name: string } }
-/** one of my own public templates; 'hidden': enough people reported it */
-export interface MyListing { id: string; status: 'listed' | 'hidden'; installs: number; kind?: string; name?: string; summary?: string; bytes?: number; updatedAt?: string }
+/** one of my own public templates; 'hidden': enough people reported it, or (`decided`) we looked at a report and hid it */
+export interface MyListing { id: string; status: 'listed' | 'hidden'; decided?: true; installs: number; kind?: string; name?: string; summary?: string; bytes?: number; updatedAt?: string }
 /** where one of my templates stands; a template without an entry is private */
 export interface TemplateSharing { listing: MyListing | null; shared: number }
 /** `limit`: how many templates my plan lets me make public */

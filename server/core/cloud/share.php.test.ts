@@ -258,6 +258,8 @@ describe.skipIf(!havePhp)('working together at the gateway (PHP): tasks, shared 
     expect((await k.send(r2.pc, 'GET', '/v1/pf/listings?q=sales')).data.listings).toEqual([])
     expect(code(await k.send(r2.pc, 'GET', `/v1/pf/listings/${id}/package`))).toBe('404 not_found')
     expect((await k.send(maker.pc, 'GET', '/v1/pf/listings')).data.listings).toMatchObject([{ id, status: 'hidden' }])
+    // the reports alone hid it: nobody has looked yet
+    expect((await k.send(maker.pc, 'GET', '/v1/pf/listings')).data.listings[0]).not.toHaveProperty('decided')
     expect((await k.send(maker.pc, 'POST', `/v1/pf/listings/${id}`, { name: 'Sales board, better' })).data.listing).toMatchObject({ status: 'hidden' })
     expect((await k.send(maker.pc, 'POST', `/v1/pf/listings/${id}/delete`, {})).data).toEqual({ ok: true })
     expect(k.rows(`SELECT (SELECT COUNT(*) FROM pf_listings WHERE listing_id = '${id}'), (SELECT COUNT(*) FROM pf_reports WHERE ref = '${id}')`)).toEqual([[0, 0]])

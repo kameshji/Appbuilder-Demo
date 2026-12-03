@@ -291,7 +291,11 @@ describe.skipIf(!havePhp)('posts, reports and the owner\'s queue at the gateway 
     // a listing reported the old way is in the same queue
     const listing = (await k.send(writer.pc, 'POST', '/v1/pf/listings', { kind: 'note', name: 'Notes', body: (await import('node:zlib')).gzipSync(Buffer.from(JSON.stringify({ format: 'appbuilder/own-template', formatVersion: 1, tables: [], item: {} }))).toString('base64') })).data.listing.id as string
     expect((await k.send(reporter.pc, 'POST', `/v1/pf/listings/${listing}/report`, { reason: 'Copied from me' })).status).toBe(200)
-    expect((await k.ownerCmd({ cmd: 'mod-queue' })).body.reports[0]).toMatchObject({ kind: 'listing', ref: listing, content: { text: 'Notes (note)' } })
+    const lq = (await k.ownerCmd({ cmd: 'mod-queue' })).body.reports[0]
+    expect(lq).toMatchObject({ kind: 'listing', ref: listing, content: { text: 'Notes (note)' } })
+    // hidden by a decision: its maker's list says so (hidden by the reports alone it carries no `decided`: share.php.test.ts)
+    expect((await k.ownerCmd({ cmd: 'mod-resolve', id: lq.id, action: 'hide' })).status).toBe(200)
+    expect((await k.send(writer.pc, 'GET', '/v1/pf/listings')).data.listings).toMatchObject([{ id: listing, status: 'hidden', decided: true }])
   })
 
   it('editing: only the writer, the words, the link and who sees it; marked as edited; not while hidden; a report keeps the words it was made about', async () => {

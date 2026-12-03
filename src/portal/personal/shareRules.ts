@@ -110,6 +110,12 @@ export function sharingState(entry: TemplateSharing | undefined | null): Sharing
   if (entry?.listing) return entry.listing.status === 'hidden' ? 'hidden' : 'public'
   return entry && entry.shared > 0 ? 'shared' : 'private'
 }
+/** the words for where it stands. A hidden one says who hid it: the reports alone, or we after looking at one. */
+export const HIDDEN_DECIDED = 'Hidden after we looked'
+export function sharingLabel(entry: TemplateSharing | undefined | null): string {
+  const state = sharingState(entry)
+  return state === 'hidden' && entry?.listing?.decided ? HIDDEN_DECIDED : SHARING_LABEL[state]
+}
 
 export const REPORT_MIN = 5
 export const REPORT_MAX = 300

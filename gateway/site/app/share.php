@@ -281,7 +281,7 @@ function px_route(GwDb $db, array $config, array $req, int $now, array $device, 
             return [200, ['listings' => array_map('px_listing_card', $rows)]];
         }
         $rows = $db->all(PX_LISTING_SELECT . ' WHERE l.account_id = ? ORDER BY l.name, l.listing_id', [$me]);
-        return [200, ['listings' => array_map(fn (array $r) => px_listing_card($r) + ['status' => $r['status']], $rows), 'limit' => (int) ($config['listing_limits'][px_plan($db, $me)] ?? 0)]];
+        return [200, ['listings' => array_map(fn (array $r) => px_listing_card($r) + px_listing_state($db, $r['listing_id'], $r['status']), $rows), 'limit' => (int) ($config['listing_limits'][px_plan($db, $me)] ?? 0)]];
     }
 
     if ($path === '/v1/pf/listings' && $m === 'POST') {
@@ -343,5 +343,11 @@ function px_route(GwDb $db, array $config, array $req, int $now, array $device, 
     if (isset($f['body'])) $db->run('UPDATE pf_listings SET body = ?, bytes = ? WHERE listing_id = ?', [$f['body'], $f['bytes'], $own['listing_id']]);
     pf_audit($db, $me, $dev, 'listing.update', $own['listing_id'] . ' ' . implode(',', array_keys($f)), $now);
     // a listing hidden by reports stays hidden when its maker changes it: lifting that is ours to do
-    return [200, ['listing' => px_listing_card($db->one(PX_LISTING_SELECT . ' WHERE l.listing_id = ?', [$own['listing_id']])) + ['status' => $own['status']]]];
+    return [200, ['listing' => px_listing_card($db->one(PX_LISTING_SELECT . ' WHERE l.listing_id = ?', [$own['listing_id']])) + px_listing_state($db, $own['listing_id'], $own['status'])]];
+}
+
+/** where my own listing stands; a hidden one says who hid it: the reports alone, or we after looking (moderation.php) */
+function px_listing_state(GwDb $db, string $id, string $status): array
+{
+    return ['status' => $status] + ($status === 'hidden' && pm_decided($db, 'listing', $id) ? ['decided' => true] : []);
 }

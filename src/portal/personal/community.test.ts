@@ -19,7 +19,7 @@ import {
 } from './communityChat'
 import { applyChanged, canEdit, markEdited, newDeviceLine, newDevices, readMark } from './communityChat'
 import {
-  SHARING_LABEL, TASK_ACTION_STATUS, assetKindLabel, bytesText, dueMoment, installsText, mayShare, reportProblem, shareable, sharingState, sideOfListed, sideOfMessage, sortTasks,
+  SHARING_LABEL, TASK_ACTION_STATUS, assetKindLabel, bytesText, dueMoment, installsText, mayShare, reportProblem, shareable, sharingLabel, sharingState, sideOfListed, sideOfMessage, sortTasks,
   taskActions, taskProblem, taskStatusLabel, taskStatuses, withTaskStatuses,
 } from './shareRules'
 import {
@@ -702,6 +702,11 @@ describe('the Community page: working together', () => {
     expect(sharingState({ listing: { id: 'l1', status: 'listed', installs: 3 }, shared: 2 })).toBe('public')
     expect(sharingState({ listing: { id: 'l1', status: 'hidden', installs: 3 }, shared: 0 })).toBe('hidden')
     expect(SHARING_LABEL.hidden).toBe('Hidden after reports')
+    // a hidden one says who hid it: the reports alone, or we after looking at one
+    expect(sharingLabel({ listing: { id: 'l1', status: 'hidden', installs: 3 }, shared: 0 })).toBe('Hidden after reports')
+    expect(sharingLabel({ listing: { id: 'l1', status: 'hidden', decided: true, installs: 3 }, shared: 0 })).toBe('Hidden after we looked')
+    expect(sharingLabel({ listing: { id: 'l1', status: 'listed', installs: 3 }, shared: 2 })).toBe('Public')
+    expect(sharingLabel(undefined)).toBe('Private')
   })
   it('asks for a reason of 5 to 300 characters before a report', () => {
     expect(reportProblem('spam')).toMatch(/5/)
