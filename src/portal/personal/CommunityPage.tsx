@@ -2,14 +2,15 @@
  * Community (PA Studio; #u-community): the person's account on the platform (docs/plan/personal-community-spec.md,
  * packages C1 to C6). Joining makes the account (handle, name, headline) at PA Studio's server through this
  * computer's own server (server/core/community); nothing of the workspace goes there. While joined, the page has
- * nine tabs: the feed of posts (CommunityFeed, package C6), the person's own profile (CommunityProfile), finding people and connections with a person's profile
+ * nine sections (a quiet list on the left in a wide window, a row of underlined tabs on a phone or a narrow one): the feed of posts (CommunityFeed, package C6), the person's own profile (CommunityProfile), finding people and connections with a person's profile
  * (both in CommunityPeople), Circles (CommunityCircles), messages with connections (CommunityMessages), tasks given
  * to and by the person and the templates people made public (both in CommunityShare, package C5) and the notices
  * that arrived. The rules of the page and the calls are in communityApi.
  */
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react'
-import { AtSign, Bell, RefreshCw, Smartphone, UsersRound } from 'lucide-react'
-import { Badge } from '@/components/ui/badge'
+import {
+  AtSign, Bell, CircleDot, CircleUserRound, LayoutTemplate, ListChecks, MessageSquare, Newspaper, RefreshCw, Search, Smartphone, UserCheck, UsersRound, type LucideIcon,
+} from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Spinner } from '@/components/ui/spinner'
@@ -120,7 +121,7 @@ export function CommunityPage() {
     )
   }
 
-  return <Root onPhone={onPhone} className="max-w-2xl">{header}<Joined view={view} account={view.account} onView={setView} /></Root>
+  return <Root onPhone={onPhone} className="max-w-5xl">{header}<Joined view={view} account={view.account} onView={setView} /></Root>
 }
 
 /** the page of somebody who joined: the nine tabs, and one person's profile in place of a tab while it is open */
@@ -152,36 +153,96 @@ function Joined({ view, account, onView }: { view: CommunityView; account: Commu
   // the row of tabs tells only when ANOTHER tab is chosen, so the tab that is shown listens for its own press
   const sameAgain = (t: CommunityTab) => { if (t === tab) open(t) }
   const shown = (body: ReactNode) => (person ? <PersonPanel key={person} handle={person} people={people} onBack={() => setPerson(null)} /> : body)
+  // a wide window: the sections as a quiet list on the left, like the main menu; a phone or a narrow window: one row
+  // of underlined tabs that moves sideways
+  const wide = useWide() && !onPhone
+  const count = (t: CommunityTab) => {
+    const n = t === 'connections' ? requests : t === 'circles' ? circles.count : t === 'messages' ? chats.unread : 0
+    if (n <= 0) return null
+    const label = t === 'connections' ? `${n} ${n === 1 ? 'request' : 'requests'} to you` : t === 'circles' ? `${n} new in your Circles` : `${n} unread ${n === 1 ? 'message' : 'messages'}`
+    const id = t === 'connections' ? 'community-requests-count' : t === 'circles' ? 'community-circles-count' : 'community-unread-count'
+    return <span className="ml-auto min-w-5 rounded-full bg-primary px-1.5 text-center text-[11px] font-medium leading-5 text-primary-foreground tabular-nums" aria-label={label} data-testid={id}>{n}</span>
+  }
+  const trigger = (t: CommunityTab) => (
+    <TabsTrigger
+      key={t} value={t} data-testid={`community-tab-${t}`}
+      className={wide ? NAV_ITEM : ROW_ITEM}
+      onMouseDown={(e) => { if (e.button === 0 && !e.ctrlKey) sameAgain(t) }} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') sameAgain(t) }}
+    >
+      {wide && (() => { const Icon = TAB_ICON[t]; return <Icon aria-hidden /> })()}
+      <span className="truncate">{TAB_LABEL[t]}</span>
+      {count(t)}
+    </TabsTrigger>
+  )
   return (
     <>
-      <Tabs value={tab} onValueChange={(v) => open(asTab(v, onPhone, 'profile', away))} className="gap-4">
-        {/* on a phone the row of tabs is one line that is moved sideways */}
-        <TabsList aria-label="Community" className={cn('h-auto max-w-full justify-start', onPhone ? 'flex w-full flex-nowrap overflow-x-auto overscroll-x-contain' : 'flex-wrap')}>
-          {tabs.map((t) => (
-            <TabsTrigger
-              key={t} value={t} className={onPhone ? 'flex-none' : undefined} data-testid={`community-tab-${t}`}
-              onMouseDown={(e) => { if (e.button === 0 && !e.ctrlKey) sameAgain(t) }} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') sameAgain(t) }}
-            >
-              {TAB_LABEL[t]}
-              {t === 'connections' && requests > 0 && <Badge className="px-1" aria-label={`${requests} ${requests === 1 ? 'request' : 'requests'} to you`} data-testid="community-requests-count">{requests}</Badge>}
-              {t === 'circles' && circles.count > 0 && <Badge className="px-1" aria-label={`${circles.count} new in your Circles`} data-testid="community-circles-count">{circles.count}</Badge>}
-              {t === 'messages' && chats.unread > 0 && <Badge className="px-1" aria-label={`${chats.unread} unread ${chats.unread === 1 ? 'message' : 'messages'}`} data-testid="community-unread-count">{chats.unread}</Badge>}
-            </TabsTrigger>
-          ))}
-        </TabsList>
-        {tabs.includes('feed') && <TabsContent value="feed">{shown(<FeedTab focus={focusPost} onOpenPerson={setPerson} />)}</TabsContent>}
-        <TabsContent value="profile"><ProfileTab account={account} profile={view.profile} onView={onView} /></TabsContent>
-        <TabsContent value="people">{shown(<FindTab people={people} />)}</TabsContent>
-        <TabsContent value="connections">{shown(<ConnectionsTab people={people} />)}</TabsContent>
-        <TabsContent value="circles"><CirclesTab circles={circles} myId={account.id} connections={people.lists?.connections ?? null} /></TabsContent>
-        <TabsContent value="messages"><MessagesTab chats={chats} myId={account.id} /></TabsContent>
-        <TabsContent value="tasks"><TasksTab chats={chats} newest={newestTaskEvent(view.events)} /></TabsContent>
-        {tabs.includes('public') && <TabsContent value="public"><PublicTab myHandle={account.handle} /></TabsContent>}
-        <TabsContent value="notices"><NoticesTab view={view} handle={account.handle} onView={onView} onOpenConnections={() => open('connections')} onOpenTasks={() => open('tasks')} onOpenPost={(id) => open('feed', id)} onOpenConversation={chats.openById} onOpenCircle={circles.openFromNotice} /></TabsContent>
+      <Tabs
+        value={tab} onValueChange={(v) => open(asTab(v, onPhone, 'profile', away))}
+        orientation={wide ? 'vertical' : 'horizontal'}
+        className={wide ? 'grid grid-cols-[11.5rem_minmax(0,1fr)] items-start gap-10' : 'gap-5'}
+      >
+        {wide ? (
+          <TabsList aria-label="Community" className="sticky top-0 grid h-auto w-full gap-px bg-transparent p-0 text-muted-foreground" data-testid="community-sections">
+            {TAB_GROUPS.map((g, gi) => {
+              const items = g.tabs.filter((t) => tabs.includes(t))
+              if (!items.length) return null
+              return (
+                <div key={gi} className={cn('grid gap-px', gi > 0 && 'mt-4')}>
+                  {g.label && <div aria-hidden className="px-2.5 pb-1 text-xs font-medium text-muted-foreground/80">{g.label}</div>}
+                  {items.map(trigger)}
+                </div>
+              )
+            })}
+          </TabsList>
+        ) : (
+          <TabsList aria-label="Community" className="flex h-auto w-full max-w-full flex-nowrap justify-start gap-1 overflow-x-auto overscroll-x-contain rounded-none border-b border-border bg-transparent p-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            {tabs.map(trigger)}
+          </TabsList>
+        )}
+        <div className="min-w-0 max-w-2xl">
+          {tabs.includes('feed') && <TabsContent value="feed">{shown(<FeedTab focus={focusPost} onOpenPerson={setPerson} />)}</TabsContent>}
+          <TabsContent value="profile"><ProfileTab account={account} profile={view.profile} onView={onView} /></TabsContent>
+          <TabsContent value="people">{shown(<FindTab people={people} />)}</TabsContent>
+          <TabsContent value="connections">{shown(<ConnectionsTab people={people} />)}</TabsContent>
+          <TabsContent value="circles"><CirclesTab circles={circles} myId={account.id} connections={people.lists?.connections ?? null} /></TabsContent>
+          <TabsContent value="messages"><MessagesTab chats={chats} myId={account.id} /></TabsContent>
+          <TabsContent value="tasks"><TasksTab chats={chats} newest={newestTaskEvent(view.events)} /></TabsContent>
+          {tabs.includes('public') && <TabsContent value="public"><PublicTab myHandle={account.handle} /></TabsContent>}
+          <TabsContent value="notices"><NoticesTab view={view} handle={account.handle} onView={onView} onOpenConnections={() => open('connections')} onOpenTasks={() => open('tasks')} onOpenPost={(id) => open('feed', id)} onOpenConversation={chats.openById} onOpenCircle={circles.openFromNotice} /></TabsContent>
+        </div>
       </Tabs>
       {people.dialogs}
     </>
   )
+}
+
+/** the sections of a wide window, in groups; the order of a phone is its own (phoneRules) */
+const TAB_GROUPS: { label?: string; tabs: CommunityTab[] }[] = [
+  { tabs: ['feed', 'notices'] },
+  { label: 'People', tabs: ['messages', 'connections', 'people', 'circles'] },
+  { label: 'Shared', tabs: ['tasks', 'public'] },
+  { label: 'You', tabs: ['profile'] },
+]
+const TAB_ICON: Record<CommunityTab, LucideIcon> = {
+  feed: Newspaper, notices: Bell, messages: MessageSquare, connections: UserCheck, people: Search, circles: CircleDot, tasks: ListChecks, public: LayoutTemplate, profile: CircleUserRound,
+}
+/** an entry of the list on the left: the same quiet rows as the main menu, the chosen one on a light indigo ground */
+const NAV_ITEM = 'h-8 w-full flex-none justify-start gap-2.5 rounded-md px-2.5 text-sm font-normal text-muted-foreground shadow-none hover:bg-muted hover:text-foreground data-[state=active]:bg-accent data-[state=active]:font-medium data-[state=active]:text-foreground data-[state=active]:shadow-none data-[state=active]:[&>svg]:text-primary [&_svg]:size-4 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring/50'
+/** a tab of the row: text with a line under the chosen one */
+const ROW_ITEM = '-mb-px h-9 flex-none rounded-none border-b-2 border-transparent px-2.5 text-sm font-normal text-muted-foreground shadow-none hover:text-foreground data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:font-medium data-[state=active]:text-foreground data-[state=active]:shadow-none'
+
+/** whether the window is wide enough for the list of sections beside the content */
+function useWide(): boolean {
+  const query = '(min-width: 1100px)'
+  const [wide, setWide] = useState(() => typeof window !== 'undefined' && window.matchMedia?.(query).matches === true)
+  useEffect(() => {
+    const m = window.matchMedia?.(query)
+    if (!m) return
+    const on = () => setWide(m.matches)
+    m.addEventListener('change', on)
+    return () => m.removeEventListener('change', on)
+  }, [])
+  return wide
 }
 
 function NoticesTab({ view, handle, onView, onOpenConnections, onOpenTasks, onOpenPost, onOpenConversation, onOpenCircle }: { view: CommunityView; handle: string; onView(v: CommunityView): void; onOpenConnections(): void; onOpenTasks(): void; onOpenPost?: (id: string) => void; onOpenConversation(id: string): void; onOpenCircle(id: string): void }) {
@@ -219,7 +280,7 @@ function NoticesTab({ view, handle, onView, onOpenConnections, onOpenTasks, onOp
                 <div key={e.seq} className="flex flex-wrap items-start gap-x-3 gap-y-1 px-4 py-3 text-sm" data-testid={`community-event-${e.seq}`}>
                   <Bell className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
                   <div className="min-w-0 flex-1">{eventText(e, handle)}</div>
-                  {openIt && <Button size="xs" variant="outline" onClick={openIt} data-testid={`community-event-open-${e.seq}`}>Open</Button>}
+                  {openIt && <Button size="xs" variant="ghost" className="-my-0.5 text-primary hover:text-primary" onClick={openIt} data-testid={`community-event-open-${e.seq}`}>Open</Button>}
                   <time className="shrink-0 text-xs text-muted-foreground" dateTime={e.at}>{dayText(e.at)}</time>
                 </div>
               )

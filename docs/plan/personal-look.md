@@ -44,6 +44,24 @@ spacing, very little colour, and type sizes and weights doing the work.
 - **Spacing.** The menu has 12 px padding and 20 px between groups; the page has 32 px sides on a wide screen and 16 px
   on a phone (was 8 px).
 
+## Community (4 Dec 2026)
+
+The owner found the Community page poor: nine tabs in one grey bar, the content in a narrow column with half the page
+empty, a boxed composer with two full inputs, outlined Like buttons.
+
+- **Sections on the left** in a window 1100 px or wider: the same quiet rows as the main menu, in groups (Feed and
+  Notices; People: Messages, Connections, Find people, Circles; Shared: Tasks, Public templates; You: Profile). The
+  chosen one has the light indigo ground. Counts (requests, unread, new in Circles) are small indigo pills on the right.
+  The content beside it keeps to a reading width (`max-w-2xl`). `CommunityPage.tsx`.
+- **A phone or a narrow window**: one row of underlined tabs that moves sideways, without a scrollbar; a phone keeps
+  its own order (`phoneRules.ts`).
+- **Feed** (`CommunityFeed.tsx`): one composer card with a borderless text area, a link line with a link icon, and a row
+  of choices under a hairline; "People I know / Everybody" as two underlined words; the actions under a post are grey
+  until used (a liked post's heart is indigo); a repost that is gone is a light grey box, not a dashed one. The notice of
+  a hidden post or template is a light grey band (`CommunityReport.tsx`). Notices open with a quiet "Open".
+- Every `data-testid` stayed. Checked with the screen check (`personal-c8.mjs`, 27 of 27), which now also takes a
+  picture of each Community section (`look-community-<section>.png`, some dark, and one at phone width).
+
 ## Kept from the first design
 
 - The line "Your data is stored on this device." always in sight under the menu (`personal-data-note`), now in grey

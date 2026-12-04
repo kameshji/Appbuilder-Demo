@@ -1168,11 +1168,24 @@ try {
         await page.screenshot({ path: path.join(OUT, `look-${name}${suffix}.png`) }).catch(() => {})
       }
     }
+    // every tab of Community (look-community-<tab>.png)
+    const communityTour = async (suffix, only) => {
+      await page.evaluate((h) => { location.hash = h }, '#u-community')
+      await sleep(1500)
+      for (const t of only ?? ['feed', 'profile', 'people', 'connections', 'circles', 'messages', 'tasks', 'public', 'notices']) {
+        await press(T(`community-tab-${t}`)).catch(() => {})
+        await page.mouse.move(1300, 840).catch(() => {})
+        await sleep(1300)
+        await page.screenshot({ path: path.join(OUT, `look-community-${t}${suffix}.png`) }).catch(() => {})
+      }
+    }
     await tour('')
+    await communityTour('')
     await page.evaluate((h) => { location.hash = h }, '#home')
     await sleep(600)
     await press(T('portal-theme-toggle')).catch(() => {})
     await tour('-dark')
+    await communityTour('-dark', ['feed', 'messages', 'notices'])
     await page.evaluate((h) => { location.hash = h }, '#home')
     await sleep(600)
     await press(T('portal-theme-toggle')).catch(() => {})
@@ -1184,6 +1197,10 @@ try {
     await press(T('nav-toggle')).catch(() => {})
     await sleep(600)
     await page.screenshot({ path: path.join(OUT, 'look-menu-phone.png') }).catch(() => {})
+    await page.keyboard.press('Escape').catch(() => {})
+    await page.evaluate((h) => { location.hash = h }, '#u-community')
+    await sleep(1500)
+    await page.screenshot({ path: path.join(OUT, 'look-community-phone.png') }).catch(() => {})
     await page.setViewport({ width: 1360, height: 860, deviceScaleFactor: 1 })
   }
 

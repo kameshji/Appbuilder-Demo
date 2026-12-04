@@ -97,7 +97,7 @@ export function Appeals({ stamp = 0 }: { stamp?: number }) {
 
   if (off || !state || (!state.suspended && state.appeals.length === 0)) return null
   return (
-    <div className="mb-4 rounded-md border border-border bg-muted/40 px-4 py-3 text-sm" role="status" data-testid="appeals">
+    <div className="mb-5 rounded-lg bg-muted/60 px-4 py-2.5 text-sm" role="status" data-testid="appeals">
       {state.suspended && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1" data-testid="appeal-account">
           <p className="min-w-0 flex-1">{sentAccount ? 'Your account is suspended. Your appeal is with us. We will answer it.' : 'Your account is suspended. You can appeal once.'}</p>

@@ -90,7 +90,7 @@ export async function shrinkPicture(file: File, maxSide: number): Promise<string
 }
 
 /** a button that lets the person choose one picture; `onPick` gets it made small, `onError` a sentence when it cannot be used */
-export function PictureButton({ maxSide, disabled, onPick, onError, children, testId }: { maxSide: number; disabled?: boolean; onPick(base64: string): void; onError(message: string): void; children: ReactNode; testId: string }) {
+export function PictureButton({ maxSide, disabled, onPick, onError, children, testId, variant = 'outline' }: { maxSide: number; disabled?: boolean; onPick(base64: string): void; onError(message: string): void; children: ReactNode; testId: string; variant?: 'outline' | 'ghost' }) {
   const input = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState(false)
   const alive = useRef(true)
@@ -113,7 +113,7 @@ export function PictureButton({ maxSide, disabled, onPick, onError, children, te
         ref={input} type="file" accept={PICTURE_TYPES.join(',')} className="sr-only" tabIndex={-1} aria-hidden="true" data-testid={`${testId}-file`}
         onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; void chosen(f) }}
       />
-      <Button type="button" size="xs" variant="outline" disabled={disabled || busy} onClick={() => input.current?.click()} data-testid={testId}>{busy && <Spinner />}{children}</Button>
+      <Button type="button" size="xs" variant={variant} className={variant === 'ghost' ? 'text-muted-foreground' : undefined} disabled={disabled || busy} onClick={() => input.current?.click()} data-testid={testId}>{busy && <Spinner />}{children}</Button>
     </>
   )
 }

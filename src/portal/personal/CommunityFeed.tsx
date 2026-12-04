@@ -10,7 +10,8 @@
  * "@handle" in a post or a comment is drawn as a UI component that opens that person; the text itself stays text.
  */
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { Heart, ImagePlus, LayoutTemplate, MessageSquare, Newspaper, Repeat2 } from 'lucide-react'
+import { Heart, ImagePlus, LayoutTemplate, Link2, MessageSquare, Newspaper, Repeat2 } from 'lucide-react'
+import { cn } from '@/lib/utils'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -32,6 +33,8 @@ import {
 import { assetKindLabel } from './shareRules'
 
 const select = 'h-8 rounded-md border border-input bg-background px-2 text-xs text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/30'
+/** the actions under a post (like, comments, repost): grey until used */
+const ACTION = 'text-muted-foreground hover:text-foreground'
 const POST_VISIBILITY: Record<Visibility, string> = { public: 'Everybody', connections: 'Connections' }
 
 /* ------------------------------------------------------------------ one post */
@@ -67,7 +70,7 @@ function PostLink({ link, testId }: { link: string; testId: string }) {
 
 /** the post a repost points at, inside it; or the word that it is no longer available */
 function Reposted({ repost, holder, onOpenPerson }: { repost: NonNullable<Post['repost']>; holder: string; onOpenPerson(handle: string): void }) {
-  if (!repost.available) return <p className="mt-2 rounded-md border border-dashed border-border px-3 py-2 text-sm text-muted-foreground" data-testid={`post-repost-gone-${holder}`}>{REPOST_GONE}</p>
+  if (!repost.available) return <p className="mt-2 rounded-md bg-muted/60 px-3 py-2 text-sm text-muted-foreground" data-testid={`post-repost-gone-${holder}`}>{REPOST_GONE}</p>
   const o = repost.post
   return (
     <div className="mt-2 rounded-md border border-border bg-background px-3 py-2" data-testid={`post-repost-${holder}`}>
@@ -208,7 +211,7 @@ export function PostCard({ post: p, startOpen = false, onChange, onGone, onOpenP
   }
 
   return (
-    <article className="px-4 py-4" data-testid={`post-${p.id}`}>
+    <article className="px-5 py-4" data-testid={`post-${p.id}`}>
       <div className="flex items-start gap-3">
         <Avatar photo={p.by.photo} name={p.by.name} />
         <div className="min-w-0 flex-1">
@@ -266,12 +269,12 @@ export function PostCard({ post: p, startOpen = false, onChange, onGone, onOpenP
                   : <Button size="xs" disabled={adding === 'busy'} onClick={() => void add()} data-testid={`post-listing-install-${p.id}`}>{adding === 'busy' && <Spinner />} Add to my templates</Button>}
             </div>
           )}
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            <Button size="xs" variant={p.liked ? 'secondary' : 'outline'} aria-pressed={p.liked} disabled={liking} onClick={() => void like()} data-testid={`post-like-${p.id}`}>
+          <div className="-ml-2 mt-2 flex flex-wrap items-center gap-1">
+            <Button size="xs" variant="ghost" className={p.liked ? 'text-primary hover:text-primary' : ACTION} aria-pressed={p.liked} disabled={liking} onClick={() => void like()} data-testid={`post-like-${p.id}`}>
               <Heart className={p.liked ? 'fill-current' : undefined} /> {likeLabel(p.likes, p.liked)}
             </Button>
-            <Button size="xs" variant="ghost" aria-expanded={open} onClick={() => setOpen((o) => !o)} data-testid={`post-comments-${p.id}`}><MessageSquare /> {commentsLabel(p.comments)}</Button>
-            {original && !away && <Button size="xs" variant="ghost" aria-expanded={reposting !== null} onClick={() => { setReposting((r) => (r === null ? '' : null)); setFormError('') }} data-testid={`post-repost-open-${p.id}`}><Repeat2 /> Repost</Button>}
+            <Button size="xs" variant="ghost" className={open ? 'text-foreground' : ACTION} aria-expanded={open} onClick={() => setOpen((o) => !o)} data-testid={`post-comments-${p.id}`}><MessageSquare /> {commentsLabel(p.comments)}</Button>
+            {original && !away && <Button size="xs" variant="ghost" className={reposting !== null ? 'text-foreground' : ACTION} aria-expanded={reposting !== null} onClick={() => { setReposting((r) => (r === null ? '' : null)); setFormError('') }} data-testid={`post-repost-open-${p.id}`}><Repeat2 /> Repost</Button>}
             <span className="flex-1" />
             {p.mine && !p.hidden && !away && !edit && <button type="button" className={reportLink} onClick={() => { setEdit({ body: p.body, link: p.link ?? '', visibility: p.visibility }); setFormError('') }} data-testid={`post-edit-${p.id}`}>Edit</button>}
             {p.mine
@@ -468,15 +471,27 @@ function Composer({ onPosted }: { onPosted(post: Post): void }) {
     }
   }
 
+  // one quiet card: the words, a line for a link, and a row of choices under a hairline; the card's edge shows the focus
   return (
-    <Panel className="mb-4 p-4">
-      <form onSubmit={(e) => void send(e)} className="grid gap-2" autoComplete="off" data-testid="post-composer">
+    <Panel className="mb-6 overflow-hidden transition-colors focus-within:border-ring/60">
+      <form onSubmit={(e) => void send(e)} className="grid" autoComplete="off" data-testid="post-composer">
         <label htmlFor="cm-post-body" className="sr-only">Your post</label>
-        <Textarea id="cm-post-body" rows={3} maxLength={POST_MAX} value={body} placeholder="Write a post" onChange={(e) => setBody(e.target.value)} data-testid="post-body" />
-        <label htmlFor="cm-post-link" className="sr-only">Link (optional)</label>
-        <Input id="cm-post-link" inputMode="url" value={link} maxLength={POST_LINK_MAX} spellCheck={false} placeholder="Link (optional), starting with https://" onChange={(e) => setLink(e.target.value)} data-testid="post-link" />
+        <Textarea
+          id="cm-post-body" rows={2} maxLength={POST_MAX} value={body} placeholder="Share something with the people you know"
+          className="min-h-16 resize-none rounded-none border-0 bg-transparent px-4 pt-3.5 text-sm shadow-none focus-visible:ring-0 dark:bg-transparent"
+          onChange={(e) => setBody(e.target.value)} data-testid="post-body"
+        />
+        <div className="flex items-center gap-2 px-4">
+          <Link2 className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+          <label htmlFor="cm-post-link" className="sr-only">Link (optional)</label>
+          <Input
+            id="cm-post-link" inputMode="url" value={link} maxLength={POST_LINK_MAX} spellCheck={false} placeholder="Add a link (https://)"
+            className="h-8 rounded-none border-0 bg-transparent px-0 text-xs shadow-none focus-visible:ring-0 dark:bg-transparent"
+            onChange={(e) => setLink(e.target.value)} data-testid="post-link"
+          />
+        </div>
         {images.length > 0 && (
-          <ul className="flex flex-wrap gap-3" data-testid="post-picture-previews">
+          <ul className="flex flex-wrap gap-3 px-4 pb-2 pt-1" data-testid="post-picture-previews">
             {images.map((image, i) => (
               <li key={i} className="grid justify-items-start gap-1">
                 <img src={`data:image/jpeg;base64,${image}`} alt={`Picture ${i + 1} of your post`} className="size-24 rounded-md border border-border object-cover" data-testid={i === 0 ? 'post-picture-preview' : `post-picture-preview-${i + 1}`} />
@@ -485,8 +500,8 @@ function Composer({ onPosted }: { onPosted(post: Post): void }) {
             ))}
           </ul>
         )}
-        <div className="flex flex-wrap items-center gap-2">
-          <PictureButton maxSide={POST_PICTURE_SIDE} disabled={busy || images.length >= POST_PICTURES_MAX} onPick={(b64) => { setImages((l) => (l.length < POST_PICTURES_MAX ? [...l, b64] : l)); setError('') }} onError={setError} testId="post-picture-add">
+        <div className="flex flex-wrap items-center gap-2 border-t border-border bg-muted/30 px-3 py-2">
+          <PictureButton maxSide={POST_PICTURE_SIDE} disabled={busy || images.length >= POST_PICTURES_MAX} onPick={(b64) => { setImages((l) => (l.length < POST_PICTURES_MAX ? [...l, b64] : l)); setError('') }} onError={setError} testId="post-picture-add" variant="ghost">
             <ImagePlus /> {images.length === 0 ? 'Add a picture' : images.length >= POST_PICTURES_MAX ? `${POST_PICTURES_MAX} pictures` : 'Add another picture'}
           </PictureButton>
           {cards && listings.length > 0 && (
@@ -504,7 +519,7 @@ function Composer({ onPosted }: { onPosted(post: Post): void }) {
           </label>
           <Button type="submit" size="sm" disabled={busy || !body.trim()} data-testid="post-submit">{busy && <Spinner />} Post</Button>
         </div>
-        {error && <p className="text-sm text-destructive" role="alert" data-testid="post-error">{error}</p>}
+        {error && <p className="border-t border-border px-4 py-2 text-sm text-destructive" role="alert" data-testid="post-error">{error}</p>}
       </form>
     </Panel>
   )
@@ -541,9 +556,15 @@ export function FeedTab({ focus, onOpenPerson }: { focus: string | null; onOpenP
           <Panel><PostCard post={pinned} startOpen onChange={setPinned} onGone={() => setPinned(null)} onOpenPerson={onOpenPerson} report={reporting.report} onReposted={() => setStamp((s) => s + 1)} /></Panel>
         </section>
       )}
-      <div className="mb-3 inline-flex gap-0.5 rounded-md border border-border p-0.5" role="group" aria-label="Whose posts are shown">
+      {/* whose posts: two words, the chosen one darker with a line under it */}
+      <div className="mb-3 flex items-center gap-4 border-b border-border" role="group" aria-label="Whose posts are shown">
         {(['known', 'public'] as const).map((s) => (
-          <Button key={s} size="xs" variant={scope === s ? 'secondary' : 'ghost'} aria-pressed={scope === s} onClick={() => setScope(s)} data-testid={`feed-scope-${s}`}>{SCOPE_LABEL[s]}</Button>
+          <button
+            key={s} type="button" aria-pressed={scope === s} onClick={() => setScope(s)} data-testid={`feed-scope-${s}`}
+            className={cn('-mb-px border-b-2 pb-2 text-sm outline-none focus-visible:text-foreground', scope === s ? 'border-primary font-medium text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground')}
+          >
+            {SCOPE_LABEL[s]}
+          </button>
         ))}
       </div>
       <PostList
