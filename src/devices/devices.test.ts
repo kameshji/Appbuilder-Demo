@@ -6,10 +6,11 @@ import { describe, expect, it } from 'vitest'
 import {
   canRetry, geoErrorState, mediaErrorState, permissionMessage, queryPermission, requestPermission, supportState, usePermissions, type DeviceEnv,
 } from './permissions'
-import { CandidateQueue, LinkApiError, SignalPump, endText, plan, readPhoneMessage, type LinkView } from './link-protocol'
+import { CandidateQueue, LinkApiError, SignalPump, cameraOrder, endText, plan, readPhoneMessage, type LinkView } from './link-protocol'
 import { effectiveSource } from './sources'
 import { locationOutputs, positionText, recorderMime, recordingName } from '@/controls/inputs/Device'
 import { DeviceError } from './sources'
+import { facingOf, openSideCamera } from './camera'
 
 const track = { stop() { this.stopped = true }, stopped: false }
 const env = (o: Partial<DeviceEnv> = {}): DeviceEnv => ({
@@ -115,6 +116,13 @@ describe('the phone link protocol', () => {
     expect(endText('phone', 'computer')).toBe('The phone stopped sharing.')
     expect(endText('computer', 'phone')).toBe('The computer ended the link.')
   })
+  it('a camera that does not start: the cameras of that side are tried in the phone\'s own order, main first', () => {
+    const cam = (deviceId: string, label: string) => ({ kind: 'videoinput' as const, deviceId, label })
+    const devices = [cam('d2', 'camera2 2, facing back'), cam('d1', 'camera2 1, facing front'), cam('d0', 'camera2 0, facing back'), { kind: 'audioinput' as const, deviceId: 'm', label: 'mic' }, cam('', 'no id')]
+    expect(cameraOrder(devices, 'environment')).toEqual(['d0', 'd2', 'd1'])
+    expect(cameraOrder(devices, 'user')).toEqual(['d1', 'd2', 'd0'])
+    expect(cameraOrder([cam('a', ''), cam('b', '')], 'environment')).toEqual(['a', 'b'])
+  })
   it('candidates wait until the other side\'s description is set', async () => {
     const added: string[] = []
     const q = new CandidateQueue(async (c) => { added.push(c.candidate ?? '') })
@@ -161,5 +169,62 @@ describe('the phone link protocol', () => {
     expect(slept).toEqual([1000])
     expect(errors[1]).toBeInstanceOf(LinkApiError)
     expect((errors[1] as LinkApiError).status).toBe(404)
+  })
+})
+
+describe('opening the camera of one side', () => {
+  const cam = (deviceId: string, label: string) => ({ kind: 'videoinput', deviceId, label, groupId: '', toJSON: () => ({}) }) as MediaDeviceInfo
+  /** a phone like the Samsung one: before the first permission the cameras have no names; camera 2 never starts */
+  const phone = () => {
+    let allowed = false
+    const opened: string[] = []
+    const named = [cam('c1', 'camera 1, facing front'), cam('c3', 'camera 3, facing front'), cam('c2', 'camera 2, facing back'), cam('c0', 'camera 0, facing back')]
+    const md = {
+      enumerateDevices: async () => (allowed ? named : [cam('', '')]),
+      getUserMedia: async (c: MediaStreamConstraints) => {
+        const v = c.video as MediaTrackConstraints | boolean
+        const id = typeof v === 'object' ? ((v.deviceId as ConstrainDOMStringParameters | undefined)?.exact as string | undefined) ?? `facing:${JSON.stringify(v.facingMode)}` : 'any'
+        opened.push(id)
+        allowed = true
+        if (id === 'c2') throw Object.assign(new Error('Could not start video source'), { name: 'NotReadableError' })
+        return { getTracks: () => [{ stop() {} }], id } as unknown as MediaStream
+      },
+    }
+    return { md, opened }
+  }
+  it('reads the side from the constraints', () => {
+    expect(facingOf({ facingMode: { ideal: 'environment' } })).toBe('environment')
+    expect(facingOf({ facingMode: 'user' })).toBe('user')
+    expect(facingOf({ facingMode: { exact: ['environment'] } })).toBe('environment')
+    expect(facingOf({ width: 5 })).toBeNull()
+  })
+  it('asks once with any camera, then opens the main camera of the side by the phone\'s own order', async () => {
+    const { md, opened } = phone()
+    const was = Object.getOwnPropertyDescriptor(globalThis, 'navigator')
+    Object.defineProperty(globalThis, 'navigator', { value: { mediaDevices: md }, configurable: true })
+    try {
+      const s = await openSideCamera('environment', { width: { ideal: 1280 } })
+      expect((s as unknown as { id: string }).id).toBe('c0')
+      expect(opened).toEqual(['any', 'c0'])
+      opened.length = 0
+      expect(((await openSideCamera('user')) as unknown as { id: string }).id).toBe('c1')
+      expect(opened).toEqual(['c1'])
+    } finally {
+      if (was) Object.defineProperty(globalThis, 'navigator', was)
+    }
+  })
+  it('a computer\'s webcams say no side: the browser chooses, as before', async () => {
+    const opened: unknown[] = []
+    const was = Object.getOwnPropertyDescriptor(globalThis, 'navigator')
+    Object.defineProperty(globalThis, 'navigator', { value: { mediaDevices: {
+      enumerateDevices: async () => [cam('w', 'Integrated Webcam')],
+      getUserMedia: async (c: MediaStreamConstraints) => { opened.push(c.video); return { getTracks: () => [] } as unknown as MediaStream },
+    } }, configurable: true })
+    try {
+      await openSideCamera('environment')
+      expect(opened).toEqual([{ facingMode: { ideal: 'environment' } }])
+    } finally {
+      if (was) Object.defineProperty(globalThis, 'navigator', was)
+    }
   })
 })

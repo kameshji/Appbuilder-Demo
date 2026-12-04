@@ -61,6 +61,19 @@ export function readPhoneMessage(raw: unknown): PhoneMessage | null {
   return null
 }
 
+/**
+ * The phone's cameras on one side, to try in turn when the browser's own choice does not start: the ones that say
+ * they face that side first, in the phone's own order (Android numbers its main camera of a side lowest), then the
+ * rest. Labels are known once the camera is allowed; without them, the list order.
+ */
+export function cameraOrder(devices: readonly Pick<MediaDeviceInfo, 'kind' | 'deviceId' | 'label'>[], facing: 'user' | 'environment'): string[] {
+  const side = facing === 'user' ? /front|user/i : /back|rear|environment/i
+  const cams = devices.filter((d) => d.kind === 'videoinput' && d.deviceId)
+  const num = (l: string) => Number(/(\d+)\D*$/.exec(l)?.[1] ?? Number.MAX_SAFE_INTEGER) // "camera2 0, facing back": 0
+  const mine = cams.filter((d) => side.test(d.label)).sort((a, b) => num(a.label) - num(b.label))
+  return [...mine, ...cams.filter((d) => !mine.includes(d))].map((d) => d.deviceId)
+}
+
 /** the words for how a link ended, for the side that did not end it */
 export function endText(by: LinkEnd | null, side: 'computer' | 'phone'): string {
   switch (by) {

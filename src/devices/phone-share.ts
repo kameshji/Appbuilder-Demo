@@ -11,6 +11,7 @@ import {
   type ComputerMessage, type LinkKind, type LinkView, type PhoneMessage, type ShareState, type SignalMessage,
 } from './link-protocol'
 import { mediaErrorState, geoErrorState } from './permissions'
+import { openSideCamera } from './camera'
 
 export type SharePhase = 'idle' | 'asked' | 'connecting' | 'sharing' | 'ended' | 'failed'
 export interface PhoneShareState {
@@ -44,7 +45,7 @@ const sendState = (): void => send({ t: 'state', ...usePhoneShare.getState().sha
 
 async function openCamera(facing: 'user' | 'environment'): Promise<void> {
   try {
-    const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: facing }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false })
+    const s = await openSideCamera(facing, { width: { ideal: 1280 }, height: { ideal: 720 } })
     camera?.getTracks().forEach((t) => t.stop())
     camera = s
     setShare('camera', 'on')
