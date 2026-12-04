@@ -50,9 +50,23 @@ describe('one tool call from either format', () => {
     expect(repairArgs('```json\n{"query":"milk"}\n```', SEARCH.parameters)).toBe('{"query":"milk"}')
     expect(repairArgs('"{\\"query\\":\\"milk\\"}"', SEARCH.parameters)).toBe('{"query":"milk"}')
     expect(repairArgs('', SEARCH.parameters)).toBe('{}')
+    // no arguments as [] or null (seen live on Claude Haiku through llm-relay)
+    expect(repairArgs('[]', SEARCH.parameters)).toBe('{}')
+    expect(repairArgs('null', SEARCH.parameters)).toBe('{}')
+    expect(repairArgs('[1]', SEARCH.parameters)).toBe('[1]')
     // nothing else is guessed: a number for a text field stays a number (the check refuses it), broken JSON stays broken
     expect(repairArgs('{"query":5}', SEARCH.parameters)).toBe('{"query":5}')
     expect(repairArgs('{not json', SEARCH.parameters)).toBe('{not json')
+  })
+
+  it('broken JSON that starts like a call to a known tool is a call with bad arguments, never an answer (seen live)', () => {
+    const t = '{"tool":"search_notes","args":{"query":["milk","eggs"}}'
+    const n = normalizeResult(res({ text: t }), SPECS)
+    expect(n.text).toBe('')
+    expect(n.toolCalls).toEqual([expect.objectContaining({ name: 'search_notes', args: '{"query":["milk","eggs"}}' })])
+    expect(() => JSON.parse(n.toolCalls[0]!.args)).toThrow()
+    // an unknown tool name, or prose first: still an answer
+    for (const x of ['{"tool":"nope","args":{"a":[}}', 'I think {"tool":"search_notes","args":{']) expect(normalizeResult(res({ text: x }), SPECS).toolCalls, x).toEqual([])
   })
 
   it('an answer is not a call: prose, an example inside prose, JSON without a tool name', () => {

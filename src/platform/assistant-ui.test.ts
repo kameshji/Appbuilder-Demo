@@ -46,6 +46,9 @@ describe('questions: only a checked element is shown', () => {
   it('a refused question is shown as plain text: the question and its options, never anything to run', () => {
     expect(askAsText({ kind: 'slider', question: 'Which list?', options: ['Home', 'Work'] })).toBe('Which list?\n- Home\n- Work')
     expect(askAsText(null)).toMatch(/could not show/)
+    // arguments that are not JSON (seen live): the question only, never raw JSON
+    expect(askAsText('{"kind":"choice","question":"How would you like it?","options":[","A","B"]}')).toBe('How would you like it?')
+    expect(askAsText('{"kind":"choice","options":[')).toMatch(/could not show/)
   })
 })
 
@@ -113,6 +116,8 @@ describe('receipts, help topics and links', () => {
     expect(receiptFor('create_task', { created: 'task', id: 'a1', subject: 'Call the bank' })).toEqual({ title: 'Task: Call the bank', href: '#u-tasks' })
     expect(receiptFor('write_note', { title: 'Ideas' })).toEqual({ title: 'Note: Ideas', href: '#u-notes' })
     expect(receiptFor('search_knowledge', {})).toBeNull()
+    expect(receiptFor('delete_row', { deleted: 'row', table: 'PeopleIKnow', title: 'People I know', id: 'r1' })).toEqual({ title: 'Table: People I know', href: '#tables' })
+    expect(receiptFor('create_row', { created: 'row', table: 'Contacts', id: 'r2' })).toEqual({ title: 'Table: Contacts', href: '#tables' })
   })
 
   it('help: the topic the question is about, or none', () => {
@@ -133,6 +138,10 @@ describe('receipts, help topics and links', () => {
 
 describe('answers: a small, safe markdown', () => {
   it('bold, code, help links and web addresses become marks and chips; a made-up link stays text', () => {
+    // a bold or italic span that is only a link is the link (seen live on Claude Haiku)
+    expect(inlineMd('It is at **https://docs.python.org/3/**.')).toEqual([{ t: 'text', v: 'It is at ' }, { t: 'link', text: 'docs.python.org/3', href: 'https://docs.python.org/3/', kind: 'external' }, { t: 'text', v: '.' }])
+    expect(inlineMd('*[Tasks](#u-tasks)*')).toEqual([{ t: 'link', text: 'Tasks', href: '#u-tasks', kind: 'internal' }])
+    expect(inlineMd('**see https://a.example**')).toEqual([{ t: 'strong', v: 'see https://a.example' }])
     expect(inlineMd('**Tip:** see [Tasks](#u-tasks), `due`, https://example.com/docs. And [this](#u-secret) or [x](javascript:alert(1)).')).toEqual([
       { t: 'strong', v: 'Tip:' }, { t: 'text', v: ' see ' }, { t: 'link', text: 'Tasks', href: '#u-tasks', kind: 'internal' }, { t: 'text', v: ', ' }, { t: 'code', v: 'due' }, { t: 'text', v: ', ' },
       { t: 'link', text: 'example.com/docs', href: 'https://example.com/docs', kind: 'external' }, { t: 'text', v: '. And this or x).' },

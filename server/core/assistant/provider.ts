@@ -40,6 +40,25 @@ const noNativeTools = new Set<string>()
  * (tools as short signatures, the answer a JSON {"tool", "args"}): about a third of the input tokens, so the free tier
  * of PA Studio AI uses it (owner, 4 Dec 2026)
  */
+/**
+ * A tool's argument schema as it is sent: empty "properties" and "required" left out (still the same schema). Seen
+ * live: a hop on the way (llm-relay) turns an empty {} into [], and Claude refuses the call with "properties: Input
+ * should be an object" for a tool that takes no arguments.
+ */
+export function wireSchema(schema: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {}
+  for (const [k, v] of Object.entries(schema)) {
+    if (k === 'properties' && v && typeof v === 'object' && !Array.isArray(v)) {
+      const props = Object.entries(v as Record<string, unknown>)
+      if (!props.length) continue
+      out[k] = Object.fromEntries(props.map(([n, p]) => [n, p && typeof p === 'object' && !Array.isArray(p) ? wireSchema(p as Record<string, unknown>) : p]))
+    } else if (k === 'required' && Array.isArray(v) && !v.length) continue
+    else if (k === 'items' && v && typeof v === 'object' && !Array.isArray(v)) out[k] = wireSchema(v as Record<string, unknown>)
+    else out[k] = v
+  }
+  return out
+}
+
 export type ToolMode = 'native' | 'text'
 
 export const CHAT_TIMEOUT_MS = 180_000
@@ -89,7 +108,7 @@ export function createProvider(o: { baseUrl: string; key: string; fetchImpl?: ty
     async chat({ model, messages, tools, maxTokens }) {
       const send = (msgs: ChatMessage[], native: boolean) => call('/chat/completions', {
         ...o.chatExtra, model, messages: msgs, max_tokens: maxTokens, stream: false,
-        ...(native && tools.length ? { tools: tools.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.parameters } })) } : {}),
+        ...(native && tools.length ? { tools: tools.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: wireSchema(t.parameters) } })) } : {}),
       })
       // native tool calls where the model takes them; otherwise text mode (tools as text, answers as JSON). Only a
       // refusal is answered with the second form: the first call did nothing, so nothing can happen twice

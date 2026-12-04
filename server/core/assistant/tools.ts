@@ -395,7 +395,7 @@ export const TOOL_LIST: ToolEntry[] = [
     run: async (c, a) => {
       const t = await userTable(c, a.table)
       const row = await c.services.data.insert(c.user, t, rowValues(t, a.values))
-      return { created: 'row', table: t.name, id: str(row.id) }
+      return { created: 'row', table: t.name, title: t.displayName, id: str(row.id) }
     },
   },
   {
@@ -412,7 +412,7 @@ export const TOOL_LIST: ToolEntry[] = [
     run: async (c, a) => {
       const t = await userTable(c, a.table)
       const row = await c.services.data.update(c.user, t, str(a.id), rowValues(t, a.values))
-      return { changed: 'row', table: t.name, id: str(row.id) }
+      return { changed: 'row', table: t.name, title: t.displayName, id: str(row.id) }
     },
   },
   {
@@ -433,7 +433,7 @@ export const TOOL_LIST: ToolEntry[] = [
       if (!row) throw new Error(`There is no row with the id "${str(a.id)}" in ${t.displayName}.`)
       const n = await c.services.data.delete(c.user, t, [str(row.id)])
       if (!n) throw new Error('The row was not deleted.')
-      return { deleted: 'row', table: t.name, id: str(row.id) }
+      return { deleted: 'row', table: t.name, title: t.displayName, id: str(row.id) }
     },
   },
   {

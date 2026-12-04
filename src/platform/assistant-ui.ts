@@ -49,7 +49,9 @@ const text = (v: unknown, max: number): string | null => (typeof v === 'string' 
 
 /** what the person reads when an element cannot be shown: the question and its options as plain lines */
 export function askAsText(args: unknown): string {
-  const a = isObj(args) ? args : {}
+  // arguments that are not JSON: only the question is taken from them, never the options
+  const q1 = typeof args === 'string' ? /"question"\s*:\s*"((?:[^"\\]|\\.)*)"/.exec(args)?.[1] : undefined
+  const a = isObj(args) ? args : q1 !== undefined ? { question: q1.replace(/\\(["\\/])/g, '$1').replace(/\\n/g, ' ') } : {}
   const q = typeof a.question === 'string' ? a.question.trim().slice(0, ASK_LIMITS.question) : ''
   const opts = Array.isArray(a.options) ? a.options.filter((o): o is string => typeof o === 'string' && !!o.trim()).slice(0, ASK_LIMITS.options).map((o) => `- ${o.trim().slice(0, ASK_LIMITS.option)}`) : []
   const fields = Array.isArray(a.fields) ? a.fields.map((f) => (isObj(f) && typeof f.label === 'string' ? `- ${f.label.trim().slice(0, ASK_LIMITS.label)}` : '')).filter(Boolean) : []
@@ -237,7 +239,7 @@ export function receiptFor(tool: string, result: unknown): LinkTo | null {
     case 'create_task': case 'update_task': case 'complete_task': return { title: `Task${name('subject')}`, href: '#u-tasks' }
     case 'write_note': case 'append_to_note': return { title: `Note${name('title')}`, href: '#u-notes' }
     case 'add_clip': return { title: 'Clipboard', href: '#u-clipboard' }
-    case 'create_row': case 'update_row': case 'delete_row': return { title: `Table${name('table')}`, href: '#tables' }
+    case 'create_row': case 'update_row': case 'delete_row': return { title: `Table${name('title') || name('table')}`, href: '#tables' }
     case 'send_message': return { title: `Message${name('to')}`, href: '#u-community' }
     default: return null
   }
@@ -318,8 +320,13 @@ export function inlineMd(s: string): Inline[] {
     push({ t: 'text', v: s.slice(last, m.index) })
     last = m.index + m[0].length
     if (m[1] !== undefined) push({ t: 'code', v: m[1] })
-    else if (m[2] !== undefined) push({ t: 'strong', v: m[2] })
-    else if (m[3] !== undefined || m[4] !== undefined) push({ t: 'em', v: (m[3] ?? m[4])! })
+    else if (m[2] !== undefined || m[3] !== undefined || m[4] !== undefined) {
+      // a bold or italic span that is only a link is the link (seen live: **https://docs.python.org/3/**)
+      const v = (m[2] ?? m[3] ?? m[4])!
+      const inner = inlineMd(v.trim())
+      if (inner.length === 1 && inner[0]!.t === 'link') push(inner[0]!)
+      else push({ t: m[2] !== undefined ? 'strong' : 'em', v })
+    }
     else if (m[5] !== undefined) {
       const kind = linkKind(m[6]!)
       push(kind ? { t: 'link', text: m[5], href: m[6]!, kind } : { t: 'text', v: m[5] })

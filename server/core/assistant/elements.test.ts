@@ -99,19 +99,28 @@ describe('questions in the chat', () => {
   it('malformed question JSON is plain text too, never a retry with a guess', async () => {
     const w = world([call('ask_person', '{"kind": "choice", "question": "Which?"')])
     await w.ask('x')
-    expect(w.entries('assistant').map((e) => e.text)).toEqual([expect.stringMatching(/could not show/)])
+    expect(w.entries('assistant').map((e) => e.text)).toEqual(['Which?'])
     expect(w.seen).toHaveLength(1)
+  })
+
+  it('a free model writes a broken question as JSON text: the person reads the question, never the JSON (seen live)', async () => {
+    const w = world([{ text: '{"tool":"ask_person","args":{"kind":"choice","question":"How would you like to learn it?","options":[","Setup","Stopping"]}}' }])
+    await w.ask('How do repeating tasks work?')
+    expect(w.entries('assistant').map((e) => e.text)).toEqual(['How would you like to learn it?'])
+    expect(w.state.pending).toBeNull()
+    expect(w.ran).toEqual([])
   })
 })
 
 describe('approvals with edits, confirms and receipts', () => {
-  it('the person edits fields, then approves: the edited call runs and the model sees it as it ran', async () => {
+  it('the person edits fields, then approves: the edited call runs; the model keeps its own call and reads what the person changed', async () => {
     const w = world([call('create_task', { subject: 'Call bank', due: '2026-12-01' }, 't1'), { text: 'Done.' }])
     await w.ask('remind me to call the bank')
     await decide(w.state, w.deps, 't1', 'approve', { subject: 'Call the bank about the loan', priority: 'High' })
     expect(w.ran).toEqual(['task:{"subject":"Call the bank about the loan","due":"2026-12-01","priority":"High"}'])
     expect(w.entries('tool')[0]).toMatchObject({ edited: true, outcome: 'ok', link: { title: 'Task: Call the bank about the loan', href: '#u-tasks' } })
-    expect(JSON.stringify(w.state.messages)).toContain('Call the bank about the loan')
+    expect(w.state.messages.flatMap((m) => m.tool_calls ?? []).map((c) => c.function.arguments)).toEqual(['{"subject":"Call bank","due":"2026-12-01"}'])
+    expect(w.state.messages.find((m) => m.role === 'tool')!.content).toMatch(/^PA Studio: the person changed your call before approving it: subject = "Call the bank about the loan", priority = "High"\.[^\n]*\n<tool_result/)
   })
 
   it.each([
@@ -125,6 +134,27 @@ describe('approvals with edits, confirms and receipts', () => {
     await expect(decide(w.state, w.deps, 't2', 'approve', edits)).rejects.toBeInstanceOf(AnswerProblem)
     expect(w.ran).toEqual([])
     expect(w.state.pending?.call.id).toBe('t2')
+  })
+
+  it('calls with the same id (JSON text is always call_text_0): each answer lands on its own call (seen live)', async () => {
+    const w = world([
+      { text: '{"tool": "create_task", "args": {"subject": "First"}}' }, { text: 'Added.' },
+      { text: '{"tool": "ask_person", "args": {"kind": "choice", "question": "Which?", "options": ["A", "B"]}}' },
+      { text: '{"tool": "create_task", "args": {"subject": "Second"}}' }, { text: 'Fine.' },
+    ])
+    await w.ask('first')
+    const first = w.state.pending!.call.id
+    await decide(w.state, w.deps, first, 'approve')
+    await w.ask('second')
+    const q = w.state.pending!.call.id
+    expect(q).not.toBe(first)
+    await answerAsk(w.state, w.deps, q, 'B')
+    const second = w.state.pending!.call.id
+    expect(new Set([first, q, second]).size).toBe(3)
+    await decide(w.state, w.deps, second, 'reject')
+    expect(w.entries('tool').map((e) => [JSON.parse(e.args).subject, e.outcome])).toEqual([['First', 'ok'], ['Second', 'rejected']])
+    expect(w.entries('ask').map((e) => e.answer)).toEqual(['B'])
+    expect(w.ran).toEqual(['task:{"subject":"First"}'])
   })
 
   it('a delete carries its consequence in one line', async () => {
@@ -144,6 +174,13 @@ describe('approvals with edits, confirms and receipts', () => {
 })
 
 describe('explanations', () => {
+  it('CANNOT from the large model is said in plain words, never the bare keyword (seen live)', async () => {
+    const w = world([{ text: 'CANNOT' }])
+    startRequest(w.state, w.deps, 'Give me the link to the Python docs', { large: true })
+    await advance(w.state, w.deps)
+    expect(w.entries('assistant').map((e) => e.text)).toEqual([expect.stringMatching(/^I cannot do that with the tools I have here/)])
+  })
+
   it('an explanation gets the help topic of the question', async () => {
     const w = world([{ text: 'A repeating task makes its next one when you mark it done.' }])
     await w.ask('How do repeating tasks work?')
@@ -156,6 +193,16 @@ describe('explanations', () => {
     expect(w.entries('assistant')[0]!.help).toBeUndefined()
     const v = world([call('search_notes', { query: 'milk' }), { text: 'You noted milk.' }])
     await v.ask('what did I note about milk in my notes?')
+    expect(v.entries('assistant')[0]!.help).toBeUndefined()
+  })
+
+  it('a how-question answered after read tools only still gets its help topic (seen live); never after a change', async () => {
+    const w = world([call('search_notes', { query: 'repeat' }), { text: 'A repeating task makes its next one when you mark it done.' }])
+    await w.ask('How do repeating tasks work?')
+    expect(w.entries('assistant')[0]!.help).toEqual({ title: 'Tasks', href: '#u-tasks' })
+    const v = world([call('create_task', { subject: 'Weekly review' }, 't9'), { text: 'Added a weekly review task.' }])
+    await v.ask('How about a weekly review task?')
+    await decide(v.state, v.deps, 't9', 'approve')
     expect(v.entries('assistant')[0]!.help).toBeUndefined()
   })
 })

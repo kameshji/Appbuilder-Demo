@@ -272,3 +272,12 @@ describe('settings', () => {
     expect(() => applyChange({}, { provider: { kind: 'other' } }, seal)).toThrow(/relay/)
   })
 })
+
+describe('tool schemas on the wire', () => {
+  it('a tool without arguments is sent without empty properties or required (seen live: Haiku refused [] for {})', async () => {
+    const { wireSchema } = await import('./provider.ts')
+    expect(wireSchema({ type: 'object', properties: {}, required: [], additionalProperties: false })).toEqual({ type: 'object', additionalProperties: false })
+    const full = { type: 'object', properties: { q: { type: 'string' }, opts: { type: 'array', items: { type: 'object', properties: {}, required: [] } } }, required: ['q'], additionalProperties: false }
+    expect(wireSchema(full)).toEqual({ type: 'object', properties: { q: { type: 'string' }, opts: { type: 'array', items: { type: 'object' } } }, required: ['q'], additionalProperties: false })
+  })
+})

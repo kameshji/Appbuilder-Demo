@@ -68,10 +68,26 @@ export function extractJsonObject(text: string, o: { strict?: boolean } = {}): J
 const NAME_KEYS = ['tool', 'name', 'tool_name', 'method'] as const
 const ARGS_KEYS = ['args', 'arguments', 'parameters', 'input', 'params'] as const
 
+/**
+ * JSON that does not parse but starts like a call to a known tool ({"tool": "ask_person", "args": {... broken): a call
+ * whose arguments are the raw text after "args", so the run loop's check refuses it (seen live: a free model wrote
+ * "options": [","A","B"]). Never shown to the person as raw JSON, never run.
+ */
+function brokenCall(text: string, known: string[], id: string): ToolCall | null {
+  const fenced = /```(?:json|JSON)?\s*\n?([\s\S]*?)(?:```|$)/.exec(text)
+  const t = (fenced ? fenced[1]! : text).trim()
+  if (!t.startsWith('{')) return null
+  const m = new RegExp(`^\\{\\s*"(?:${NAME_KEYS.join('|')})"\\s*:\\s*"([^"]+)"`).exec(t)
+  const name = m?.[1]?.trim()
+  if (!name || !known.includes(name)) return null
+  const a = new RegExp(`"(?:${ARGS_KEYS.join('|')})"\\s*:\\s*`).exec(t)
+  return { id, name, args: a ? t.slice(a.index + a[0].length) : t }
+}
+
 /** a tool call written as text ({"tool": ..., "args": {...}}), or null when the text is an answer */
 export function textToolCall(text: string, known: string[], id = 'call_text_0'): ToolCall | null {
   const obj = extractJsonObject(text, { strict: true })
-  if (!obj) return null
+  if (!obj) return brokenCall(text, known, id)
   const fn = isObj(obj.function) ? obj.function : obj
   // {"tool": "x", "method": "y"}: the known one of the two is the tool
   const names = NAME_KEYS.map((k) => fn[k]).filter((v): v is string => typeof v === 'string' && v.trim() !== '').map((v) => v.trim())
@@ -90,14 +106,16 @@ export function textToolCall(text: string, known: string[], id = 'call_text_0'):
 
 /**
  * Arguments as the run loop gets them: JSON text, with small faults repaired against the tool's schema (fences, text
- * after the object, trailing commas, "5" for a number, "true" for a boolean). Text that is not JSON stays as it was,
- * so the check says so.
+ * after the object, trailing commas, "5" for a number, "true" for a boolean, [] or null for no arguments). Text that is
+ * not JSON stays as it was, so the check says so.
  */
 export function repairArgs(argsText: string, schema: Json): string {
   let v: unknown = argsText.trim() === '' ? {} : parse(argsText)
   if (v === undefined) v = extractJsonObject(argsText) ?? undefined
   // arguments sent as JSON inside a JSON string
   if (typeof v === 'string') v = extractJsonObject(v) ?? v
+  // no arguments sent as [] or null (seen live: a hop on the way turns an empty {} into [])
+  if (v === null || (Array.isArray(v) && !v.length)) v = {}
   if (!isObj(v)) return v === undefined ? argsText : JSON.stringify(v)
   const props = isObj(schema.properties) ? schema.properties : {}
   const out: Json = {}

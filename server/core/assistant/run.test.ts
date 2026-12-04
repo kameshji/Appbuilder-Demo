@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULTS, effective, type AssistantSettings } from './settings.ts'
 import type { ChatMessage, ChatResult } from './provider.ts'
-import { CANNOT, advance, argsProblem, decide, newChatState, startRequest, trimHistory, wrapResult, type AuditEntry, type ChatState, type RunDeps, type ToolDef } from './run.ts'
+import { CANNOT, CANNOT_TEXT, advance, argsProblem, decide, newChatState, startRequest, trimHistory, wrapResult, type AuditEntry, type ChatState, type RunDeps, type ToolDef } from './run.ts'
 
 type Step = Partial<ChatResult> | ((req: { model: string; messages: ChatMessage[] }) => Partial<ChatResult>) | Error
 const call = (name: string, args: unknown, id = `c_${name}_${Math.random().toString(36).slice(2, 7)}`) => ({ id, name, args: typeof args === 'string' ? args : JSON.stringify(args) })
@@ -87,11 +87,11 @@ describe('which model answers', () => {
     expect(w.models()).toEqual(['small-1', 'large-1'])
     expect(w.answers()).toEqual(['Here is how.'])
     expect(w.notices()).toEqual([expect.stringMatching(/could not do this/)])
-    // the large model saying it cannot is the answer: there is nowhere further to go
+    // the large model saying it cannot is the answer, in plain words: there is nowhere further to go
     const w2 = world([{ text: CANNOT }, { text: CANNOT }])
     await w2.ask('Impossible')
     expect(w2.models()).toEqual(['small-1', 'large-1'])
-    expect(w2.answers()).toEqual([CANNOT])
+    expect(w2.answers()).toEqual([CANNOT_TEXT])
   })
   it('the large model after more tool steps than the setting, and only then', async () => {
     const step = () => ({ toolCalls: [call('search_notes', { query: 'x' })] })
@@ -104,7 +104,7 @@ describe('which model answers', () => {
     const w = world([{ text: CANNOT }], { settings: { models: { small: { id: 'only' }, large: { id: '' } } } })
     await w.ask('x', { large: true })
     expect(w.models()).toEqual(['only'])
-    expect(w.answers()).toEqual([CANNOT])
+    expect(w.answers()).toEqual([CANNOT_TEXT])
     const same = world([{ text: CANNOT }], { settings: { models: { small: { id: 'm' }, large: { id: 'm' } } } })
     await same.ask('x')
     expect(same.models()).toEqual(['m'])

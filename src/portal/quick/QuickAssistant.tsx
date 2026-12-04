@@ -11,7 +11,7 @@
  *
  * Where it shows: PA Studio only, signed in (the Shell is drawn after sign-in), on every page of the Shell except the
  * full-window designers (Studio, automation designer, data model, print template designer), whose canvases use the
- * corner and the Alt key themselves, and Settings. A phone width or a paired phone gets the button and the side chat,
+ * corner and the Alt key themselves, and Settings; nor on the Assistant page at phone width. A phone width or a paired phone gets the button and the side chat,
  * not the picker (no Alt key).
  *
  * Windows: a tap of Alt is left alone (the window menu keeps working). Once the picker is open, the release of Alt
@@ -54,7 +54,9 @@ export function QuickAssistant() {
   const load = useQuick((s) => s.load)
   useEffect(() => { load(userId || '') }, [load, userId])
 
-  const shown = personal && !!userId && !NO_BUTTON.has(route.page)
+  // on the Assistant page at phone width the chat is on screen already and the button would cover its Send button
+  const onAssistant = route.page === 'u' && 'id' in route && route.id === 'assistant'
+  const shown = personal && !!userId && !NO_BUTTON.has(route.page) && !(onAssistant && !wide)
   const pickerOn = shown && wide && !onPhone
   // leaving for a designer or Settings closes the side chat
   useEffect(() => { if (!shown) setChatOpen(false) }, [shown, setChatOpen])

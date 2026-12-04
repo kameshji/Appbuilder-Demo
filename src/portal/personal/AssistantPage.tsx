@@ -228,10 +228,10 @@ export function ChatTab({ ov, onUsed, compact }: { ov: Overview; onUsed(): void;
       <div className={cn('flex flex-col rounded-xl border border-border bg-card', compact ? 'min-h-0 flex-1' : 'min-h-[420px]')}>
         <div className="flex-1 space-y-3 overflow-auto p-4" data-testid="assistant-log">
           {!chat?.log.length && <p className="text-sm text-muted-foreground">Ask about your tasks, notes, clips and tables, or ask for something to be written down, logged or planned. Every change is shown to you before it is made.</p>}
-          {chat?.log.map((e, i) => (
+          {chat?.log.map((e, i) => (e.kind === 'tool' && e.outcome === 'waiting' && chat.pending?.callId === e.callId ? null : (
             <Entry key={i} e={e} live={!!chat.pending?.ask && e.kind === 'ask' && e.callId === chat.pending.callId} busy={busy}
               onAnswer={(callId, a) => void work(() => api.answer(chat.id, callId, a))} />
-          ))}
+          )))}
           {chat?.pending && !chat.pending.ask && (chat.pending.confirmWord
             ? <ConfirmCard key={chat.pending.callId} p={chat.pending} busy={busy} onConfirm={(word) => void work(() => api.decide(chat.id, chat.pending!.callId, 'approve', { confirm: word }))} onCancel={() => void work(() => api.decide(chat.id, chat.pending!.callId, 'reject'))} />
             : <ApprovalCard key={chat.pending.callId} p={chat.pending} busy={busy} onApprove={(edits) => void work(() => api.decide(chat.id, chat.pending!.callId, 'approve', { edits }))} onCancel={() => void work(() => api.decide(chat.id, chat.pending!.callId, 'reject'))} />)}
