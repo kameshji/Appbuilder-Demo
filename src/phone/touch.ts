@@ -80,6 +80,7 @@ export const TOUCH_MATRIX: Record<string, TouchEntry> = {
   Timeline: D(),
   DataTable: F('Card layout below 600 px on touch devices; CardColumns sets the column priority (default: first text column as title, up to 5 more). A Sort by select replaces the headers. Desktop table unchanged.'),
   List: W('Rows are tappable at default sizes.'),
+  Kanban: F('A finger scrolls the board; each card has a 32 px move button ("Move to") instead of dragging. Cards are tappable.'),
   Calendar: W('Day cells are tappable; small on phones.'),
   RecordTimeline: D('Read-only list.'),
   ActivityList: D('Read-only list.'),

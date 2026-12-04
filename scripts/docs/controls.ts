@@ -79,6 +79,7 @@ export const DESCRIPTIONS: Record<string, string> = {
   Form: 'Edits or creates one row of a table, with the fields made from the table columns and Save and Cancel buttons.',
   DataTable: 'Shows a table of rows as a grid with optional search, sorting and paging.',
   List: 'Shows rows as a simple list with a title, subtitle, icon or image for each item.',
+  Kanban: 'Cards in columns from a table, one column per value of a field (such as Status). Cards can be dragged, moved with Ctrl and the arrow keys, or with Move to; OnMove saves the move. Loading shows a loading icon of your choice.',
   Calendar: 'A month calendar that can show events.',
   // Navigation
   Tabs: 'A row of tabs from a list of items.',
@@ -118,6 +119,11 @@ export const NOTES: Record<string, string[]> = {
   DataTable: [
     'A lookup column shows the name of the record it points at (the target table\'s primary column), fetched for the rows on screen; a record the user may not see, or one that was deleted, shows "Not available", never its id. A list that pages from the server cannot be sorted by a lookup column (its header has no sort arrow); the search box finds rows by the lookup\'s name.',
     '`Columns` entries are a field name or `field:Header`. With `Columns` blank the table hides fields that start with `__` and the `id` field but still shows system columns such as `createdOn` and `owner`. Set `Columns` in generated apps.',
+  ],
+  Kanban: [
+    'The column of a card is the value of `GroupField` (for example `"Status"`). `Columns` names the columns and their order, for example `"To do, Doing, Done"`; a value that is not named still gets a column at the end, and a card with no value goes to "No value". Blank `Columns`: the values in the order they come.',
+    'Moving a card shows it in its new place at once and runs `OnMove` with `MovedItem`, `MovedFrom`, `MovedTo` and `MovedIndex` (its place in the new column, from 1). Save it there, for example `Patch(Tasks, Kanban1.MovedItem, {Status: Kanban1.MovedTo})`; when `Items` changes the board is drawn from it again. Cards are dragged with the mouse or a pen; on a card, Ctrl and an arrow key moves it; the move button on a card (always shown on a touch screen) opens Move to. Esc while dragging puts the card back.',
+    'While `Loading` is true a loading sign stands over the board (in place of it when there are no cards): `LoadingIcon` is any icon name, or an animated icon (`anim:<id>`), and turns while `SpinIcon` is true (an animated icon moves on its own); `LoadingText` stands under it. Set `Loading` from your data, for example a variable you set before and after a `Refresh`.',
   ],
   NavMenu: ['`SelectedScreen` carries the screen text of the selected row. Write `Navigate(...)` in `OnSelect` to go there.'],
   Gallery: ['In a template, `ThisItem.Customer` is the id of a lookup; `ThisItem.Customer.Name` reads a field of the record it points at (fetched for the rows in view, as the signed-in user).', '`Layout` is text: `"Vertical"`, `"Horizontal"` or `"Grid"` (it is not the `Layout` enum). Vertical rows are as wide as the gallery and `TemplateHeight` tall; horizontal rows are `TemplateWidth` x `TemplateHeight`; a grid uses `Columns`.'],

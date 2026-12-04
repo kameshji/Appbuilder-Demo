@@ -5,6 +5,7 @@ import {
   Heading, RichText, BadgeControl, Avatar, AvatarGroup, IconControl, Shape, TagList, StatCard, Timeline,
 } from '../display/basics'
 import { DataTable, ListControl } from '../display/data'
+import { Kanban } from '../display/kanban'
 import { ActivityList, RecordTimeline } from '../display/collab'
 import { ApprovalsPanel } from '@/approvals/ApprovalsPanel'
 import { CalendarControl, Video, Audio } from '../display/media'
@@ -21,7 +22,7 @@ export const displayControls: ControlType[] = [
   // Display
   Heading, RichText, BadgeControl, Avatar, AvatarGroup, IconControl, Shape, TagList, StatCard, Timeline,
   // Data
-  DataTable, ListControl, CalendarControl, RecordTimeline, ActivityList, ApprovalsPanel,
+  DataTable, ListControl, Kanban, CalendarControl, RecordTimeline, ActivityList, ApprovalsPanel,
   // Navigation
   Tabs, Breadcrumb, Pagination, NavMenu, TopBar, Steps,
   // Feedback

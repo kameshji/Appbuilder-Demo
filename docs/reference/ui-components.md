@@ -40,7 +40,7 @@ Every UI component except a screen has these 10 properties. They are not repeate
 - [Layout](#layout): [Screen](#screen), [Container](#container), [Row](#row), [Column](#column), [Grid](#grid), [Card](#card), [Scroll area](#scroll-area), [Divider](#divider), [Spacer](#spacer), [Dialog](#dialog), [Sheet](#sheet), [Accordion](#accordion)
 - [Input](#input): [Button](#button), [Text input](#text-input), [Checkbox](#checkbox), [Toggle](#toggle), [Dropdown](#dropdown), [Text area](#text-area), [Number input](#number-input), [Password input](#password-input), [Search box](#search-box), [Radio group](#radio-group), [Combo box](#combo-box), [Person picker](#person-picker), [Tag input](#tag-input), [Date picker](#date-picker), [Date range picker](#date-range-picker), [Time picker](#time-picker), [Slider](#slider), [Range slider](#range-slider), [Rating](#rating), [Toggle group](#toggle-group), [Segmented control](#segmented-control), [Icon button](#icon-button), [Link button](#link-button), [Split button](#split-button), [Menu button](#menu-button), [File upload](#file-upload), [Color picker](#color-picker), [Stepper](#stepper), [PIN input](#pin-input), [Timer](#timer), [Barcode scanner](#barcode-scanner), [Scan input](#scan-input), [Signature pad](#signature-pad), [Print button](#print-button)
 - [Display](#display): [Label](#label), [Image](#image), [Rectangle](#rectangle), [Heading](#heading), [Rich text](#rich-text), [Badge](#badge), [Avatar](#avatar), [Avatar group](#avatar-group), [Icon](#icon), [Shape](#shape), [Tag list](#tag-list), [Stat card](#stat-card), [Timeline](#timeline)
-- [Data](#data): [Gallery](#gallery), [Form](#form), [Data table](#data-table), [List](#list), [Calendar](#calendar), [Record timeline](#record-timeline), [Activity list](#activity-list), [Approvals panel](#approvals-panel)
+- [Data](#data): [Gallery](#gallery), [Form](#form), [Data table](#data-table), [List](#list), [Kanban](#kanban), [Calendar](#calendar), [Record timeline](#record-timeline), [Activity list](#activity-list), [Approvals panel](#approvals-panel)
 - [Navigation](#navigation): [Tabs](#tabs), [Breadcrumb](#breadcrumb), [Pagination](#pagination), [Nav menu](#nav-menu), [Top bar](#top-bar), [Steps](#steps)
 - [Feedback](#feedback): [Progress](#progress), [Circular progress](#circular-progress), [Spinner](#spinner), [Skeleton](#skeleton), [Alert](#alert), [Empty state](#empty-state)
 - [Media](#media): [Video](#video), [Audio](#audio), [Animated icon](#animated-icon)
@@ -1495,6 +1495,53 @@ Type: `List` · default size 360 x 320 · main property: `Items`
 | `SelectedIndex` | blank |
 
 **Events:** `OnSelect`.
+
+### Kanban
+
+Cards in columns from a table, one column per value of a field (such as Status). Cards can be dragged, moved with Ctrl and the arrow keys, or with Move to; OnMove saves the move. Loading shows a loading icon of your choice.
+
+Type: `Kanban` · default size 860 x 420 · main property: `Items`
+
+| Property | Shown as | Kind | Group | Default | Level |
+| --- | --- | --- | --- | --- | --- |
+| `Items` |  | table | Data | `=Table({Title: "Write the brief", Status: "To do", Tag: "Docs", Due: "Mon"}, {Title: "Pick the colours", Status: "To do", Tag: "Design"}, {Title: "Draw the logo", Status: "Doing", Description: "Two ideas, then one", Tag: "Design", Due: "Wed"}, {Title: "Send the invoice", Status: "Done", Tag: "Money"})` | Simple |
+| `GroupField` | Column field | text | Data | `="Status"` | Simple |
+| `Columns` |  | text | Data | `="To do, Doing, Done"` | Simple |
+| `TitleField` |  | text | Data | `="Title"` | Simple |
+| `DescriptionField` |  | text | Data | `="Description"` | Simple |
+| `TagField` |  | text | Data | `="Tag"` | Simple |
+| `FooterField` |  | text | Data | `="Due"` | Simple |
+| `ColorField` |  | text | Data | `=""` | Advanced |
+| `AllowMove` | Cards can be moved | boolean | Behaviour | `=true` | Simple |
+| `OnSelect` |  | action | Behaviour | `=false` | Simple |
+| `OnMove` |  | action | Behaviour | `=false` | Simple |
+| `Loading` |  | boolean | Behaviour | `=false` | Simple |
+| `LoadingIcon` |  | icon | Content | `="LoaderCircle"` | Simple |
+| `LoadingText` |  | text | Content | `="Loading cards"` | Simple |
+| `SpinIcon` | Turn the loading icon | boolean | Style | `=true` | Simple |
+| `LoadingIconSize` |  | number | Style | `=28` | Advanced |
+| `EmptyText` |  | text | Content | `="No cards"` | Simple |
+| `ShowCounts` |  | boolean | Content | `=true` | Simple |
+| `ColumnWidth` |  | number | Layout | `=272` | Simple |
+| `Dense` |  | boolean | Style | `=false` | Simple |
+| `AccentColor` |  | color | Style | `=Blank()` | Advanced |
+
+**Outputs**
+
+| Output | Initial value |
+| --- | --- |
+| `Selected` | blank |
+| `SelectedColumn` | `""` |
+| `MovedItem` | blank |
+| `MovedFrom` | `""` |
+| `MovedTo` | `""` |
+| `MovedIndex` | `0` |
+
+**Events:** `OnSelect`, `OnMove`.
+
+- The column of a card is the value of `GroupField` (for example `"Status"`). `Columns` names the columns and their order, for example `"To do, Doing, Done"`; a value that is not named still gets a column at the end, and a card with no value goes to "No value". Blank `Columns`: the values in the order they come.
+- Moving a card shows it in its new place at once and runs `OnMove` with `MovedItem`, `MovedFrom`, `MovedTo` and `MovedIndex` (its place in the new column, from 1). Save it there, for example `Patch(Tasks, Kanban1.MovedItem, {Status: Kanban1.MovedTo})`; when `Items` changes the board is drawn from it again. Cards are dragged with the mouse or a pen; on a card, Ctrl and an arrow key moves it; the move button on a card (always shown on a touch screen) opens Move to. Esc while dragging puts the card back.
+- While `Loading` is true a loading sign stands over the board (in place of it when there are no cards): `LoadingIcon` is any icon name, or an animated icon (`anim:<id>`), and turns while `SpinIcon` is true (an animated icon moves on its own); `LoadingText` stands under it. Set `Loading` from your data, for example a variable you set before and after a `Refresh`.
 
 ### Calendar
 
