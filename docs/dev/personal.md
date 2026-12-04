@@ -779,7 +779,7 @@ Not verified, or not built:
 
 - Excalidraw's fonts are served by the local server (`EXCALIDRAW_ASSET_PATH`, set by a script in `src/whiteboard/index.html` before the bundle runs: inside the bundle Excalidraw sets up its fonts before the page's own code).
 - Excalidraw falls back to a public CDN (esm.sh) for fonts. The build rewrites that address to the local server and **fails** when it is not found or when `esm.sh` is still in the bundle (`noFontCdn` in `vite.whiteboard.config.ts`), so an Excalidraw upgrade cannot bring the CDN back unnoticed.
-- The page's Content-Security-Policy (`default-src 'self'`) blocks any other origin as well. Only the whiteboard page additionally allows fonts embedded in its own stylesheet (`font-src 'self' data:`, `htmlCsp(..., { embeddedFonts: true })`).
+- The page's Content-Security-Policy (`default-src 'self'`) blocks any other origin as well. Fonts may also come from the page's own stylesheet (`font-src 'self' data:`): the single-file build inlines IBM Plex Sans, and the whiteboard page its drawing program's fonts, as data: URLs.
 - Not part of the product, hidden on the page: web embeds and the Mermaid import (they would load other sites or a large extra library), and Excalidraw's library (its items are not stored with a board; its browser is a web site). The package `@excalidraw/mermaid-to-excalidraw` is replaced by a stub (`src/whiteboard/stubs/`, npm `overrides`): Mermaid would add about 120 packages, one of them without a declared licence.
 - The service worker of the phone app answers every page request with the portal; `/whiteboard/` is excluded (`server/core/pwa.ts`).
 

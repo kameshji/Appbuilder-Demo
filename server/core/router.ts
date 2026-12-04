@@ -74,12 +74,12 @@ export const SECURITY_HEADERS: Record<string, string> = {
  * The HTML page's Content-Security-Policy. script-src allows only same-origin files and the inline scripts whose SHA-256
  * hashes are passed (computed from the served file by static.ts), never 'unsafe-inline'. style-src keeps 'unsafe-inline':
  * React and Radix set style attributes at run time (positions of popovers, sizes, transforms), which hashes cannot cover.
+ * font-src allows data: because the single-file build puts the fonts inside the page's own stylesheet as data: URLs
+ * (IBM Plex Sans in the app, the drawing program's fonts on the whiteboard page). Nothing is fetched, and a font runs no script.
  */
-export function htmlCsp(scriptHashes: string[] = [], opts: { embeddedFonts?: boolean } = {}): string {
+export function htmlCsp(scriptHashes: string[] = []): string {
   const scripts = ["'self'", ...scriptHashes.map((h) => `'sha256-${h}'`)].join(' ')
-  // embeddedFonts (the whiteboard page only): fonts inside the page's own stylesheet as data: URLs. Nothing is fetched.
-  const fonts = opts.embeddedFonts ? " font-src 'self' data:;" : ''
-  return `default-src 'self'; img-src 'self' data: blob:;${fonts} style-src 'self' 'unsafe-inline'; script-src ${scripts}; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'`
+  return `default-src 'self'; img-src 'self' data: blob:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src ${scripts}; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'`
 }
 /** CSP for an HTML file without inline scripts */
 export const HTML_CSP = htmlCsp()

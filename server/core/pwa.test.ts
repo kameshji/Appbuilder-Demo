@@ -72,10 +72,13 @@ describe('PWA', () => {
     expect(() => new Function(src)).not.toThrow()
   })
   it('CSP is unchanged by P2-A (worker and manifest fall back to self)', () => {
-    expect(htmlCsp()).toBe("default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'")
-    // only the whiteboard page may use fonts embedded in its own stylesheet; nothing else changes
-    expect(htmlCsp([], { embeddedFonts: true })).toBe(htmlCsp().replace("img-src 'self' data: blob:;", "img-src 'self' data: blob:; font-src 'self' data:;"))
-    expect(htmlCsp()).not.toContain('font-src')
+    expect(htmlCsp()).toBe("default-src 'self'; img-src 'self' data: blob:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'")
+    // fonts: same origin or inside the page's own stylesheet (the single-file build inlines IBM Plex Sans); never a remote host
+    const fonts = htmlCsp().split(';').find((d) => d.trim().startsWith('font-src'))!
+    expect(fonts.trim()).toBe("font-src 'self' data:")
+    // script-src stays strict: data: fonts open nothing for scripts
+    const scripts = htmlCsp(['abc=']).split(';').find((d) => d.trim().startsWith('script-src'))!
+    expect(scripts.trim()).toBe("script-src 'self' 'sha256-abc='")
     expect(SECURITY_HEADERS['Permissions-Policy']).toBeUndefined()
   })
 })

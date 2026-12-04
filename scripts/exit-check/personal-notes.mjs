@@ -272,10 +272,9 @@ try {
   record('N9', !wider && !!pTree && !!pGraph, 'a phone width: only the note, nothing wider than the screen; the tree and the graph open from their buttons', `wider than the screen: ${wider || 'nothing'}, tree ${!!pTree}, graph ${!!pGraph}`)
 
   await page.setViewport({ width: 1440, height: 900 })
-  // known and not of this page: the single-file build inlines the IBM Plex font as a data: URL, which the page's CSP refuses
-  const known = (e) => /favicon|ResizeObserver loop|^Loading the font 'data:font\/woff2/.test(e)
+  const known = (e) => /favicon|ResizeObserver loop/.test(e)
   const errs = [...errors.filter((e) => !known(e)), ...writes.filter((w) => !/ 200$/.test(w))]
-  record('Z1', !errs.length, 'no console error and no failed write in the whole run (the known font message aside)', errs.slice(0, 3).map((e) => e.slice(0, 160)).join(' | ') || `none (${errors.length - errs.length} known)`)
+  record('Z1', !errs.length, 'no console error and no failed write in the whole run', errs.slice(0, 3).map((e) => e.slice(0, 160)).join(' | ') || `none (${errors.length - errs.length} known)`)
 } finally {
   try { browser?.disconnect() } catch {}
   try { shell?.kill() } catch {}

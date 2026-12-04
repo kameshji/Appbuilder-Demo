@@ -51,9 +51,7 @@ export function cspForHtmlFile(file: string, stat: fs.Stats): string {
   if (hit && hit.mtimeMs === stat.mtimeMs && hit.size === stat.size) return hit.csp
   let csp: string
   try {
-    // the whiteboard page (dist/whiteboard/index.html) carries the fonts of its drawing program inside its stylesheet
-    const whiteboard = path.basename(path.dirname(file)) === 'whiteboard'
-    csp = htmlCsp(inlineScriptHashes(fs.readFileSync(file, 'utf8')), { embeddedFonts: whiteboard })
+    csp = htmlCsp(inlineScriptHashes(fs.readFileSync(file, 'utf8')))
   } catch {
     csp = htmlCsp()
   }
