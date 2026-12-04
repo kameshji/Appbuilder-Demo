@@ -17,6 +17,8 @@ import {
 import type { ControlNode } from '@/contracts'
 import type { Geom } from '@/runtime/evaluator'
 import { ScreenFromTemplateButton } from './StudioTemplates'
+import { openNodeMenu } from './NodeMenu'
+import { canvasMenuTarget } from './menuTarget'
 
 /* ------------------------------------------------------------------ gesture state */
 
@@ -580,6 +582,35 @@ export function Canvas() {
 
   const onPointerCancel = () => releaseGesture()
 
+  /** right-click: select the UI component under the pointer (the one a left click would) and open the Tree view's menu */
+  const onContextMenu = (e: React.MouseEvent) => {
+    const st = useStore.getState()
+    const t = e.target as HTMLElement
+    const ev = evaluatorOf(st)
+    const g = gesture.current
+    const decision = canvasMenuTarget(
+      {
+        nodeId: t.closest?.('[data-node-id]')?.getAttribute('data-node-id') ?? null,
+        onHandle: !!t.closest?.('[data-handle]'),
+        onChrome: !!t.closest?.('[data-chrome]'),
+        editable: t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable,
+      },
+      {
+        design: st.mode === 'design',
+        // a drag or resize under way keeps going; a press that has not moved yet (Ctrl+click on a Mac) gives way
+        gestureActive: !!g && (g.kind === 'pan' || g.started),
+        screenId: screen.id,
+        selection: st.selection,
+        exists: (id) => ev.byId.has(id),
+      },
+    )
+    if (decision.kind === 'native') return
+    e.preventDefault()
+    if (decision.kind !== 'open') return
+    if (g) releaseGesture()
+    openNodeMenu(decision.id, e.clientX, e.clientY)
+  }
+
   const onDoubleClick = (e: React.MouseEvent) => {
     // double-click on a control selects its primary property in the formula bar
     const id = (e.target as HTMLElement).closest?.('[data-node-id]')?.getAttribute('data-node-id')
@@ -627,6 +658,7 @@ export function Canvas() {
       onPointerCancel={onPointerCancel}
       onPointerLeave={() => useUi.getState().hoverId && useUi.setState({ hoverId: null })}
       onDoubleClick={onDoubleClick}
+      onContextMenu={onContextMenu}
     >
       <div ref={worldRef} style={worldStyle}>
         {mode === 'design' && (

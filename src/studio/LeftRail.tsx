@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react'
 import {
-  ArrowDownToLine, ArrowUpToLine, Bug, ChevronRight, Clock, Copy, Database, Eye, EyeOff, FileSpreadsheet, Layers, Lock, Pencil, Plug, Plus, Search, Sheet, Table2, Trash2, Unlock, Variable, X,
+  Bug, ChevronRight, Clock, Database, Eye, EyeOff, FileSpreadsheet, Layers, Lock, Plug, Plus, Search, Sheet, Table2, Unlock, Variable, X,
 } from 'lucide-react'
 import type { ControlNode, FxRecord, FxValue } from '@/contracts'
 import { controls } from '@/controls'
@@ -16,7 +16,7 @@ import { Button } from '@/components/ui/button'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { cn } from '@/lib/utils'
-import { ContextMenu, type MenuItem } from './ContextMenu'
+import { openNodeMenu } from './NodeMenu'
 import { clientToFrame, containerAt, containerOrigin, snapGrid } from './geo'
 import { CATEGORIES } from './categories'
 import { InsertFromTemplate } from './StudioTemplates'
@@ -80,8 +80,9 @@ function TreePane() {
   const selection = useStore((s) => s.selection)
   const locked = useUi((s) => s.locked)
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
-  const [editing, setEditing] = useState<string | null>(null)
-  const [menu, setMenu] = useState<{ x: number; y: number; node: ControlNode } | null>(null)
+  // renaming is shared, so the canvas menu's Rename lands here too
+  const editing = useUi((s) => s.renaming)
+  const setEditing = (id: string | null) => useUi.setState({ renaming: id })
   const [drop, setDrop] = useState<{ id: string; where: DropWhere } | null>(null)
   const drag = useRef<{ id: string; x: number; y: number; active: boolean; pointerId: number } | null>(null)
   const [dragId, setDragId] = useState<string | null>(null)
@@ -94,23 +95,15 @@ function TreePane() {
       return n
     })
 
-  const items = (n: ControlNode): MenuItem[] => {
+  // a rename started from the canvas: show the row (expand its parents) and scroll to it
+  useEffect(() => {
+    if (!editing) return
     const st = useStore.getState()
-    if (n.type === 'Screen')
-      return [
-        { label: 'Rename', icon: <Pencil />, onSelect: () => setEditing(n.id) },
-        { label: 'Delete', icon: <Trash2 />, danger: true, disabled: app.screens.length < 2, onSelect: () => st.deleteScreen(n.id) },
-      ]
-    return [
-      { label: 'Rename', icon: <Pencil />, onSelect: () => setEditing(n.id) },
-      { label: 'Duplicate', icon: <Copy />, onSelect: () => st.duplicate([n.id]) },
-      { label: 'Copy', icon: <Copy />, onSelect: () => st.copy([n.id]) },
-      { label: locked.includes(n.id) ? 'Unlock' : 'Lock', icon: locked.includes(n.id) ? <Unlock /> : <Lock />, onSelect: () => useUi.getState().toggleLock(n.id) },
-      { label: 'Bring to front', icon: <ArrowUpToLine />, onSelect: () => st.reorder(n.id, 'front') },
-      { label: 'Send to back', icon: <ArrowDownToLine />, onSelect: () => st.reorder(n.id, 'back') },
-      { label: 'Delete', icon: <Trash2 />, danger: true, onSelect: () => st.remove([n.id]) },
-    ]
-  }
+    const open: string[] = []
+    for (let p = findParent(st.app, editing); p; p = findParent(st.app, p.id)) open.push(p.id)
+    setCollapsed((c) => (open.some((id) => c.has(id)) ? new Set([...c].filter((id) => !open.includes(id))) : c))
+    requestAnimationFrame(() => document.querySelector(`[data-tree-id="${CSS.escape(editing)}"]`)?.scrollIntoView({ block: 'nearest' }))
+  }, [editing])
 
   const dropAt = (cx: number, cy: number): { id: string; where: DropWhere } | null => {
     const el = document.elementFromPoint(cx, cy)?.closest<HTMLElement>('[data-tree-id]')
@@ -205,8 +198,7 @@ function TreePane() {
           onDoubleClick={() => setEditing(n.id)}
           onContextMenu={(e) => {
             e.preventDefault()
-            useStore.getState().select([n.id])
-            setMenu({ x: e.clientX, y: e.clientY, node: n })
+            openNodeMenu(n.id, e.clientX, e.clientY)
           }}
           className={cn(
             'group relative flex h-7 cursor-default touch-none select-none items-center gap-1 rounded-md pr-1 text-xs',
@@ -274,7 +266,6 @@ function TreePane() {
     <ScrollArea className="h-full">
       <div className="p-1.5">{app.screens.map((s) => row(s, 0))}</div>
       <p className="px-3 pb-3 text-[11px] leading-snug text-muted-foreground">Drag rows to reorder or move into containers.</p>
-      {menu && <ContextMenu x={menu.x} y={menu.y} items={items(menu.node)} onClose={() => setMenu(null)} />}
     </ScrollArea>
   )
 }

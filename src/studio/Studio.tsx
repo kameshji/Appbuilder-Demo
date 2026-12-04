@@ -21,6 +21,8 @@ import { StatusBar } from './StatusBar'
 import { Toasts } from './Toasts'
 import { StudioLiveBanner, useStudioLock } from './live'
 import { StudioTemplates } from './StudioTemplates'
+import { NodeMenu, openNodeMenuAtNode } from './NodeMenu'
+import { isMenuKey, keyboardMenuTarget } from './menuTarget'
 
 function isTyping(t: EventTarget | null): boolean {
   const el = t as HTMLElement | null
@@ -31,12 +33,23 @@ function isTyping(t: EventTarget | null): boolean {
 
 function useShortcuts() {
   useEffect(() => {
+    // the browser follows Shift+F10 / the Menu key with its own contextmenu event: keep it off our menu
+    let keyMenuUntil = 0
     const down = (e: KeyboardEvent) => {
       const st = useStore.getState()
       if (st.mode !== 'design' || isTyping(e.target)) return
       const mod = e.ctrlKey || e.metaKey
       const key = e.key.toLowerCase()
       const ev = evaluatorOf(st)
+      if (isMenuKey(e)) {
+        const screenId = st.currentScreenId ?? st.app.screens[0]?.id ?? ''
+        const id = keyboardMenuTarget(st.selection, screenId, (i) => ev.byId.has(i))
+        if (!id) return
+        e.preventDefault()
+        keyMenuUntil = Date.now() + 1000
+        openNodeMenuAtNode(id)
+        return
+      }
       const lockedIds = useUi.getState().locked
       const real = st.selection.filter((id) => ev.byId.get(id)?.node.type !== 'Screen')
       const movable = real.filter((id) => !lockedIds.includes(id))
@@ -97,10 +110,18 @@ function useShortcuts() {
       if (e.code === 'Space' && useUi.getState().spaceDown) useUi.setState({ spaceDown: false })
     }
     const blur = () => useUi.setState({ spaceDown: false })
+    const menu = (e: MouseEvent) => {
+      if (Date.now() < keyMenuUntil) {
+        keyMenuUntil = 0
+        e.preventDefault()
+      }
+    }
+    window.addEventListener('contextmenu', menu, true)
     window.addEventListener('keydown', down)
     window.addEventListener('keyup', up)
     window.addEventListener('blur', blur)
     return () => {
+      window.removeEventListener('contextmenu', menu, true)
       window.removeEventListener('keydown', down)
       window.removeEventListener('keyup', up)
       window.removeEventListener('blur', blur)
@@ -265,6 +286,7 @@ export function Studio({ appId }: { appId: string }) {
         <InsertGhost />
         <AppSettingsDialog />
         <PackageDialog />
+        <NodeMenu />
         <StudioTemplates appId={appId} initialTemplate={initialTemplate ? decodeURIComponent(initialTemplate) : undefined} />
       </div>
     </TooltipProvider>

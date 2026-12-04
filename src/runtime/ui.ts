@@ -47,6 +47,10 @@ interface UiState {
   locked: string[]
   settingsOpen: boolean
   packageOpen: 'export' | 'import' | null
+  /** the UI component context menu (Tree view and canvas share it) */
+  nodeMenu: { x: number; y: number; id: string } | null
+  /** the UI component being renamed in the Tree view */
+  renaming: string | null
   setTheme(t: 'light' | 'dark'): void
   toggleTheme(): void
   setPane(p: Pane | null): void
@@ -89,6 +93,8 @@ export const useUi = create<UiState>((set, get) => ({
   locked: [],
   settingsOpen: false,
   packageOpen: null,
+  nodeMenu: null,
+  renaming: null,
   setTheme: (theme) => {
     try {
       localStorage.setItem(THEME_KEY, theme)
