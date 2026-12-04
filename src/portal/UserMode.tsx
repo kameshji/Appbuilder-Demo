@@ -72,16 +72,16 @@ function AppTile({ app }: { app: AppMeta }) {
   const device = deviceOf(app.width, app.height)
   const portrait = app.height > app.width
   return (
-    <div data-testid={`launcher-app-${app.id}`} className="group relative flex flex-col overflow-hidden rounded-xl border border-border bg-card shadow-xs transition-all hover:border-primary/40 hover:shadow-md">
+    <div data-testid={`launcher-app-${app.id}`} className="group relative flex flex-col overflow-hidden rounded-xl border border-border bg-card transition-colors hover:border-foreground/20">
       <button
         type="button"
         onClick={() => openAppTab(app.id)}
         aria-label={`Open ${app.name}`}
         data-testid={`launcher-open-${app.id}`}
-        className="relative grid h-28 place-items-center bg-gradient-to-br from-accent/70 to-muted outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50"
+        className="relative grid h-28 place-items-center bg-muted outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50"
       >
         <div
-          className={cn('flex items-start gap-1 rounded-md border border-border bg-background p-1.5 shadow-sm', portrait ? 'h-20 flex-col' : 'h-16')}
+          className={cn('flex items-start gap-1 rounded-md border border-border bg-background p-1.5', portrait ? 'h-20 flex-col' : 'h-16')}
           style={{ aspectRatio: String(Math.max(1, app.width) / Math.max(1, app.height)) }}
           aria-hidden
         >
@@ -150,7 +150,7 @@ export function MyApps() {
                     type="button"
                     onClick={() => openAppTab(a.id)}
                     data-testid={`recent-app-${a.id}`}
-                    className="flex h-10 items-center gap-2 rounded-lg border border-border bg-card px-3 text-sm font-medium shadow-xs outline-none transition-colors hover:border-primary/40 focus-visible:ring-2 focus-visible:ring-ring/40"
+                    className="flex h-10 items-center gap-2 rounded-lg border border-border bg-card px-3 text-sm font-medium outline-none transition-colors hover:border-foreground/20 focus-visible:ring-2 focus-visible:ring-ring/40"
                   >
                     <DeviceIcon app={a} className="size-4 text-primary" />
                     <span className="max-w-48 truncate">{a.name}</span>
@@ -198,7 +198,7 @@ export function TabStrip({ activeId }: { activeId: string | null }) {
   return (
     <>
     <PhoneTabSwitcher activeId={activeId} />
-    <div role="tablist" aria-label="Open apps" data-testid="tab-strip" className="frame hidden h-9 shrink-0 items-center gap-1 overflow-x-auto px-2 pb-1 md:flex">
+    <div role="tablist" aria-label="Open apps" data-testid="tab-strip" className="hidden h-10 shrink-0 items-center gap-1 overflow-x-auto border-b border-border bg-background px-2 md:flex">
       <button
         type="button"
         role="tab"

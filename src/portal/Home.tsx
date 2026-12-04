@@ -21,11 +21,11 @@ export function StartCard({ icon: Icon, title, text, onClick, testId, accent }: 
       type="button"
       onClick={onClick}
       data-testid={testId}
-      className="flex items-start gap-3.5 rounded-xl border border-border bg-card p-4 text-left outline-none transition-colors hover:border-primary/50 hover:bg-accent/40 focus-visible:ring-2 focus-visible:ring-ring/50"
+      className="flex items-start gap-3.5 rounded-xl border border-border bg-card p-4 text-left outline-none transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring/50"
     >
       <Icon className={`mt-0.5 size-5 shrink-0 ${accent}`} />
       <div>
-        <div className="text-[15px] font-semibold">{title}</div>
+        <div className="text-sm font-semibold">{title}</div>
         <p className="mt-1 text-sm leading-snug text-muted-foreground">{text}</p>
       </div>
     </button>
@@ -37,7 +37,7 @@ export function AppCard({ app }: { app: AppMeta }) {
   return (
     <div
       data-testid={`app-card-${app.id}`}
-      className="group relative flex flex-col overflow-hidden rounded-xl border border-border bg-card transition-colors hover:border-primary/50"
+      className="group relative flex flex-col overflow-hidden rounded-xl border border-border bg-card transition-colors hover:border-foreground/20"
     >
       <button
         type="button"
@@ -45,8 +45,8 @@ export function AppCard({ app }: { app: AppMeta }) {
         aria-label={`Edit ${app.name}`}
         className="relative grid h-32 place-items-center bg-muted outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50"
       >
-        <div className="flex h-[72px] items-start gap-1 rounded-md border border-border bg-background p-1.5 shadow-sm" style={{ aspectRatio: String(ratio) }} aria-hidden>
-          <div className="h-full w-1/4 rounded-sm bg-primary/25" />
+        <div className="flex h-[72px] items-start gap-1 rounded-md border border-border bg-background p-1.5" style={{ aspectRatio: String(ratio) }} aria-hidden>
+          <div className="h-full w-1/4 rounded-sm bg-muted-foreground/15" />
           <div className="flex h-full flex-1 flex-col gap-1">
             <div className="h-1.5 w-2/3 rounded-sm bg-muted-foreground/30" />
             <div className="h-full rounded-sm bg-muted" />
@@ -85,17 +85,17 @@ export function Home() {
 
   return (
     <div data-testid="page-home">
-      <div className="mb-6">
-        <h1 className="text-[28px] font-semibold leading-tight">{greeting()}{me ? `, ${me.name.split(' ')[0]}` : ''}</h1>
+      <div className="mb-8">
+        <h1 className="text-2xl font-semibold leading-tight tracking-tight">{greeting()}{me ? `, ${me.name.split(' ')[0]}` : ''}</h1>
         <p className="mt-1 text-sm text-muted-foreground">
           {apps.length} {apps.length === 1 ? 'app' : 'apps'} · {tables.length} {tables.length === 1 ? 'table' : 'tables'}. What would you like to build today?
         </p>
       </div>
 
       <section aria-label="Start building" className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
-        <StartCard testId="new-app-button" icon={LayoutTemplate} accent="text-primary" title="Blank app" text="Design an app from scratch for desktop, phone or tablet." onClick={() => setDlg('blank')} />
-        <StartCard testId="start-with-data-button" icon={Database} accent="text-primary" title="Start with data" text="Pick or create a table and get a ready-made list and edit form." onClick={() => setDlg('data')} />
-        <StartCard testId="import-package-button" icon={FileUp} accent="text-primary" title="Import package" text="Bring in an app package from a file or pasted YAML." onClick={() => setDlg('import')} />
+        <StartCard testId="new-app-button" icon={LayoutTemplate} accent="text-muted-foreground" title="Blank app" text="Design an app from scratch for desktop, phone or tablet." onClick={() => setDlg('blank')} />
+        <StartCard testId="start-with-data-button" icon={Database} accent="text-muted-foreground" title="Start with data" text="Pick or create a table and get a ready-made list and edit form." onClick={() => setDlg('data')} />
+        <StartCard testId="import-package-button" icon={FileUp} accent="text-muted-foreground" title="Import package" text="Bring in an app package from a file or pasted YAML." onClick={() => setDlg('import')} />
       </section>
 
       {!q.trim() && <div className="mt-9"><PinnedTiles /></div>}

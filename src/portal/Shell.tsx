@@ -24,6 +24,7 @@ import { AppTabPanes, TabStrip } from './UserMode'
 import { LiveIndicator, NotificationBell } from './Notifications'
 import { QuickNoteButton } from '@/notes/QuickNote'
 import { EDITION_LABEL, personalNav, type Edition } from './personal/nav'
+import { QuickAssistant } from './quick/QuickAssistant'
 
 /* ------------------------------------------------------------------ search context */
 
@@ -90,13 +91,13 @@ function NavButton({ active, onClick, icon: Icon, label, testId, soon, dense }: 
       aria-current={active ? 'page' : undefined}
       onClick={onClick}
       className={cn(
-        'flex shrink-0 items-center gap-2.5 rounded-md px-2.5 text-left text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/40',
+        'flex shrink-0 items-center gap-2.5 rounded-md px-2.5 text-left text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/40',
         dense ? 'h-8' : 'h-9',
-        active ? 'bg-accent text-accent-foreground' : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+        active ? 'bg-accent font-medium text-accent-foreground' : 'text-muted-foreground hover:bg-muted hover:text-foreground',
       )}
     >
-      {/* marigold: where you are */}
-      <Icon className={cn('size-4 shrink-0', active && 'text-mark')} />
+      {/* the primary marks where you are */}
+      <Icon className={cn('size-4 shrink-0', active && 'text-primary')} />
       <span className="min-w-0 flex-1 truncate">{label}</span>
       {soon && <SoonBadge />}
     </button>
@@ -113,7 +114,7 @@ function ModuleNav({ mode, active, caps }: { mode: ShellMode; active: string; ca
       {live.map((m) => (
         <NavButton key={m.key} testId={`nav-${m.key}`} active={active === m.key} icon={m.icon} label={m.label} onClick={() => (m.action === 'chat' ? openChat() : go(moduleRoute(m)))} />
       ))}
-      {mode === 'dev' && soon.length > 0 && <div className="mb-0.5 mt-3 px-2.5 text-[11px] font-medium text-muted-foreground/80">Coming soon</div>}
+      {mode === 'dev' && soon.length > 0 && <div className="mb-1 mt-5 px-2.5 text-xs font-medium text-muted-foreground">Coming soon</div>}
       {soon.map((m) => (
         <NavButton
           key={m.key}
@@ -138,7 +139,7 @@ function PersonalNav({ edition, active }: { edition: Edition; active: string }) 
     <>
       {personalNav(edition, device).map((g, i) => (
         <div key={g.key} className="flex flex-col gap-0.5" data-testid={`personal-nav-${g.key}`}>
-          <div className={cn('mb-0.5 px-2.5 text-[11px] font-medium text-muted-foreground/80', i > 0 && 'mt-3')}>{g.label}</div>
+          <div className={cn('mb-1 px-2.5 text-xs font-medium text-muted-foreground', i > 0 && 'mt-5')}>{g.label}</div>
           {g.items.map((n) => (
             <NavButton key={n.key} testId={`nav-${n.key}`} active={active === n.active} icon={n.icon} label={n.label} soon={n.soon} onClick={() => go(n.route)} />
           ))}
@@ -207,20 +208,20 @@ export function Shell({ route, mode, canSwitch, onModeChange, activeTab, hidden,
   useEffect(() => { setNavOpen(false) }, [route])
 
   return (
-    <div data-testid="portal-root" data-mode={mode} data-product={personal ? 'personal' : undefined} data-edition={personal ? product.edition : undefined} hidden={hidden} className={cn('flex h-full flex-col overflow-hidden bg-frame text-foreground md:min-w-[900px]', hidden && 'hidden')}>
-      {/* the frame: the header and the menu, in the ink violet of the icon (index.css) */}
-      <header className="frame flex h-12 shrink-0 items-center gap-2 px-2 md:gap-3 md:px-4">
+    <div data-testid="portal-root" data-mode={mode} data-product={personal ? 'personal' : undefined} data-edition={personal ? product.edition : undefined} hidden={hidden} className={cn('flex h-full flex-col overflow-hidden bg-background text-foreground md:min-w-[900px]', hidden && 'hidden')}>
+      {/* the header and the menu share one quiet surface, a shade off the page; hairlines part them (index.css) */}
+      <header className="flex h-12 shrink-0 items-center gap-2 border-b border-border bg-background px-2 md:gap-3 md:px-4">
         {!appTab && (
           <Button variant="ghost" size="icon-sm" className="md:hidden" aria-label="Menu" aria-expanded={navOpen} onClick={() => setNavOpen((v) => !v)} data-testid="nav-toggle">
             <Menu />
           </Button>
         )}
         <button type="button" onClick={() => go(user && !personal ? { page: 'u' } : { page: 'home' })} title="Appbuilder home" className="flex shrink-0 items-center gap-2 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring/40" aria-label="Appbuilder home">
-          {personal ? <PaStudioIcon className="size-7 shrink-0 rounded-lg ring-1 ring-white/15" /> : <span className="grid size-7 place-items-center rounded-lg bg-primary text-primary-foreground shadow-xs"><Shapes className="size-4" /></span>}
-          <span className="hidden font-display text-[17px] font-semibold [font-stretch:108%] sm:inline">{personal ? 'PA Studio' : 'Appbuilder'}</span>
+          {personal ? <PaStudioIcon className="size-7 shrink-0 rounded-lg" /> : <span className="grid size-7 place-items-center rounded-lg bg-primary text-primary-foreground shadow-xs"><Shapes className="size-4" /></span>}
+          <span className="hidden text-[15px] font-semibold tracking-tight sm:inline">{personal ? 'PA Studio' : 'Appbuilder'}</span>
         </button>
         {personal && (
-          <button type="button" data-testid="edition-badge" onClick={() => go({ page: 'settings', id: 'edition' })} title="Edition and cloud features" className={cn('hidden h-6 shrink-0 items-center rounded-md border px-2 text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring/40 sm:inline-flex', product.edition === 'free' ? 'border-border text-muted-foreground hover:text-foreground' : 'border-mark/45 text-mark hover:border-mark/80')}>
+          <button type="button" data-testid="edition-badge" onClick={() => go({ page: 'settings', id: 'edition' })} title="Edition and cloud features" className="hidden h-6 shrink-0 items-center rounded-md border border-border px-2 text-xs font-medium text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40 sm:inline-flex">
             {EDITION_LABEL[product.edition]}
           </button>
         )}
@@ -276,9 +277,9 @@ export function Shell({ route, mode, canSwitch, onModeChange, activeTab, hidden,
       {user && <TabStrip activeId={activeTab} />}
       <div className="flex min-h-0 flex-1">
         {!appTab && (
-          <nav aria-label="Main" data-testid={personal ? 'personal-nav' : user ? 'user-nav' : 'dev-nav'} className={cn('frame w-56 shrink-0 flex-col overflow-hidden md:flex', navOpen ? 'fixed top-12 bottom-0 left-0 z-40 flex shadow-lg md:static md:shadow-none' : 'hidden')}>
+          <nav aria-label="Main" data-testid={personal ? 'personal-nav' : user ? 'user-nav' : 'dev-nav'} className={cn('w-56 shrink-0 flex-col overflow-hidden border-r border-border bg-background md:flex', navOpen ? 'fixed top-12 bottom-0 left-0 z-40 flex shadow-lg md:static md:shadow-none' : 'hidden')}>
             {/* the entries scroll; the line about where the data is and Settings stay in sight under them */}
-            <div className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto p-2.5 pt-1">
+            <div className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto p-3 pt-4">
             {canSwitch && !personal && <div className="mb-2 md:hidden"><ModeSwitch mode={mode} onChange={onModeChange} /></div>}
             {personal ? (
               <PersonalNav edition={product.edition} active={active} />
@@ -296,10 +297,10 @@ export function Shell({ route, mode, canSwitch, onModeChange, activeTab, hidden,
               </>
             )}
             </div>
-            <div className="flex min-w-0 shrink-0 flex-col gap-2 p-2.5 pt-2">
+            <div className="flex min-w-0 shrink-0 flex-col gap-3 p-3 pt-3">
               {personal && (
                 <div className="flex items-start gap-2 px-2.5 text-xs leading-snug text-muted-foreground" data-testid="personal-data-note">
-                  <HardDrive className="mt-px size-3.5 shrink-0 text-mark" aria-hidden />
+                  <HardDrive className="mt-px size-3.5 shrink-0" aria-hidden />
                   <span>Your data is stored on this device.</span>
                 </div>
               )}
@@ -312,15 +313,16 @@ export function Shell({ route, mode, canSwitch, onModeChange, activeTab, hidden,
             </div>
           </nav>
         )}
-        {/* the sheet: the work, set into the frame */}
-        <main className="relative min-w-0 flex-1 overflow-hidden rounded-t-2xl bg-canvas md:rounded-tr-none">
+        {/* the page: one step quieter than the menu; cards sit on it with hairline borders */}
+        <main className="relative min-w-0 flex-1 overflow-hidden bg-canvas">
           <div className={cn('absolute inset-0 overflow-auto', appTab && 'hidden')}>
             {/* full-bleed pages (the data model designer's canvas) fill the area themselves */}
-            <div className={route.page === 'datamodel' ? 'h-full w-full' : 'mx-auto w-full max-w-[1500px] px-2 py-3 md:px-8 md:py-6'}>{children}</div>
+            <div className={route.page === 'datamodel' ? 'h-full w-full' : 'mx-auto w-full max-w-[1500px] px-4 py-4 md:px-8 md:py-7'}>{children}</div>
           </div>
           <AppTabPanes activeId={user ? activeTab : null} />
         </main>
       </div>
+      <QuickAssistant />
     </div>
   )
 }

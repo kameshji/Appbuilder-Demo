@@ -164,7 +164,10 @@ describe('Appbuilder Personal navigation', () => {
     expect(settingsSections(admin, true).slice(-computer.length)).toEqual(computer)
     expect(settingsSections(admin).filter((s) => computer.includes(s))).toEqual([])
     expect(settingsSections({ isAdmin: false, isMaker: true }, true).filter((s) => computer.includes(s))).toEqual([])
-    expect(settingsSections(admin, true).filter((s) => s !== 'edition' && s !== 'updates' && !computer.includes(s))).toEqual(settingsSections(admin).filter((s) => s !== 'chat' && s !== 'admin'))
+    // the Assistant button section (src/portal/quick) is PA Studio's own as well
+    expect(settingsSections(admin, true)).toContain('quick')
+    expect(settingsSections(admin)).not.toContain('quick')
+    expect(settingsSections(admin, true).filter((s) => s !== 'edition' && s !== 'updates' && s !== 'quick' && !computer.includes(s))).toEqual(settingsSections(admin).filter((s) => s !== 'chat' && s !== 'admin'))
   })
   it('what the Edition page says about limits and updates', () => {
     expect(limitText(5, 'tables')).toBe('5 tables')

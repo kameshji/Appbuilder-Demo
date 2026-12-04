@@ -41,6 +41,12 @@
  * tunnel), and the app is installed on that phone, used, and removed again at the end (KEEP_APP=1 leaves it). The
  * phone must be unlocked; the check looks at the screen only while this app is in front.
  *
+ * THROUGH TAILSCALE, a real phone only: add TAILSCALE=1. The computer and the phone must already be in the same
+ * Tailscale network (the person installs Tailscale and signs in on both). The check switches on "Home Wi-Fi and
+ * Tailscale" (PUT /devices/reach), pairs the phone with the computer's Tailscale address and runs every check through
+ * it (docs/plan/personal-tailscale.md). WIFI_OFF=1 as well: the phone's Wi-Fi is switched off for the run and on again
+ * at the end, so the calls go over mobile data: away from home.
+ *
  * Settings: as personal-p1.mjs (EXIT_DB_*, PUPPETEER_CORE, KEEP), ANDROID_SDK_ROOT (default: the usual place), APK (the
  * debug build); OUT defaults to .sandbox/personal-p7-android; EXIT_DB_NAME to appbuilder_exit_personal7b.
  */
@@ -281,6 +287,13 @@ try {
   const online = () => new RegExp(`${SERIAL}\\s+device`).test(spawnSync(ADB, ['devices'], { env: androidEnv, encoding: 'utf8', timeout: 60_000 }).stdout ?? '')
   let startedEmulator = null
   if (!online() && REAL) throw new Error(`The phone ${SERIAL} is not connected (or has not allowed this computer).`)
+  if (REAL && E.WIFI_OFF === '1') {
+    // away from home: the phone's Wi-Fi off for this run (mobile data carries the calls), and on again at the end
+    adb('shell', 'svc', 'wifi', 'disable')
+    closers.push(async () => { adb('shell', 'svc', 'wifi', 'enable') })
+    await sleep(6000)
+    log(`The phone's Wi-Fi is off for this run: ${/inet /.test(adb('shell', 'ip -4 addr show wlan0')) ? 'STILL ON' : 'off'}`)
+  }
   if (!online()) {
     log('Starting the emulator (a cold boot takes a few minutes)...')
     startedEmulator = spawn(path.join(SDK, 'emulator', exe('emulator')), ['-avd', 'abp', '-port', '5580', '-no-window', '-no-audio', '-no-snapshot', '-no-boot-anim', '-gpu', 'swiftshader_indirect'], { env: androidEnv, stdio: 'ignore', windowsHide: true })
@@ -350,11 +363,24 @@ try {
   // the computer: phone access on (the door of this run is on this computer only), and the app installed fresh
   const access = await inPage('PUT', '/devices/access', { on: true })
   if (access.status !== 200 || !access.data.listening) throw new Error(`phone access: ${access.status} ${JSON.stringify(access.data)}`)
-  const door = access.data.listening
+  // TAILSCALE=1 (a real phone only): the person's choice "Home Wi-Fi and Tailscale" is switched on, and from here on
+  // "the door" is the one on this computer's Tailscale address: the phone is paired with that address and every call
+  // of the app goes through Tailscale. Both devices must already be in the same Tailscale network.
+  const TS = E.TAILSCALE === '1'
+  if (TS && !REAL) throw new Error('TAILSCALE=1 is for a real phone (ANDROID_SERIAL and PHONE_LAN=1).')
+  /** the door the phone uses: the home door, or with TAILSCALE=1 the same door at the Tailscale address */
+  const doorOf = (view) => (TS ? { ...view.listening, url: view.tailscale?.url ?? '' } : view.listening)
+  if (TS) {
+    const reach = await inPage('PUT', '/devices/reach', { tailscale: true })
+    if (reach.status !== 200 || !reach.data.tailscale?.url) throw new Error(`Tailscale: ${reach.status} ${JSON.stringify(reach.data.tailscale ?? reach.data)}`)
+    access.data = reach.data
+    log(`Tailscale: on; the computer's address there ${reach.data.tailscale.address}, the home door stays at ${reach.data.listening.url}`)
+  }
+  const door = doorOf(access.data)
   const doorPort = new URL(door.url).port
   if (!LAN) adb('reverse', `tcp:${doorPort}`, `tcp:${doorPort}`)
   const doorHost = new URL(door.url).hostname
-  const phoneAddress = LAN ? (/inet (\d+\.\d+\.\d+\.\d+)/.exec(adb('shell', 'ip -4 addr show wlan0')) ?? [])[1] ?? 'unknown' : 'through adb'
+  const phoneAddress = LAN ? (/inet (\d+\.\d+\.\d+\.\d+)/.exec(adb('shell', TS ? 'ip -4 -o addr show' : 'ip -4 addr show wlan0').split(/\r?\n/).filter((l) => !TS || (/inet 100\./.test(l) && /tun|tailscale/i.test(l))).join(' ')) ?? [])[1] ?? 'unknown' : 'through adb'
   log(`Phone door: ${door.url}; the phone's own address: ${phoneAddress}`)
   adb('uninstall', APP)
   const installed = adb('install', '-r', APK)
@@ -743,7 +769,7 @@ try {
   // the computer gets another certificate: the door is shut, its certificate removed, and opened again at the same port
   await inPage('PUT', '/devices/access', { on: false })
   for (const f of ['phone-cert.pem', 'phone-key.json']) fs.rmSync(path.join(OUT, 'workspace', f), { force: true })
-  const door6 = (await inPage('PUT', '/devices/access', { on: true })).data.listening
+  const door6 = doorOf((await inPage('PUT', '/devices/access', { on: true })).data)
   if (!LAN) adb('reverse', `tcp:${new URL(door6.url).port}`, `tcp:${new URL(door6.url).port}`)
   const seenBefore = (await inPage('GET', '/devices')).data.devices[0]?.lastSeenOn
   startApp()

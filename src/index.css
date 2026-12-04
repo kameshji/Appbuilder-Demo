@@ -2,90 +2,52 @@
 @import "./fonts/fonts.css";
 @custom-variant dark (&:is(.dark *));
 
-/* .sheet: the ordinary colours again for a light sheet that lies inside the frame (the sign-in card) */
-:root, .sheet {
-  /* The look (Dec 2026). The frame (header and menu) is the ink violet of the PA Studio icon: it stands for this
-     computer. The work is a light sheet set into it. Marigold is the one mark for "yours, on this device" (the place
-     in the menu, the line about where the data is). Buttons and links are the icon's violet. */
+/* The look (Dec 2026, second version): the colours chosen before (cool greys at hue 265, an indigo primary), quiet
+   surfaces close in tone, hairline borders, colour only for the main action and the place you are.
+   docs/plan/personal-look.md */
+:root {
   --radius: 0.5rem;
   --background: oklch(1 0 0);
-  --foreground: oklch(0.21 0.03 290);
+  --foreground: oklch(0.21 0.02 265);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.21 0.03 290);
+  --card-foreground: oklch(0.21 0.02 265);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.21 0.03 290);
-  --primary: #6526ec;
+  --popover-foreground: oklch(0.21 0.02 265);
+  --primary: oklch(0.51 0.19 277);
   --primary-foreground: oklch(0.99 0 0);
-  --secondary: oklch(0.965 0.006 290);
-  --secondary-foreground: oklch(0.25 0.03 290);
-  --muted: oklch(0.965 0.006 290);
-  --muted-foreground: oklch(0.5 0.025 290);
-  --accent: oklch(0.955 0.025 290);
-  --accent-foreground: oklch(0.34 0.15 290);
+  --secondary: oklch(0.965 0.005 265);
+  --secondary-foreground: oklch(0.25 0.02 265);
+  --muted: oklch(0.965 0.005 265);
+  --muted-foreground: oklch(0.52 0.02 265);
+  --accent: oklch(0.955 0.02 277);
+  --accent-foreground: oklch(0.3 0.1 277);
   --destructive: oklch(0.58 0.22 27);
-  --border: oklch(0.915 0.008 290);
-  --input: oklch(0.915 0.008 290);
-  --ring: #6526ec;
-  --canvas: oklch(0.975 0.004 290);
-  --frame: #1a0b40;
-  --frame-raised: #2a1760;
-  --frame-foreground: #f3effd;
-  --frame-muted: #b3a8d6;
-  --mark: #f2a60c;
-  --mark-foreground: #2b1b00;
+  --border: oklch(0.915 0.006 265);
+  --input: oklch(0.915 0.006 265);
+  --ring: oklch(0.51 0.19 277);
+  --canvas: oklch(0.955 0.004 265);
 }
-.dark, .dark .sheet {
-  --background: oklch(0.2 0.02 290);
-  --foreground: oklch(0.96 0.006 290);
-  --card: oklch(0.235 0.022 290);
-  --card-foreground: oklch(0.96 0.006 290);
-  --popover: oklch(0.235 0.022 290);
-  --popover-foreground: oklch(0.96 0.006 290);
-  --primary: #a78bfa;
-  --primary-foreground: oklch(0.17 0.04 290);
-  --secondary: oklch(0.28 0.022 290);
-  --secondary-foreground: oklch(0.96 0.006 290);
-  --muted: oklch(0.28 0.022 290);
-  --muted-foreground: oklch(0.71 0.025 290);
-  --accent: oklch(0.31 0.06 290);
-  --accent-foreground: oklch(0.93 0.04 290);
+.dark {
+  --background: oklch(0.19 0.012 265);
+  --foreground: oklch(0.96 0.005 265);
+  --card: oklch(0.225 0.014 265);
+  --card-foreground: oklch(0.96 0.005 265);
+  --popover: oklch(0.225 0.014 265);
+  --popover-foreground: oklch(0.96 0.005 265);
+  --primary: oklch(0.68 0.16 277);
+  --primary-foreground: oklch(0.16 0.02 265);
+  --secondary: oklch(0.27 0.015 265);
+  --secondary-foreground: oklch(0.96 0.005 265);
+  --muted: oklch(0.27 0.015 265);
+  --muted-foreground: oklch(0.7 0.02 265);
+  --accent: oklch(0.3 0.05 277);
+  --accent-foreground: oklch(0.93 0.04 277);
   --destructive: oklch(0.65 0.2 25);
-  --border: oklch(0.32 0.022 290);
-  --input: oklch(0.32 0.022 290);
-  --ring: #a78bfa;
-  --canvas: oklch(0.17 0.018 290);
-  --frame: #0e0624;
-  --frame-raised: #1d0f45;
-  --frame-foreground: #f3effd;
-  --frame-muted: #a79ccb;
-  --mark: #f5b63a;
-  --mark-foreground: #2b1b00;
+  --border: oklch(0.31 0.015 265);
+  --input: oklch(0.31 0.015 265);
+  --ring: oklch(0.68 0.16 277);
+  --canvas: oklch(0.155 0.01 265);
 }
-/* Inside the frame the ordinary colour names mean the frame's colours, so what sits there (the search field, the
-   bell, the menu entries) reads light on dark without knowing where it is. Menus and dialogs open outside it. */
-.frame {
-  --background: var(--frame-raised);
-  --foreground: var(--frame-foreground);
-  --card: var(--frame);
-  --card-foreground: var(--frame-foreground);
-  --muted: rgb(255 255 255 / 0.08);
-  --muted-foreground: var(--frame-muted);
-  --accent: rgb(255 255 255 / 0.11);
-  --accent-foreground: #fff;
-  --secondary: rgb(255 255 255 / 0.08);
-  --secondary-foreground: var(--frame-foreground);
-  --border: rgb(255 255 255 / 0.13);
-  --input: rgb(255 255 255 / 0.13);
-  --primary: #c4b1ff;
-  --primary-foreground: #1a0b40;
-  --ring: #c4b1ff;
-  background: var(--frame);
-  color: var(--frame-foreground);
-  color-scheme: dark;
-  scrollbar-color: rgb(255 255 255 / 0.22) transparent;
-}
-.sheet { color: var(--foreground); color-scheme: light; scrollbar-color: color-mix(in oklch, var(--foreground) 22%, transparent) transparent; }
-.dark .sheet { color-scheme: dark; }
 /* P2-C chart palette (src/charts/palette.ts cssVariables; a test keeps them equal) */
 :root { --viz-0: #4f46e5; --viz-1: #0891b2; --viz-2: #d97706; --viz-3: #db2777; --viz-4: #059669; --viz-5: #7c3aed; --viz-6: #64748b; --viz-7: #ea580c; --viz-text: #0f172a; --viz-muted: #64748b; --viz-grid: #e2e8f0; --viz-axis: #cbd5e1; --viz-bg: #ffffff; --viz-track: #eef2f7; --viz-good: #16a34a; --viz-warn: #d97706; --viz-bad: #dc2626; }
 .dark { --viz-0: #818cf8; --viz-1: #22d3ee; --viz-2: #fbbf24; --viz-3: #f472b6; --viz-4: #34d399; --viz-5: #a78bfa; --viz-6: #94a3b8; --viz-7: #fb923c; --viz-text: #f1f5f9; --viz-muted: #94a3b8; --viz-grid: #334155; --viz-axis: #475569; --viz-bg: #1e2433; --viz-track: #2a3142; --viz-good: #4ade80; --viz-warn: #fbbf24; --viz-bad: #f87171; }
@@ -109,17 +71,10 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
   --color-canvas: var(--canvas);
-  --color-frame: var(--frame);
-  --color-frame-raised: var(--frame-raised);
-  --color-frame-foreground: var(--frame-foreground);
-  --color-frame-muted: var(--frame-muted);
-  --color-mark: var(--mark);
-  --color-mark-foreground: var(--mark-foreground);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
   --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-display: "Anek Latin", "IBM Plex Sans", ui-sans-serif, system-ui, "Segoe UI", sans-serif;
   --font-mono: ui-monospace, "Cascadia Code", "JetBrains Mono", Menlo, Consolas, monospace;
 }
 @layer base {
@@ -127,8 +82,8 @@
   html { scrollbar-color: color-mix(in oklch, var(--foreground) 22%, transparent) transparent; }
   html, body, #root { height: 100%; }
   body { background: var(--background); color: var(--foreground); font-family: var(--font-sans); font-size: 13px; -webkit-font-smoothing: antialiased; overflow: hidden; }
-  /* titles: Anek Latin, a little wide */
-  h1, [data-slot="dialog-title"], [data-slot="alert-dialog-title"], [data-slot="sheet-title"] { font-family: var(--font-display); font-stretch: 108%; letter-spacing: 0; }
+  /* titles: the text face, heavier, a touch tighter */
+  h1, h2, [data-slot="dialog-title"], [data-slot="alert-dialog-title"], [data-slot="sheet-title"] { letter-spacing: -0.01em; }
 }
 
 /* Settings > Appearance > Reduce motion (or the operating system): no transitions or animations in the product UI.

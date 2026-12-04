@@ -25,7 +25,7 @@ export interface Settings {
   budgets: { requestTokens: number; dayTokens: number; requestCost: number; dayCost: number; maxSteps: number; escalateAfterSteps: number; answerTokens: number }
   knowledge: { notes: boolean; tasks: boolean; clips: boolean; tables: string[]; embeddingModel: string; results: number }
 }
-interface ToolInfo { name: string; title: string; class: 'read' | 'write'; description: string; enabled: boolean; alwaysAllow: boolean }
+interface ToolInfo { name: string; title: string; class: 'read' | 'write'; description: string; enabled: boolean; alwaysAllow: boolean; alwaysAsk?: boolean }
 interface Skill { id: string; name: string; description: string; instructions: string; tools: string[]; enabled: boolean; builtin: boolean }
 export interface Overview { settings: Settings; tools: ToolInfo[]; skills: Skill[]; today: { tokens: number; cost: number; calls: number }; knowledge: { chunks: number; withVectors: number } }
 export type LogEntry =
@@ -33,7 +33,7 @@ export type LogEntry =
   | { kind: 'assistant'; text: string; at: string; model: string; tier: 'small' | 'large' }
   | { kind: 'tool'; callId: string; name: string; title: string; class: 'read' | 'write'; args: string; decision: string; outcome: string; note: string; at: string }
   | { kind: 'notice'; text: string; at: string }
-interface Chat { id: string; title: string; log: LogEntry[]; pending: { callId: string; name: string; title: string; args: string; more: number } | null; waiting: boolean }
+interface Chat { id: string; title: string; log: LogEntry[]; pending: { callId: string; name: string; title: string; args: string; more: number; preview?: string; alwaysAsk?: boolean; confirmWord?: string } | null; waiting: boolean }
 interface ChatSummary { id: string; title: string; modifiedOn: string }
 interface Hit { kind: string; title: string; text: string; by: string }
 interface AuditEntry { id: number; at: string; kind: string; model: string; tokensIn: number; tokensOut: number; cost: number; tool: string; args: string; decision: string; outcome: string }
@@ -48,7 +48,7 @@ const api = {
   chat: (id: string) => idCall<Chat>('GET', `/assistant/chats/${encodeURIComponent(id)}`),
   deleteChat: (id: string) => idCall<{ ok: true }>('DELETE', `/assistant/chats/${encodeURIComponent(id)}`),
   say: (id: string, text: string, skill: string, large: boolean) => idCall<Chat>('POST', `/assistant/chats/${encodeURIComponent(id)}/messages`, { text, ...(skill ? { skill } : {}), ...(large ? { large: true } : {}) }),
-  decide: (id: string, callId: string, decision: 'approve' | 'reject') => idCall<Chat>('POST', `/assistant/chats/${encodeURIComponent(id)}/decision`, { callId, decision }),
+  decide: (id: string, callId: string, decision: 'approve' | 'reject', confirm?: string) => idCall<Chat>('POST', `/assistant/chats/${encodeURIComponent(id)}/decision`, { callId, decision, ...(confirm !== undefined ? { confirm } : {}) }),
   addSkill: (s: unknown) => idCall<Skill>('POST', '/assistant/skills', s),
   saveSkill: (id: string, s: unknown) => idCall<Skill>('PUT', `/assistant/skills/${encodeURIComponent(id)}`, s),
   deleteSkill: (id: string) => idCall<{ ok: true }>('DELETE', `/assistant/skills/${encodeURIComponent(id)}`),
@@ -56,6 +56,10 @@ const api = {
   search: (query: string) => idCall<{ hits: Hit[]; problem: string }>('POST', '/assistant/knowledge/search', { query }),
   audit: () => idCall<{ entries: AuditEntry[] }>('GET', '/assistant/audit?limit=300'),
 }
+/** the overview the chat needs (the assistant button's side chat, src/portal/quick, loads it the same way) */
+export const loadAssistantOverview = (): Promise<Overview> => api.overview()
+/** the conversation shown last, so the page and the side chat continue the same one */
+let lastChatId: string | null = null
 
 /** "1,240 tokens today" with the cost when the models have a price */
 export function usageText(t: { tokens: number; cost: number; calls: number }): string {
@@ -159,7 +163,8 @@ type Run = <R>(fn: () => Promise<R>, done?: string) => Promise<R | null>
 
 /* ------------------------------------------------------------------ chat */
 
-function ChatTab({ ov, onUsed }: { ov: Overview; onUsed(): void }) {
+/** compact: the narrow side chat of the assistant button (one column, the list of chats kept short) */
+export function ChatTab({ ov, onUsed, compact }: { ov: Overview; onUsed(): void; compact?: boolean }) {
   const { toast } = useToast()
   const [chats, setChats] = useState<ChatSummary[]>([])
   const [chat, setChat] = useState<Chat | null>(null)
@@ -167,10 +172,14 @@ function ChatTab({ ov, onUsed }: { ov: Overview; onUsed(): void }) {
   const [skill, setSkill] = useState('')
   const [large, setLarge] = useState(false)
   const [busy, setBusy] = useState(false)
+  /** the word typed to approve a delete or a message (asked every time) */
+  const [confirmText, setConfirmText] = useState('')
   const end = useRef<HTMLDivElement>(null)
   const loadChats = useCallback(() => api.chats().then((r) => setChats(r.chats), () => {}), [])
   useEffect(() => { void loadChats() }, [loadChats])
   useEffect(() => { end.current?.scrollIntoView({ block: 'end' }) }, [chat?.log.length, chat?.pending, busy])
+  useEffect(() => { if (lastChatId) api.chat(lastChatId).then(setChat, () => { lastChatId = null }) }, [])
+  useEffect(() => { if (chat) lastChatId = chat.id }, [chat])
 
   const work = async (fn: () => Promise<Chat>) => {
     setBusy(true)
@@ -200,29 +209,34 @@ function ChatTab({ ov, onUsed }: { ov: Overview; onUsed(): void }) {
   const skills = ov.skills.filter((s) => s.enabled)
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[220px_1fr]">
-      <div>
-        <Button variant="outline" size="sm" className="mb-2 w-full" onClick={() => setChat(null)} data-testid="assistant-new-chat"><Plus /> New chat</Button>
-        <ul className="grid gap-1" data-testid="assistant-chats">
+    <div className={compact ? 'flex h-full min-h-0 flex-col gap-3' : 'grid gap-4 lg:grid-cols-[220px_1fr]'}>
+      <div className={compact ? 'shrink-0' : undefined}>
+        <Button variant="outline" size="sm" className="mb-2 w-full" onClick={() => { lastChatId = null; setChat(null) }} data-testid="assistant-new-chat"><Plus /> New chat</Button>
+        <ul className={cn('grid gap-1', compact && 'max-h-24 overflow-auto')} data-testid="assistant-chats">
           {chats.map((c) => (
             <li key={c.id} className={cn('flex items-center rounded-md text-sm', chat?.id === c.id && 'bg-muted')}>
               <button type="button" className="min-w-0 flex-1 truncate px-2 py-1.5 text-left" onClick={() => void work(() => api.chat(c.id))} title={c.title}>{c.title}</button>
-              <button type="button" aria-label={`Delete ${c.title}`} title="Delete chat" className="px-1.5 text-muted-foreground hover:text-foreground" onClick={() => void api.deleteChat(c.id).then(() => { if (chat?.id === c.id) setChat(null); void loadChats() }, (e) => toast(errMsg(e), 'error'))}><Trash2 className="size-3.5" /></button>
+              <button type="button" aria-label={`Delete ${c.title}`} title="Delete chat" className="px-1.5 text-muted-foreground hover:text-foreground" onClick={() => void api.deleteChat(c.id).then(() => { if (lastChatId === c.id) lastChatId = null; if (chat?.id === c.id) setChat(null); void loadChats() }, (e) => toast(errMsg(e), 'error'))}><Trash2 className="size-3.5" /></button>
             </li>
           ))}
         </ul>
       </div>
-      <div className="flex min-h-[420px] flex-col rounded-xl border border-border bg-card">
+      <div className={cn('flex flex-col rounded-xl border border-border bg-card', compact ? 'min-h-0 flex-1' : 'min-h-[420px]')}>
         <div className="flex-1 space-y-3 overflow-auto p-4" data-testid="assistant-log">
           {!chat?.log.length && <p className="text-sm text-muted-foreground">Ask about your tasks, notes, clips and tables, or ask for something to be written down, logged or planned. Every change is shown to you before it is made.</p>}
           {chat?.log.map((e, i) => <Entry key={i} e={e} />)}
           {chat?.pending && (
             <div className="rounded-lg border border-primary/40 bg-primary/5 p-3" data-testid="assistant-pending">
               <p className="text-sm font-medium">The assistant wants to: {chat.pending.title}</p>
-              <ul className="my-2 space-y-0.5 text-sm" data-testid="assistant-pending-args">{argLines(chat.pending.args).map((l, i) => <li key={i} className="whitespace-pre-wrap break-words">{l}</li>)}</ul>
+              {chat.pending.preview && <p className="my-2 whitespace-pre-wrap break-words text-sm" data-testid="assistant-pending-preview">{chat.pending.preview}</p>}
+              {chat.pending.alwaysAsk && <p className="mb-2 text-xs text-muted-foreground" data-testid="assistant-pending-always-ask">This is asked every time.</p>}
+              {chat.pending.preview
+                ? <details className="mb-2 text-xs text-muted-foreground"><summary className="cursor-pointer">Details</summary><ul className="mt-1 space-y-0.5" data-testid="assistant-pending-args">{argLines(chat.pending.args).map((l, i) => <li key={i} className="whitespace-pre-wrap break-words">{l}</li>)}</ul></details>
+                : <ul className="my-2 space-y-0.5 text-sm" data-testid="assistant-pending-args">{argLines(chat.pending.args).map((l, i) => <li key={i} className="whitespace-pre-wrap break-words">{l}</li>)}</ul>}
               <p className="mb-2 text-xs text-muted-foreground">Nothing has been changed yet.{chat.pending.more ? ` ${chat.pending.more} more step${chat.pending.more === 1 ? '' : 's'} follow${chat.pending.more === 1 ? 's' : ''}.` : ''}</p>
               <div className="flex gap-2">
-                <Button size="sm" disabled={busy} onClick={() => void work(() => api.decide(chat.id, chat.pending!.callId, 'approve'))} data-testid="assistant-approve"><Check /> Approve</Button>
+                {chat.pending.confirmWord && <Input className="h-8 w-40" value={confirmText} onChange={(e) => setConfirmText(e.target.value)} placeholder={`Type ${chat.pending.confirmWord}`} aria-label={`Type ${chat.pending.confirmWord} to approve`} data-testid="assistant-confirm-word" />}
+                <Button size="sm" disabled={busy || (!!chat.pending.confirmWord && confirmText.trim().toLowerCase() !== chat.pending.confirmWord)} onClick={() => { const typed = chat.pending!.confirmWord ? confirmText : undefined; setConfirmText(''); void work(() => api.decide(chat.id, chat.pending!.callId, 'approve', typed)) }} data-testid="assistant-approve"><Check /> Approve</Button>
                 <Button size="sm" variant="outline" disabled={busy} onClick={() => void work(() => api.decide(chat.id, chat.pending!.callId, 'reject'))} data-testid="assistant-reject"><X /> Reject</Button>
               </div>
             </div>
@@ -338,7 +352,8 @@ function ToolsTab({ ov, run }: { ov: Overview; run: Run }) {
           {ov.tools.map((t) => (
             <li key={t.name} className="flex flex-wrap items-center gap-3 py-2 text-sm" data-testid="assistant-tool" data-tool={t.name}>
               <span className="min-w-0 flex-1"><span className="block font-medium">{t.title} <span className="font-normal text-muted-foreground">({t.class === 'write' ? 'changes something' : 'reads'})</span></span><span className="block text-xs text-muted-foreground">{t.description}</span></span>
-              {t.class === 'write' && <label className="flex items-center gap-1.5 text-xs text-muted-foreground">Without asking <Switch checked={t.alwaysAllow} disabled={!t.enabled} onCheckedChange={(on) => void run(() => api.save({ tools: { [t.name]: { alwaysAllow: on } } }))} aria-label={`${t.title} without asking`} data-testid="assistant-tool-always" /></label>}
+              {t.class === 'write' && t.alwaysAsk && <span className="text-xs text-muted-foreground" data-testid="assistant-tool-always-ask">Always asks first</span>}
+              {t.class === 'write' && !t.alwaysAsk && <label className="flex items-center gap-1.5 text-xs text-muted-foreground">Without asking <Switch checked={t.alwaysAllow} disabled={!t.enabled} onCheckedChange={(on) => void run(() => api.save({ tools: { [t.name]: { alwaysAllow: on } } }))} aria-label={`${t.title} without asking`} data-testid="assistant-tool-always" /></label>}
               <label className="flex items-center gap-1.5 text-xs text-muted-foreground">On <Switch checked={t.enabled} onCheckedChange={(on) => void run(() => api.save({ tools: { [t.name]: { enabled: on } } }))} aria-label={`Use ${t.title}`} data-testid="assistant-tool-on" /></label>
             </li>
           ))}

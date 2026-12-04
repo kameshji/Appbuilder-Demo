@@ -10,7 +10,7 @@
 import { beforeSignOut, wipeDeviceData } from '@/phone/offline'
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react'
 import {
-  ArrowLeft, BadgeCheck, Bell, Check, Database, Download, ExternalLink, FileText, Info, KeyRound, Languages, LogOut, MessagesSquare, Monitor, Moon,
+  ArrowLeft, BadgeCheck, Bell, Check, Database, Download, ExternalLink, FileText, Info, KeyRound, Languages, LogOut, MessagesSquare, Monitor, Moon, MousePointerClick,
   Activity, Archive, ArrowUpCircle, ListChecks, Mail, Palette, PenTool, ScrollText, ShieldHalf, Sun, Trash2, UserRound, Workflow, X, Zap, type LucideIcon,
 } from 'lucide-react'
 import { platform, usePlatform } from '@/platform'
@@ -38,6 +38,7 @@ import type { ShellMode } from './modules'
 import { EditionSection } from './personal/EditionSection'
 import { UpdatesSection } from './personal/updates'
 import { useOnePerson } from './personal/onePerson'
+import { QuickPickerSettings } from './quick/QuickPickerSettings'
 import { AdminSectionBody, ONE_PERSON_ADMIN, isAdminSection, type AdminSection } from './Admin'
 import { Badge } from '@/components/ui/badge'
 import {
@@ -50,7 +51,7 @@ import {
 
 /** PA Studio has no admin console: what one computer needs (ONE_PERSON_ADMIN, Admin.tsx) are sections here */
 type ComputerSection = Extract<AdminSection, 'backups' | 'email' | 'jobs' | 'flows' | 'events' | 'logs' | 'usage'>
-export type SettingsSection = 'profile' | 'edition' | 'updates' | 'appearance' | 'region' | 'notifications' | 'chat' | 'studio' | 'data' | 'admin' | 'about' | ComputerSection
+export type SettingsSection = 'profile' | 'edition' | 'updates' | 'appearance' | 'quick' | 'region' | 'notifications' | 'chat' | 'studio' | 'data' | 'admin' | 'about' | ComputerSection
 interface SectionDef { key: SettingsSection; label: string; icon: LucideIcon; need?: 'maker' | 'admin'; personal?: true; /** a heading above this entry in the list */ heading?: string }
 const COMPUTER: Record<ComputerSection, { label: string; icon: LucideIcon }> = {
   backups: { label: 'Backups', icon: Archive }, email: { label: 'Email', icon: Mail }, jobs: { label: 'Jobs', icon: ListChecks }, flows: { label: 'Automation runs', icon: Workflow },
@@ -61,6 +62,7 @@ const SECTIONS: SectionDef[] = [
   { key: 'edition', label: 'Edition', icon: BadgeCheck, personal: true },
   { key: 'updates', label: 'Updates', icon: ArrowUpCircle, personal: true, need: 'admin' },
   { key: 'appearance', label: 'Appearance', icon: Palette },
+  { key: 'quick', label: 'Assistant button', icon: MousePointerClick, personal: true },
   { key: 'region', label: 'Language and region', icon: Languages },
   { key: 'notifications', label: 'Notifications', icon: Bell },
   { key: 'chat', label: 'Chat', icon: MessagesSquare },
@@ -171,6 +173,7 @@ export function SettingsPage({ section, mode }: { section?: string; mode: ShellM
             {current === 'edition' && <EditionSection />}
             {current === 'updates' && <UpdatesSection />}
             {current === 'appearance' && <AppearanceSection />}
+            {current === 'quick' && <QuickPickerSettings />}
             {current === 'region' && <RegionSection />}
             {current === 'notifications' && <NotificationsSection />}
             {current === 'chat' && <ChatSection />}
@@ -494,7 +497,7 @@ function NotificationsSection() {
   return (
     <>
       {mode !== 'server' && <Group title="In the app" testId="settings-notifications">
-        {NOTIFICATION_KINDS.filter((k) => k.kind !== 'health').map((k) => {
+        {NOTIFICATION_KINDS.filter((k) => k.kind !== 'health' && (onePerson || !k.onePerson)).map((k) => {
           const future = k.kind === 'approval'
           return (
             <Row key={k.kind} title={k.label} description={k.description} soon={future ? later : undefined} testId={`setting-notify-${k.kind}`}>

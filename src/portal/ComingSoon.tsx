@@ -35,11 +35,9 @@ export function ComingSoon({ moduleKey, mode, embedded = false }: { moduleKey: s
   const Icon = m.icon
   return (
     <div data-testid={`page-soon-${m.key}`} className={embedded ? 'max-w-2xl' : 'mx-auto max-w-2xl pt-10'}>
-      <div className="rounded-2xl border border-border bg-card p-8 shadow-xs">
+      <div className="rounded-xl border border-border bg-card p-8">
         <div className="flex items-start gap-4">
-          <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-primary/10 text-primary">
-            <Icon className="size-7" />
-          </span>
+          <Icon className="mt-1 size-6 shrink-0 text-muted-foreground" />
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="text-xl font-semibold tracking-tight">{m.label}</h1>
@@ -51,7 +49,7 @@ export function ComingSoon({ moduleKey, mode, embedded = false }: { moduleKey: s
         <ul className="mt-6 space-y-2.5 text-sm leading-relaxed">
           {m.details.map((d) => (
             <li key={d} className="flex gap-2.5">
-              <span className="mt-2 size-1.5 shrink-0 rounded-full bg-primary/60" aria-hidden />
+              <span className="mt-2 size-1.5 shrink-0 rounded-full bg-muted-foreground/50" aria-hidden />
               <span>{d}</span>
             </li>
           ))}

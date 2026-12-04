@@ -60,16 +60,16 @@ function GateFrame({ title, subtitle, children, step }: { title: string; subtitl
   const { theme, toggle } = useTheme()
   const personal = usePlatform((s) => s.product?.kind === 'personal')
   return (
-    <div className="frame relative grid min-h-full place-items-center overflow-auto px-4 py-10">
+    <div className="relative grid min-h-full place-items-center overflow-auto bg-canvas px-4 py-10 text-foreground">
       <Button variant="ghost" size="icon-sm" className="absolute right-4 top-4" onClick={toggle} aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}>
         {theme === 'dark' ? <Sun /> : <Moon />}
       </Button>
       <div className="w-full max-w-md">
         <div className="mb-6 flex items-center justify-center gap-2.5">
-          {personal ? <PaStudioIcon className="size-9 rounded-xl ring-1 ring-white/15" /> : <span className="grid size-9 place-items-center rounded-xl bg-primary text-primary-foreground shadow-xs"><Shapes className="size-5" /></span>}
-          <span className="font-display text-xl font-semibold [font-stretch:108%]">{personal ? 'PA Studio' : 'Appbuilder'}</span>
+          {personal ? <PaStudioIcon className="size-9 rounded-xl" /> : <span className="grid size-9 place-items-center rounded-xl bg-primary text-primary-foreground shadow-xs"><Shapes className="size-5" /></span>}
+          <span className="text-lg font-semibold tracking-tight">{personal ? 'PA Studio' : 'Appbuilder'}</span>
         </div>
-        <div className="sheet rounded-xl bg-card p-6 shadow-xl">
+        <div className="rounded-xl border border-border bg-card p-6">
           {step}
           <h1 className="text-lg font-semibold tracking-tight">{title}</h1>
           <p className="mb-5 mt-1 text-sm text-muted-foreground">{subtitle}</p>

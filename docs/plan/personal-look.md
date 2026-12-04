@@ -1,109 +1,134 @@
-# The look of PA Studio (3 Dec 2026)
+# The look of PA Studio (4 Dec 2026, second version)
 
-What the pages look like, why, and where it lives in the code. The owner asked for a short look at current UI and
-UX practice and a new design of the interface. This is the first pass: the frame, the colours, the type and the
-Home page. Pages keep their structure and every `data-testid`.
+What the pages look like now, why, and where it lives in the code. Pages keep their structure and every
+`data-testid`.
 
-## What the short research said
+## The first design was rejected
 
-Read on 3 Dec 2026. Most of it is trade writing, not measured research, so it is used as direction only.
+The first new look (3 Dec 2026, commit 10c7d35) put the header and the menu in a dark ink-violet "frame" with the
+page as a light "sheet" set into it, used marigold as a second colour for "yours, here", made the buttons a saturated
+violet and set the titles in a wide face (Anek Latin). The owner rejected it on 4 Dec 2026: the new look and its use
+of colour were "very bad"; he asked to keep it classy, to go back to the colours chosen before, and to take Claude
+Code's desktop app as the reference.
 
-- **Calm, dense, restrained.** Writing on product interfaces for 2026 agrees on clarity over decoration, a menu at the
-  side that is always there on a wide screen, and dark mode designed as its own palette.
-  ([saasui.design](https://www.saasui.design/blog/7-saas-ui-design-trends-2026),
-  [dev.to](https://dev.to/thekitbase/saas-dashboard-design-trends-in-2026-with-examples-121m),
-  [uxpin.com](https://www.uxpin.com/studio/blog/icon-design-trends/))
-- **Ownership is hard to see.** The local-first essay asks for software that is fast, works offline and leaves the
-  data with the person, and later writing notes that of these only speed shows in an interface by itself. The rest
-  has to be said. ([inkandswitch.com](https://inkandswitch.com/local-first/),
-  [hilton.org.uk](https://hilton.org.uk/blog/anytype-local-first))
-- **People who are not programmers leave at the first unclear word.** Notes on no-code builders name three things:
-  words from the system instead of the person's own, setup that needs a second tool, and no plain first step.
-  ([indiehackers.com](https://www.indiehackers.com/post/why-are-no-code-app-builders-so-hard-to-use-dd4e35cef6),
-  [userguiding.com](https://userguiding.com/blog/onboarding-for-less-tech-savvy-people))
+What was taken from that reference is its composure, not its colours, marks or fonts: quiet surfaces close to each
+other in tone, the menu a shade off the page and never a dark block, hairline borders instead of shadows, even
+spacing, very little colour, and type sizes and weights doing the work.
 
-What follows from it for PA Studio: say "this is on your computer" in the design itself and not only in a sentence;
-keep the menu in plain words without shouting labels; keep one clear first step on the Home page.
-
-## The idea
-
-**The frame is your computer. The work is a sheet set into it.**
+## What the pages look like now
 
 ```
 +----------------------------------------------------------+
-| [icon] PA Studio  Hero      ( search )         o  o  (AR)|   the frame: ink violet, from the icon
-| My work     .----------------------------------------------
-|  > Home     |  Good evening, Asha                         |
-|    Tasks    |                                             |   the sheet: light, the work
-| Build       |  [Blank app] [Start with data] [Import]     |
-|    Apps     |                                             |
-| * Your data is stored on this device.                     |   marigold: "yours"
+| [icon] PA Studio  Hero      ( search )         o  o  (AR)|   header: same surface as the menu
+|----------------------------------------------------------|   hairline
+| My work      |  Good morning, Asha                        |
+|  [Home]      |  1 app · 2 tables. ...                     |   page: one step quieter (canvas)
+|   Tasks      |                                            |
+| Build        |  [Blank app] [Start with data] [Import]    |   cards: white, hairline border
+|   Apps       |                                            |
+| Your data is stored on this device.                       |
+| (A) Admin                                       [gear]    |
 +----------------------------------------------------------+
 ```
 
-- The header and the menu are one dark surface in the ink violet of the PA Studio icon. The page is a light sheet
-  with one round corner, lying in it.
-- **Marigold is used for one meaning only: yours, here.** The icon of the page you are on, the mark beside
-  "Your data is stored on this device." (now always in sight under the menu), and the badge of a paid edition.
-  Marigold is the flower of Indian shop fronts and festivals, and the product is India-first.
-- Buttons and links are the violet of the icon.
-- The first idea was the usual light menu with a violet accent. It was dropped: it is what any product would get.
-  Also dropped: group labels in capitals, three differently coloured icon tiles on the Home page, the gradient behind
-  app pictures, arrows after link words, cards that lift on hover.
+- **One quiet surface for the header and the menu** (`--background`: white, or the dark grey in the dark theme).
+  The page under them is `--canvas`, one step quieter. Hairlines part them: under the header, right of the menu.
+- **Colour only where it means something.** The primary (indigo) is for the main button of a screen and for the
+  place you are: the entry of the page you are on has a light indigo ground (`--accent`) and an indigo icon. Icons
+  elsewhere (start rows, page titles, empty states, coming-soon pages) are grey.
+- **No shadows on things that lie on the page.** Cards, panels (`Panel` in `kit.tsx`), the sign-in card and the
+  licence card have a hairline border and no shadow. What floats keeps a shadow: menus, dialogs, the passing
+  message, the phone menu drawer.
+- **Nothing decorative.** No gradients, no coloured tiles behind icons, no arrows after link words, no lift on hover
+  (a hover only changes a ground or a border to a neutral tone), no capitals for labels.
+- **Spacing.** The menu has 12 px padding and 20 px between groups; the page has 32 px sides on a wide screen and 16 px
+  on a phone (was 8 px).
+
+## Kept from the first design
+
+- The line "Your data is stored on this device." always in sight under the menu (`personal-data-note`), now in grey
+  with a small drive icon.
+- The menu entries scroll on their own above a fixed bottom part (the line above, then the account and Settings).
+- Group labels in sentence case ("My work", "Build", "Coming soon").
+- The flat start rows on the Home page (icon, title, one line), one column on a phone, three from 640 px.
+- The Home page and the recent apps fitting a phone width.
+- Thin scrollbars.
+- Open apps as quiet tabs (User mode tab strip): a light ground on the open one, no folder-tab borders.
+- IBM Plex Sans (see Type).
+
+## Gone
+
+The frame and the sheet (the classes `.frame` and `.sheet` and the tokens `--frame`, `--frame-raised`,
+`--frame-foreground`, `--frame-muted`), marigold (`--mark`, `--mark-foreground`), the saturated violet primary,
+Anek Latin, the round top corner of the page, the coloured edition badge. Every ordinary token name and `@theme`
+entry of before (`bg-card`, `border-border`, `text-primary`, `bg-canvas`, ...) is there.
 
 ## Colours
 
+The values are the ones of before the first design (commit adf3201), unchanged. Neutrals are cool greys at hue 265,
+the primary an indigo at hue 277.
+
 | Name | Light | Dark | Used for |
 |---|---|---|---|
-| `--frame` | `#1a0b40` | `#0e0624` | header, menu, sign-in ground |
-| `--primary` | `#6526ec` | `#a78bfa` | buttons, links, focus |
-| `--mark` | `#f2a60c` | `#f5b63a` | "yours, here" (see above) |
-| `--canvas` | very light violet grey | near-black violet | the sheet |
-| `--card` | white | dark violet grey | panels on the sheet |
-| `--foreground` | ink with a little violet | off-white | text |
+| `--background` | `oklch(1 0 0)` white | `oklch(0.19 0.012 265)` | header, menu |
+| `--canvas` | `oklch(0.955 0.004 265)` | `oklch(0.155 0.01 265)` | the page, the sign-in ground |
+| `--card` | `oklch(1 0 0)` | `oklch(0.225 0.014 265)` | cards and panels on the page |
+| `--foreground` | `oklch(0.21 0.02 265)` | `oklch(0.96 0.005 265)` | text |
+| `--muted-foreground` | `oklch(0.52 0.02 265)` | `oklch(0.7 0.02 265)` | second text, icons |
+| `--border` | `oklch(0.915 0.006 265)` | `oklch(0.31 0.015 265)` | hairlines |
+| `--muted` | `oklch(0.965 0.005 265)` | `oklch(0.27 0.015 265)` | hover ground, search field |
+| `--accent` | `oklch(0.955 0.02 277)` | `oklch(0.3 0.05 277)` | the menu entry you are on |
+| `--primary` | `oklch(0.51 0.19 277)` | `oklch(0.68 0.16 277)` | main button, place you are, focus |
+| `--destructive` | `oklch(0.58 0.22 27)` | `oklch(0.65 0.2 25)` | delete, errors |
 
-All in `src/index.css`. Inside the frame the ordinary names (`--foreground`, `--muted`, `--border`, ...) are set to the
-frame's colours by the class `frame`, so the search field, the bell and the menu entries need no second set of
-classes. The class `sheet` sets them back for a light panel inside the frame (the sign-in card). The chart colours
-(`--viz-*`) are unchanged.
+The dark theme is its own palette (the earlier one), not an inversion: there the menu is lighter than the page too,
+so the order of the surfaces is the same in both themes. The chart colours (`--viz-*`, kept equal to
+`src/charts/palette.ts` by a test) are unchanged.
 
 ## Type
 
-- **IBM Plex Sans** for everything read or typed. The brand notes already name it; its figures line up in tables.
-- **Anek Latin** (Ek Type, India) for page titles and the product's name, set a little wide. It has a Devanagari
-  sibling for a later Hindi interface.
-- Both are shipped as files in `src/fonts` (Latin only, about 310 KB), because the program works with the internet
-  off. Both are under the SIL Open Font License 1.1; the licence texts are next to the files, the licence check
-  (`npm run licences`) covers the folder and `THIRD-PARTY-NOTICES.md` lists them. **The owner should know two fonts
-  were added**; the project already ships Noto Sans under the same licence for printing.
+- **IBM Plex Sans for everything**, titles included, at a heavier weight (semibold) and a touch tighter
+  (`letter-spacing: -0.01em` on `h1`, `h2` and dialog titles). Kept because the program works offline, so a face must
+  ship as a file or be a system face; Plex is already shipped in `src/fonts` (Latin and Latin extended, normal and
+  italic, about 125 KB), looks the same on Windows and Android, and its figures line up in tables. The system stack
+  would mean Segoe UI on Windows and Roboto on the phone.
+- **Anek Latin was removed**: a wide display face for titles is the kind of decoration the owner asked to drop. Its
+  files and licence text are deleted from `src/fonts`, `src/fonts/fonts.css` no longer names it, and
+  `THIRD-PARTY-NOTICES.md` was generated again (`npm run notices`; `npm run licences` OK).
+- Sizes: Home title 24 px, page titles 20 px, section titles 14 px semibold, body 13 px (14 px in lists and forms),
+  group labels 12 px medium grey.
 
-## What changed in the code
+## Files
 
-`src/index.css` (colours, type, thin scrollbars), `src/fonts/`, `src/portal/Shell.tsx` (frame, sheet, menu, the
-device line), `src/portal/UserMode.tsx` (open apps as pills in the frame), `src/portal/Home.tsx` (start cards, a
-Home page that fits a phone), `src/portal/kit.tsx` (page title, empty state), `src/portal/Auth.tsx` and
-`src/portal/personal/ActivationScreen.tsx` (a light card on the frame's ground), `src/portal/ComingSoon.tsx`.
+`src/index.css` (palette, type, thin scrollbars), `src/fonts/` (Anek Latin removed), `src/portal/Shell.tsx` (header,
+menu, page ground and padding, the device line, edition badge), `src/portal/UserMode.tsx` (tab strip; the User mode
+launcher cards lost their gradient, lift and shadow), `src/portal/Home.tsx` (start rows, app cards),
+`src/portal/kit.tsx` (page title, `Panel` without shadow), `src/portal/Auth.tsx` and
+`src/portal/personal/ActivationScreen.tsx` (a bordered card on the canvas; the activation card shows the PA Studio
+icon instead of an indigo tile), `src/portal/ComingSoon.tsx` (grey icon, no tile, no shadow),
+`THIRD-PARTY-NOTICES.md` (generated).
 
-The same shell is the suite's, so the suite gets the frame too.
+The same shell is the suite's, so the suite gets the same look.
 
 ## Checked
 
-- `personal-c8.mjs`: 26 of 26 with the new look. With `LOOK=1` it also takes pictures of eleven pages, light and
-  dark, and of the Home page and the menu at phone width (`look-*.png`); a person looks at those, nothing passes
-  or fails.
-- The full test suite: 3543 passed, 160 skipped. A first run, made while other heavy work ran on the same machine,
-  failed two tests in code this change does not touch (the desktop install swap, the sign-up page); both pass alone
-  and in the second full run.
-- The type check of the pages (`tsconfig.app.json`) is clean. The server's was not run again: no server code changed.
-- `npm run licences`: OK.
+- Looked at in a browser, light and dark, at 1360 px and at 390 px: Home, Tables, Settings and the menu drawer of the
+  suite shell (demo mode, a second Vite server without the API, port 5181), the PA Studio shell (Home, Tasks, the
+  menu with the device line, the drawer at 390 px) by giving the demo state a Personal product in the page, and the
+  first-run screen (the same frame as sign-in) light and dark on the dev server. Fixed after looking: the page had
+  8 px sides on a phone (now 16 px).
+- `npx tsc -p tsconfig.app.json --noEmit`: clean.
+- `npx vitest run src/portal src/charts`: 14 files, 224 tests passed.
+- `npm run notices` and `npm run licences`: OK.
 
-## Not done in this pass
+## Not checked or not done
 
-- The Studio (the app designer) and the flow designer keep their own bars; they take the new colours and type but
-  were not laid out again.
-- No page was restructured. The Community page still uses half the width on a wide screen.
-- The Automations page is titled "Flows" and its button says "New flow", while the menu says "Automations". One
-  name should win.
-- Contrast was judged by eye and by the numbers for the main pairs (violet on white about 6.9 to 1). No full
-  accessibility review.
-- The phone app's own copy of the pages gets the look at its next build; not built or looked at here.
+- The Assistant and Community pages and the sign-in form itself were not seen: they need the server with a database,
+  and the dev server here has none set up. Their own files use the ordinary tokens, so they take the palette, but
+  nobody looked at them.
+- Settings still shows its section labels in capitals ("ACCOUNT", "SECURITY"); that is in `Settings.tsx`, outside
+  this pass.
+- `docs/launch/webinar/handout.html` still names Anek Latin and points at its deleted file; it falls back to Plex.
+- Contrast was judged by eye; the palette is the one used before the first design. No full accessibility review.
+- The full suite, the build and the screen checks (`scripts/exit-check/`) were not run in this pass.
+- The Studio and the flow designer keep their own bars; they take the palette but were not laid out again.

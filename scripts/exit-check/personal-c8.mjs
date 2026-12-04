@@ -1100,6 +1100,48 @@ try {
   })
   await page.setViewport({ width: 1360, height: 860 }).catch(() => {})
 
+  /* ================================================================ Q1. the assistant button, its side chat and the quick picker */
+  await check('Q1', 'the assistant button: a click opens the assistant as a side chat on the page you are on and Esc closes it; a tap of Alt does nothing; holding Alt opens the quick picker, the arrow keys light an option, letting Alt go runs it, and Esc leaves without running anything', async () => {
+    await goTo('#home', T('assistant-fab'))
+    const lit = () => page.evaluate(() => (document.querySelector('[data-testid^="quick-picker-item-"][data-active="true"]')?.getAttribute('data-testid') ?? '').replace('quick-picker-item-', ''))
+    const hash = () => page.evaluate(() => location.hash)
+    await press(T('assistant-fab'))
+    const chat = await waitSel(T('assistant-side-chat'), 10_000)
+    const chatOn = await hash()
+    await page.keyboard.press('Escape')
+    const closed = await waitGone(T('assistant-side-chat'), 10_000)
+    // a tap of Alt is left alone
+    await page.keyboard.down('Alt'); await sleep(60); await page.keyboard.up('Alt'); await sleep(500)
+    const tap = await sees(T('quick-picker'))
+    // a hold: the ring; two steps clockwise land on the second option of the default ring (New task); letting go runs it
+    await page.keyboard.down('Alt')
+    const ring = await waitSel(T('quick-picker'), 5_000)
+    const options = await page.evaluate(() => [...document.querySelectorAll('[data-testid^="quick-picker-item-"]')].map((e) => e.getAttribute('data-testid').replace('quick-picker-item-', '')))
+    const none = await lit()
+    await page.keyboard.press('ArrowRight'); await sleep(120)
+    const first = await lit()
+    await page.keyboard.press('ArrowRight'); await sleep(120)
+    const second = await lit()
+    await page.keyboard.up('Alt')
+    const ran = await until(async () => /tasks/.test(await hash()), 10_000)
+    const ringGone = await waitGone(T('quick-picker'), 5_000)
+    // a hold, one step, Esc: nothing runs
+    await goTo('#home', T('assistant-fab'))
+    await page.keyboard.down('Alt')
+    const ring2 = await waitSel(T('quick-picker'), 5_000)
+    await page.keyboard.press('ArrowRight'); await sleep(120)
+    await page.keyboard.press('Escape')
+    const left = await waitGone(T('quick-picker'), 5_000)
+    await page.keyboard.up('Alt'); await sleep(500)
+    const after = { hash: await hash(), chat: await sees(T('assistant-side-chat')) }
+    return {
+      ok: chat && chatOn === '#home' && closed && !tap && ring && options.length >= 2 && none === '' && first === options[0] && second === options[1] && second === 'new-task' && !!ran && ringGone && ring2 && left && after.hash === '#home' && !after.chat,
+      note: `side chat opened ${chat} on ${chatOn}, closed by Esc ${closed}; a tap opened the ring: ${tap}; a hold: ${ring}, options ${options.join(', ')}; lit at first "${none}", after one step "${first}", after two "${second}"; Alt let go: the page ${ran ? 'went to Tasks' : 'did NOT change'}, the ring gone ${ringGone}; hold, a step, Esc: the ring gone ${left}, then the page ${after.hash}, side chat ${after.chat}`,
+    }
+  })
+  await page.keyboard.up('Alt').catch(() => {})
+  await goTo('#u-community', T('community-page')).catch(() => {})
+
   /* ================================================================ Z1. what the window complained about in the whole run */
   await sleep(1500)
   const unmeant = refusedCalls.filter((c) => !meant.some((m) => m.method === c.method && c.url.startsWith(m.url)))
