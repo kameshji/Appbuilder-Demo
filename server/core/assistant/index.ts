@@ -28,7 +28,7 @@ import { currentEnvironment } from '../env-context.ts'
 import { personalFor } from '../personal/edition.ts'
 import { applyChange, effective, sealedKey, type AssistantSettings } from './settings.ts'
 import { ProviderError, createProvider, type Provider } from './provider.ts'
-import { RELAY_SYSTEM, createRelayProvider } from './relay.ts'
+import { RELAY_SYSTEM, createRelayProvider, relayDefaultFor } from './relay.ts'
 import { BASE_SYSTEM, advance, decide, newChatState, startRequest, type AuditEntry, type ChatState, type RunDeps } from './run.ts'
 import { KNOWN_TOOLS, TOOL_LIST, toolInfo, toolsFor } from './tools.ts'
 import { BUILTIN_SKILLS, allSkills, createSkill, deleteSkill, findSkill, skillText, skillsPrompt, updateSkill, type Skill } from './skills.ts'
@@ -78,9 +78,11 @@ export function assistantRoutes(router: Router, services: CoreServices): void {
       return {}
     }
   }
+  const relayIsDefault = (): boolean => relayDefaultFor(personalFor(services).edition)
   const settingsOf = async (d: SqlDb): Promise<{ settings: AssistantSettings; raw: unknown }> => {
     const raw = await stored(d)
-    return { settings: effective(raw, KNOWN), raw }
+    // PA Studio AI is the default only for Hero and Super Hero; Free starts on this device (owner, 4 Dec 2026)
+    return { settings: effective(raw, KNOWN, { relayDefault: relayIsDefault() }), raw }
   }
   /** the provider with the person's key (unsealed here, used for this call only); null when nothing is set */
   function providerOf(s: AssistantSettings, raw: unknown): Provider | null {

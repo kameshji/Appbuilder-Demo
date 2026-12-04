@@ -25,6 +25,8 @@ import { createProvider, ProviderError, type ChatMessage, type ChatResult, type 
 import { CANNOT, trimHistory, type Tier } from './run.ts'
 
 export const RELAY_URL = 'https://kameshji.com/relay/v1'
+/** PA Studio AI is the default provider only for these licences (owner, 4 Dec 2026); Free starts on this device */
+export const relayDefaultFor = (edition: string): boolean => edition === 'hero' || edition === 'superhero'
 /** the relay alias both secrets call; the secret's priority decides the models behind it */
 export const RELAY_ALIAS = 'fast'
 export type RelayTier = 'priority' | 'normal'

@@ -3,9 +3,9 @@
  * models), and that every call stays short both ways. No network: a fake fetch records what would be sent.
  */
 import { describe, expect, it } from 'vitest'
-import { LIMITS, RELAY_ALIAS, RELAY_SYSTEM, RELAY_URL, createRelayProvider, cut, shapeRequest } from './relay.ts'
+import { LIMITS, RELAY_ALIAS, RELAY_SYSTEM, RELAY_URL, createRelayProvider, cut, relayDefaultFor, shapeRequest } from './relay.ts'
 import { BASE_SYSTEM, advance, newChatState, startRequest, wrapResult, type RunDeps } from './run.ts'
-import { DEFAULTS, applyChange, effective, sealedKey } from './settings.ts'
+import { DEFAULTS, OLLAMA_URL, applyChange, effective, sealedKey } from './settings.ts'
 import type { ChatMessage, ToolSpec } from './provider.ts'
 
 interface Sent { url: string; auth: string; wait: string; body: { model: string; max_tokens: number; messages: ChatMessage[]; tools?: { function: { description: string; parameters: Record<string, unknown> } }[] } }
@@ -163,10 +163,23 @@ describe('settings', () => {
   const known = { tools: [], skills: [] }
   const seal = (s: string) => `sealed(${s})`
 
-  it('PA Studio AI is the default, with fixed tiers', () => {
-    expect(DEFAULTS.provider).toEqual({ kind: 'relay', baseUrl: RELAY_URL, hasKey: false, hasPriorityKey: false })
+  it('the default per licence: PA Studio AI for Hero and Super Hero, this device for Free', () => {
+    expect(['free', 'hero', 'superhero'].map((e) => [e, relayDefaultFor(e)])).toEqual([['free', false], ['hero', true], ['superhero', true]])
+    expect(DEFAULTS.provider).toEqual({ kind: 'ollama', baseUrl: OLLAMA_URL, hasKey: false, hasPriorityKey: false })
+    for (const edition of ['free', 'hero', 'superhero']) {
+      const s = effective({}, known, { relayDefault: relayDefaultFor(edition) })
+      expect(s.provider, edition).toMatchObject(edition === 'free' ? { kind: 'ollama', baseUrl: OLLAMA_URL } : { kind: 'relay', baseUrl: RELAY_URL })
+    }
+    expect(effective({}, known).provider.kind).toBe('ollama')
+    // Free: nothing goes to the relay unless the person chooses it
+    expect(effective({ provider: { kind: 'relay' } }, known, { relayDefault: false }).provider).toMatchObject({ kind: 'relay', baseUrl: RELAY_URL })
+    // Hero: a person who chose another provider keeps it
+    expect(effective({ provider: { kind: 'openai', baseUrl: 'https://api.example.com/v1' } }, known, { relayDefault: true }).provider.kind).toBe('openai')
+  })
+
+  it('PA Studio AI has fixed tiers', () => {
     // no secret yet: no model, so a request says what to do and calls nothing
-    expect(effective({}, known)).toMatchObject({ provider: { kind: 'relay' }, models: { small: { id: '' }, large: { id: '' } } })
+    expect(effective({}, known, { relayDefault: true })).toMatchObject({ provider: { kind: 'relay' }, models: { small: { id: '' }, large: { id: '' } } })
     const s = effective(withKey, known)
     expect(s.models.small.id).toBe('normal')
     expect(s.models.large.id).toBe('priority')
@@ -175,7 +188,7 @@ describe('settings', () => {
   })
 
   it('a model chosen before the relay existed stays on this device', () => {
-    expect(effective({ models: { small: { id: 'llama3' } } }, known).provider).toMatchObject({ kind: 'ollama', baseUrl: 'http://127.0.0.1:11434/v1' })
+    expect(effective({ models: { small: { id: 'llama3' } } }, known, { relayDefault: true }).provider).toMatchObject({ kind: 'ollama', baseUrl: 'http://127.0.0.1:11434/v1' })
   })
 
   it('both secrets are sealed; a new address drops both', () => {

@@ -12,8 +12,8 @@ import { PG_URL, SKIP_PG } from '../testdb.ts'
 import { Client, startHarness, type KernelHarness } from '../kernel-testkit.ts'
 import { setQuiet } from '../util.ts'
 import { startPersonalHarness, type PersonalHarness } from '../personal/testkit.ts'
-import { DEFAULTS, applyChange, effective, providerUrlProblem } from './settings.ts'
-import { RELAY_URL } from './relay.ts'
+import { DEFAULTS, OLLAMA_URL, applyChange, effective, providerUrlProblem } from './settings.ts'
+import { RELAY_URL, relayDefaultFor } from './relay.ts'
 import { KNOWN_TOOLS } from './tools.ts'
 import { BUILTIN_SKILLS, checkSkill, skillsPrompt } from './skills.ts'
 import { chunkText, cosine, fuse, queryTerms, rowText, tsQuery } from './rag.ts'
@@ -69,7 +69,7 @@ async function startFake(): Promise<Fake> {
 describe('settings: defaults, checks, and what an update may not lose', () => {
   it('nothing stored gives the defaults, with every tool and built-in skill of this version', () => {
     const s = effective(undefined, KNOWN)
-    expect(s.provider).toEqual({ kind: 'relay', baseUrl: RELAY_URL, hasKey: false, hasPriorityKey: false })
+    expect(s.provider).toEqual({ kind: 'ollama', baseUrl: OLLAMA_URL, hasKey: false, hasPriorityKey: false })
     expect(s.budgets).toEqual(DEFAULTS.budgets)
     expect(Object.keys(s.tools)).toEqual(KNOWN_TOOLS.map((t) => t.name))
     expect(Object.values(s.tools).every((t) => t.enabled && !t.alwaysAllow)).toBe(true)
@@ -101,7 +101,7 @@ describe('settings: defaults, checks, and what an update may not lose', () => {
   })
   it('wrong values fall back to the default instead of breaking the assistant', () => {
     const s = effective({ provider: { kind: 'skynet', baseUrl: 5 }, budgets: { maxSteps: 'many', requestTokens: -5, dayTokens: 1e99, escalateAfterSteps: 99, answerTokens: null }, models: 'x', tools: [], knowledge: { tables: [1, ' Orders ', 'Orders', ''], results: 400, notes: 'yes' } }, KNOWN)
-    expect(s.provider.kind).toBe('relay')
+    expect(s.provider.kind).toBe('ollama')
     expect(s.budgets.maxSteps).toBe(12)
     expect(s.budgets.requestTokens).toBe(500)
     expect(s.budgets.dayTokens).toBe(100_000_000)
@@ -247,7 +247,7 @@ describe.skipIf(!PG_URL)('the assistant in Appbuilder Personal (PostgreSQL, a sc
 
   it('starts with the defaults; a message without a model says what to do and calls nothing', async () => {
     const o = (await h.admin.get('/assistant')).data
-    expect(o.settings.provider).toEqual({ kind: 'relay', baseUrl: RELAY_URL, hasKey: false, hasPriorityKey: false })
+    expect(o.settings.provider).toEqual({ kind: 'ollama', baseUrl: OLLAMA_URL, hasKey: false, hasPriorityKey: false })
     expect(o.tools.map((t: { name: string }) => t.name)).toEqual(KNOWN_TOOLS.map((t) => t.name))
     expect(o.skills.filter((s: { builtin: boolean }) => s.builtin)).toHaveLength(BUILTIN_SKILLS.length)
     expect(o.today).toEqual({ tokens: 0, cost: 0, calls: 0 })
@@ -571,5 +571,22 @@ describe.skipIf(!PG_URL)('the assistant in Appbuilder Personal (PostgreSQL, a sc
     expect([(await say('chat_nope', 'x')).status, (await h.admin.get('/assistant/chats/chat_nope')).status, (await say(chat, '')).status, (await say(chat, 'x'.repeat(20_001))).status]).toEqual([404, 404, 422, 422])
     expect((await h.admin.del(`/assistant/chats/${chat}`)).status).toBe(200)
     expect((await h.admin.get(`/assistant/chats/${chat}`)).status).toBe(404)
+  })
+})
+
+describe.skipIf(!PG_URL)('the default provider per licence (owner, 4 Dec 2026)', () => {
+  let p: PersonalHarness
+  beforeAll(async () => { p = await startPersonalHarness('asst2', 'hero') }, 120_000)
+  afterAll(async () => { await p?.close() }, 120_000)
+
+  it('Hero starts on PA Studio AI; without its key a message calls nothing', async () => {
+    expect(relayDefaultFor('hero')).toBe(true)
+    const o = (await p.h.admin.get('/assistant')).data
+    expect(o.settings.provider).toEqual({ kind: 'relay', baseUrl: RELAY_URL, hasKey: false, hasPriorityKey: false })
+    const chat = (await p.h.admin.post('/assistant/chats')).data.id as string
+    const r = await p.h.admin.post(`/assistant/chats/${chat}/messages`, { text: 'Hello' })
+    expect(r.data.log.filter((e: { kind: string }) => e.kind === 'notice').map((e: { text: string }) => e.text)).toEqual([expect.stringMatching(/No model is set/)])
+    // a choice of the person outlives the default
+    expect((await p.h.admin.req('PUT', '/assistant/settings', { provider: { kind: 'ollama' } })).data.settings.provider.kind).toBe('ollama')
   })
 })

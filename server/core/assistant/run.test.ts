@@ -319,7 +319,7 @@ describe('small parts', () => {
   })
   it('the defaults are sane', () => {
     expect(DEFAULTS.budgets.maxSteps).toBe(12)
-    expect(DEFAULTS.provider.baseUrl).toBe('https://kameshji.com/relay/v1')
+    expect(DEFAULTS.provider.baseUrl).toBe('http://127.0.0.1:11434/v1')
   })
 })
 

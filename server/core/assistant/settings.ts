@@ -17,7 +17,11 @@ import { HttpError } from '../contracts.ts'
 import { RELAY_MODELS, RELAY_URL } from './relay.ts'
 
 export const SETTINGS_VERSION = 1
-/** relay = PA Studio's own AI service (relay.ts), the default; ollama = a model on this device; openai = the person's own key */
+/**
+ * relay = PA Studio's own AI service (relay.ts); ollama = a model on this device; openai = the person's own key.
+ * The default (no kind stored) depends on the licence (owner, 4 Dec 2026): Hero and Super Hero start on the relay; Free
+ * starts on Ollama and sends nothing to the relay unless the person chooses it.
+ */
 export type ProviderKind = 'relay' | 'ollama' | 'openai'
 const KINDS: ProviderKind[] = ['relay', 'ollama', 'openai']
 export interface ModelSetting {
@@ -40,7 +44,7 @@ export interface AssistantSettings {
 
 export const OLLAMA_URL = 'http://127.0.0.1:11434/v1'
 export const DEFAULTS: AssistantSettings = {
-  provider: { kind: 'relay', baseUrl: RELAY_URL, hasKey: false, hasPriorityKey: false },
+  provider: { kind: 'ollama', baseUrl: OLLAMA_URL, hasKey: false, hasPriorityKey: false },
   models: { small: { id: '', inPrice: 0, outPrice: 0 }, large: { id: '', inPrice: 0, outPrice: 0 } },
   budgets: { requestTokens: 30_000, dayTokens: 300_000, requestCost: 0, dayCost: 0, maxSteps: 12, escalateAfterSteps: 6, answerTokens: 800 },
   tools: {},
@@ -75,14 +79,15 @@ function model(v: unknown, def: ModelSetting): ModelSetting {
  * back to its default). toolNames and skillIds are those of the running version: entries for others are left out here
  * (and stay in storage).
  */
-export function effective(storedIn: unknown, known: { tools: { name: string; write: boolean; alwaysAsk?: boolean }[]; skills: string[] }): AssistantSettings {
+export function effective(storedIn: unknown, known: { tools: { name: string; write: boolean; alwaysAsk?: boolean }[]; skills: string[] }, o: { relayDefault?: boolean } = {}): AssistantSettings {
   const p = migrate(storedIn)
   const prov = isObj(p.provider) ? p.provider : {}
   const m = isObj(p.models) ? p.models : {}
-  // no kind stored: the relay, unless a model was chosen before the relay existed (then that was a model on this
-  // device, and an update must not start sending the person's texts elsewhere)
+  // no kind stored: the relay where the licence makes it the default (o.relayDefault: Hero, Super Hero), unless a model
+  // was chosen before the relay existed (then that was a model on this device, and an update must not start sending the
+  // person's texts elsewhere); otherwise the model on this device
   const chosenBefore = isObj(m.small) && typeof m.small.id === 'string' && m.small.id.trim() !== ''
-  const kind: ProviderKind = KINDS.includes(prov.kind as ProviderKind) ? (prov.kind as ProviderKind) : chosenBefore ? 'ollama' : 'relay'
+  const kind: ProviderKind = KINDS.includes(prov.kind as ProviderKind) ? (prov.kind as ProviderKind) : o.relayDefault && !chosenBefore ? 'relay' : 'ollama'
   const b = isObj(p.budgets) ? p.budgets : {}
   const k = isObj(p.knowledge) ? p.knowledge : {}
   const D = DEFAULTS
