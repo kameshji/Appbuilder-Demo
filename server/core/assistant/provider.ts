@@ -28,7 +28,7 @@ const MAX_ANSWER_BYTES = 8 * 1024 * 1024
 /** about how many tokens a text is, when the provider does not say (4 characters a token) */
 export const roughTokens = (text: string): number => Math.ceil(text.length / 4)
 
-export function createProvider(o: { baseUrl: string; key: string; fetchImpl?: typeof fetch; timeoutMs?: number }): Provider {
+export function createProvider(o: { baseUrl: string; key: string; fetchImpl?: typeof fetch; timeoutMs?: number; headers?: Record<string, string> }): Provider {
   const f = o.fetchImpl ?? fetch
   const base = o.baseUrl.replace(/\/+$/, '')
   async function call(path: string, body?: unknown): Promise<Record<string, unknown>> {
@@ -37,7 +37,7 @@ export function createProvider(o: { baseUrl: string; key: string; fetchImpl?: ty
     try {
       res = await f(base + path, {
         method: body === undefined ? 'GET' : 'POST',
-        headers: { Accept: 'application/json', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...(o.key ? { Authorization: `Bearer ${o.key}` } : {}) },
+        headers: { ...o.headers, Accept: 'application/json', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...(o.key ? { Authorization: `Bearer ${o.key}` } : {}) },
         body: body === undefined ? undefined : JSON.stringify(body),
         redirect: 'error',
         signal: AbortSignal.timeout(o.timeoutMs ?? CHAT_TIMEOUT_MS),

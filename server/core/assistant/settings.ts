@@ -14,9 +14,12 @@
  * never logged, and sent only to the address it was entered for.
  */
 import { HttpError } from '../contracts.ts'
+import { RELAY_MODELS, RELAY_URL } from './relay.ts'
 
 export const SETTINGS_VERSION = 1
-export type ProviderKind = 'ollama' | 'openai'
+/** relay = PA Studio's own AI service (relay.ts), the default; ollama = a model on this device; openai = the person's own key */
+export type ProviderKind = 'relay' | 'ollama' | 'openai'
+const KINDS: ProviderKind[] = ['relay', 'ollama', 'openai']
 export interface ModelSetting {
   /** the model's name at the provider; '' = not set */
   id: string
@@ -25,7 +28,8 @@ export interface ModelSetting {
   outPrice: number
 }
 export interface AssistantSettings {
-  provider: { kind: ProviderKind; baseUrl: string; hasKey: boolean }
+  /** hasPriorityKey: the relay's second secret (Claude Haiku), relay only */
+  provider: { kind: ProviderKind; baseUrl: string; hasKey: boolean; hasPriorityKey: boolean }
   models: { small: ModelSetting; large: ModelSetting }
   /** all enforced before a model call is made; 0 = no limit for the two cost limits */
   budgets: { requestTokens: number; dayTokens: number; requestCost: number; dayCost: number; maxSteps: number; escalateAfterSteps: number; answerTokens: number }
@@ -36,7 +40,7 @@ export interface AssistantSettings {
 
 export const OLLAMA_URL = 'http://127.0.0.1:11434/v1'
 export const DEFAULTS: AssistantSettings = {
-  provider: { kind: 'ollama', baseUrl: OLLAMA_URL, hasKey: false },
+  provider: { kind: 'relay', baseUrl: RELAY_URL, hasKey: false, hasPriorityKey: false },
   models: { small: { id: '', inPrice: 0, outPrice: 0 }, large: { id: '', inPrice: 0, outPrice: 0 } },
   budgets: { requestTokens: 30_000, dayTokens: 300_000, requestCost: 0, dayCost: 0, maxSteps: 12, escalateAfterSteps: 6, answerTokens: 800 },
   tools: {},
@@ -74,10 +78,13 @@ function model(v: unknown, def: ModelSetting): ModelSetting {
 export function effective(storedIn: unknown, known: { tools: { name: string; write: boolean; alwaysAsk?: boolean }[]; skills: string[] }): AssistantSettings {
   const p = migrate(storedIn)
   const prov = isObj(p.provider) ? p.provider : {}
-  const kind: ProviderKind = prov.kind === 'openai' ? 'openai' : 'ollama'
+  const m = isObj(p.models) ? p.models : {}
+  // no kind stored: the relay, unless a model was chosen before the relay existed (then that was a model on this
+  // device, and an update must not start sending the person's texts elsewhere)
+  const chosenBefore = isObj(m.small) && typeof m.small.id === 'string' && m.small.id.trim() !== ''
+  const kind: ProviderKind = KINDS.includes(prov.kind as ProviderKind) ? (prov.kind as ProviderKind) : chosenBefore ? 'ollama' : 'relay'
   const b = isObj(p.budgets) ? p.budgets : {}
   const k = isObj(p.knowledge) ? p.knowledge : {}
-  const m = isObj(p.models) ? p.models : {}
   const D = DEFAULTS
   const toolsIn = isObj(p.tools) ? p.tools : {}
   const tools: AssistantSettings['tools'] = {}
@@ -90,10 +97,21 @@ export function effective(storedIn: unknown, known: { tools: { name: string; wri
   const skillsIn = isObj(p.skills) ? p.skills : {}
   const skills: AssistantSettings['skills'] = {}
   for (const id of known.skills) skills[id] = { enabled: bool(isObj(skillsIn[id]) ? (skillsIn[id] as Json).enabled : undefined, true) }
+  const relayKey = typeof prov.keySealed === 'string' && prov.keySealed !== ''
   const maxSteps = num(b.maxSteps, D.budgets.maxSteps, 1, 40)
   return {
-    provider: { kind, baseUrl: str(prov.baseUrl, kind === 'ollama' ? OLLAMA_URL : '', 500), hasKey: typeof prov.keySealed === 'string' && prov.keySealed !== '' },
-    models: { small: model(m.small, D.models.small), large: model(m.large, D.models.large) },
+    provider: {
+      kind, baseUrl: str(prov.baseUrl, kind === 'ollama' ? OLLAMA_URL : kind === 'relay' ? RELAY_URL : '', 500),
+      hasKey: typeof prov.keySealed === 'string' && prov.keySealed !== '',
+      hasPriorityKey: kind === 'relay' && typeof prov.priorityKeySealed === 'string' && prov.priorityKeySealed !== '',
+    },
+    // the relay has fixed tiers: small = normal (free models), large = priority (Claude Haiku); prices are kept by the
+    // relay. No normal secret yet: no model, so the run says what to do and calls nothing
+    models: kind === 'relay'
+      ? relayKey
+        ? { small: { id: RELAY_MODELS.small, inPrice: 0, outPrice: 0 }, large: { id: RELAY_MODELS.large, inPrice: 0, outPrice: 0 } }
+        : { small: { id: '', inPrice: 0, outPrice: 0 }, large: { id: '', inPrice: 0, outPrice: 0 } }
+      : { small: model(m.small, D.models.small), large: model(m.large, D.models.large) },
     budgets: {
       requestTokens: num(b.requestTokens, D.budgets.requestTokens, 500, 5_000_000), dayTokens: num(b.dayTokens, D.budgets.dayTokens, 500, 100_000_000),
       requestCost: num(b.requestCost, 0, 0, 1_000_000, false), dayCost: num(b.dayCost, 0, 0, 1_000_000, false),
@@ -145,7 +163,7 @@ export function applyChange(storedIn: unknown, change: unknown, seal: (plain: st
     if (name === 'provider') {
       const before = typeof target.baseUrl === 'string' ? target.baseUrl : ''
       if (value.kind !== undefined) {
-        if (value.kind !== 'ollama' && value.kind !== 'openai') throw new HttpError(422, 'invalid', 'The provider is "ollama" (a model on this device) or "openai" (your own key for an OpenAI-compatible service).', 'provider.kind')
+        if (!KINDS.includes(value.kind as ProviderKind)) throw new HttpError(422, 'invalid', 'The provider is "relay" (the AI service of PA Studio), "ollama" (a model on this device) or "openai" (your own key for an OpenAI-compatible service).', 'provider.kind')
         target.kind = value.kind
       }
       if (value.baseUrl !== undefined) {
@@ -154,12 +172,20 @@ export function applyChange(storedIn: unknown, change: unknown, seal: (plain: st
         if (problem) throw new HttpError(422, 'invalid', problem, 'provider.baseUrl')
         if (url) target.baseUrl = url
         else delete target.baseUrl
-        if (url !== before) delete target.keySealed
+        if (url !== before) {
+          delete target.keySealed
+          delete target.priorityKeySealed
+        }
       }
       if (value.key !== undefined) {
         if (typeof value.key !== 'string' || value.key.length > 500) throw new HttpError(422, 'invalid', 'The key is not valid.', 'provider.key')
         if (value.key.trim()) target.keySealed = seal(value.key.trim())
         else delete target.keySealed
+      }
+      if (value.priorityKey !== undefined) {
+        if (typeof value.priorityKey !== 'string' || value.priorityKey.length > 500) throw new HttpError(422, 'invalid', 'The priority key is not valid.', 'provider.priorityKey')
+        if (value.priorityKey.trim()) target.priorityKeySealed = seal(value.priorityKey.trim())
+        else delete target.priorityKeySealed
       }
       continue
     }
@@ -176,8 +202,8 @@ export function applyChange(storedIn: unknown, change: unknown, seal: (plain: st
   return out
 }
 
-/** the sealed key of the stored patch, or '' */
-export const sealedKey = (stored: unknown): string => {
+/** the sealed key of the stored patch (the relay's normal secret), or '' */
+export const sealedKey = (stored: unknown, which: 'keySealed' | 'priorityKeySealed' = 'keySealed'): string => {
   const p = isObj(stored) && isObj(stored.provider) ? stored.provider : {}
-  return typeof p.keySealed === 'string' ? p.keySealed : ''
+  return typeof p[which] === 'string' ? p[which] : ''
 }

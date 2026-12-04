@@ -28,6 +28,7 @@ import { currentEnvironment } from '../env-context.ts'
 import { personalFor } from '../personal/edition.ts'
 import { applyChange, effective, sealedKey, type AssistantSettings } from './settings.ts'
 import { ProviderError, createProvider, type Provider } from './provider.ts'
+import { RELAY_SYSTEM, createRelayProvider } from './relay.ts'
 import { BASE_SYSTEM, advance, decide, newChatState, startRequest, type AuditEntry, type ChatState, type RunDeps } from './run.ts'
 import { KNOWN_TOOLS, TOOL_LIST, toolInfo, toolsFor } from './tools.ts'
 import { BUILTIN_SKILLS, allSkills, createSkill, deleteSkill, findSkill, skillText, skillsPrompt, updateSkill, type Skill } from './skills.ts'
@@ -84,16 +85,17 @@ export function assistantRoutes(router: Router, services: CoreServices): void {
   /** the provider with the person's key (unsealed here, used for this call only); null when nothing is set */
   function providerOf(s: AssistantSettings, raw: unknown): Provider | null {
     if (!s.provider.baseUrl) return null
-    const sealed = sealedKey(raw)
-    let key = ''
-    if (sealed) {
+    const unseal = (sealed: string): string => {
+      if (!sealed) return ''
       try {
-        key = services.secrets.decrypt(sealed)
+        return services.secrets.decrypt(sealed)
       } catch {
         throw new HttpError(422, 'invalid', 'The stored key cannot be read (the workspace\'s secret key changed). Enter the key again in the assistant\'s settings.')
       }
     }
-    return createProvider({ baseUrl: s.provider.baseUrl, key })
+    // PA Studio's AI service: normal calls with the normal secret, priority calls with the priority one (relay.ts)
+    if (s.provider.kind === 'relay') return createRelayProvider({ baseUrl: s.provider.baseUrl, keys: { normal: unseal(sealedKey(raw)), priority: unseal(sealedKey(raw, 'priorityKeySealed')) } })
+    return createProvider({ baseUrl: s.provider.baseUrl, key: unseal(sealedKey(raw)) })
   }
   const dayUsage = async (d: SqlDb): Promise<{ tokens: number; cost: number; calls: number }> => {
     const r = await d.query<{ tokens: string; cost: string; calls: number }>(`SELECT COALESCE(sum(tokens_in + tokens_out), 0) AS tokens, COALESCE(sum(cost), 0) AS cost, count(*)::int AS calls FROM ${A()} WHERE kind = 'turn' AND at >= date_trunc('day', now())`)
@@ -145,7 +147,8 @@ export function assistantRoutes(router: Router, services: CoreServices): void {
     const allowed = picked && picked.tools.length ? new Set(picked.tools) : null
     const tools = toolsFor({ services, db: d, user: ctx.user!, settings, knowledge, provider, skills }).filter((t) => !allowed || allowed.has(t.name))
     const system = [
-      BASE_SYSTEM,
+      // the relay gets the short rules: they go with every call
+      settings.provider.kind === 'relay' ? RELAY_SYSTEM : BASE_SYSTEM,
       `Today is ${new Date().toISOString().slice(0, 10)}. The person is ${ctx.user!.user.name || 'the owner of this workspace'}.`,
       tools.some((t) => t.name === 'use_skill') ? skillsPrompt(skills) : '',
       picked ? `The person chose this skill for the request. Follow it:\n${skillText(picked)}` : '',

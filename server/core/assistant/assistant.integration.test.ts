@@ -12,7 +12,8 @@ import { PG_URL, SKIP_PG } from '../testdb.ts'
 import { Client, startHarness, type KernelHarness } from '../kernel-testkit.ts'
 import { setQuiet } from '../util.ts'
 import { startPersonalHarness, type PersonalHarness } from '../personal/testkit.ts'
-import { DEFAULTS, OLLAMA_URL, applyChange, effective, providerUrlProblem } from './settings.ts'
+import { DEFAULTS, applyChange, effective, providerUrlProblem } from './settings.ts'
+import { RELAY_URL } from './relay.ts'
 import { KNOWN_TOOLS } from './tools.ts'
 import { BUILTIN_SKILLS, checkSkill, skillsPrompt } from './skills.ts'
 import { chunkText, cosine, fuse, queryTerms, rowText, tsQuery } from './rag.ts'
@@ -68,7 +69,7 @@ async function startFake(): Promise<Fake> {
 describe('settings: defaults, checks, and what an update may not lose', () => {
   it('nothing stored gives the defaults, with every tool and built-in skill of this version', () => {
     const s = effective(undefined, KNOWN)
-    expect(s.provider).toEqual({ kind: 'ollama', baseUrl: OLLAMA_URL, hasKey: false })
+    expect(s.provider).toEqual({ kind: 'relay', baseUrl: RELAY_URL, hasKey: false, hasPriorityKey: false })
     expect(s.budgets).toEqual(DEFAULTS.budgets)
     expect(Object.keys(s.tools)).toEqual(KNOWN_TOOLS.map((t) => t.name))
     expect(Object.values(s.tools).every((t) => t.enabled && !t.alwaysAllow)).toBe(true)
@@ -100,7 +101,7 @@ describe('settings: defaults, checks, and what an update may not lose', () => {
   })
   it('wrong values fall back to the default instead of breaking the assistant', () => {
     const s = effective({ provider: { kind: 'skynet', baseUrl: 5 }, budgets: { maxSteps: 'many', requestTokens: -5, dayTokens: 1e99, escalateAfterSteps: 99, answerTokens: null }, models: 'x', tools: [], knowledge: { tables: [1, ' Orders ', 'Orders', ''], results: 400, notes: 'yes' } }, KNOWN)
-    expect(s.provider.kind).toBe('ollama')
+    expect(s.provider.kind).toBe('relay')
     expect(s.budgets.maxSteps).toBe(12)
     expect(s.budgets.requestTokens).toBe(500)
     expect(s.budgets.dayTokens).toBe(100_000_000)
@@ -124,7 +125,7 @@ describe('settings: defaults, checks, and what an update may not lose', () => {
     expect((applyChange(a, { provider: { baseUrl: 'https://other.example.com/v1' } }, seal) as { provider: object }).provider).toEqual({ kind: 'openai', baseUrl: 'https://other.example.com/v1' })
     expect((applyChange(a, { provider: { baseUrl: 'https://api.example.com/v1' } }, seal) as { provider: object }).provider).toHaveProperty('keySealed')
     expect((applyChange(a, { provider: { key: '' } }, seal) as { provider: object }).provider).not.toHaveProperty('keySealed')
-    expect(effective(a, KNOWN).provider).toEqual({ kind: 'openai', baseUrl: 'https://api.example.com/v1', hasKey: true })
+    expect(effective(a, KNOWN).provider).toEqual({ kind: 'openai', baseUrl: 'https://api.example.com/v1', hasKey: true, hasPriorityKey: false })
     for (const bad of [null, 'x', [], { nonsense: {} }, { budgets: 5 }, { provider: { kind: 'x' } }, { provider: { baseUrl: 'http://api.example.com/v1' } }, { provider: { key: 5 } }, { tools: { create_task: true } }]) {
       expect(() => applyChange({}, bad, seal), JSON.stringify(bad)).toThrow()
     }
@@ -246,7 +247,7 @@ describe.skipIf(!PG_URL)('the assistant in Appbuilder Personal (PostgreSQL, a sc
 
   it('starts with the defaults; a message without a model says what to do and calls nothing', async () => {
     const o = (await h.admin.get('/assistant')).data
-    expect(o.settings.provider).toEqual({ kind: 'ollama', baseUrl: OLLAMA_URL, hasKey: false })
+    expect(o.settings.provider).toEqual({ kind: 'relay', baseUrl: RELAY_URL, hasKey: false, hasPriorityKey: false })
     expect(o.tools.map((t: { name: string }) => t.name)).toEqual(KNOWN_TOOLS.map((t) => t.name))
     expect(o.skills.filter((s: { builtin: boolean }) => s.builtin)).toHaveLength(BUILTIN_SKILLS.length)
     expect(o.today).toEqual({ tokens: 0, cost: 0, calls: 0 })
@@ -260,7 +261,7 @@ describe.skipIf(!PG_URL)('the assistant in Appbuilder Personal (PostgreSQL, a sc
   it('the provider and its key: stored sealed, never sent back, sent only to the provider; a new address drops it', async () => {
     const r = await put({ provider: { kind: 'openai', baseUrl: fake.url, key: KEY }, models: { small: { id: 'small-1', inPrice: 1, outPrice: 2 }, large: { id: 'large-1', inPrice: 10, outPrice: 20 } } })
     expect(r.status, JSON.stringify(r.data)).toBe(200)
-    expect(r.data.settings.provider).toEqual({ kind: 'openai', baseUrl: fake.url, hasKey: true })
+    expect(r.data.settings.provider).toEqual({ kind: 'openai', baseUrl: fake.url, hasKey: true, hasPriorityKey: false })
     expect(JSON.stringify(r.data)).not.toContain(KEY)
     expect(JSON.stringify((await h.admin.get('/assistant')).data)).not.toContain(KEY)
     const storedRow = (await h.q<{ data: string }>(`SELECT data FROM env_default.ab_assistant_settings`))[0]!.data
@@ -274,7 +275,7 @@ describe.skipIf(!PG_URL)('the assistant in Appbuilder Personal (PostgreSQL, a sc
     expect((await h.admin.get('/assistant')).data.settings.provider.hasKey).toBe(true)
     // another address: the key entered for the first one is not kept for it
     const moved = await put({ provider: { baseUrl: 'http://127.0.0.1:9/v1' } })
-    expect(moved.data.settings.provider).toEqual({ kind: 'openai', baseUrl: 'http://127.0.0.1:9/v1', hasKey: false })
+    expect(moved.data.settings.provider).toEqual({ kind: 'openai', baseUrl: 'http://127.0.0.1:9/v1', hasKey: false, hasPriorityKey: false })
     expect((await h.admin.post('/assistant/models')).data).toMatchObject({ ok: false, problem: expect.stringMatching(/cannot be reached/) })
     expect((await put({ provider: { baseUrl: fake.url, key: KEY } })).data.settings.provider.hasKey).toBe(true)
   })

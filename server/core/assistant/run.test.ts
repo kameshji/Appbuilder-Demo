@@ -20,7 +20,7 @@ function world(script: Step[], o: { settings?: Partial<Record<keyof AssistantSet
     { name: 'create_task', title: 'Create a task', class: 'write', description: 'task', parameters: { type: 'object', properties: { subject: { type: 'string', maxLength: 50 } }, required: ['subject'], additionalProperties: false }, run: async (a) => { tasks.push(String(a.subject)); return { ok: true } } },
     { name: 'broken', title: 'Broken', class: 'read', description: 'fails', parameters: { type: 'object' }, run: async () => { throw new Error('disk on fire') } },
   ]
-  const settings = effective({ models: { small: { id: 'small-1', inPrice: 1, outPrice: 2 }, large: { id: 'large-1', inPrice: 10, outPrice: 20 } }, ...(o.settings ?? {}) }, { tools: tools.map((t) => ({ name: t.name, write: t.class === 'write' })), skills: [] })
+  const settings = effective({ provider: { kind: 'openai' }, models: { small: { id: 'small-1', inPrice: 1, outPrice: 2 }, large: { id: 'large-1', inPrice: 10, outPrice: 20 } }, ...(o.settings ?? {}) }, { tools: tools.map((t) => ({ name: t.name, write: t.class === 'write' })), skills: [] })
   const calls: { model: string; messages: ChatMessage[] }[] = []
   const audit: AuditEntry[] = []
   const day = o.day ?? { tokens: 0, cost: 0 }
@@ -319,7 +319,7 @@ describe('small parts', () => {
   })
   it('the defaults are sane', () => {
     expect(DEFAULTS.budgets.maxSteps).toBe(12)
-    expect(DEFAULTS.provider.baseUrl).toBe('http://127.0.0.1:11434/v1')
+    expect(DEFAULTS.provider.baseUrl).toBe('https://kameshji.com/relay/v1')
   })
 })
 

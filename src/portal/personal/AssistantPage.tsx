@@ -20,7 +20,7 @@ import { Empty, Segmented, downloadText, errMsg, useToast } from '../kit'
 
 interface ModelSetting { id: string; inPrice: number; outPrice: number }
 export interface Settings {
-  provider: { kind: 'ollama' | 'openai'; baseUrl: string; hasKey: boolean }
+  provider: { kind: Kind; baseUrl: string; hasKey: boolean; hasPriorityKey: boolean }
   models: { small: ModelSetting; large: ModelSetting }
   budgets: { requestTokens: number; dayTokens: number; requestCost: number; dayCost: number; maxSteps: number; escalateAfterSteps: number; answerTokens: number }
   knowledge: { notes: boolean; tasks: boolean; clips: boolean; tables: string[]; embeddingModel: string; results: number }
@@ -35,6 +35,8 @@ export type LogEntry =
   | { kind: 'notice'; text: string; at: string }
 interface Chat { id: string; title: string; log: LogEntry[]; pending: { callId: string; name: string; title: string; args: string; more: number; preview?: string; alwaysAsk?: boolean; confirmWord?: string } | null; waiting: boolean }
 interface ChatSummary { id: string; title: string; modifiedOn: string }
+type Kind = 'relay' | 'ollama' | 'openai'
+const RELAY_URL = 'https://kameshji.com/relay/v1'
 interface Hit { kind: string; title: string; text: string; by: string }
 interface AuditEntry { id: number; at: string; kind: string; model: string; tokensIn: number; tokensOut: number; cost: number; tool: string; args: string; decision: string; outcome: string }
 type Tab = 'chat' | 'skills' | 'tools' | 'knowledge' | 'settings' | 'activity'
@@ -138,7 +140,7 @@ export function AssistantPage() {
         <div className="min-w-0 flex-1">
           <h1 className="text-xl font-semibold tracking-tight">Assistant</h1>
           <p className="text-sm text-muted-foreground">
-            {ov.settings.provider.kind === 'ollama' ? 'A model on this device (Ollama): nothing leaves this computer.' : `Your own key: your messages and what the tools read go to ${ov.settings.provider.baseUrl || 'the provider you set'}, nowhere else.`}{' '}
+            {ov.settings.provider.kind === 'relay' ? 'PA Studio AI: your messages and what the tools read go to the AI service of PA Studio.' : ov.settings.provider.kind === 'ollama' ? 'A model on this device (Ollama): nothing leaves this computer.' : `Your own key: your messages and what the tools read go to ${ov.settings.provider.baseUrl || 'the provider you set'}, nowhere else.`}{' '}
             <span data-testid="assistant-usage">{usageText(ov.today)}</span>.
           </p>
         </div>
@@ -419,19 +421,24 @@ function SettingsTab({ ov, run }: { ov: Overview; run: Run }) {
   const [kind, setKind] = useState(s.provider.kind)
   const [baseUrl, setBaseUrl] = useState(s.provider.baseUrl)
   const [key, setKey] = useState('')
+  const [priorityKey, setPriorityKey] = useState('')
   const [models, setModels] = useState({ small: { ...s.models.small }, large: { ...s.models.large } })
   const [budgets, setBudgets] = useState({ ...s.budgets })
   const [check, setCheck] = useState<{ ok: boolean; problem: string; models: string[] } | null>(null)
-  const provider = () => ({ kind, baseUrl: baseUrl.trim(), ...(key.trim() ? { key: key.trim() } : {}) })
+  const provider = () => ({ kind, baseUrl: baseUrl.trim(), ...(key.trim() ? { key: key.trim() } : {}), ...(kind === 'relay' && priorityKey.trim() ? { priorityKey: priorityKey.trim() } : {}) })
   const saveAll = async () => {
     const r = await run(() => api.save({ provider: provider(), models, budgets }), 'Saved.')
-    if (r) setKey('')
+    if (r) {
+      setKey('')
+      setPriorityKey('')
+    }
   }
   const test = async () => {
     // the address and key are stored first: the server makes the call, the page never does
     const saved = await run(() => api.save({ provider: provider() }))
     if (!saved) return
     setKey('')
+    setPriorityKey('')
     const r = await run(() => api.models())
     if (r) setCheck(r)
   }
@@ -449,12 +456,17 @@ function SettingsTab({ ov, run }: { ov: Overview; run: Run }) {
     <div>
       <Card title="Where the model runs" testId="assistant-provider">
         <Row label="Provider">
-          <Segmented<'ollama' | 'openai'> label="Provider" value={kind} onChange={(v) => { setKind(v); if (v === 'ollama' && !baseUrl) setBaseUrl('http://127.0.0.1:11434/v1') }} options={[{ value: 'ollama', label: 'On this device (Ollama)' }, { value: 'openai', label: 'My own key' }]} />
+          <Segmented<Kind> label="Provider" value={kind} onChange={(v) => { setKind(v); if (v === 'ollama') setBaseUrl('http://127.0.0.1:11434/v1'); if (v === 'relay') setBaseUrl(RELAY_URL) }} options={[{ value: 'relay', label: 'PA Studio AI' }, { value: 'ollama', label: 'On this device (Ollama)' }, { value: 'openai', label: 'My own key' }]} />
         </Row>
-        <Row label="Address" hint={kind === 'ollama' ? 'Ollama on this computer' : 'An OpenAI-compatible address, usually ending in /v1'}><Input value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} placeholder="https://.../v1" aria-label="Provider address" spellCheck={false} data-testid="assistant-base-url" /></Row>
-        {kind === 'openai' && (
+        <Row label="Address" hint={kind === 'relay' ? 'The AI service of PA Studio' : kind === 'ollama' ? 'Ollama on this computer' : 'An OpenAI-compatible address, usually ending in /v1'}><Input value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} placeholder="https://.../v1" aria-label="Provider address" spellCheck={false} data-testid="assistant-base-url" /></Row>
+        {kind !== 'ollama' && (
           <Row label="Key" hint={s.provider.hasKey ? 'A key is stored. It is never shown again. Type a new one to replace it.' : 'Stored sealed on this device, sent only to the address above.'}>
             <Input type="password" value={key} onChange={(e) => setKey(e.target.value)} placeholder={s.provider.hasKey ? 'A key is stored' : 'Your key'} aria-label="Key" autoComplete="off" spellCheck={false} data-testid="assistant-key" />
+          </Row>
+        )}
+        {kind === 'relay' && (
+          <Row label="Priority key" hint={s.provider.hasPriorityKey ? 'A priority key is stored. Type a new one to replace it.' : 'Optional. Used for the large model (Claude Haiku). Without it, every call uses the free models.'}>
+            <Input type="password" value={priorityKey} onChange={(e) => setPriorityKey(e.target.value)} placeholder={s.provider.hasPriorityKey ? 'A key is stored' : 'Priority key'} aria-label="Priority key" autoComplete="off" spellCheck={false} data-testid="assistant-priority-key" />
           </Row>
         )}
         <div className="mt-2 flex items-center gap-3">
@@ -463,11 +475,17 @@ function SettingsTab({ ov, run }: { ov: Overview; run: Run }) {
         </div>
         <datalist id="assistant-model-names">{check?.models.map((m) => <option key={m} value={m} />)}</datalist>
       </Card>
+      {kind === 'relay' ? (
+      <Card title="Models" testId="assistant-models">
+        <p className="text-xs text-muted-foreground">Every request starts on free models. Claude Haiku is used only when you ask for the large model, when the free model fails twice or says it cannot, or when a request needs many steps. Answers are kept short.</p>
+      </Card>
+      ) : (
       <Card title="Models" testId="assistant-models">
         <p className="mb-2 text-xs text-muted-foreground">Every request starts on the small model. The large one is used only when you ask for it, when the small one fails twice or says it cannot, or when a request needs many steps. The two numbers are the price per million tokens in and out (0 for a model on this device); they are used for the cost shown and for the cost limits.</p>
         {model('small', 'Small model', 'Used first, for everything')}
         {model('large', 'Large model', 'Optional')}
       </Card>
+      )}
       <Card title="Limits" testId="assistant-budgets">
         <p className="mb-2 text-xs text-muted-foreground">Checked before every call to the model. At a limit the assistant stops and says so.</p>
         {budget('requestTokens', 'Tokens for one request')}
