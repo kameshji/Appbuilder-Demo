@@ -4,7 +4,8 @@
  * - where the items of the ring sit, and which one a pointer movement points at (item 0 at the top, clockwise);
  * - stepping around the ring with the arrow keys;
  * - the hold of the Alt key: a tap (shorter than HOLD_MS) or Alt with another key or a mouse button is left alone,
- *   a hold opens the picker, releasing Alt runs what is highlighted, Esc or the window losing focus cancels;
+ *   a hold opens the picker, releasing Alt runs what is highlighted (nothing when nothing is), Esc or the window
+ *   losing focus cancels (on Windows Alt+Esc never reaches the page, so the screen offers Backspace instead);
  * - the person's saved choice of items: unknown ids dropped, no repeats, at most MAX_ITEMS, the default when empty.
  */
 

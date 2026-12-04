@@ -23,7 +23,7 @@ export function QuickPickerSettings() {
   return (
     <div data-testid="quick-picker-settings">
       <p className="mb-5 text-sm text-muted-foreground">
-        The button with the logo, bottom right, opens the assistant in a side chat. Hold Alt for a moment and a ring of quick actions opens around it: point in a direction or use the arrow keys, then let go of Alt to run the one that is lit. Esc cancels. Not on a phone.
+        The button with the logo, bottom right, opens the assistant in a side chat. Hold Alt for a moment and a ring of quick actions opens around it: point in a direction or use the arrow keys, then let go of Alt to run the one that is lit. Backspace clears it, and with nothing lit nothing runs. Not on a phone.
       </p>
 
       <section className="mb-7">

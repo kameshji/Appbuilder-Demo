@@ -5,8 +5,9 @@
  *   page you are on. The button again, Esc or the close button closes it.
  * - Hold Alt (HOLD_MS): the button glides to the middle of the window and a ring of quick actions opens around it.
  *   Moving the pointer in a direction (from wherever it is) or the arrow keys highlight an action; letting go of Alt
- *   runs it. Esc, letting go with nothing highlighted, or the window losing focus cancels. The actions are the
- *   person's choice (Settings > Assistant button; actions.ts).
+ *   runs it. Backspace or Delete clears the highlight; letting go with nothing highlighted, Esc or the window losing
+ *   focus closes it without running anything. The actions are the person's choice (Settings > Assistant button;
+ *   actions.ts).
  *
  * Where it shows: PA Studio only, signed in (the Shell is drawn after sign-in), on every page of the Shell except the
  * full-window designers (Studio, automation designer, data model, print template designer), whose canvases use the
@@ -15,6 +16,9 @@
  *
  * Windows: a tap of Alt is left alone (the window menu keeps working). Once the picker is open, the release of Alt
  * and the arrows are taken (preventDefault), so the menu bar does not get the focus and Alt+Left does not go back.
+ * Esc is not offered on screen: with Alt held, Windows takes Alt+Esc itself (the window goes behind the others and
+ * the page never sees the Esc; the picker then closes because the window lost focus). Seen with real key presses on
+ * 4 Dec 2026. Backspace is not a Windows shortcut with Alt.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
 import { usePlatform } from '@/platform'
@@ -234,6 +238,7 @@ function usePicker(enabled: boolean, fab: React.RefObject<HTMLButtonElement | nu
         const n = ringRef.current.length
         const d = arrowDelta(e.key)
         if (d) setActive(stepIndex(activeRef.current, d, n))
+        else if (e.key === 'Backspace' || e.key === 'Delete') setActive(-1)
         else if (e.key === 'Escape') dispatch({ type: 'escape' })
         else if (e.key === 'Enter' && activeRef.current >= 0) choose(activeRef.current)
         return
@@ -348,7 +353,7 @@ function PickerRing({ picker }: { picker: Picker }) {
         })}
       </div>
       <p className="pointer-events-none absolute inset-x-0 bottom-10 px-4 text-center text-sm text-muted-foreground" aria-live="polite" data-testid="quick-picker-status">
-        {current ? <>Let go of Alt to run: <span className="font-medium text-foreground">{current.label}</span></> : 'Point in a direction or use the arrow keys, then let go of Alt. Esc cancels.'}
+        {current ? <>Let go of Alt to run: <span className="font-medium text-foreground">{current.label}</span>. Backspace clears it.</> : 'Point in a direction or use the arrow keys, then let go of Alt. With nothing lit, nothing runs.'}
       </p>
     </div>
   )

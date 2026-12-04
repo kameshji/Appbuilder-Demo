@@ -1101,7 +1101,7 @@ try {
   await page.setViewport({ width: 1360, height: 860 }).catch(() => {})
 
   /* ================================================================ Q1. the assistant button, its side chat and the quick picker */
-  await check('Q1', 'the assistant button: a click opens the assistant as a side chat on the page you are on and Esc closes it; a tap of Alt does nothing; holding Alt opens the quick picker, the arrow keys light an option, letting Alt go runs it, and Esc leaves without running anything', async () => {
+  await check('Q1', 'the assistant button: a click opens the assistant as a side chat on the page you are on and Esc closes it; a tap of Alt does nothing; holding Alt opens the quick picker, the arrow keys light an option, letting Alt go runs it, and Backspace clears the choice so that letting go runs nothing', async () => {
     await goTo('#home', T('assistant-fab'))
     const lit = () => page.evaluate(() => (document.querySelector('[data-testid^="quick-picker-item-"][data-active="true"]')?.getAttribute('data-testid') ?? '').replace('quick-picker-item-', ''))
     const hash = () => page.evaluate(() => location.hash)
@@ -1125,18 +1125,20 @@ try {
     await page.keyboard.up('Alt')
     const ran = await until(async () => /tasks/.test(await hash()), 10_000)
     const ringGone = await waitGone(T('quick-picker'), 5_000)
-    // a hold, one step, Esc: nothing runs
+    // a hold, one step, Backspace: nothing is lit, and letting go runs nothing (Esc is not used: Windows takes Alt+Esc)
     await goTo('#home', T('assistant-fab'))
     await page.keyboard.down('Alt')
     const ring2 = await waitSel(T('quick-picker'), 5_000)
     await page.keyboard.press('ArrowRight'); await sleep(120)
-    await page.keyboard.press('Escape')
+    await page.keyboard.press('Backspace'); await sleep(120)
+    const cleared = await lit()
+    await page.keyboard.up('Alt')
     const left = await waitGone(T('quick-picker'), 5_000)
-    await page.keyboard.up('Alt'); await sleep(500)
+    await sleep(500)
     const after = { hash: await hash(), chat: await sees(T('assistant-side-chat')) }
     return {
-      ok: chat && chatOn === '#home' && closed && !tap && ring && options.length >= 2 && none === '' && first === options[0] && second === options[1] && second === 'new-task' && !!ran && ringGone && ring2 && left && after.hash === '#home' && !after.chat,
-      note: `side chat opened ${chat} on ${chatOn}, closed by Esc ${closed}; a tap opened the ring: ${tap}; a hold: ${ring}, options ${options.join(', ')}; lit at first "${none}", after one step "${first}", after two "${second}"; Alt let go: the page ${ran ? 'went to Tasks' : 'did NOT change'}, the ring gone ${ringGone}; hold, a step, Esc: the ring gone ${left}, then the page ${after.hash}, side chat ${after.chat}`,
+      ok: chat && chatOn === '#home' && closed && !tap && ring && options.length >= 2 && none === '' && first === options[0] && second === options[1] && second === 'new-task' && !!ran && ringGone && ring2 && cleared === '' && left && after.hash === '#home' && !after.chat,
+      note: `side chat opened ${chat} on ${chatOn}, closed by Esc ${closed}; a tap opened the ring: ${tap}; a hold: ${ring}, options ${options.join(', ')}; lit at first "${none}", after one step "${first}", after two "${second}"; Alt let go: the page ${ran ? 'went to Tasks' : 'did NOT change'}, the ring gone ${ringGone}; hold, a step, Backspace: lit "${cleared}", let go: the ring gone ${left}, the page ${after.hash}, side chat ${after.chat}`,
     }
   })
   await page.keyboard.up('Alt').catch(() => {})
