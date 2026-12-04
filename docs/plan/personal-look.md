@@ -120,15 +120,17 @@ The same shell is the suite's, so the suite gets the same look.
 - `npx tsc -p tsconfig.app.json --noEmit`: clean.
 - `npx vitest run src/portal src/charts`: 14 files, 224 tests passed.
 - `npm run notices` and `npm run licences`: OK.
+- Afterwards, on the built program with a database: the screen check `scripts/exit-check/personal-c8.mjs` with
+  `LOOK=1`, 27 of 27, which also takes the pictures (`look-*.png`, light and dark) of Home, Tasks, Notes, Tables,
+  Apps, Automations, Templates, Assistant, Community, Phone and Settings.
+- The webinar slides and the one-page handout (`docs/launch/webinar`) use the same colours and fresh pictures.
 
 ## Not checked or not done
 
 - The Assistant and Community pages and the sign-in form itself were not seen: they need the server with a database,
-  and the dev server here has none set up. Their own files use the ordinary tokens, so they take the palette, but
-  nobody looked at them.
+  and the dev server here has none set up. Their own files use the ordinary tokens, so they take the palette, and
+  the screen check afterwards took pictures of them (see above); the sign-in form was not looked at.
 - Settings still shows its section labels in capitals ("ACCOUNT", "SECURITY"); that is in `Settings.tsx`, outside
   this pass.
-- `docs/launch/webinar/handout.html` still names Anek Latin and points at its deleted file; it falls back to Plex.
 - Contrast was judged by eye; the palette is the one used before the first design. No full accessibility review.
-- The full suite, the build and the screen checks (`scripts/exit-check/`) were not run in this pass.
 - The Studio and the flow designer keep their own bars; they take the palette but were not laid out again.

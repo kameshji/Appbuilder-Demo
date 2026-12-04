@@ -7,40 +7,39 @@
 <style>
   @font-face { font-family: "IBM Plex Sans"; font-weight: 100 700; src: url(../../../src/fonts/ibm-plex-sans-latin-wght-normal.woff2) format("woff2-variations"); }
   @page { size: A4; margin: 0; }
-  :root { --frame: #1a0b40; --violet: #6526ec; --mark: #f2a60c; --ink: #1d1830; --muted: #6b6680; --line: #e7e3f3; --tint: #f5f3fb; }
+  /* the colours of the program: cool greys, one indigo */
+  :root { --primary: #5051cf; --ink: #141822; --muted: #636975; --line: #e1e3e7; --tint: #f2f3f7; }
   * { box-sizing: border-box; }
   html, body { margin: 0; }
-  body { width: 210mm; height: 297mm; background: var(--frame); font: 10.5pt/1.45 "IBM Plex Sans", "Segoe UI", sans-serif; color: var(--ink); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { width: 210mm; height: 297mm; background: #fff; font: 10.5pt/1.45 "IBM Plex Sans", "Segoe UI", sans-serif; color: var(--ink); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   h1, h2 { margin: 0; letter-spacing: -0.01em; }
-  header { height: 36mm; padding: 9mm 14mm 0; color: #f3effd; display: flex; gap: 5mm; align-items: flex-start; }
+  header { height: 33mm; margin: 0 14mm 3mm; padding: 9mm 0 0; border-bottom: 0.3mm solid var(--line); display: flex; gap: 5mm; align-items: flex-start; }
   header img { width: 15mm; height: 15mm; border-radius: 3.4mm; }
   header h1 { font-size: 23pt; font-weight: 650; line-height: 1.1; }
-  header p { margin: 1.5mm 0 0; color: #b3a8d6; font-size: 11pt; }
-  .device { margin-left: auto; display: flex; align-items: center; gap: 2mm; color: #b3a8d6; font-size: 9pt; padding-top: 2mm; white-space: nowrap; }
-  .device i { width: 2.4mm; height: 2.4mm; border-radius: 50%; background: var(--mark); }
-  /* the sheet, set into the frame like the program's own pages */
-  main { height: 261mm; margin-left: 8mm; background: #fff; border-top-left-radius: 7mm; padding: 9mm 14mm 0 13mm; }
+  header p { margin: 1.5mm 0 0; color: var(--muted); font-size: 11pt; }
+  .device { margin-left: auto; color: var(--muted); font-size: 9pt; padding-top: 2mm; white-space: nowrap; }
+  main { height: 261mm; padding: 6mm 14mm 0; }
   h2 { font-size: 13.5pt; font-weight: 650; margin-bottom: 2.5mm; }
   section { margin-bottom: 5.5mm; }
   ol.steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 4mm; counter-reset: s; }
   ol.steps li { counter-increment: s; }
-  ol.steps li::before { content: counter(s); display: grid; place-items: center; width: 6.5mm; height: 6.5mm; border-radius: 50%; background: var(--mark); color: var(--frame); font-weight: 700; font-size: 9.5pt; margin-bottom: 1.8mm; }
+  ol.steps li::before { content: counter(s); display: grid; place-items: center; width: 6.5mm; height: 6.5mm; border-radius: 50%; background: var(--primary); color: #fff; font-weight: 600; font-size: 9.5pt; margin-bottom: 1.8mm; }
   ol.steps b { display: block; line-height: 1.25; }
   ol.steps span, .three p, .nots p { color: var(--muted); font-size: 9.5pt; }
   ol.steps span { display: block; margin-top: 0.8mm; }
   .three { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4mm; }
-  .three div { background: var(--tint); border-radius: 2.5mm; padding: 4mm; }
+  .three div { border: 0.3mm solid var(--line); border-radius: 2mm; padding: 4mm; }
   .three b { font-size: 11.5pt; }
   .three p, .nots p { margin: 1mm 0 0; }
   table { width: 100%; border-collapse: collapse; font-size: 9.5pt; }
   th, td { text-align: left; padding: 1.4mm 2.5mm; border-bottom: 0.3mm solid var(--line); vertical-align: top; }
-  thead th { background: var(--frame); color: #fff; font-weight: 600; }
+  thead th { background: var(--tint); font-weight: 600; }
   thead th:first-child { border-top-left-radius: 2mm; } thead th:last-child { border-top-right-radius: 2mm; }
   tbody th { font-weight: 600; width: 43%; }
   .nots { display: grid; grid-template-columns: repeat(5, 1fr); gap: 3.5mm; }
   .nots b { display: block; line-height: 1.25; }
   .start { display: flex; gap: 8mm; align-items: baseline; border-top: 0.3mm solid var(--line); padding-top: 4mm; }
-  .start b { color: var(--violet); }
+  .start b { color: var(--primary); }
   footer { color: var(--muted); font-size: 8pt; margin-top: 3.5mm; }
 </style>
 </head>
@@ -51,7 +50,7 @@
     <h1>PA Studio</h1>
     <p>The app builder you own: on your own computer, with your phone along, paid once.</p>
   </div>
-  <div class="device"><i></i>Your data is stored on your device.</div>
+  <div class="device">Your data is stored on your device.</div>
 </header>
 <main>
   <section>

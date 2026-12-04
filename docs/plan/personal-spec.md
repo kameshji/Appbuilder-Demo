@@ -368,7 +368,7 @@ The owner asked on 21 Nov 2026 for the assistant to have skills, tools and retri
 
 Exit checks 1 to 5 pass against a scripted model. Check 6 (Ollama on the device with the network off) was NOT run: no real model answered anything in any test, and no real key was used (21 Nov 2026, Windows 11, Electron 45.4.1). Results and what was not verified: [docs/dev/personal.md](../dev/personal.md).
 
-Built: `server/core/assistant/` (settings, model client, run loop, tools, skills, knowledge index, routes, five tables), `src/portal/personal/AssistantPage.tsx`, `scripts/exit-check/personal-p6.mjs`. Not built from section 7: streaming, stopping a run, automations, reading a browser tab, web search (section 9), a tool that deletes.
+Built: `server/core/assistant/` (settings, model client, run loop, tools, skills, knowledge index, routes, five tables), `src/portal/personal/AssistantPage.tsx`, `scripts/exit-check/personal-p6.mjs`. Not built from section 7: streaming, stopping a run, automations, reading a browser tab, web search (section 9). Added on 4 Dec 2026 (see [personal-assistant-tools.md](personal-assistant-tools.md)): tools for notes, tasks, rows and community messages, among them one that deletes a row and one that sends a message; both ask every time and need a typed word.
 
 ## 21. Package P7, first part (P7a): what was built and how it was checked
 
