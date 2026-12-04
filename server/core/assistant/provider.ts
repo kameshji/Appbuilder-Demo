@@ -4,6 +4,8 @@
  * framework. The key, when there is one, goes only to the configured address; redirects are not followed, so it can
  * never be carried to another host. Nothing here logs a request or an answer.
  */
+import { toTextMode, toolsUnsupported } from './toolcall.ts'
+
 export interface ToolCall { id: string; name: string; args: string }
 export interface ChatMessage {
   role: 'system' | 'user' | 'assistant' | 'tool'
@@ -19,7 +21,19 @@ export interface Provider {
   listModels(): Promise<string[]>
 }
 
-export class ProviderError extends Error {}
+/** status: the provider's HTTP status (0 = no answer); timeout: the call ran out of time (it is not repeated) */
+export class ProviderError extends Error {
+  readonly status: number
+  readonly timeout: boolean
+  constructor(message: string, status = 0, timeout = false) {
+    super(message)
+    this.status = status
+    this.timeout = timeout
+  }
+}
+
+/** models (by address and name) that refused native tools: they get text mode at once (toolcall.ts); at most 200 kept */
+const noNativeTools = new Set<string>()
 
 export const CHAT_TIMEOUT_MS = 180_000
 /** an answer larger than this is not read (a model answer is a few KB) */
@@ -44,7 +58,7 @@ export function createProvider(o: { baseUrl: string; key: string; fetchImpl?: ty
       })
     } catch (e) {
       const name = e instanceof Error ? e.name : ''
-      throw new ProviderError(name === 'TimeoutError' ? 'The model did not answer in time.' : `The model provider at ${new URL(base).host} cannot be reached. Is it running?`)
+      throw new ProviderError(name === 'TimeoutError' ? 'The model did not answer in time.' : `The model provider at ${new URL(base).host} cannot be reached. Is it running?`, 0, name === 'TimeoutError')
     }
     const text = await res.text()
     if (text.length > MAX_ANSWER_BYTES) throw new ProviderError('The provider sent an answer that is too large.')
@@ -58,7 +72,7 @@ export function createProvider(o: { baseUrl: string; key: string; fetchImpl?: ty
       const err = (data as { error?: { message?: unknown } | string } | null)?.error
       const said = typeof err === 'string' ? err : typeof err?.message === 'string' ? err.message : ''
       // what the provider says is shown to the person, shortened; it never contains our key
-      throw new ProviderError(`The model provider answered ${res.status}${said ? `: ${said.slice(0, 300)}` : ''}.`)
+      throw new ProviderError(`The model provider answered ${res.status}${said ? `: ${said.slice(0, 300)}` : ''}.`, res.status)
     }
     if (!data || typeof data !== 'object') throw new ProviderError('The provider did not send a JSON answer. Check its address (it usually ends in /v1).')
     return data as Record<string, unknown>
@@ -66,10 +80,25 @@ export function createProvider(o: { baseUrl: string; key: string; fetchImpl?: ty
 
   return {
     async chat({ model, messages, tools, maxTokens }) {
-      const data = await call('/chat/completions', {
-        ...o.chatExtra, model, messages, max_tokens: maxTokens, stream: false,
-        ...(tools.length ? { tools: tools.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.parameters } })) } : {}),
+      const send = (msgs: ChatMessage[], native: boolean) => call('/chat/completions', {
+        ...o.chatExtra, model, messages: msgs, max_tokens: maxTokens, stream: false,
+        ...(native && tools.length ? { tools: tools.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.parameters } })) } : {}),
       })
+      // native tool calls where the model takes them; otherwise text mode (tools as text, answers as JSON). Only a
+      // refusal is answered with the second form: the first call did nothing, so nothing can happen twice
+      const which = `${base} ${model}`
+      let data: Record<string, unknown>
+      if (tools.length && noNativeTools.has(which)) data = await send(toTextMode(messages, tools), false)
+      else {
+        try {
+          data = await send(messages, true)
+        } catch (e) {
+          if (!(e instanceof ProviderError) || !tools.length || !toolsUnsupported(e.status, e.message)) throw e
+          if (noNativeTools.size >= 200) noNativeTools.clear()
+          noNativeTools.add(which)
+          data = await send(toTextMode(messages, tools), false)
+        }
+      }
       const msg = (data.choices as { message?: { content?: unknown; tool_calls?: unknown } }[] | undefined)?.[0]?.message
       if (!msg) throw new ProviderError('The provider sent an answer without a message.')
       const text = typeof msg.content === 'string' ? msg.content : ''

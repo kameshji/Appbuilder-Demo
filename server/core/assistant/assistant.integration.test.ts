@@ -559,9 +559,11 @@ describe.skipIf(!PG_URL)('the assistant in Appbuilder Personal (PostgreSQL, a sc
   })
 
   it('a provider that fails or is gone ends the request with a plain message; two messages at once on one chat: one is refused', async () => {
-    fake.script.push({ status: 429, raw: { error: { message: 'rate limit reached' } } })
+    // the small model fails: the large one is tried (a new call); when it fails too, the request ends with its message
+    fake.script.push({ status: 429, raw: { error: { message: 'rate limit reached' } } }, { status: 503, raw: { error: { message: 'overloaded' } } })
     const r = await say(await newChat(), 'hello')
-    expect(of(r, 'notice').map((e) => e.text)).toEqual([expect.stringMatching(/answered 429: rate limit reached/)])
+    expect(of(r, 'notice').map((e) => e.text)).toEqual([expect.stringMatching(/small model failed \(The model provider answered 429: rate limit reached\)\. Continuing with the large model/), expect.stringMatching(/answered 503: overloaded/)])
+    expect(chatRequests().slice(-2).map((x) => x.body.model)).toEqual(['small-1', 'large-1'])
     const chat = await newChat()
     // the model is slow here: otherwise the first message could be answered before the second one arrives
     fake.script.push({ text: 'first', delayMs: 1500 }, { text: 'second', delayMs: 1500 })

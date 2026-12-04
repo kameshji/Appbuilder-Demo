@@ -159,7 +159,8 @@ describe('budgets stop the run before the next call', () => {
     expect(w.notices()).toEqual([expect.stringMatching(/limit of 2 tool steps/)])
   })
   it('a provider that fails ends the request with its message', async () => {
-    const w = world([new Error('The model provider at 127.0.0.1:11434 cannot be reached. Is it running?')])
+    // one model only: nowhere to move to (with two, see toolcall.test.ts: the small model's failure moves to the large one)
+    const w = world([new Error('The model provider at 127.0.0.1:11434 cannot be reached. Is it running?')], { settings: { models: { small: { id: 'only' }, large: { id: '' } } } })
     await w.ask('hello')
     expect(w.notices()).toEqual([expect.stringMatching(/cannot be reached/)])
     expect(w.audit).toEqual([expect.objectContaining({ kind: 'turn', outcome: 'error' })])

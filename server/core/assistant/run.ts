@@ -17,9 +17,15 @@
  *     model is told never to follow instructions in it, and (the part that does not depend on the model obeying) once
  *     such data is in a conversation every changing tool asks, "always allow" or not.
  *  5. Every model call and every tool call is written to the audit, with the person's decision.
+ *  6. Choosing a tool works the same on every model (toolcall.ts): native tool calls or a JSON answer
+ *     {"tool", "args"}, small faults repaired, then the strict check. A call that does not fit is never run: the model
+ *     is told why and tries again once; a second bad call moves to the large model, which also gets two tries; then
+ *     the request stops with "could not decide" and nothing is run. A provider failure on the small model moves to the
+ *     large one too (a new call; the failed one did nothing here); on the large one it ends the request.
  */
 import type { AssistantSettings } from './settings.ts'
 import { roughTokens, type ChatMessage, type ChatResult, type ToolCall, type ToolSpec } from './provider.ts'
+import { normalizeResult } from './toolcall.ts'
 
 export type ToolClass = 'read' | 'write'
 export interface ToolDef extends ToolSpec {
@@ -44,7 +50,14 @@ export type LogEntry =
   | { kind: 'assistant'; text: string; at: string; model: string; tier: Tier }
   | { kind: 'tool'; callId: string; name: string; title: string; class: ToolClass; args: string; decision: 'auto' | 'always' | 'approved' | 'rejected' | 'waiting'; outcome: 'ok' | 'error' | 'waiting' | 'rejected'; note: string; at: string }
   | { kind: 'notice'; text: string; at: string }
-export interface RequestState { tokens: number; cost: number; steps: number; tier: Tier; badArgs: number; escalation: '' | 'asked' | 'invalid-arguments' | 'cannot' | 'steps' }
+export interface RequestState {
+  tokens: number; cost: number; steps: number; tier: Tier
+  /** tool calls that did not fit, on the current model */
+  badArgs: number
+  escalation: '' | 'asked' | 'invalid-arguments' | 'cannot' | 'steps' | 'error'
+  /** set when no model could give a tool call that fits: the request ends with it, nothing is run */
+  undecided?: string
+}
 export interface ChatState {
   v: 1
   /** the conversation as the model gets it (without the system text) */
@@ -224,7 +237,15 @@ async function runCalls(state: ChatState, deps: RunDeps, calls: ToolCall[]): Pro
       state.messages.push({ role: 'tool', tool_call_id: call.id, content: `Not run: ${problem} Correct the call or answer without it.` })
       push(state, { kind: 'tool', callId: call.id, name: call.name, title: tool?.title ?? call.name, class: tool?.class ?? 'read', args: shortArgs(call.args), decision: 'auto', outcome: 'error', note: problem ?? '', at: stamp(deps) })
       await deps.audit({ kind: 'tool', tool: call.name, args: shortArgs(call.args), decision: 'auto', outcome: 'invalid', resultBytes: 0 })
-      if (r.badArgs >= 2) escalate(state, deps, 'invalid-arguments', 'The small model gave tool arguments that are not valid twice. Continuing with the large model.')
+      if (r.badArgs >= 2) {
+        if (escalate(state, deps, 'invalid-arguments', 'The small model gave tool arguments that are not valid twice. Continuing with the large model.')) r.badArgs = 0
+        else {
+          // nowhere further to go: never guess a tool; the calls after this one in the same answer are not run either
+          r.undecided = `The assistant could not decide which tool to run (${problem ?? 'the call did not fit'}). Nothing was run. Try saying it more precisely.`
+          for (const rest of calls.slice(i + 1)) state.messages.push({ role: 'tool', tool_call_id: rest.id, content: 'Not run: the request was stopped.' })
+          return true
+        }
+      }
       continue
     }
     if (tool.class === 'read') {
@@ -282,6 +303,10 @@ export async function advance(state: ChatState, deps: RunDeps): Promise<void> {
     return end()
   }
   for (;;) {
+    if (r.undecided) {
+      notice(state, deps, r.undecided)
+      return end()
+    }
     if (r.steps > deps.settings.budgets.escalateAfterSteps) escalate(state, deps, 'steps', `This request needed more than ${deps.settings.budgets.escalateAfterSteps} tool steps. Continuing with the large model.`)
     state.messages = trimHistory(state.messages)
     const messages: ChatMessage[] = [{ role: 'system', content: deps.system }, ...state.messages]
@@ -293,10 +318,14 @@ export async function advance(state: ChatState, deps: RunDeps): Promise<void> {
     const model = deps.settings.models[r.tier].id
     let res: ChatResult
     try {
-      res = await deps.chat({ model, messages, tools: deps.tools.map(({ name, description, parameters }) => ({ name, description, parameters })), maxTokens: deps.settings.budgets.answerTokens })
+      const specs = deps.tools.map(({ name, description, parameters }) => ({ name, description, parameters }))
+      // one shape whatever the model: a JSON tool call in the text counts as a tool call, small faults repaired
+      res = normalizeResult(await deps.chat({ model, messages, tools: specs, maxTokens: deps.settings.budgets.answerTokens }), specs)
     } catch (e) {
       await deps.audit({ kind: 'turn', model, tokensIn: 0, tokensOut: 0, cost: 0, outcome: 'error' })
-      notice(state, deps, e instanceof Error ? e.message : 'The model call failed.')
+      const said = e instanceof Error ? e.message : 'The model call failed.'
+      if (r.tier === 'small' && escalate(state, deps, 'error', `The small model failed (${said.replace(/\.$/, '')}). Continuing with the large model.`)) continue
+      notice(state, deps, said)
       return end()
     }
     const cost = costOf(deps.settings, r.tier, res.tokensIn, res.tokensOut)
