@@ -202,17 +202,18 @@ export function Shell({ route, mode, canSwitch, onModeChange, activeTab, hidden,
   const searchable = !appTab && !hidden && ['apps', 'tables', 'roles', 'solutions', 'connections', 'home', 'datafiles', 'u', 'admin'].includes(route.page)
 
   useEffect(() => { setQ('') }, [route.page, setQ])
-  // phone width (below md): the menu is a drawer behind a button, the header keeps the essentials (P1-C: approvers
-  // answer from their phones); from md up nothing changes
+  // phone width (below md): the header keeps the essentials (P1-C: approvers answer from their phones). Below 900 px
+  // (phones, a tablet held upright, a narrow window) the menu is a drawer behind a button, so no page is wider than the
+  // screen; from 900 px up it sits beside the page
   const [navOpen, setNavOpen] = useState(false)
   useEffect(() => { setNavOpen(false) }, [route])
 
   return (
-    <div data-testid="portal-root" data-mode={mode} data-product={personal ? 'personal' : undefined} data-edition={personal ? product.edition : undefined} hidden={hidden} className={cn('flex h-full flex-col overflow-hidden bg-background text-foreground md:min-w-[900px]', hidden && 'hidden')}>
+    <div data-testid="portal-root" data-mode={mode} data-product={personal ? 'personal' : undefined} data-edition={personal ? product.edition : undefined} hidden={hidden} className={cn('flex h-full flex-col overflow-hidden bg-background text-foreground', hidden && 'hidden')}>
       {/* the header and the menu share one quiet surface, a shade off the page; hairlines part them (index.css) */}
       <header className="flex h-12 shrink-0 items-center gap-2 border-b border-border bg-background px-2 md:gap-3 md:px-4">
         {!appTab && (
-          <Button variant="ghost" size="icon-sm" className="md:hidden" aria-label="Menu" aria-expanded={navOpen} onClick={() => setNavOpen((v) => !v)} data-testid="nav-toggle">
+          <Button variant="ghost" size="icon-sm" className="min-[900px]:hidden" aria-label="Menu" aria-expanded={navOpen} onClick={() => setNavOpen((v) => !v)} data-testid="nav-toggle">
             <Menu />
           </Button>
         )}
@@ -225,7 +226,7 @@ export function Shell({ route, mode, canSwitch, onModeChange, activeTab, hidden,
             {EDITION_LABEL[product.edition]}
           </button>
         )}
-        {canSwitch && !personal && <div className="hidden md:block"><ModeSwitch mode={mode} onChange={onModeChange} /></div>}
+        {canSwitch && !personal && <div className="hidden min-[900px]:block"><ModeSwitch mode={mode} onChange={onModeChange} /></div>}
         <div className="relative mx-auto hidden w-full max-w-lg md:block">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <input
@@ -277,10 +278,10 @@ export function Shell({ route, mode, canSwitch, onModeChange, activeTab, hidden,
       {user && <TabStrip activeId={activeTab} />}
       <div className="flex min-h-0 flex-1">
         {!appTab && (
-          <nav aria-label="Main" data-testid={personal ? 'personal-nav' : user ? 'user-nav' : 'dev-nav'} className={cn('w-56 shrink-0 flex-col overflow-hidden border-r border-border bg-background md:flex', navOpen ? 'fixed top-12 bottom-0 left-0 z-40 flex shadow-lg md:static md:shadow-none' : 'hidden')}>
+          <nav aria-label="Main" data-testid={personal ? 'personal-nav' : user ? 'user-nav' : 'dev-nav'} className={cn('w-56 shrink-0 flex-col overflow-hidden border-r border-border bg-background min-[900px]:flex', navOpen ? 'fixed top-12 bottom-0 left-0 z-40 flex shadow-lg min-[900px]:static min-[900px]:shadow-none' : 'hidden')}>
             {/* the entries scroll; the line about where the data is and Settings stay in sight under them */}
             <div className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto p-3 pt-4">
-            {canSwitch && !personal && <div className="mb-2 md:hidden"><ModeSwitch mode={mode} onChange={onModeChange} /></div>}
+            {canSwitch && !personal && <div className="mb-2 min-[900px]:hidden"><ModeSwitch mode={mode} onChange={onModeChange} /></div>}
             {personal ? (
               <PersonalNav edition={product.edition} active={active} />
             ) : user ? (
