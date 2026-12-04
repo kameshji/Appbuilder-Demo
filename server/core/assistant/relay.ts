@@ -18,10 +18,13 @@
  *  not through the relay: search by meaning (the relay has no embeddings; the knowledge search falls back to words),
  *  and the notices (they need no model).
  *
+ * HOW TOOLS ARE SENT: normal calls use text mode (the tools as one short line each, the answer a JSON {"tool", "args"});
+ * priority calls use Claude's native tool calls. Both go through the same checks and fallback order (run.ts rule 6).
+ *
  * Every call is kept short both ways (LIMITS): a small max_tokens, a short system text, each message and tool result
  * cut, old requests dropped from the history, tool descriptions shortened.
  */
-import { createProvider, ProviderError, type ChatMessage, type ChatResult, type Provider, type ToolSpec } from './provider.ts'
+import { createProvider, ProviderError, type ChatMessage, type ChatResult, type Provider, type ToolMode, type ToolSpec } from './provider.ts'
 import { CANNOT, trimHistory, type Tier } from './run.ts'
 
 export const RELAY_URL = 'https://kameshji.com/relay/v1'
@@ -47,6 +50,8 @@ export interface RelayLimits {
   toolChars: number
   /** X-Relay-Max-Wait: seconds the relay may wait for a free provider slot */
   waitSeconds: number
+  /** 'text': tools as short text and a JSON answer (toolcall.ts), about a third of the tokens; 'native': the API's tools */
+  toolMode: ToolMode
   /**
    * extra fields for the chat body. normal: OpenRouter reasoning off, so a free reasoning model (Nemotron) spends the
    * small max_tokens on the answer, not on hidden thinking (seen live: 400 tokens out, empty answer)
@@ -54,8 +59,8 @@ export interface RelayLimits {
   extra: Record<string, unknown>
 }
 export const LIMITS: Record<RelayTier, RelayLimits> = {
-  normal: { maxTokens: 400, systemChars: 1500, messageChars: 1500, historyChars: 6000, toolChars: 120, waitSeconds: 10, extra: { reasoning: { effort: 'none', exclude: true } } },
-  priority: { maxTokens: 600, systemChars: 2500, messageChars: 3000, historyChars: 12_000, toolChars: 200, waitSeconds: 20, extra: {} },
+  normal: { maxTokens: 400, systemChars: 1500, messageChars: 1500, historyChars: 6000, toolChars: 120, waitSeconds: 10, toolMode: 'text', extra: { reasoning: { effort: 'none', exclude: true } } },
+  priority: { maxTokens: 600, systemChars: 2500, messageChars: 3000, historyChars: 12_000, toolChars: 200, waitSeconds: 20, toolMode: 'native', extra: {} },
 }
 export const RELAY_TIMEOUT_MS = 60_000
 
@@ -113,7 +118,7 @@ export function shapeRequest(tier: RelayTier, req: { messages: ChatMessage[]; to
 export function createRelayProvider(o: { baseUrl?: string; keys: { normal: string; priority: string }; fetchImpl?: typeof fetch; timeoutMs?: number }): Provider {
   const baseUrl = o.baseUrl || RELAY_URL
   const make = (tier: RelayTier, key: string): Provider | null => key
-    ? createProvider({ baseUrl, key, fetchImpl: o.fetchImpl, timeoutMs: o.timeoutMs ?? RELAY_TIMEOUT_MS, headers: { 'X-Relay-Max-Wait': String(LIMITS[tier].waitSeconds) }, chatExtra: LIMITS[tier].extra })
+    ? createProvider({ baseUrl, key, fetchImpl: o.fetchImpl, timeoutMs: o.timeoutMs ?? RELAY_TIMEOUT_MS, headers: { 'X-Relay-Max-Wait': String(LIMITS[tier].waitSeconds) }, chatExtra: LIMITS[tier].extra, toolMode: LIMITS[tier].toolMode })
     : null
   const normal = make('normal', o.keys.normal)
   const priority = make('priority', o.keys.priority) ?? (o.keys.normal ? make('normal', o.keys.normal) : null)

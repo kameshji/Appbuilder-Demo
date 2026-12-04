@@ -1,10 +1,10 @@
 // One short live call per tier through PA Studio's AI service (llm-relay), with the same request shaping the app uses.
-//   node scripts/personal/relay-check.mjs [secrets-file]
+//   node scripts/personal/relay-check.mjs [secrets-file] [priority|normal]   (a tier: only that tier's calls)
 // Secrets: env PA_RELAY_KEY (normal, relay client priority 3) and PA_RELAY_PRIORITY_KEY (priority, relay client
 // priority 1), or KEY=value lines in the file given. Never printed.
 import fs from 'node:fs'
 import { RELAY_SYSTEM, createRelayProvider } from '../../server/core/assistant/relay.ts'
-import { normalizeResult, toTextMode } from '../../server/core/assistant/toolcall.ts'
+import { normalizeResult } from '../../server/core/assistant/toolcall.ts'
 import { argsProblem } from '../../server/core/assistant/run.ts'
 
 const env = { ...process.env }
@@ -20,8 +20,9 @@ if (!keys.normal || !keys.priority) {
   process.exit(2)
 }
 const p = createRelayProvider({ baseUrl: env.PA_RELAY_URL, keys })
+const tiers = process.argv[3] ? [process.argv[3]] : ['priority', 'normal']
 let failed = 0
-for (const model of ['priority', 'normal']) {
+for (const model of tiers) {
   const t = Date.now()
   try {
     const r = await p.chat({ model, messages: [{ role: 'system', content: RELAY_SYSTEM }, { role: 'user', content: 'Say hello in five words.' }], tools: [], maxTokens: 800 })
@@ -38,12 +39,13 @@ const tools = [
   { name: 'create_task', description: 'Create a task with a subject and an optional due date (YYYY-MM-DD).', parameters: obj({ subject: { type: 'string', maxLength: 200 }, due: { type: 'string', maxLength: 10 } }, ['subject']) },
   { name: 'read_table', description: 'Read rows of a table.', parameters: obj({ table: { type: 'string', maxLength: 100 }, top: { type: 'integer', minimum: 1, maximum: 50 } }, ['table']) },
 ]
-// 'normal text': the free tier in text mode (no native tools), the path a model without tool calling takes
-for (const [label, model, textMode] of [['priority', 'priority', false], ['normal', 'normal', false], ['normal text', 'normal', true]]) {
+// as the app sends them: priority with native tools, normal in text mode (relay.ts LIMITS toolMode)
+for (const model of tiers) {
+  const label = model
   const t = Date.now()
   try {
     const msgs = [{ role: 'system', content: RELAY_SYSTEM }, { role: 'user', content: 'Add a task: call the plumber, due 2026-12-10.' }]
-    const raw = await p.chat({ model, messages: textMode ? toTextMode(msgs, tools) : msgs, tools: textMode ? [] : tools, maxTokens: 800 })
+    const raw = await p.chat({ model, messages: msgs, tools, maxTokens: 800 })
     const r = normalizeResult(raw, tools)
     const c = r.toolCalls[0]
     const tool = c && tools.find((x) => x.name === c.name)

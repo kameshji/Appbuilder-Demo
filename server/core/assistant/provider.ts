@@ -35,6 +35,13 @@ export class ProviderError extends Error {
 /** models (by address and name) that refused native tools: they get text mode at once (toolcall.ts); at most 200 kept */
 const noNativeTools = new Set<string>()
 
+/**
+ * how tools go to the model: 'native' = the API's tools field, text mode only after a refusal; 'text' = always text mode
+ * (tools as short signatures, the answer a JSON {"tool", "args"}): about a third of the input tokens, so the free tier
+ * of PA Studio AI uses it (owner, 4 Dec 2026)
+ */
+export type ToolMode = 'native' | 'text'
+
 export const CHAT_TIMEOUT_MS = 180_000
 /** an answer larger than this is not read (a model answer is a few KB) */
 const MAX_ANSWER_BYTES = 8 * 1024 * 1024
@@ -42,7 +49,7 @@ const MAX_ANSWER_BYTES = 8 * 1024 * 1024
 /** about how many tokens a text is, when the provider does not say (4 characters a token) */
 export const roughTokens = (text: string): number => Math.ceil(text.length / 4)
 
-export function createProvider(o: { baseUrl: string; key: string; fetchImpl?: typeof fetch; timeoutMs?: number; headers?: Record<string, string>; chatExtra?: Record<string, unknown> }): Provider {
+export function createProvider(o: { baseUrl: string; key: string; fetchImpl?: typeof fetch; timeoutMs?: number; headers?: Record<string, string>; chatExtra?: Record<string, unknown>; toolMode?: ToolMode }): Provider {
   const f = o.fetchImpl ?? fetch
   const base = o.baseUrl.replace(/\/+$/, '')
   async function call(path: string, body?: unknown): Promise<Record<string, unknown>> {
@@ -88,7 +95,7 @@ export function createProvider(o: { baseUrl: string; key: string; fetchImpl?: ty
       // refusal is answered with the second form: the first call did nothing, so nothing can happen twice
       const which = `${base} ${model}`
       let data: Record<string, unknown>
-      if (tools.length && noNativeTools.has(which)) data = await send(toTextMode(messages, tools), false)
+      if (tools.length && (o.toolMode === 'text' || noNativeTools.has(which))) data = await send(toTextMode(messages, tools), false)
       else {
         try {
           data = await send(messages, true)

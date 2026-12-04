@@ -4,7 +4,8 @@
  */
 import { describe, expect, it } from 'vitest'
 import { LIMITS, RELAY_ALIAS, RELAY_SYSTEM, RELAY_URL, createRelayProvider, cut, relayDefaultFor, shapeRequest } from './relay.ts'
-import { BASE_SYSTEM, advance, newChatState, startRequest, wrapResult, type RunDeps } from './run.ts'
+import { BASE_SYSTEM, advance, newChatState, startRequest, wrapResult, type RunDeps, type ToolDef } from './run.ts'
+import { TEXT_MODE_RULE } from './toolcall.ts'
 import { DEFAULTS, OLLAMA_URL, applyChange, effective, sealedKey } from './settings.ts'
 import type { ChatMessage, ToolSpec } from './provider.ts'
 
@@ -150,12 +151,82 @@ describe('length limits', () => {
 
   it('tool descriptions are shortened, the schema stays usable', async () => {
     const { sent, fetchImpl } = fakeRelay()
-    await createRelayProvider({ keys, fetchImpl }).chat({ model: 'normal', messages: [user('hi')], tools: [tool], maxTokens: 100 })
+    await createRelayProvider({ keys, fetchImpl }).chat({ model: 'priority', messages: [user('hi')], tools: [tool], maxTokens: 100 })
     const fn = sent[0]!.body.tools![0]!.function
-    expect(fn.description.length).toBeLessThanOrEqual(LIMITS.normal.toolChars)
+    expect(fn.description.length).toBeLessThanOrEqual(LIMITS.priority.toolChars)
     const q = (fn.parameters.properties as Record<string, { type: string; description: string }>).query!
     expect(q.type).toBe('string')
-    expect(q.description.length).toBeLessThanOrEqual(Math.ceil(LIMITS.normal.toolChars / 3))
+    expect(q.description.length).toBeLessThanOrEqual(Math.ceil(LIMITS.priority.toolChars / 3))
+  })
+})
+
+describe('how tools are sent: JSON text on the free tier, native on Claude Haiku', () => {
+  it('a normal call sends the tools as short text lines, no tools field; a priority call sends native tools', async () => {
+    const { sent, fetchImpl } = fakeRelay()
+    const p = createRelayProvider({ keys, fetchImpl })
+    const msgs = [{ role: 'system' as const, content: RELAY_SYSTEM }, user('find my notes on milk')]
+    await p.chat({ model: 'normal', messages: msgs, tools: [tool], maxTokens: 400 })
+    await p.chat({ model: 'priority', messages: msgs, tools: [tool], maxTokens: 400 })
+    const [normal, priority] = sent
+    expect(normal!.body.tools).toBeUndefined()
+    const sys = normal!.body.messages[0]!.content
+    expect(sys).toContain(TEXT_MODE_RULE)
+    expect(sys).toMatch(/^- find_notes\(query\?: string\) - Finds notes\./m)
+    // the description in the line is cut to the tier limit too
+    expect(sys.split('\n').find((l) => l.startsWith('- find_notes'))!.length).toBeLessThan(LIMITS.normal.toolChars + 40)
+    expect(priority!.body.tools).toHaveLength(1)
+    expect(priority!.body.messages[0]!.content).not.toContain(TEXT_MODE_RULE)
+  })
+
+  it('a normal call without tools is sent as it is', async () => {
+    const { sent, fetchImpl } = fakeRelay()
+    await createRelayProvider({ keys, fetchImpl }).chat({ model: 'normal', messages: [{ role: 'system', content: RELAY_SYSTEM }, user('hi')], tools: [], maxTokens: 100 })
+    expect(sent[0]!.body.messages[0]!.content).toBe(RELAY_SYSTEM)
+  })
+
+  /** the run loop on the relay: each call's answer from `answers`, in order; what was sent is kept */
+  function relayWorld(answers: Record<string, unknown>[]) {
+    const ran: string[] = []
+    const sent: Sent[] = []
+    const fetchImpl = (async (url: string, init: RequestInit) => {
+      const h = init.headers as Record<string, string>
+      sent.push({ url, auth: h.Authorization ?? '', wait: '', body: JSON.parse(String(init.body)) })
+      const message = answers.shift()
+      return new Response(JSON.stringify(message ? { choices: [{ message }] } : { error: 'no more answers' }), { status: message ? 200 : 500 })
+    }) as unknown as typeof fetch
+    const tools: ToolDef[] = [{
+      name: 'search_notes', title: 'Search notes', class: 'read', description: 'Search the notes by words.',
+      parameters: { type: 'object', properties: { query: { type: 'string', maxLength: 50 } }, required: ['query'], additionalProperties: false },
+      run: async (a) => { ran.push(JSON.stringify(a)); return ['milk, 2 l'] },
+    }]
+    const p = createRelayProvider({ keys, fetchImpl })
+    const deps: RunDeps = { settings: effective(withKey, { tools: [{ name: 'search_notes', write: false }], skills: [] }), system: RELAY_SYSTEM, tools, chat: (r) => p.chat(r), dayUsage: async () => ({ tokens: 0, cost: 0 }), audit: async () => {} }
+    const state = newChatState()
+    return { sent, ran, state, ask: async (text: string) => { startRequest(state, deps, text); await advance(state, deps) } }
+  }
+
+  it('the free model answers with JSON text: the tool runs, and the next call carries the call and its result as plain messages', async () => {
+    const w = relayWorld([{ content: '{"tool": "search_notes", "args": {"query": "milk"}}' }, { content: 'You have 2 l of milk.' }])
+    await w.ask('do I have milk?')
+    expect(w.ran).toEqual(['{"query":"milk"}'])
+    expect(w.sent.map((s) => s.auth)).toEqual([`Bearer ${keys.normal}`, `Bearer ${keys.normal}`])
+    const second = w.sent[1]!.body
+    expect(second.tools).toBeUndefined()
+    expect(second.messages.some((m) => m.role === 'tool' || m.tool_calls)).toBe(false)
+    expect(second.messages.some((m) => m.role === 'assistant' && m.content.includes('"tool":"search_notes"'))).toBe(true)
+    expect(second.messages.some((m) => m.role === 'user' && m.content.startsWith('Tool result') && m.content.includes('milk, 2 l'))).toBe(true)
+  })
+
+  it('the same checks and fallback order: a wrong tool twice on the free tier, then Claude Haiku with native tools', async () => {
+    const w = relayWorld([
+      { content: '{"tool": "delete_notes", "args": {}}' },
+      { content: '{"tool": "search_notes", "args": {"text": "milk"}}' },
+      { content: '', tool_calls: [{ id: 'h1', type: 'function', function: { name: 'search_notes', arguments: '{"query":"milk"}' } }] },
+      { content: 'You have milk.' },
+    ])
+    await w.ask('do I have milk?')
+    expect(w.ran).toEqual(['{"query":"milk"}'])
+    expect(w.sent.map((s) => [s.auth === `Bearer ${keys.priority}` ? 'priority' : 'normal', s.body.tools ? 'native' : 'text'])).toEqual([['normal', 'text'], ['normal', 'text'], ['priority', 'native'], ['priority', 'native']])
   })
 })
 
