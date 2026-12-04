@@ -10,6 +10,7 @@ import { rememberErrorReference } from '@/platform/errorMessages'
 import type { ChatCardView } from '@/platform/chat-protocol'
 import { SYS } from '@/platform/system-tables'
 import { NoteConflict, type NoteDraft } from './autosave'
+import type { VaultNote } from './vault'
 
 export type NoteError = PlatformError & { status?: number; field?: string; body?: Record<string, unknown> | null }
 
@@ -70,7 +71,33 @@ function conflictOf(e: NoteError): NoteConflict | null {
   return new NoteConflict({ subject: String(cur.Subject ?? ''), body: String(cur.Body ?? ''), version: typeof v === 'string' ? v : new Date(String(v)).toISOString(), by })
 }
 
+/** PA Studio's notes as a vault (server/core/notes/vault-routes.ts): folders, names and links */
+export interface VaultList { notes: (VaultNote & { modifiedOn: string | null })[]; folders: string[]; truncated: boolean }
+
 export const notesApi = {
+  vault: () => call<VaultList>('GET', '/notes/vault'),
+  addFolder: (path: string) => call<{ path: string }>('POST', '/notes/folders', { path }),
+  moveFolder: (from: string, to: string) => call<{ path: string; moved: number; relinked: number }>('POST', '/notes/folders/move', { from, to }),
+  deleteFolder: (path: string) => call<{ deleted: string }>('POST', '/notes/folders/delete', { path }),
+  /** rename or move a note; the links to it follow. `version` is the note's new version */
+  rename: (id: string, to: { title?: string; folder?: string }) => call<{ id: string; title: string; folder: string; version: string | null; relinked: number }>('POST', `/notes/${enc(id)}/rename`, to),
+  /** a markdown note in a folder */
+  async createIn(folder: string, title: string, body = ''): Promise<string> {
+    const r = await call<{ row: { id: string } }>('POST', `/data/${ACT}/rows`, { values: { Type: 'Note', Subject: title.slice(0, 250), ...(folder ? { Category: folder } : {}), ...(body ? { Body: body } : {}) } })
+    return r.row.id
+  },
+  /** saves only the body against a version (the title is the note's name, changed by rename); NoteConflict when saved in between */
+  async saveBody(id: string, body: string, version: string): Promise<string> {
+    try {
+      const r = await call<{ row: { modifiedOn?: string } }>('PATCH', `/data/${ACT}/rows/${enc(id)}`, { changes: { Body: body || null }, ifModifiedOn: version })
+      return r.row.modifiedOn ? new Date(r.row.modifiedOn).toISOString() : version
+    } catch (e) {
+      const c = conflictOf(e as NoteError)
+      if (c) throw c
+      throw e
+    }
+  },
+
   list: (view: NotesView, q = '', limit = 100) => call<{ items: NoteSummary[] }>('GET', `/notes?view=${view}&limit=${limit}${q.trim() ? `&q=${enc(q.trim())}` : ''}`).then((r) => r.items),
   get: (id: string) => call<NoteDetail>('GET', `/notes/${enc(id)}`),
   cards: (id: string) => call<{ cards: Record<string, ChatCardView> }>('POST', `/notes/${enc(id)}/cards`, {}).then((r) => r.cards),

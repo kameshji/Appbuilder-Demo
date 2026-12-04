@@ -30,6 +30,7 @@ import { SolutionDetail, Solutions } from './Solutions'
 import { ComingSoon } from './ComingSoon'
 import { MentionsPage, TasksPage } from './TasksPage'
 import { NotesPage } from '@/notes/NotesPage'
+import { NotesVaultPage } from '@/portal/personal/notes/NotesVaultPage'
 import { AccountsPage } from './accounts/AccountsPage'
 import { ApprovalsPage } from '@/approvals/ApprovalsPage'
 import { ReportsPage } from './Reports'
@@ -193,7 +194,7 @@ function Frame({ route }: { route: Route }) {
   else if (route.page === 'soon') page = <ComingSoon moduleKey={route.id} mode={routed} />
   else if (builtin === 'tasks') page = <TasksPage />
   else if (builtin === 'mentions') page = <MentionsPage />
-  else if (builtin === 'notes') page = <NotesPage />
+  else if (builtin === 'notes') page = personal ? <NotesVaultPage /> : <NotesPage />
   else if (builtin === 'whiteboards') page = <WhiteboardsPage />
   else if (builtin === 'clipboard') page = <ClipboardPage />
   else if (builtin === 'browser') page = <BrowserPage />

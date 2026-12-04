@@ -3,6 +3,22 @@
 **Notes** (left menu, User mode) keeps your notes: meeting notes, visit reports, checklists, anything you want to write
 down. A note is private until you share it. Notes belong to the environment you are in.
 
+## In PA Studio: folders, links and the graph
+
+In PA Studio, notes are written in markdown and kept in folders, much like Obsidian.
+
+- **The tree** (left) shows your folders and notes. Make a note or a folder with the buttons at its top, or from a
+  folder's menu (...). Rename in place, move with "Move to..." or by dragging onto a folder. Notes you wrote before
+  folders existed are at the top.
+- **Links**: write `[[Note name]]` to link to another note (`[[Note name|other words]]` shows other words). Typing `[[`
+  offers your notes. A link to a note that does not exist yet makes it when you open it. Under each note, **Linked
+  from** lists the notes that link to it. Renaming or moving a note changes the links to it.
+- **The graph** (right) shows notes as dots and links as lines. Click a dot to open the note; "This note" shows only
+  the notes near the open one.
+- **Read and Edit**: a note opens to read; **Edit** (or Ctrl+E) shows the markdown. Tick tasks (`- [ ]`) while reading.
+- On a phone, a tablet or a narrow window only the note shows: the buttons at the top left and right open the tree and
+  the graph.
+
 ## Write a note
 
 Press **New**. Give the note a title and write. The bar above the text has bold, italic, underline, three heading sizes,

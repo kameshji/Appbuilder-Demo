@@ -102,6 +102,38 @@ version: when the saved text is unchanged the next save moves to the new version
 
 A note the caller cannot read answers 404 "Note not found." on every route.
 
+## Folders, links and the graph (PA Studio)
+
+PA Studio (the Personal edition) has its own Notes page, `src/portal/personal/notes/NotesVaultPage.tsx`, in the style
+of Obsidian: markdown notes in folders, linked by `[[Note name]]`. The business edition keeps the page above.
+
+- **Folder** = the note's Activities `Category` (`"Projects/2026"`; empty = the top). No schema change and no
+  migration: notes made before have none, so they sit at the top. A folder with no note in it is kept per person in
+  `ab_counters` (`notes.folder:<user>:<path>`), like pins. Names cannot hold `/ \ [ ] # ^ |` (they mean something in a
+  link or a path).
+- **Markdown** is stored as the body with one `<p>` per line (`markdownToBody`), which the sanitiser keeps exactly and
+  which is what the assistant writes; search, snippets and the assistant work unchanged. A body made with the rich-text
+  editor is shown as markdown converted from it (`htmlToMarkdown`) and is only rewritten when it is edited on this page.
+- **Links**: `[[Name]]`, `[[Name|text]]`, `[[Name#Heading]]`, `[[Folder/Name]]`, `![[Name]]`; never inside code. A
+  name is found case-insensitively, in the linking note's folder first, then the shallowest. A link to a missing note
+  makes it when opened. Pure functions in `src/notes/vault.ts` (links, tree, graph, backlinks) and
+  `src/notes/markdown.ts` (the reading view); the graph layout is `src/notes/graphLayout.ts` (deterministic).
+- **Renaming or moving** a note or a folder goes through the server, which rewrites the links that meant it in the
+  caller's markdown notes (alias and heading kept; written with the path when the bare name would mean another note).
+  Rich-text bodies are left as they are.
+- **Layout**: from 1280 px the tree, the note and the graph side by side; narrower, only the note, with buttons for the
+  tree and the graph (sheets). The note is autosaved (`saveBody`: the body only, the name changes by rename).
+
+| Route | Answer |
+| --- | --- |
+| `GET /notes/vault` | every note the caller can read: id, title, folder, when, link targets (never a body); the empty folders kept; `truncated` past 5,000 |
+| `POST /notes/folders { path }` | make a folder |
+| `POST /notes/folders/move { from, to }` | rename or move a folder with all it holds (409 when the name is taken; 422 into itself) |
+| `POST /notes/folders/delete { path }` | forget an empty folder (409 when it holds notes) |
+| `POST /notes/:id/rename { title?, folder? }` | rename or move a note (409 when the name is taken in that folder); `relinked` = notes whose links changed |
+
+Checked in the real window by `scripts/exit-check/personal-notes.mjs` (desktop, 1024 px tablet, 390 px phone).
+
 ## Offline, read-only install, phone
 
 Online only: notes are not in the offline store; offline the page says so and the editor is read-only (edits already

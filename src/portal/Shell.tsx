@@ -316,8 +316,8 @@ export function Shell({ route, mode, canSwitch, onModeChange, activeTab, hidden,
         {/* the page: one step quieter than the menu; cards sit on it with hairline borders */}
         <main className="relative min-w-0 flex-1 overflow-hidden bg-canvas">
           <div className={cn('absolute inset-0 overflow-auto', appTab && 'hidden')}>
-            {/* full-bleed pages (the data model designer's canvas) fill the area themselves */}
-            <div className={route.page === 'datamodel' ? 'h-full w-full' : 'mx-auto w-full max-w-[1500px] px-4 py-4 md:px-8 md:py-7'}>{children}</div>
+            {/* full-bleed pages (the data model designer's canvas, PA Studio's notes with their side panes) fill the area themselves */}
+            <div className={route.page === 'datamodel' || (personal && route.page === 'u' && 'id' in route && route.id === 'notes') ? 'h-full w-full' : 'mx-auto w-full max-w-[1500px] px-4 py-4 md:px-8 md:py-7'}>{children}</div>
           </div>
           <AppTabPanes activeId={user ? activeTab : null} />
         </main>

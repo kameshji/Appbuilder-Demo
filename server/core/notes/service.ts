@@ -123,6 +123,24 @@ export function createNotes(s: CoreServices) {
     else await db().exec(`DELETE FROM ${S('ab_counters')} WHERE k = $1`, [pinKey(userId, noteId)])
   }
 
+  /* ---------------------------------------------------------------- empty folders (per person and environment) */
+
+  // a folder that holds notes needs nothing stored (its notes carry the path in Category); one made empty is kept here
+  const folderPrefix = (userId: string) => `notes.folder:${userId}:`
+  async function folders(userId: string): Promise<string[]> {
+    const prefix = folderPrefix(userId)
+    const rows = await db().query<{ k: string }>(`SELECT k FROM ${S('ab_counters')} WHERE left(k, $2) = $1 ORDER BY k LIMIT 2000`, [prefix, prefix.length])
+    return rows.map((r) => r.k.slice(prefix.length))
+  }
+  async function addFolder(userId: string, path: string): Promise<void> {
+    await db().exec(`INSERT INTO ${S('ab_counters')} (k, v) VALUES ($1, 1) ON CONFLICT (k) DO NOTHING`, [folderPrefix(userId) + path])
+  }
+  /** forgets the folder and every folder inside it */
+  async function removeFolders(userId: string, path: string): Promise<void> {
+    const k = folderPrefix(userId) + path
+    await db().exec(`DELETE FROM ${S('ab_counters')} WHERE k = $1 OR left(k, $3) = $2`, [k, `${k}/`, k.length + 1])
+  }
+
   /* ---------------------------------------------------------------- registration */
 
   function register(): void {
@@ -144,5 +162,5 @@ export function createNotes(s: CoreServices) {
     })
   }
 
-  return { afterWrite, notify, readNote, canUpdate, pins, setPin, register, table }
+  return { afterWrite, notify, readNote, canUpdate, pins, setPin, folders, addFolder, removeFolders, register, table }
 }

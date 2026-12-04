@@ -22,6 +22,7 @@ import { matchesAll, searchTerms, snippet } from '../../../src/notes/logic.ts'
 import { currentEnvironment } from '../env-context.ts'
 import { resolveCardRef } from '../chat/cards.ts'
 import { createNotes } from './service.ts'
+import { vaultRoutes } from './vault-routes.ts'
 
 export const NOTES_LIST_MAX = 200
 /** record cards resolved per request */
@@ -39,6 +40,7 @@ function body(ctx: Ctx): Record<string, unknown> {
 export function notesRoutes(router: ApiRouter, s: CoreServices): void {
   const notes = createNotes(s)
   notes.register()
+  vaultRoutes(router, s, notes)
   const names = new Map<string, string>()
   const nameOf = async (id: string): Promise<string | null> => {
     if (!id) return null
