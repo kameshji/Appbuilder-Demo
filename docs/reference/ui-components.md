@@ -38,7 +38,7 @@ Every UI component except a screen has these 10 properties. They are not repeate
 ## UI components by category
 
 - [Layout](#layout): [Screen](#screen), [Container](#container), [Row](#row), [Column](#column), [Grid](#grid), [Card](#card), [Scroll area](#scroll-area), [Divider](#divider), [Spacer](#spacer), [Dialog](#dialog), [Sheet](#sheet), [Accordion](#accordion)
-- [Input](#input): [Button](#button), [Text input](#text-input), [Checkbox](#checkbox), [Toggle](#toggle), [Dropdown](#dropdown), [Text area](#text-area), [Number input](#number-input), [Password input](#password-input), [Search box](#search-box), [Radio group](#radio-group), [Combo box](#combo-box), [Person picker](#person-picker), [Tag input](#tag-input), [Date picker](#date-picker), [Date range picker](#date-range-picker), [Time picker](#time-picker), [Slider](#slider), [Range slider](#range-slider), [Rating](#rating), [Toggle group](#toggle-group), [Segmented control](#segmented-control), [Icon button](#icon-button), [Link button](#link-button), [Split button](#split-button), [Menu button](#menu-button), [File upload](#file-upload), [Color picker](#color-picker), [Stepper](#stepper), [PIN input](#pin-input), [Timer](#timer), [Barcode scanner](#barcode-scanner), [Scan input](#scan-input), [Signature pad](#signature-pad), [Print button](#print-button)
+- [Input](#input): [Button](#button), [Text input](#text-input), [Checkbox](#checkbox), [Toggle](#toggle), [Dropdown](#dropdown), [Text area](#text-area), [Number input](#number-input), [Password input](#password-input), [Search box](#search-box), [Radio group](#radio-group), [Combo box](#combo-box), [Person picker](#person-picker), [Tag input](#tag-input), [Date picker](#date-picker), [Date range picker](#date-range-picker), [Time picker](#time-picker), [Slider](#slider), [Range slider](#range-slider), [Rating](#rating), [Toggle group](#toggle-group), [Segmented control](#segmented-control), [Icon button](#icon-button), [Link button](#link-button), [Split button](#split-button), [Menu button](#menu-button), [File upload](#file-upload), [Color picker](#color-picker), [Stepper](#stepper), [PIN input](#pin-input), [Timer](#timer), [Barcode scanner](#barcode-scanner), [Scan input](#scan-input), [Signature pad](#signature-pad), [Location](#location), [Recorder](#recorder), [Print button](#print-button)
 - [Display](#display): [Label](#label), [Image](#image), [Rectangle](#rectangle), [Heading](#heading), [Rich text](#rich-text), [Badge](#badge), [Avatar](#avatar), [Avatar group](#avatar-group), [Icon](#icon), [Shape](#shape), [Tag list](#tag-list), [Stat card](#stat-card), [Timeline](#timeline)
 - [Data](#data): [Gallery](#gallery), [Form](#form), [Data table](#data-table), [List](#list), [Kanban](#kanban), [Calendar](#calendar), [Record timeline](#record-timeline), [Activity list](#activity-list), [Approvals panel](#approvals-panel)
 - [Navigation](#navigation): [Tabs](#tabs), [Breadcrumb](#breadcrumb), [Pagination](#pagination), [Nav menu](#nav-menu), [Top bar](#top-bar), [Steps](#steps)
@@ -921,7 +921,7 @@ Type: `MenuButton` · default size 140 x 40 · main property: `Items` · also ha
 
 ### File upload
 
-Lets the user choose one or more files.
+Lets the user choose one or more files, or take a photo with the camera button.
 
 Type: `FileUpload` · default size 360 x 140 · main property: `OnChange` · also has `DisplayMode`
 
@@ -932,6 +932,7 @@ Type: `FileUpload` · default size 360 x 140 · main property: `OnChange` · als
 | `Accept` |  | text | Content | `=""` | Simple |
 | `Multiple` |  | boolean | Content | `=false` | Simple |
 | `MaxSizeMB` | Max size (MB) | number | Content | `=5` | Simple |
+| `ShowCamera` | Camera button | boolean | Behaviour | `=false` | Simple |
 | `OnChange` |  | action | Behaviour | `=false` | Simple |
 
 **Outputs**
@@ -943,6 +944,8 @@ Type: `FileUpload` · default size 360 x 140 · main property: `OnChange` · als
 | `FileToken` | `""` |
 
 **Events:** `OnChange`.
+
+- `ShowCamera` adds a Take photo button: the camera is asked for when it is tapped, a refusal is said in words with Try again, and on the computer in PA Studio a phone linked on the Phone page can be the camera.
 
 ### Color picker
 
@@ -1063,7 +1066,7 @@ Type: `BarcodeScanner` · default size 160 x 48 · main property: `OnScan` · al
 
 **Events:** `OnScan`.
 
-- Chrome on Android reads QR, Data Matrix, EAN, UPC, Code 128, Code 39 and ITF with its built-in reader. On browsers without one (iPhone Safari, some desktop browsers) the scanner reads EAN-13/8, Code 128, Code 39 and ITF itself and QR codes with a bundled open-source decoder, jsQR (Apache-2.0). Data Matrix still needs a browser with a built-in reader, or a handheld scanner. `Continuous` keeps the camera open for stock counts: OnScan runs for each code (the same code again after 2 seconds). The camera needs HTTPS (see the administrator guide on phones on a LAN).
+- Chrome on Android reads QR, Data Matrix, EAN, UPC, Code 128, Code 39 and ITF with its built-in reader. On browsers without one (iPhone Safari, some desktop browsers) the scanner reads EAN-13/8, Code 128, Code 39 and ITF itself and QR codes with a bundled open-source decoder, jsQR (Apache-2.0). Data Matrix still needs a browser with a built-in reader, or a handheld scanner. `Continuous` keeps the camera open for stock counts: OnScan runs for each code (the same code again after 2 seconds). The camera needs HTTPS (see the administrator guide on phones on a LAN). It is asked for the first time the scanner opens; on the computer in PA Studio a phone linked on the Phone page can be the camera.
 
 ### Scan input
 
@@ -1120,6 +1123,66 @@ Type: `SignaturePad` · default size 360 x 168 · main property: `OnSign` · als
 **Events:** `OnSign`.
 
 - Save it into an image (or file) column with `Patch(Visits, ThisItem, {Signature: SignaturePad1.FileToken})`: the row is written first, then the PNG is uploaded into the column (without a connection, in an app that works offline, both wait on the device and are sent in that order). Show it with an Image UI component (`Image = SignaturePad1.Image`) and print it with an image block of source "attachment" on that column. `HasSignature` is true once there is enough ink (a stray tap does not count); `OnSign` runs after each stroke; `Reset(SignaturePad1)` clears it. In a Form, list the image column in the Form's `SignatureFields` instead. The pad is 3:1 (a signature line) inside the UI component; the PNG is at most 1200 x 400 px on white.
+
+### Location
+
+A button that finds the position of this device, or of the phone linked to the computer; Latitude, Longitude and Accuracy hold it and OnLocate runs.
+
+Type: `LocationPicker` · default size 360 x 44 · main property: `OnLocate` · also has `DisplayMode`
+
+| Property | Shown as | Kind | Group | Default | Level |
+| --- | --- | --- | --- | --- | --- |
+| `Text` |  | text | Content | `="Get location"` | Simple |
+| `AutoLocate` | Find when shown | boolean | Behaviour | `=false` | Simple |
+| `HighAccuracy` |  | boolean | Behaviour | `=true` | Advanced |
+| `OnLocate` |  | action | Behaviour | `=false` | Simple |
+| `OnError` |  | action | Behaviour | `=false` | Simple |
+| `Size` |  | number | Style | `=14` | Simple |
+
+**Outputs**
+
+| Output | Initial value |
+| --- | --- |
+| `Status` | `"Idle"` |
+| `Latitude` | blank |
+| `Longitude` | blank |
+| `Accuracy` | blank |
+| `Altitude` | blank |
+| `Time` | blank |
+| `FromPhone` | `false` |
+| `Message` | `""` |
+
+**Events:** `OnLocate`, `OnError`.
+
+- Nothing is asked when the app starts: the device asks for the location the first time the button is tapped (or when the screen shows it, with `AutoLocate`). `Status` is `Idle`, `Pending`, `Ready`, `Denied` (refused: allow it in the browser or system settings), `Unavailable`, `NeedsHttps` or `PhoneNotLinked`; `Message` says the same in words and the button becomes Try again. Save it with `Patch(Visits, ThisItem, {Lat: LocationPicker1.Latitude, Lng: LocationPicker1.Longitude})`. On the computer in PA Studio, a phone linked on the Phone page can be the source (`FromPhone` is then true); `Location()` in a formula follows the same choice.
+
+### Recorder
+
+Records sound, or a video clip with sound, from the microphone and camera of this device or of the phone linked to the computer; Recording plays it and FileToken saves it.
+
+Type: `Recorder` · default size 320 x 44 · main property: `OnRecord` · also has `DisplayMode`
+
+| Property | Shown as | Kind | Group | Default | Level | Values |
+| --- | --- | --- | --- | --- | --- | --- |
+| `Text` |  | text | Content | `="Record"` | Simple |  |
+| `Mode` |  | enum | Behaviour | `="Audio"` | Simple | `"Audio"`, `"Video"` |
+| `MaxSeconds` | Longest (seconds) | number | Behaviour | `=60` | Simple |  |
+| `OnRecord` |  | action | Behaviour | `=false` | Simple |  |
+| `Size` |  | number | Style | `=14` | Simple |  |
+
+**Outputs**
+
+| Output | Initial value |
+| --- | --- |
+| `Recording` | `""` |
+| `File` | blank |
+| `FileToken` | `""` |
+| `Duration` | `0` |
+| `IsRecording` | `false` |
+
+**Events:** `OnRecord`.
+
+- The microphone (and for `Mode` `"Video"` the camera) is asked for the first time Record is tapped; a refusal is said in words with Try again. Recording stops at `MaxSeconds` or on Stop; then `OnRecord` runs, `Recording` is an address for an Audio or Video UI component (`Audio1.Source = Recorder1.Recording`), and `Patch(Notes, ThisItem, {Voice: Recorder1.FileToken})` uploads it into a file column. On the computer in PA Studio, a phone linked on the Phone page can be the microphone and camera.
 
 ### Print button
 
@@ -1922,13 +1985,14 @@ Plays sound from a source address.
 
 Type: `Audio` · default size 360 x 48 · main property: `Source`
 
-| Property | Kind | Group | Default | Level |
-| --- | --- | --- | --- | --- |
-| `Source` | text | Content | `=""` | Simple |
-| `Controls` | boolean | Behaviour | `=true` | Simple |
-| `AutoPlay` | boolean | Behaviour | `=false` | Simple |
-| `Loop` | boolean | Behaviour | `=false` | Simple |
-| `OnEnd` | action | Behaviour | `=false` | Simple |
+| Property | Shown as | Kind | Group | Default | Level |
+| --- | --- | --- | --- | --- | --- |
+| `Source` |  | text | Content | `=""` | Simple |
+| `Controls` |  | boolean | Behaviour | `=true` | Simple |
+| `AutoPlay` |  | boolean | Behaviour | `=false` | Simple |
+| `Loop` |  | boolean | Behaviour | `=false` | Simple |
+| `PlayOnPhone` | Play on linked phone | boolean | Behaviour | `=false` | Advanced |
+| `OnEnd` |  | action | Behaviour | `=false` | Simple |
 
 **Outputs**
 
@@ -1937,6 +2001,8 @@ Type: `Audio` · default size 360 x 48 · main property: `Source`
 | `Playing` | `false` |
 
 **Events:** `OnEnd`.
+
+- `PlayOnPhone`: on the computer in PA Studio, while a phone is linked on the Phone page with its speaker, the sound plays on the phone instead of the computer; without a linked phone it plays on the computer.
 
 ### Animated icon
 

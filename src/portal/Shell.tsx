@@ -25,6 +25,7 @@ import { LiveIndicator, NotificationBell } from './Notifications'
 import { QuickNoteButton } from '@/notes/QuickNote'
 import { EDITION_LABEL, personalNav, type Edition } from './personal/nav'
 import { QuickAssistant } from './quick/QuickAssistant'
+import { PhoneLinkBar } from './personal/PhoneLink'
 
 /* ------------------------------------------------------------------ search context */
 
@@ -195,6 +196,7 @@ export function Shell({ route, mode, canSwitch, onModeChange, activeTab, hidden,
   // Appbuilder Personal (the server says so in GET /status): the one-person shell
   const product = usePlatform((s) => s.product)
   const personal = product?.kind === 'personal'
+  const phoneSession = usePlatform((s) => s.session?.device === true)
   const caps = useCaps()
   const active = activeNav(route)
   const user = mode === 'user'
@@ -211,6 +213,7 @@ export function Shell({ route, mode, canSwitch, onModeChange, activeTab, hidden,
   return (
     <div data-testid="portal-root" data-mode={mode} data-product={personal ? 'personal' : undefined} data-edition={personal ? product.edition : undefined} hidden={hidden} className={cn('flex h-full flex-col overflow-hidden bg-background text-foreground', hidden && 'hidden')}>
       {/* the header and the menu share one quiet surface, a shade off the page; hairlines part them (index.css) */}
+      {personal && <PhoneLinkBar onPhone={phoneSession} />}
       <header className="flex h-12 shrink-0 items-center gap-2 border-b border-border bg-background px-2 md:gap-3 md:px-4">
         {!appTab && (
           <Button variant="ghost" size="icon-sm" className="min-[900px]:hidden" aria-label="Menu" aria-expanded={navOpen} onClick={() => setNavOpen((v) => !v)} data-testid="nav-toggle">

@@ -1,7 +1,9 @@
 package com.appbuilder.personal.phone;
 
+import android.Manifest;
 import android.app.Activity;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.net.Uri;
 import android.net.http.SslError;
@@ -12,6 +14,7 @@ import android.text.InputType;
 import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.CookieManager;
+import android.webkit.GeolocationPermissions;
 import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
 import android.webkit.SslErrorHandler;
@@ -39,6 +42,8 @@ import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.security.cert.X509Certificate;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -65,6 +70,8 @@ public class MainActivity extends Activity {
     private static final int POLL_MS = 2000;
     private static final long WAIT_FOR_COMPUTER_MS = 5 * 60_000L;
     private static final int FILES = 7;
+    /** Android's own question for the camera, the microphone and the location (asked only when a page needs one) */
+    private static final int DEVICE_PERMISSIONS = 8;
 
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     /** requests to the cloud gateway: on their own thread, so a slow internet never holds up the computer at home */
@@ -78,6 +85,12 @@ public class MainActivity extends Activity {
     private Vault vault;
     private WebView web;
     private ValueCallback<Uri[]> fileAnswer;
+    /** the computer's door the pages come from: only its pages get the camera, the microphone or the location */
+    private String webOrigin = "";
+    private PermissionRequest pendingMedia;
+    private String[] pendingMediaResources;
+    private GeolocationPermissions.Callback pendingGeo;
+    private String pendingGeoOrigin;
     /** counts screens: an answer that arrives for a screen the person has left is dropped */
     private int screen;
 
@@ -538,7 +551,9 @@ public class MainActivity extends Activity {
         s.setAllowContentAccess(false);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         s.setSupportMultipleWindows(false);
-        s.setGeolocationEnabled(false);
+        // the location is asked for by a page of the computer only when a feature needs it (onGeolocationPermissionsShowPrompt)
+        s.setGeolocationEnabled(true);
+        webOrigin = origin;
         CookieManager cookies = CookieManager.getInstance();
         cookies.setAcceptCookie(true);
         cookies.setAcceptThirdPartyCookies(web, false);
@@ -589,9 +604,44 @@ public class MainActivity extends Activity {
             }
         });
         web.setWebChromeClient(new WebChromeClient() {
+            /**
+             * The camera and the microphone, for the computer's own pages only (linking the phone to the computer,
+             * scanning, photos): never the screen or anything else, and never for another page. Android asks the
+             * person the first time; a refusal there is a refusal for the page.
+             */
             @Override public void onPermissionRequest(PermissionRequest request) {
-                // camera and microphone are not built into this version
-                request.deny();
+                if (request.getOrigin() == null || !sameOrigin(request.getOrigin().toString(), webOrigin)) { request.deny(); return; }
+                List<String> want = new ArrayList<>();
+                List<String> missing = new ArrayList<>();
+                for (String r : request.getResources()) {
+                    String android = PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(r) ? Manifest.permission.CAMERA
+                        : PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(r) ? Manifest.permission.RECORD_AUDIO : null;
+                    if (android == null) continue;
+                    want.add(r);
+                    if (checkSelfPermission(android) != PackageManager.PERMISSION_GRANTED) missing.add(android);
+                }
+                if (want.isEmpty()) { request.deny(); return; }
+                if (pendingMedia != null) pendingMedia.deny();
+                pendingMedia = request;
+                pendingMediaResources = want.toArray(new String[0]);
+                if (missing.isEmpty()) answerMedia();
+                else requestPermissions(missing.toArray(new String[0]), DEVICE_PERMISSIONS);
+            }
+            @Override public void onPermissionRequestCanceled(PermissionRequest request) {
+                if (request == pendingMedia) { pendingMedia = null; pendingMediaResources = null; }
+            }
+            /** the location, for the computer's own pages only, after Android's own question */
+            @Override public void onGeolocationPermissionsShowPrompt(String origin, GeolocationPermissions.Callback callback) {
+                if (!sameOrigin(origin, webOrigin)) { callback.invoke(origin, false, false); return; }
+                if (hasLocation()) { callback.invoke(origin, true, false); return; }
+                if (pendingGeo != null) pendingGeo.invoke(pendingGeoOrigin, false, false);
+                pendingGeo = callback;
+                pendingGeoOrigin = origin;
+                requestPermissions(new String[] { Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION }, DEVICE_PERMISSIONS);
+            }
+            @Override public void onGeolocationPermissionsHidePrompt() {
+                pendingGeo = null;
+                pendingGeoOrigin = null;
             }
             @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> answer, FileChooserParams params) {
                 if (fileAnswer != null) fileAnswer.onReceiveValue(null);
@@ -622,6 +672,48 @@ public class MainActivity extends Activity {
         if (keptPage == null) web.loadUrl(origin + "/");
         // the phone's own copy, shown as the computer's page (same address, so it finds what the pages kept on this phone)
         else web.loadDataWithBaseURL(origin + "/", keptPage, "text/html", "UTF-8", origin + "/");
+    }
+
+    /** same scheme (https), host and port: the computer's door the pages came from */
+    static boolean sameOrigin(String a, String b) {
+        if (a == null || b == null || a.isEmpty() || b.isEmpty()) return false;
+        Uri x = Uri.parse(a);
+        Uri y = Uri.parse(b);
+        return "https".equals(x.getScheme()) && "https".equals(y.getScheme()) && x.getHost() != null && x.getHost().equalsIgnoreCase(y.getHost())
+            && (x.getPort() == -1 ? 443 : x.getPort()) == (y.getPort() == -1 ? 443 : y.getPort());
+    }
+
+    private boolean hasLocation() {
+        return checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+            || checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    /** gives the page what Android allowed of what it asked for; nothing allowed: refused */
+    private void answerMedia() {
+        PermissionRequest r = pendingMedia;
+        String[] asked = pendingMediaResources;
+        pendingMedia = null;
+        pendingMediaResources = null;
+        if (r == null || asked == null) return;
+        List<String> ok = new ArrayList<>();
+        for (String res : asked) {
+            String android = PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(res) ? Manifest.permission.CAMERA : Manifest.permission.RECORD_AUDIO;
+            if (checkSelfPermission(android) == PackageManager.PERMISSION_GRANTED) ok.add(res);
+        }
+        if (ok.isEmpty()) r.deny();
+        else r.grant(ok.toArray(new String[0]));
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(request, permissions, results);
+        if (request != DEVICE_PERMISSIONS) return;
+        if (pendingMedia != null) answerMedia();
+        if (pendingGeo != null) {
+            pendingGeo.invoke(pendingGeoOrigin, hasLocation(), false);
+            pendingGeo = null;
+            pendingGeoOrigin = null;
+        }
     }
 
     @Override

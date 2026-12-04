@@ -453,8 +453,8 @@ if (!app.requestSingleInstanceLock()) {
     ]))
     // permissions: only the server's own pages, only the listed ones; everything else is refused without a prompt
     const ses = session.defaultSession
-    ses.setPermissionRequestHandler((contents, permission, callback, details) => callback(permissionAllowed(permission, details.requestingUrl || contents?.getURL() || '', origin)))
-    ses.setPermissionCheckHandler((_contents, permission, requestingOrigin) => permissionAllowed(permission, requestingOrigin || '', origin))
+    ses.setPermissionRequestHandler((contents, permission, callback, details) => callback(permissionAllowed(permission, details.requestingUrl || contents?.getURL() || '', origin, details)))
+    ses.setPermissionCheckHandler((_contents, permission, requestingOrigin, details) => permissionAllowed(permission, requestingOrigin || '', origin, details))
     // downloads from the portal (exports, PDFs) ask where to save; nothing is opened automatically
     clipboardBridge()
     browserBridge()

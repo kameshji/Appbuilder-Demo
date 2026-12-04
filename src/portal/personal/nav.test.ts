@@ -66,15 +66,17 @@ describe('Appbuilder Personal navigation', () => {
   it('a paired phone (P7) lists what it can use and nothing that builds; the Phone page and the connect screen', () => {
     for (const e of ['free', 'hero', 'superhero'] as const) {
       const phone = personalNav(e, true)
-      expect(phone.map((g) => g.key)).toEqual(['work', 'people'])
+      expect(phone.map((g) => g.key)).toEqual(['work', 'people', 'device'])
       expect(phone[0]!.items.map((i) => i.key)).toEqual(['home', 'tasks', 'notes', 'clipboard', 'assistant'])
       expect(phone[1]!.items.map((i) => i.key)).toEqual(['community'])
+      // the Phone page of a phone links it to the computer (camera, microphone, speaker, location)
+      expect(phone[2]!.items.map((i) => [i.key, i.label])).toEqual([['phonesync', 'Link to computer']])
       expect(phone[0]!.items.some((i) => i.soon)).toBe(false)
     }
-    // nothing of the Build group, no whiteboards, no browser, no phone management, no cloud, no backups
+    // nothing of the Build group, no whiteboards, no browser, no cloud, no backups
     const all = personalNav('superhero').flatMap((g) => g.items.map((i) => i.key))
     const phoneKeys = personalNav('superhero', true).flatMap((g) => g.items.map((i) => i.key))
-    for (const k of ['apps', 'tables', 'datamodel', 'flows', 'dashboards', 'printtemplates', 'templates', 'phonesync', 'backups', 'cloud', 'browser', 'whiteboards']) {
+    for (const k of ['apps', 'tables', 'datamodel', 'flows', 'dashboards', 'printtemplates', 'templates', 'backups', 'cloud', 'browser', 'whiteboards']) {
       expect(all, k).toContain(k)
       expect(phoneKeys, k).not.toContain(k)
     }

@@ -38,6 +38,7 @@ import { qrSvg } from '../identity/qr.ts'
 import { firewall } from './firewall.ts'
 import { personalFor } from '../personal/edition.ts'
 import { raiseOfflineEpoch } from '../offline.ts'
+import { LinkBook, cleanKinds, type LinkSide } from './link.ts'
 
 export const DEVICES_FILE_NAME = 'devices.json'
 export const CODE_TTL_MS = 2 * 60_000
@@ -451,6 +452,7 @@ export function deviceRoutes(router: Router, services: CoreServices): void {
     s.file.devices = s.file.devices.filter((x) => x !== d)
     save(s)
     for (const [hash, id] of s.internal) if (id === d.id) s.internal.delete(hash)
+    linkBook(services).endForDevice(d.id, 'removed')
     for (const fn of s.removed) await Promise.resolve().then(() => fn(d)).catch(() => {})
     // what the phone kept for offline use (entries that wait, rows, drafts) was sealed with a key of the person's
     // current epoch: a new epoch means no key the server gives out again opens it. This also empties the offline
@@ -459,4 +461,84 @@ export function deviceRoutes(router: Router, services: CoreServices): void {
     await services.meta.audit({ userId: ctx.user!.user.id, action: 'personal.phone.removed', details: { name: d.name } }).catch(() => {})
     return view(s)
   }, { auth: 'user', pass: 'full' })
+
+  /* -------------------------------------------------- the phone as camera, microphone, speaker, location (link.ts) */
+
+  const book = linkBook(services)
+  /** which side asks: a phone's session is the phone side, the person's own session the computer side */
+  const side = (ctx: Ctx): { side: LinkSide; who: { userId: string; deviceId?: string } } => {
+    const u = ctx.user!
+    return u.device ? { side: 'phone', who: { userId: u.user.id, deviceId: u.device } } : { side: 'computer', who: { userId: u.user.id } }
+  }
+  const phoneOnly = (ctx: Ctx): string => {
+    if (!ctx.user?.device) throw new HttpError(403, 'denied', 'Only a paired phone does this.')
+    return ctx.user.device
+  }
+
+  // the computer asks a paired phone to share; the code and QR code are shown on the computer only
+  router.add('POST', '/devices/links', async (ctx) => {
+    const s = st()
+    on(s)
+    const b = body(ctx)
+    const d = typeof b.deviceId === 'string' ? s.file.devices.find((x) => x.id === b.deviceId && x.userId === ctx.user!.user.id) : undefined
+    if (!d) throw new HttpError(404, 'not-found', 'This phone is not paired.')
+    const kinds = cleanKinds(b.kinds)
+    if (!kinds) throw new HttpError(422, 'invalid', 'Choose what the phone shares: camera, microphone, speaker or location.', 'kinds')
+    const { link, code } = book.create(ctx.user!.user.id, d, kinds)
+    const door = tailscaleView(s).url ?? s.listener?.info()?.url ?? ''
+    // what the phone's camera app opens: the phone's own page, with the code filled in (it still asks to allow)
+    const url = door ? `${door}/?link=${code}#u-phonesync` : ''
+    await services.meta.audit({ userId: ctx.user!.user.id, action: 'personal.phone_link.asked', details: { name: d.name, kinds } }).catch(() => {})
+    return { link, code, url, qrSvg: url ? qrSvg(url, { label: 'Link code for the phone' }) : '' }
+  }, { auth: 'user', pass: 'full' })
+
+  router.add('GET', '/devices/links', async (ctx) => {
+    st()
+    return { links: book.list(ctx.user!.user.id) }
+  }, { auth: 'user', pass: 'full' })
+
+  // the phone: is the computer asking (who, for what; never the code), and the link that runs now
+  router.add('GET', '/devices/link', async (ctx) => {
+    st()
+    const id = phoneOnly(ctx)
+    return { waiting: book.waitingFor(id), active: book.activeFor(id) }
+  }, { auth: 'user' })
+
+  router.add('POST', '/devices/link/accept', async (ctx) => {
+    st()
+    const id = phoneOnly(ctx)
+    const link = book.accept(id, body(ctx).code)
+    await services.meta.audit({ userId: ctx.user!.user.id, action: 'personal.phone_link.allowed', details: { name: link.deviceName, kinds: link.kinds } }).catch(() => {})
+    return { link }
+  }, { auth: 'user' })
+
+  router.add('POST', '/devices/links/:id/signal', async (ctx) => {
+    st()
+    const { side: sd, who } = side(ctx)
+    return book.post(ctx.params.id, sd, who, ctx.body)
+  }, { auth: 'user' })
+
+  router.add('GET', '/devices/links/:id/signal', async (ctx) => {
+    st()
+    const { side: sd, who } = side(ctx)
+    const after = Number(ctx.query.get('after') ?? 0)
+    const wait = Number(ctx.query.get('wait') ?? 0)
+    return book.read(ctx.params.id, sd, who, Number.isFinite(after) ? after : 0, Number.isFinite(wait) ? wait : 0)
+  }, { auth: 'user' })
+
+  router.add('DELETE', '/devices/links/:id', async (ctx) => {
+    st()
+    const { side: sd, who } = side(ctx)
+    const link = book.endBy(ctx.params.id, sd, who)
+    await services.meta.audit({ userId: ctx.user!.user.id, action: 'personal.phone_link.ended', details: { name: link.deviceName, by: sd } }).catch(() => {})
+    return { link }
+  }, { auth: 'user' })
+}
+
+/** the links of a server (link.ts), one book per server */
+const books = new WeakMap<object, LinkBook>()
+export function linkBook(services: object): LinkBook {
+  let b = books.get(services)
+  if (!b) books.set(services, (b = new LinkBook()))
+  return b
 }

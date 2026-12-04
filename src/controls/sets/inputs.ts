@@ -26,6 +26,7 @@ import { Timer } from '../inputs/Timer'
 import { PersonPicker, TagInput } from '../display/collab'
 import { BarcodeScanner, ScanInput } from '../inputs/Scan'
 import { SignaturePad } from '../inputs/SignaturePad'
+import { LocationPicker, Recorder } from '../inputs/Device'
 
 /** Insert-pane order (SPEC2 section 3, Inputs agent). */
 export const inputControls: ControlType[] = [
@@ -60,4 +61,7 @@ export const inputControls: ControlType[] = [
   ScanInput,
   // phone capture: signatures
   SignaturePad,
+  // devices: location, and recording from the microphone and camera (this device or the linked phone)
+  LocationPicker,
+  Recorder,
 ]

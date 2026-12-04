@@ -1,15 +1,20 @@
 /**
  * In-page camera (P2-A): a bottom sheet with the live camera (getUserMedia, back camera preferred) and a shutter.
  * Used where a device has a camera but no native capture picker (laptops, tablets with webcams); phones use the
- * native camera through `<input capture>` (better focus, flash and HDR). Permission prompts are the browser's; a refusal
- * or a missing camera is shown in words, never as a blank box. The stream stops when the sheet closes.
+ * native camera through `<input capture>` (better focus, flash and HDR). The permission is asked when the sheet opens
+ * (src/devices/permissions.ts); a refusal or a missing camera is shown in words with "Try again", never as a blank
+ * box. On the computer a linked phone's camera can be picked instead (src/devices/sources.ts). The stream stops when
+ * the sheet closes.
  */
 import { useEffect, useRef, useState } from 'react'
 import { Camera, Loader2, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { openCamera, deviceErrorText, useDeviceSources } from '@/devices/sources'
+import { phoneShares } from '@/devices/phone-link'
+import { DeviceNotice, SourcePicker } from '@/devices/DeviceUi'
 
 export function cameraAvailable(): boolean {
-  return typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getUserMedia && typeof window !== 'undefined' && window.isSecureContext
+  return (typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getUserMedia && typeof window !== 'undefined' && window.isSecureContext) || phoneShares('camera')
 }
 
 /** maker-friendly text for a getUserMedia error */
@@ -25,13 +30,16 @@ export function CameraSheet({ onPhoto, onClose }: { onPhoto(file: File): void; o
   const video = useRef<HTMLVideoElement>(null)
   const [error, setError] = useState('')
   const [ready, setReady] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+  const source = useDeviceSources((s) => s.choice.camera)
 
   useEffect(() => {
     let stream: MediaStream | null = null
     let alive = true
-    navigator.mediaDevices
-      .getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false })
-      .then((s) => {
+    setError('')
+    setReady(false)
+    openCamera({ facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } })
+      .then(({ stream: s }) => {
         if (!alive) {
           s.getTracks().forEach((t) => t.stop())
           return
@@ -42,12 +50,12 @@ export function CameraSheet({ onPhoto, onClose }: { onPhoto(file: File): void; o
           void video.current.play().then(() => setReady(true), () => setReady(true))
         }
       })
-      .catch((e: unknown) => setError(cameraErrorText(e)))
+      .catch((e: unknown) => { if (alive) setError(deviceErrorText(e, 'camera')) })
     return () => {
       alive = false
       stream?.getTracks().forEach((t) => t.stop())
     }
-  }, [])
+  }, [attempt, source])
 
   const shoot = () => {
     const v = video.current
@@ -66,7 +74,8 @@ export function CameraSheet({ onPhoto, onClose }: { onPhoto(file: File): void; o
       <div className="relative min-h-0 flex-1">
         <video ref={video} playsInline muted className="size-full object-contain" data-testid="camera-video" />
         {!ready && !error && <Loader2 className="absolute left-1/2 top-1/2 size-6 -translate-x-1/2 -translate-y-1/2 animate-spin text-white" />}
-        {error && <p className="absolute inset-x-6 top-1/3 rounded-lg bg-white/90 p-4 text-center text-sm text-black" role="alert" data-testid="camera-error">{error}</p>}
+        {error && <div className="absolute inset-x-6 top-1/3"><DeviceNotice dark kind="camera" message={error} onRetry={() => setAttempt((a) => a + 1)} testId="camera-error" /></div>}
+        <SourcePicker kind="camera" dark className="absolute left-1/2 top-4 -translate-x-1/2" />
       </div>
       <div className="flex items-center justify-between gap-4 p-4 ab-sheet-pad-bottom">
         <Button variant="secondary" className="h-12 min-w-12" onClick={onClose} aria-label="Close camera"><X /></Button>

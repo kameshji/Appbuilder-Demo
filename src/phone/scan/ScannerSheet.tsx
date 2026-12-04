@@ -6,7 +6,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { Flashlight, Loader2, X, Check } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { cameraErrorText } from '../CameraSheet'
+import { openCamera, deviceErrorText, useDeviceSources } from '@/devices/sources'
+import { DeviceNotice, SourcePicker } from '@/devices/DeviceUi'
 import { createEngine, Debounce, engineNotice, setTorch, torchSupported, type ScanFormat, type ScanResult } from './scanner'
 
 export function ScannerSheet({ formats, continuous, onScan, onClose }: { formats: ScanFormat[]; continuous: boolean; onScan(r: ScanResult): void; onClose(): void }) {
@@ -17,6 +18,8 @@ export function ScannerSheet({ formats, continuous, onScan, onClose }: { formats
   const [torch, setTorchState] = useState<boolean | null>(null)
   const [engineInfo, setEngineInfo] = useState('')
   const [scans, setScans] = useState<ScanResult[]>([])
+  const [attempt, setAttempt] = useState(0)
+  const source = useDeviceSources((s) => s.choice.camera)
   const onScanRef = useRef(onScan)
   useEffect(() => {
     onScanRef.current = onScan
@@ -27,15 +30,13 @@ export function ScannerSheet({ formats, continuous, onScan, onClose }: { formats
     let timer: ReturnType<typeof setTimeout> | undefined
     const deb = new Debounce(2000)
     ;(async () => {
-      if (!navigator.mediaDevices?.getUserMedia) {
-        setError(window.isSecureContext ? 'This browser has no camera access.' : 'The camera needs a secure (HTTPS) connection. Ask your administrator for the HTTPS address.')
-        return
-      }
+      setError('')
+      setReady(false)
       let stream: MediaStream
       try {
-        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false })
+        stream = (await openCamera({ facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } })).stream
       } catch (e) {
-        setError(cameraErrorText(e))
+        if (alive) setError(deviceErrorText(e, 'camera'))
         return
       }
       if (!alive) {
@@ -75,7 +76,7 @@ export function ScannerSheet({ formats, continuous, onScan, onClose }: { formats
       clearTimeout(timer)
       streamRef.current?.getTracks().forEach((t) => t.stop())
     }
-  }, [formats, continuous, onClose])
+  }, [formats, continuous, onClose, attempt, source])
 
   return (
     <div className="fixed inset-0 z-[500] flex flex-col bg-black text-white" data-testid="scanner-sheet" role="dialog" aria-label="Scan a code">
@@ -83,7 +84,8 @@ export function ScannerSheet({ formats, continuous, onScan, onClose }: { formats
         <video ref={video} playsInline muted className="size-full object-cover" data-testid="scanner-video" />
         <div className="pointer-events-none absolute inset-x-[10%] top-1/2 h-[28%] -translate-y-1/2 rounded-xl border-2 border-white/80 shadow-[0_0_0_9999px_rgba(0,0,0,0.35)]" />
         {!ready && !error && <Loader2 className="absolute left-1/2 top-1/2 size-6 -translate-x-1/2 -translate-y-1/2 animate-spin" />}
-        {error && <p className="absolute inset-x-6 top-1/3 rounded-lg bg-white/90 p-4 text-center text-sm text-black" role="alert" data-testid="scanner-error">{error}</p>}
+        {error && <div className="absolute inset-x-6 top-1/3"><DeviceNotice dark kind="camera" message={error} onRetry={() => setAttempt((a) => a + 1)} testId="scanner-error" /></div>}
+        <SourcePicker kind="camera" dark className="absolute left-1/2 bottom-4 -translate-x-1/2" />
         {engineInfo && !error && <p className="absolute inset-x-4 top-4 rounded-md bg-black/60 px-3 py-2 text-center text-xs">{engineInfo}</p>}
       </div>
       {continuous && scans.length > 0 && (

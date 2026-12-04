@@ -1,11 +1,12 @@
 import { useRef, useState } from 'react'
-import { FileUp, Upload, X } from 'lucide-react'
+import { Camera, FileUp, Upload, X } from 'lucide-react'
 import type { ControlRenderProps, ControlType, FxRecord } from '@/contracts'
 import { filesForToken, registerFiles } from '@/runtime/attachments'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { displayModeProp, toBool, toDisplayMode, toNum, toRecords, toText } from '../util'
 import { Shell, useFocusToken } from './shared'
+import { CameraSheet } from '@/phone/CameraSheet'
 
 function readAsDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -41,6 +42,8 @@ function FileUploadRender({ props, mode, outputs, setOutput, fire, focusToken }:
   const files = toRecords(outputs.Files)
   const [dragging, setDragging] = useState(false)
   const [busy, setBusy] = useState(false)
+  // the camera button (ShowCamera): the camera of this device or of the computer's linked phone, asked when tapped
+  const [camera, setCamera] = useState(false)
   const input = useRef<HTMLInputElement>(null)
   const root = useRef<HTMLDivElement>(null)
   useFocusToken(root, focusToken, design)
@@ -135,6 +138,12 @@ function FileUploadRender({ props, mode, outputs, setOutput, fire, focusToken }:
           <span className="font-medium text-foreground">{busy ? 'Reading...' : toText(props.Label)}</span>
           {toText(props.Hint) !== '' && <span className="text-xs">{toText(props.Hint)}</span>}
         </button>
+        {toBool(props.ShowCamera, false) && (
+          <Button type="button" variant="outline" size="xs" className="mx-auto mt-1" disabled={dm !== 'Edit'} tabIndex={design ? -1 : undefined} onClick={() => !design && setCamera(true)} data-testid="file-upload-camera">
+            <Camera /> Take photo
+          </Button>
+        )}
+        {camera && <CameraSheet onClose={() => setCamera(false)} onPhoto={(f) => { setCamera(false); void take([f]) }} />}
         {error !== '' && <p className="mt-1 truncate text-xs text-destructive">{error}</p>}
         {files.length > 0 && (
           <ul className="mt-2 max-h-[45%] min-h-0 space-y-1 overflow-y-auto">
@@ -168,6 +177,7 @@ export const FileUpload: ControlType = {
     { name: 'Accept', kind: 'text', group: 'Content', default: '=""' },
     { name: 'Multiple', kind: 'boolean', group: 'Content', default: '=false' },
     { name: 'MaxSizeMB', label: 'Max size (MB)', kind: 'number', group: 'Content', default: '=5' },
+    { name: 'ShowCamera', label: 'Camera button', kind: 'boolean', group: 'Behaviour', default: '=false' },
     { name: 'OnChange', kind: 'action', group: 'Behaviour', default: '=false' },
     displayModeProp,
   ],

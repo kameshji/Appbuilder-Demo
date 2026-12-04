@@ -10,6 +10,8 @@ import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { idCall } from '../identityApi'
 import { ConfirmDialog, Empty, errMsg, useToast } from '../kit'
+import { PhoneLinkSection, PhoneSharePage } from './PhoneLink'
+import { useOnPhone } from './useOnPhone'
 
 interface DeviceInfo { id: string; name: string; createdOn: string; lastSeenOn: string | null }
 /** Tailscale (server/core/devices index.ts view): the setting, this computer's Tailscale address now, where its door listens */
@@ -58,7 +60,12 @@ export const qrImage = (svg: string): string => `data:image/svg+xml;charset=utf-
 /** seconds a code is still valid, never below 0 */
 export const secondsLeft = (validUntil: string, now = Date.now()): number => Math.max(0, Math.ceil((new Date(validUntil).getTime() - now) / 1000))
 
+/** on a paired phone this page links the phone to the computer (PhoneLink.tsx); on the computer it manages phones */
 export function PhonePage() {
+  return useOnPhone() ? <PhoneSharePage /> : <ComputerPhonePage />
+}
+
+function ComputerPhonePage() {
   const { toast } = useToast()
   const [view, setView] = useState<DevicesView | null>(null)
   const [error, setError] = useState('')
@@ -233,6 +240,8 @@ export function PhonePage() {
           ))}
         </section>
       )}
+
+      {view.phoneAccess && view.devices.length > 0 && <PhoneLinkSection devices={view.devices} />}
 
       <section data-testid="phone-devices">
         <h2 className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Paired phones ({view.devices.length} of {view.limit})</h2>

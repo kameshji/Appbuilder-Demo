@@ -6,6 +6,9 @@
 import type { FxRecord } from '@/contracts'
 import { currentDevice, subscribeDevice } from './env'
 import { useConnectivity } from './connectivity'
+import { PHONE_MISSING, useDeviceSources } from '@/devices/sources'
+import { phoneShares, useComputerLink } from '@/devices/phone-link'
+import { notePermission } from '@/devices/permissions'
 
 let notify: (deps: string[]) => void = () => {}
 /** runtime/data.ts installs the dependency bump */
@@ -38,7 +41,7 @@ export function deviceRecord(): FxRecord {
 
 /* ------------------------------------------------------------------ location */
 
-export type LocationStatus = 'Pending' | 'Ready' | 'Denied' | 'Unavailable' | 'NeedsHttps'
+export type LocationStatus = 'Pending' | 'Ready' | 'Denied' | 'Unavailable' | 'NeedsHttps' | 'PhoneNotLinked'
 let loc: FxRecord | null = null
 let asking = false
 
@@ -62,19 +65,42 @@ export function requestLocation(): void {
   navigator.geolocation.getCurrentPosition(
     (p) => {
       asking = false
+      notePermission('location', 'granted')
       loc = { Status: 'Ready', Latitude: p.coords.latitude, Longitude: p.coords.longitude, Accuracy: p.coords.accuracy, Altitude: p.coords.altitude, Time: new Date(p.timestamp), Message: '' }
       notify(['q:location'])
     },
     (e) => {
       asking = false
       loc = locationError(e.code, true)
+      notePermission('location', e.code === 1 ? 'denied' : 'unavailable')
       notify(['q:location'])
     },
     { enableHighAccuracy: true, timeout: 20_000, maximumAge: 30_000 },
   )
 }
 
+/* the computer's linked phone as the source (src/devices/sources.ts): chosen on the Phone page or in a UI component */
+let watchingPhone = false
+function watchPhone() {
+  if (watchingPhone) return
+  watchingPhone = true
+  useComputerLink.subscribe((a, b) => { if (a.location !== b.location || a.phase !== b.phase) notify(['q:location']) })
+  useDeviceSources.subscribe((a, b) => { if (a.choice.location !== b.choice.location) notify(['q:location']) })
+}
+/** the phone's position as Location() gives it; null: this device is the source */
+export function phoneLocationRecord(): FxRecord | null {
+  watchPhone()
+  if (useDeviceSources.getState().choice.location !== 'phone') return null
+  const none = { Latitude: null, Longitude: null, Accuracy: null, Altitude: null, Time: null }
+  if (!phoneShares('location')) return { Status: 'PhoneNotLinked', ...none, Message: PHONE_MISSING }
+  const l = useComputerLink.getState().location
+  if (!l) return { Status: 'Pending', ...none, Message: "Waiting for the phone's position…" }
+  return { Status: 'Ready', Latitude: l.latitude, Longitude: l.longitude, Accuracy: l.accuracy, Altitude: l.altitude, Time: new Date(l.time), Message: '' }
+}
+
 export function locationRecord(): FxRecord {
+  const fromPhone = phoneLocationRecord()
+  if (fromPhone) return fromPhone
   if (!loc) requestLocation()
   return loc ?? locationError(2, false)
 }

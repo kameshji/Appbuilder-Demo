@@ -184,7 +184,11 @@ describe.skipIf(!PG_URL)('the suite has no phones', () => {
   afterAll(async () => { await h?.close() }, 60_000)
   it('every device route answers 404', async () => {
     const routes = h.app.router.routes().filter((r) => r.pattern.startsWith('/devices'))
-    expect(routes.map((r) => r.key).sort()).toEqual(['DELETE /devices/:id', 'GET /devices', 'GET /devices/firewall', 'POST /devices/claim', 'POST /devices/firewall', 'POST /devices/pair', 'POST /devices/pairing', 'POST /devices/pending/:id', 'POST /devices/session', 'PUT /devices/access', 'PUT /devices/reach'])
+    expect(routes.map((r) => r.key).sort()).toEqual([
+      'DELETE /devices/:id', 'DELETE /devices/links/:id', 'GET /devices', 'GET /devices/firewall', 'GET /devices/link', 'GET /devices/links', 'GET /devices/links/:id/signal',
+      'POST /devices/claim', 'POST /devices/firewall', 'POST /devices/link/accept', 'POST /devices/links', 'POST /devices/links/:id/signal', 'POST /devices/pair', 'POST /devices/pairing',
+      'POST /devices/pending/:id', 'POST /devices/session', 'PUT /devices/access', 'PUT /devices/reach',
+    ])
     for (const r of routes) {
       const res = await h.admin.req(r.method, r.pattern.replace(':id', 'x'), r.method === 'GET' ? undefined : { on: true, tailscale: true, code: '1', name: 'x' })
       expect([res.status, code(res)], r.key).toEqual([404, 'not-found'])

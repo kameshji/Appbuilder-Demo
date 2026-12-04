@@ -75,8 +75,16 @@ describe('where the window may go', () => {
     expect(permissionAllowed('media', o + '/#u-x', o)).toBe(true)
     expect(permissionAllowed('notifications', 'https://example.test/', o)).toBe(false)
     expect(permissionAllowed('notifications', '', o)).toBe(false)
-    for (const p of ['geolocation', 'openExternal', 'midiSysex', 'hid', 'serial', 'usb', 'pointerLock', 'display-capture', 'fileSystem']) expect(permissionAllowed(p, o + '/', o), p).toBe(false)
-    expect([...ALLOWED_PERMISSIONS].sort()).toEqual(['clipboard-read', 'clipboard-sanitized-write', 'fullscreen', 'media', 'notifications'])
+    // camera, microphone and location for the app's own pages; the camera and microphone only, never the screen
+    expect(permissionAllowed('geolocation', o + '/', o)).toBe(true)
+    expect(permissionAllowed('geolocation', 'https://example.test/', o)).toBe(false)
+    expect(permissionAllowed('media', o + '/', o, { mediaTypes: ['video', 'audio'] })).toBe(true)
+    expect(permissionAllowed('media', o + '/', o, { mediaTypes: ['video'] })).toBe(true)
+    expect(permissionAllowed('media', 'https://example.test/', o, { mediaTypes: ['video'] })).toBe(false)
+    expect(permissionAllowed('media', 'http://127.0.0.1:1/', o, { mediaTypes: ['audio'] })).toBe(false)
+    for (const t of ['screen', 'window', 'unknown']) expect(permissionAllowed('media', o + '/', o, { mediaTypes: ['video', t] }), t).toBe(false)
+    for (const p of ['openExternal', 'midiSysex', 'hid', 'serial', 'usb', 'pointerLock', 'display-capture', 'fileSystem']) expect(permissionAllowed(p, o + '/', o), p).toBe(false)
+    expect([...ALLOWED_PERMISSIONS].sort()).toEqual(['clipboard-read', 'clipboard-sanitized-write', 'fullscreen', 'geolocation', 'media', 'notifications'])
   })
 })
 

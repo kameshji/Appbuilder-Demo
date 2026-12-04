@@ -4,6 +4,8 @@ import type { ControlRenderProps, ControlType, FxRecord } from '@/contracts'
 import { Calendar as DayCalendar } from '@/components/ui/calendar'
 import { cn } from '@/lib/utils'
 import { toBool, toRecords, toText } from '../util'
+import { setPhoneSpeaker } from '@/devices/phone-link'
+import { useLinkedPhone } from '@/devices/DeviceUi'
 import { lc, pick, toDate } from './helpers'
 
 /* ------------------------------------------------------------------ Video */
@@ -68,8 +70,47 @@ export const Video: ControlType = {
 
 /* ------------------------------------------------------------------ Audio */
 
+/**
+ * PlayOnPhone: on the computer, while a phone is linked with its speaker, the sound plays on the phone instead of
+ * here (src/devices/phone-link.ts); without a linked phone it plays here as usual. The element's sound is taken into
+ * an audio graph once, then sent either to this computer's speakers or to the phone.
+ */
+const graphs = new WeakMap<HTMLMediaElement, { ctx: AudioContext; src: MediaElementAudioSourceNode; dest: MediaStreamAudioDestinationNode }>()
+function graphOf(el: HTMLMediaElement) {
+  let g = graphs.get(el)
+  if (!g) {
+    const ctx = new AudioContext()
+    g = { ctx, src: ctx.createMediaElementSource(el), dest: ctx.createMediaStreamDestination() }
+    graphs.set(el, g)
+  }
+  return g
+}
+function usePhoneSpeaker(el: HTMLAudioElement | null, on: boolean): boolean {
+  const phone = useLinkedPhone('speaker')
+  const active = on && !!phone && !!el && typeof AudioContext !== 'undefined'
+  useEffect(() => {
+    if (!active || !el) return
+    const g = graphOf(el)
+    g.src.disconnect()
+    g.src.connect(g.dest)
+    void setPhoneSpeaker(g.dest.stream.getAudioTracks()[0] ?? null)
+    const resume = () => { void g.ctx.resume() }
+    el.addEventListener('play', resume)
+    resume()
+    return () => {
+      el.removeEventListener('play', resume)
+      g.src.disconnect()
+      g.src.connect(g.ctx.destination)
+      void setPhoneSpeaker(null)
+    }
+  }, [active, el])
+  return active
+}
+
 function AudioRender({ props, mode, setOutput, fire }: ControlRenderProps) {
   const src = toText(props.Source).trim()
+  const [el, setEl] = useState<HTMLAudioElement | null>(null)
+  const onPhone = usePhoneSpeaker(el, toBool(props.PlayOnPhone, false))
   if (mode === 'design' || src === '') {
     return (
       <div className="flex size-full items-center gap-3 overflow-hidden rounded-full border bg-card px-4 text-sm text-muted-foreground">
@@ -84,7 +125,9 @@ function AudioRender({ props, mode, setOutput, fire }: ControlRenderProps) {
   return (
     <audio
       key={src}
+      ref={setEl}
       src={src}
+      data-on-phone={onPhone || undefined}
       controls={toBool(props.Controls, true)}
       autoPlay={toBool(props.AutoPlay, false)}
       loop={toBool(props.Loop, false)}
@@ -106,6 +149,7 @@ export const Audio: ControlType = {
     { name: 'Controls', kind: 'boolean', group: 'Behaviour', default: '=true' },
     { name: 'AutoPlay', kind: 'boolean', group: 'Behaviour', default: '=false' },
     { name: 'Loop', kind: 'boolean', group: 'Behaviour', default: '=false' },
+    { name: 'PlayOnPhone', label: 'Play on linked phone', kind: 'boolean', group: 'Behaviour', default: '=false', simple: false },
     { name: 'OnEnd', kind: 'action', group: 'Behaviour', default: '=false' },
   ],
   outputs: [{ name: 'Playing', initial: false }],

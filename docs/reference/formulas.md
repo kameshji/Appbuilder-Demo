@@ -361,7 +361,7 @@ Facts about the signed-in user, the address the app was opened with, and generat
 | `Device()` | The device the app runs on: Kind ("Phone", "Tablet" or "Desktop"), Platform ("Android", "iOS" or "Other"), Touch, Online, Standalone (opened from the home screen), ScreenWidth, ScreenHeight and Orientation ("Portrait" or "Landscape"). |
 | `GUID([text])` | A new random unique id, or the GUID that the text spells. |
 | `Language()` | The language of the user, such as "en-US". |
-| `Location()` | The position of the device, asked once (the browser asks for permission the first time): Status ("Pending", "Ready", "Denied", "Unavailable" or "NeedsHttps"), Latitude, Longitude, Accuracy in metres, Altitude, Time and Message. Formulas update when the position arrives. |
+| `Location()` | The position of the device, asked once (the browser asks for permission the first time): Status ("Pending", "Ready", "Denied", "Unavailable", "NeedsHttps" or "PhoneNotLinked"), Latitude, Longitude, Accuracy in metres, Altitude, Time and Message. Formulas update when the position arrives. On the computer in PA Studio, a phone linked on the Phone page can be the source. |
 | `Param(name)` | A value passed to the app in the address, such as the id in #run-app?id=5. Blank when missing. |
 | `SharedWith(record)` | The people and teams a row is shared with: a table of Name, Email (blank for teams), Id, Type ("User" or "Team") and Access ("Read" or "Edit"). Empty while loading, for rows of tables without sharing and for rows you cannot read. |
 | `User()` | The signed-in user: a record with FullName, Email, Id, Roles, Department, DepartmentCode, Manager (a record with FullName, Email and Id), JobTitle and Teams (a table of Name, Code and Id). |
@@ -401,13 +401,13 @@ Used by: `Heading.Align`, `Label.Align`, `LinkButton.Align`, `RichText.Align`.
 
 ### AlignItems
 
-Used by: 94 properties on 86 UI components (for example `Accordion.AlignSelf`, `ActivityList.AlignSelf`, `Alert.AlignSelf`).
+Used by: 96 properties on 88 UI components (for example `Accordion.AlignSelf`, `ActivityList.AlignSelf`, `Alert.AlignSelf`).
 
 5 members: `Auto`, `Start`, `Center`, `End`, `Stretch`.
 
 ### Anchor
 
-Used by: 170 properties on 85 UI components (for example `Accordion.AnchorH`, `Accordion.AnchorV`, `ActivityList.AnchorH`).
+Used by: 174 properties on 87 UI components (for example `Accordion.AnchorH`, `Accordion.AnchorV`, `ActivityList.AnchorH`).
 
 5 members: `Start`, `End`, `Stretch`, `Center`, `Scale`.
 
@@ -445,7 +445,7 @@ Used by: 8 properties on 8 UI components (for example `Column.Fill`, `Container.
 
 Whether a UI component accepts input (Edit), only shows its value (View) or is greyed out (Disabled).
 
-Used by: 31 properties on 31 UI components (for example `BarcodeScanner.DisplayMode`, `Button.DisplayMode`, `Checkbox.DisplayMode`).
+Used by: 33 properties on 33 UI components (for example `BarcodeScanner.DisplayMode`, `Button.DisplayMode`, `Checkbox.DisplayMode`).
 
 3 members: `Edit`, `View`, `Disabled`.
 

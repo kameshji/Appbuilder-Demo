@@ -82,9 +82,16 @@ export function externalAllowed(url) {
   }
 }
 
-/** permissions a page of the shell's own server may get; everything else, and every other origin, is refused */
-export const ALLOWED_PERMISSIONS = new Set(['notifications', 'clipboard-read', 'clipboard-sanitized-write', 'media', 'fullscreen'])
-export const permissionAllowed = (permission, requestingUrl, origin) => sameOrigin(requestingUrl, origin) && ALLOWED_PERMISSIONS.has(permission)
+/**
+ * permissions a page of the shell's own server may get; everything else, and every other origin, is refused.
+ * Camera, microphone ('media') and location ('geolocation') are asked by the app's UI components when a feature first
+ * needs them (src/devices/permissions.ts); 'media' covers the camera and the microphone only, never the screen.
+ */
+export const ALLOWED_PERMISSIONS = new Set(['notifications', 'clipboard-read', 'clipboard-sanitized-write', 'media', 'geolocation', 'fullscreen'])
+const MEDIA_TYPES = new Set(['video', 'audio'])
+export const permissionAllowed = (permission, requestingUrl, origin, details = {}) =>
+  sameOrigin(requestingUrl, origin) && ALLOWED_PERMISSIONS.has(permission)
+  && (permission !== 'media' || (details.mediaTypes ?? []).every((t) => MEDIA_TYPES.has(t)))
 
 /**
  * Waits until the server answers GET /api/v1/status as Appbuilder. Rejects when `alive()` turns false (the server
