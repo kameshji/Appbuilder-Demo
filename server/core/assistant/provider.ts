@@ -28,7 +28,7 @@ const MAX_ANSWER_BYTES = 8 * 1024 * 1024
 /** about how many tokens a text is, when the provider does not say (4 characters a token) */
 export const roughTokens = (text: string): number => Math.ceil(text.length / 4)
 
-export function createProvider(o: { baseUrl: string; key: string; fetchImpl?: typeof fetch; timeoutMs?: number; headers?: Record<string, string> }): Provider {
+export function createProvider(o: { baseUrl: string; key: string; fetchImpl?: typeof fetch; timeoutMs?: number; headers?: Record<string, string>; chatExtra?: Record<string, unknown> }): Provider {
   const f = o.fetchImpl ?? fetch
   const base = o.baseUrl.replace(/\/+$/, '')
   async function call(path: string, body?: unknown): Promise<Record<string, unknown>> {
@@ -67,7 +67,7 @@ export function createProvider(o: { baseUrl: string; key: string; fetchImpl?: ty
   return {
     async chat({ model, messages, tools, maxTokens }) {
       const data = await call('/chat/completions', {
-        model, messages, max_tokens: maxTokens, stream: false,
+        ...o.chatExtra, model, messages, max_tokens: maxTokens, stream: false,
         ...(tools.length ? { tools: tools.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.parameters } })) } : {}),
       })
       const msg = (data.choices as { message?: { content?: unknown; tool_calls?: unknown } }[] | undefined)?.[0]?.message

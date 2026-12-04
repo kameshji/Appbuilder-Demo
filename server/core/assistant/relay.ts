@@ -45,10 +45,15 @@ export interface RelayLimits {
   toolChars: number
   /** X-Relay-Max-Wait: seconds the relay may wait for a free provider slot */
   waitSeconds: number
+  /**
+   * extra fields for the chat body. normal: OpenRouter reasoning off, so a free reasoning model (Nemotron) spends the
+   * small max_tokens on the answer, not on hidden thinking (seen live: 400 tokens out, empty answer)
+   */
+  extra: Record<string, unknown>
 }
 export const LIMITS: Record<RelayTier, RelayLimits> = {
-  normal: { maxTokens: 400, systemChars: 1500, messageChars: 1500, historyChars: 6000, toolChars: 120, waitSeconds: 10 },
-  priority: { maxTokens: 600, systemChars: 2500, messageChars: 3000, historyChars: 12_000, toolChars: 200, waitSeconds: 20 },
+  normal: { maxTokens: 400, systemChars: 1500, messageChars: 1500, historyChars: 6000, toolChars: 120, waitSeconds: 10, extra: { reasoning: { effort: 'none', exclude: true } } },
+  priority: { maxTokens: 600, systemChars: 2500, messageChars: 3000, historyChars: 12_000, toolChars: 200, waitSeconds: 20, extra: {} },
 }
 export const RELAY_TIMEOUT_MS = 60_000
 
@@ -106,7 +111,7 @@ export function shapeRequest(tier: RelayTier, req: { messages: ChatMessage[]; to
 export function createRelayProvider(o: { baseUrl?: string; keys: { normal: string; priority: string }; fetchImpl?: typeof fetch; timeoutMs?: number }): Provider {
   const baseUrl = o.baseUrl || RELAY_URL
   const make = (tier: RelayTier, key: string): Provider | null => key
-    ? createProvider({ baseUrl, key, fetchImpl: o.fetchImpl, timeoutMs: o.timeoutMs ?? RELAY_TIMEOUT_MS, headers: { 'X-Relay-Max-Wait': String(LIMITS[tier].waitSeconds) } })
+    ? createProvider({ baseUrl, key, fetchImpl: o.fetchImpl, timeoutMs: o.timeoutMs ?? RELAY_TIMEOUT_MS, headers: { 'X-Relay-Max-Wait': String(LIMITS[tier].waitSeconds) }, chatExtra: LIMITS[tier].extra })
     : null
   const normal = make('normal', o.keys.normal)
   const priority = make('priority', o.keys.priority) ?? (o.keys.normal ? make('normal', o.keys.normal) : null)

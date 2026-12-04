@@ -35,6 +35,9 @@ describe('routing: priority calls to Claude Haiku, normal calls to free models',
       [`${RELAY_URL}/chat/completions`, `Bearer ${keys.priority}`, RELAY_ALIAS],
     ])
     expect(sent.map((s) => s.wait)).toEqual([String(LIMITS.normal.waitSeconds), String(LIMITS.priority.waitSeconds)])
+    // free reasoning models must not spend the small answer budget on hidden thinking
+    expect((sent[0]!.body as unknown as { reasoning: unknown }).reasoning).toEqual({ effort: 'none', exclude: true })
+    expect(sent[1]!.body).not.toHaveProperty('reasoning')
   })
 
   it('an unknown model name is a normal call (never paid by mistake)', async () => {
