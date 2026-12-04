@@ -120,6 +120,9 @@ export const NOTES: Record<string, string[]> = {
     'A lookup column shows the name of the record it points at (the target table\'s primary column), fetched for the rows on screen; a record the user may not see, or one that was deleted, shows "Not available", never its id. A list that pages from the server cannot be sorted by a lookup column (its header has no sort arrow); the search box finds rows by the lookup\'s name.',
     '`Columns` entries are a field name or `field:Header`. With `Columns` blank the table hides fields that start with `__` and the `id` field but still shows system columns such as `createdOn` and `owner`. Set `Columns` in generated apps.',
   ],
+  Spinner: [
+    'A blank `Icon` shows the plain turning ring. Give it any icon name, or an animated icon (`anim:<id>`), to show that icon instead; it turns while `Spin` is true (an animated icon moves on its own). With reduced motion on, a chosen icon stands still.',
+  ],
   Kanban: [
     'The column of a card is the value of `GroupField` (for example `"Status"`). `Columns` names the columns and their order, for example `"To do, Doing, Done"`; a value that is not named still gets a column at the end, and a card with no value goes to "No value". Blank `Columns`: the values in the order they come.',
     'Moving a card shows it in its new place at once and runs `OnMove` with `MovedItem`, `MovedFrom`, `MovedTo` and `MovedIndex` (its place in the new column, from 1). Save it there, for example `Patch(Tasks, Kanban1.MovedItem, {Status: Kanban1.MovedTo})`; when `Items` changes the board is drawn from it again. Cards are dragged with the mouse or a pen; on a card, Ctrl and an arrow key moves it; the move button on a card (always shown on a touch screen) opens Move to. Esc while dragging puts the card back.',

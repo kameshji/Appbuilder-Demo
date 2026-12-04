@@ -1823,13 +1823,17 @@ A small spinning indicator for waiting.
 
 Type: `Spinner` · default size 96 x 64 · main property: `Size`
 
-| Property | Kind | Group | Default | Level |
-| --- | --- | --- | --- | --- |
-| `Size` | number | Style | `=28` | Simple |
-| `Label` | text | Content | `=""` | Simple |
-| `Color` | color | Style | `=Blank()` | Simple |
+| Property | Shown as | Kind | Group | Default | Level |
+| --- | --- | --- | --- | --- | --- |
+| `Size` |  | number | Style | `=28` | Simple |
+| `Label` |  | text | Content | `=""` | Simple |
+| `Icon` |  | icon | Content | `=""` | Simple |
+| `Spin` | Turn the icon | boolean | Style | `=true` | Simple |
+| `Color` |  | color | Style | `=Blank()` | Simple |
 
 **Events:** none.
+
+- A blank `Icon` shows the plain turning ring. Give it any icon name, or an animated icon (`anim:<id>`), to show that icon instead; it turns while `Spin` is true (an animated icon moves on its own). With reduced motion on, a chosen icon stands still.
 
 ### Skeleton
 

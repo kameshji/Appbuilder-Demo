@@ -103,17 +103,30 @@ export const CircularProgress: ControlType = {
 
 /* ------------------------------------------------------------------ Spinner */
 
+/**
+ * A blank Icon keeps the plain ring (as before). Any icon name, or an animated icon ("anim:<id>"), shows that icon
+ * instead; it turns while Spin is true (an animated icon moves on its own, so it never turns as well). The ring
+ * always turns.
+ */
 function SpinnerRender({ props, mode }: ControlRenderProps) {
   const size = Math.max(8, toNum(props.Size, 28))
   const label = toText(props.Label)
+  const icon = toText(props.Icon).trim()
+  const turn = mode === 'run' && toBool(props.Spin, true) && !icon.startsWith('anim:')
   return (
     <div className="flex size-full flex-col items-center justify-center gap-2" style={{ color: toColor(props.Color) ?? 'var(--primary)' }}>
-      <span
-        role="status"
-        aria-label="Loading"
-        className={cn('inline-block rounded-full border-current border-t-transparent', mode === 'run' && 'animate-spin')}
-        style={{ width: size, height: size, borderWidth: Math.max(2, Math.round(size / 10)), borderStyle: 'solid' }}
-      />
+      {icon ? (
+        <span role="status" aria-label="Loading" data-testid="spinner-icon" className="inline-flex">
+          <DynIcon name={icon} fallback={LoaderCircle} className={cn(turn && 'motion-safe:animate-spin')} style={{ width: size, height: size }} />
+        </span>
+      ) : (
+        <span
+          role="status"
+          aria-label="Loading"
+          className={cn('inline-block rounded-full border-current border-t-transparent', mode === 'run' && 'animate-spin')}
+          style={{ width: size, height: size, borderWidth: Math.max(2, Math.round(size / 10)), borderStyle: 'solid' }}
+        />
+      )}
       {label !== '' && <span className="text-sm text-muted-foreground">{label}</span>}
     </div>
   )
@@ -127,6 +140,8 @@ export const Spinner: ControlType = {
   props: [
     { name: 'Size', kind: 'number', group: 'Style', default: '=28' },
     { name: 'Label', kind: 'text', group: 'Content', default: '=""' },
+    { name: 'Icon', kind: 'icon', group: 'Content', default: '=""' },
+    { name: 'Spin', label: 'Turn the icon', kind: 'boolean', group: 'Style', default: '=true' },
     { name: 'Color', kind: 'color', group: 'Style', default: '=Blank()' },
   ],
   outputs: [],
