@@ -19,7 +19,9 @@
  *
  * The phone listener (listener.ts) is a second, HTTPS, door for phones on the home network. Through it only paired
  * phones get in: every route that needs a sign-in needs a phone's session there, the password sign-in and the setup
- * are closed, and the few routes open without a sign-in are the ones in PHONE_OPEN (phoneGate).
+ * are closed, and the few routes open without a sign-in are the ones in PHONE_OPEN (phoneGate). When the person chose
+ * "Home Wi-Fi and Tailscale" (PUT /devices/reach), the same door, with the same certificate and gate, also listens on
+ * this computer's Tailscale address (docs/plan/personal-tailscale.md).
  *
  * What is kept: <workspace>/devices.json (names, hashes of tokens; no token, no key). Personal only.
  */
@@ -46,9 +48,19 @@ export const NAME_MAX = 40
 export const PHONE_MESSAGE = 'On the phone you use your apps, tasks, notes, clipboard and assistant. Building and settings are done on the computer.'
 
 export interface Device { id: string; name: string; userId: string; tokenHash: string; sessionHash: string; createdOn: string; lastSeenOn: string }
-interface DevicesFile { v: 1; phoneAccess: boolean; port: number; devices: Device[] }
+/** tailscale: the person chose "Home Wi-Fi and Tailscale" on the Phone page (docs/plan/personal-tailscale.md); off by default */
+interface DevicesFile { v: 1; phoneAccess: boolean; port: number; tailscale: boolean; devices: Device[] }
 /** what the phone listener tells this module about itself (set by server/main.ts) */
-export interface ListenerControl { start(): Promise<void>; stop(): Promise<void>; info(): { url: string; fingerprint: string } | null; allowedHosts(): string[] }
+export interface ListenerControl {
+  start(): Promise<void>
+  stop(): Promise<void>
+  info(): { url: string; fingerprint: string } | null
+  allowedHosts(): string[]
+  /** this computer's Tailscale address now (null: none), and where the Tailscale door listens (null: it does not) */
+  tailscale(): { address: string | null; url: string | null }
+  /** opens or closes the Tailscale door to match the setting and the address found now; never throws */
+  refreshTailscale(): Promise<void>
+}
 
 const sha = (s: string): string => createHash('sha256').update(s).digest('hex')
 const same = (a: string, b: string): boolean => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b))
@@ -57,7 +69,7 @@ export const cleanDeviceName = (v: unknown): string => (typeof v === 'string' ? 
 /* ------------------------------------------------------------------ the file */
 
 export function readDevicesFile(workspaceDir: string): DevicesFile {
-  const empty: DevicesFile = { v: 1, phoneAccess: false, port: 0, devices: [] }
+  const empty: DevicesFile = { v: 1, phoneAccess: false, port: 0, tailscale: false, devices: [] }
   let raw: unknown
   try {
     raw = JSON.parse(fs.readFileSync(path.join(workspaceDir, DEVICES_FILE_NAME), 'utf8'))
@@ -74,7 +86,7 @@ export function readDevicesFile(workspaceDir: string): DevicesFile {
     devices.push({ id: x.id, name: cleanDeviceName(x.name), userId: x.userId, tokenHash: x.tokenHash, sessionHash: typeof x.sessionHash === 'string' ? x.sessionHash : '', createdOn: String(x.createdOn ?? ''), lastSeenOn: String(x.lastSeenOn ?? '') })
   }
   const port = typeof o.port === 'number' && Number.isInteger(o.port) && o.port > 1023 && o.port < 65536 ? o.port : 0
-  return { v: 1, phoneAccess: o.phoneAccess === true, port, devices }
+  return { v: 1, phoneAccess: o.phoneAccess === true, port, tailscale: o.tailscale === true, devices }
 }
 function writeDevicesFile(workspaceDir: string, f: DevicesFile): void {
   const file = path.join(workspaceDir, DEVICES_FILE_NAME)
@@ -115,10 +127,10 @@ export function setPhoneListener(services: CoreServices, l: ListenerControl | nu
 }
 /** the names a request through the phone listener may carry in its Host header (none while it is not running) */
 export const phoneHosts = (services: object): string[] => states.get(services)?.listener?.allowedHosts() ?? []
-/** is phone access switched on, and on which port did the listener last answer (0: none yet) */
-export const phoneAccess = (services: CoreServices): { on: boolean; port: number } => {
+/** is phone access switched on, on which port did the listener last answer (0: none yet), and may phones come in through Tailscale too */
+export const phoneAccess = (services: CoreServices): { on: boolean; port: number; tailscale: boolean } => {
   const f = stateOf(services).file
-  return { on: f.phoneAccess, port: f.port }
+  return { on: f.phoneAccess, port: f.port, tailscale: f.tailscale }
 }
 export function rememberPhonePort(services: CoreServices, port: number): void {
   const s = stateOf(services)
@@ -240,11 +252,17 @@ export function deviceRoutes(router: Router, services: CoreServices): void {
     if (s.code && s.code.expires <= now) s.code = null
     for (const [id, p] of s.pending) if (now - p.at > PENDING_TTL_MS) s.pending.delete(id)
   }
+  /** Tailscale for the page: the setting, the address found now, and where its door listens (only while access is on) */
+  const tailscaleView = (s: State) => {
+    const t = s.listener?.tailscale() ?? { address: null, url: null }
+    return { on: s.file.tailscale, address: t.address, url: s.file.phoneAccess && s.file.tailscale ? t.url : null }
+  }
   const view = (s: State) => {
     sweep(s)
     return {
       phoneAccess: s.file.phoneAccess,
       listening: s.file.phoneAccess ? (s.listener?.info() ?? null) : null,
+      tailscale: tailscaleView(s),
       devices: s.file.devices.map((d) => ({ id: d.id, name: d.name, createdOn: d.createdOn, lastSeenOn: d.lastSeenOn || null })),
       pending: [...s.pending.entries()].filter(([, p]) => p.status === 'waiting').map(([id, p]) => ({ id, name: p.name })),
       codeValidUntil: s.code ? new Date(s.code.expires).toISOString() : null,
@@ -270,18 +288,25 @@ export function deviceRoutes(router: Router, services: CoreServices): void {
     const url = s.file.phoneAccess ? s.listener?.info()?.url : undefined
     return url ? new URL(url).hostname : ''
   }
-  router.add('GET', '/devices/firewall', async () => {
-    const host = doorHost(st())
-    return host ? fw.check(host) : { state: 'unknown', network: '' }
-  }, { auth: 'user', pass: 'full' })
+  /** the Tailscale door's address, '' when it is not open */
+  const tailscaleHost = (s: State): string => {
+    const url = tailscaleView(s).url
+    return url ? new URL(url).hostname : ''
+  }
+  /** the check of the home door, and of the Tailscale door when it is open (the same rule; a public network stays shut) */
+  const checkDoors = async (s: State) => {
+    const host = doorHost(s)
+    const ts = tailscaleHost(s)
+    return { ...(host ? await fw.check(host) : { state: 'unknown' as const, network: '' }), ...(ts ? { tailscale: await fw.check(ts) } : {}) }
+  }
+  router.add('GET', '/devices/firewall', async () => checkDoors(st()), { auth: 'user', pass: 'full' })
   // on the person's click: Windows asks first (UAC); then the program may take connections on private networks
   router.add('POST', '/devices/firewall', async (ctx) => {
     const s = st()
     on(s)
     const done = await fw.allow()
     await services.meta.audit({ userId: ctx.user!.user.id, action: done ? 'personal.firewall.allowed' : 'personal.firewall.not_allowed', details: {} }).catch(() => {})
-    const host = doorHost(s)
-    return { done, ...(host ? await fw.check(host) : { state: 'unknown', network: '' }) }
+    return { done, ...(await checkDoors(s)) }
   }, { auth: 'user', pass: 'full' })
 
   router.add('PUT', '/devices/access', async (ctx) => {
@@ -307,16 +332,33 @@ export function deviceRoutes(router: Router, services: CoreServices): void {
     return view(s)
   }, { auth: 'user', pass: 'full' })
 
+  // where phones come in: home Wi-Fi only (the default), or home Wi-Fi and Tailscale (docs/plan/personal-tailscale.md)
+  router.add('PUT', '/devices/reach', async (ctx) => {
+    const s = st()
+    const want = body(ctx).tailscale
+    if (typeof want !== 'boolean') throw new HttpError(422, 'invalid', 'tailscale is true or false.', 'tailscale')
+    if (want && !s.file.tailscale && !s.listener?.tailscale().address) throw new HttpError(422, 'invalid', 'Tailscale is not connected on this computer. Open Tailscale, sign in, and try again.', 'tailscale')
+    s.file.tailscale = want
+    save(s)
+    await s.listener?.refreshTailscale()
+    await services.meta.audit({ userId: ctx.user!.user.id, action: want ? 'personal.phone_reach.tailscale_on' : 'personal.phone_reach.tailscale_off', details: {} }).catch(() => {})
+    return view(s)
+  }, { auth: 'user', pass: 'full' })
+
   router.add('POST', '/devices/pairing', async () => {
     const s = st()
     on(s)
     if (s.file.devices.length >= MAX_DEVICES) throw new HttpError(422, 'invalid', `At most ${MAX_DEVICES} phones can be paired. Remove one first.`)
+    // Tailscale chosen: look once more (connected a moment ago?), so the code carries its address when there is one
+    if (s.file.tailscale) await s.listener?.refreshTailscale()
     const code = String(randomInt(0, 100_000_000)).padStart(8, '0')
     s.code = { hash: sha(code), expires: Date.now() + CODE_TTL_MS, tries: 0 }
     const l = s.listener?.info() ?? null
+    const tsUrl = tailscaleView(s).url
+    const url = tsUrl ?? l?.url ?? ''
     // what the phone app reads from the QR code: where the computer is, which certificate to accept, the code
-    const payload = JSON.stringify({ v: 1, app: 'appbuilder-personal', url: l?.url ?? '', fp: l?.fingerprint ?? '', code })
-    return { code, validUntil: new Date(s.code.expires).toISOString(), url: l?.url ?? '', fingerprint: l?.fingerprint ?? '', qrSvg: qrSvg(payload, { label: 'Pairing code for the phone app' }), qrText: payload }
+    const payload = JSON.stringify({ v: 1, app: 'appbuilder-personal', url, fp: l?.fingerprint ?? '', code })
+    return { code, validUntil: new Date(s.code.expires).toISOString(), url, via: tsUrl ? 'tailscale' : 'home', fingerprint: l?.fingerprint ?? '', qrSvg: qrSvg(payload, { label: 'Pairing code for the phone app' }), qrText: payload }
   }, { auth: 'user', pass: 'full' })
 
   router.add('POST', '/devices/pair', async (ctx) => {

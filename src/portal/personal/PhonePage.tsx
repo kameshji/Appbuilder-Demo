@@ -1,7 +1,8 @@
 /**
  * Phone (Appbuilder Personal P7; #u-phonesync), on the computer: switch phone access on, pair a phone with a code,
  * confirm it, and remove phones. The computer decides everything (server/core/devices): a paired phone uses the
- * workspace and never builds. Nothing here goes to the internet: phones reach this computer on the home network.
+ * workspace and never builds. Nothing here goes to the internet: phones reach this computer on the home network, or,
+ * when the person chose it and uses Tailscale, through their own Tailscale network (docs/plan/personal-tailscale.md).
  */
 import { useCallback, useEffect, useState } from 'react'
 import { Download, Smartphone, Trash2 } from 'lucide-react'
@@ -11,10 +12,12 @@ import { idCall } from '../identityApi'
 import { ConfirmDialog, Empty, errMsg, useToast } from '../kit'
 
 interface DeviceInfo { id: string; name: string; createdOn: string; lastSeenOn: string | null }
-interface DevicesView { phoneAccess: boolean; listening: { url: string; fingerprint: string } | null; devices: DeviceInfo[]; pending: { id: string; name: string }[]; codeValidUntil: string | null; limit: number }
+/** Tailscale (server/core/devices index.ts view): the setting, this computer's Tailscale address now, where its door listens */
+export interface TailscaleView { on: boolean; address: string | null; url: string | null }
+interface DevicesView { phoneAccess: boolean; listening: { url: string; fingerprint: string } | null; tailscale?: TailscaleView; devices: DeviceInfo[]; pending: { id: string; name: string }[]; codeValidUntil: string | null; limit: number }
 /** what Windows Firewall does with phones (server/core/devices/firewall.ts) */
 export type FirewallState = 'ok' | 'blocked' | 'missing' | 'public' | 'unknown'
-interface Firewall { state: FirewallState; network: string; done?: boolean }
+interface Firewall { state: FirewallState; network: string; done?: boolean; tailscale?: { state: FirewallState; network: string } }
 /** the warning for a firewall state; null: nothing to say */
 export function firewallWarning(state: FirewallState): { title: string; text: string; fix: boolean } | null {
   if (state === 'blocked') return { title: 'Windows Firewall is blocking your phone', text: 'Phones cannot reach this computer: Windows Firewall has a rule that blocks PA Studio (it is made when its question is cancelled). Let PA Studio through; Windows asks you to confirm.', fix: true }
@@ -22,11 +25,29 @@ export function firewallWarning(state: FirewallState): { title: string; text: st
   if (state === 'public') return { title: 'Windows treats this network as public', text: 'Phones are not let in on public networks. If this is your home network, open Windows Settings > Network & internet, choose your network and set it to Private.', fix: false }
   return null
 }
+/** is the choice "Home Wi-Fi" / "Home Wi-Fi and Tailscale" offered: when this computer has a Tailscale address, or it is chosen */
+export const showReachChoice = (t: TailscaleView | undefined): boolean => !!t && (t.on || !!t.address)
+/** what the page says about Tailscale now; null: nothing beyond the explanation */
+export function tailscaleStatus(t: TailscaleView | undefined, phoneAccess: boolean): { text: string; problem: boolean } | null {
+  if (!t?.on) return null
+  if (!t.address) return { text: 'Tailscale is not connected on this computer now. Phones you paired through Tailscale cannot reach it until it is. Phones you paired at home still can.', problem: true }
+  if (!phoneAccess) return null
+  if (!t.url) return { text: 'The Tailscale door is not open yet. PA Studio tries again every half minute.', problem: true }
+  return { text: `Phones you pair now reach this computer through Tailscale at ${t.url}.`, problem: false }
+}
+/** what Windows Firewall does with phones that come through Tailscale; every state has its text */
+export function tailscaleFirewallText(state: FirewallState): { text: string; fix: boolean; warn: boolean } {
+  if (state === 'ok') return { text: 'Windows Firewall lets phones in through Tailscale.', fix: false, warn: false }
+  if (state === 'blocked') return { text: 'Windows Firewall is blocking phones that come through Tailscale. Let PA Studio through; Windows asks you to confirm.', fix: true, warn: true }
+  if (state === 'missing') return { text: 'Windows Firewall has not allowed PA Studio on the Tailscale network yet. Let PA Studio through; Windows asks you to confirm.', fix: true, warn: true }
+  if (state === 'public') return { text: 'Windows treats the Tailscale network as public, and PA Studio never opens a public network. Phones can come in through Tailscale only if Windows treats that network as private. That is your choice: on a private network, other devices in your Tailscale network can also see what this computer shares.', fix: false, warn: true }
+  return { text: 'PA Studio could not find out whether Windows Firewall lets phones in through Tailscale. If a phone paired through Tailscale does not connect, this may be the reason.', fix: false, warn: false }
+}
 /** the phone app's download address (server/core/personal/updates.ts androidAppView) */
 export interface AndroidApp { url: string | null; version: string | null; size: number | null; qrSvg: string | null; reason: string | null }
 /** '4.8 MB' */
 export const megabytes = (bytes: number): string => `${(bytes / 1048576).toFixed(1)} MB`
-interface Pairing { code: string; validUntil: string; url: string; fingerprint: string; qrSvg: string }
+interface Pairing { code: string; validUntil: string; url: string; via?: 'home' | 'tailscale'; fingerprint: string; qrSvg: string }
 
 /** "1234 5678" */
 export const codeText = (code: string): string => `${code.slice(0, 4)} ${code.slice(4)}`
@@ -59,12 +80,13 @@ export function PhonePage() {
   }, [watching, pairing, load])
   // with the door open: does Windows Firewall let phones in? (asked again when the door's address changes)
   const doorUrl = view?.phoneAccess ? view.listening?.url ?? '' : ''
+  const tailscaleUrl = view?.tailscale?.url ?? ''
   useEffect(() => {
     if (!doorUrl) { setFw(null); return }
     let live = true
     idCall<Firewall>('GET', '/devices/firewall').then((f) => { if (live) setFw(f) }, () => {})
     return () => { live = false }
-  }, [doorUrl])
+  }, [doorUrl, tailscaleUrl])
   const letThrough = async () => {
     setFixing(true)
     try {
@@ -78,6 +100,12 @@ export function PhonePage() {
     }
   }
   const warning = fw ? firewallWarning(fw.state) : null
+  const tsFirewall = fw?.tailscale ? tailscaleFirewallText(fw.tailscale.state) : null
+  const tsStatus = tailscaleStatus(view?.tailscale, !!view?.phoneAccess)
+  const chooseReach = (tailscale: boolean) => {
+    setPairing(null)
+    void act(() => idCall<DevicesView>('PUT', '/devices/reach', { tailscale }), tailscale ? 'New phones are paired through Tailscale.' : 'Phones connect on your home Wi-Fi only.')
+  }
   // the code is used (a phone sent it) or over: stop showing it
   useEffect(() => { if (pairing && view && (!view.codeValidUntil || left <= 0)) setPairing(null) }, [pairing, view, left])
 
@@ -140,6 +168,34 @@ export function PhonePage() {
             {view.listening ? <>Phones reach this computer at <span className="font-mono text-foreground">{view.listening.url}</span>. Certificate: <span className="font-mono text-foreground">{fingerprintText(view.listening.fingerprint)}</span> ...</> : 'The door could not be opened: this computer has no address on a home network.'}
           </p>
         )}
+        {showReachChoice(view.tailscale) && (
+          <div className="mt-4 border-t border-border pt-3" data-testid="phone-reach">
+            <fieldset data-testid="phone-reach-choice">
+              <legend className="text-sm font-medium">Phones reach this computer over</legend>
+              <div className="mt-2 flex flex-wrap gap-4 text-sm">
+                <label className="flex items-center gap-2"><input type="radio" name="phone-reach" checked={!view.tailscale?.on} onChange={() => chooseReach(false)} data-testid="phone-reach-home" />Home Wi-Fi</label>
+                <label className="flex items-center gap-2"><input type="radio" name="phone-reach" checked={!!view.tailscale?.on} onChange={() => chooseReach(true)} disabled={!view.tailscale?.on && !view.tailscale?.address} data-testid="phone-reach-tailscale" />Home Wi-Fi and Tailscale</label>
+              </div>
+            </fieldset>
+            <div className="mt-2 space-y-1 text-xs text-muted-foreground" data-testid="phone-tailscale-note">
+              <p>Tailscale is a program from another company, with its own terms and prices. You install it and sign in to it yourself, on this computer and on your phone, with the same Tailscale account. Then your phone reaches this computer away from home just as it does on your home Wi-Fi.</p>
+              {view.tailscale?.on && (
+                <>
+                  <p>A phone you add now is paired with this computer's Tailscale address. It needs Tailscale switched on whenever you use PA Studio, also at home.</p>
+                  <p>A phone you paired at home keeps its home address. To use it through Tailscale, remove it below and add it again.</p>
+                  <p>Everybody in your Tailscale network can reach this address, but only phones you paired get in.</p>
+                </>
+              )}
+            </div>
+            {tsStatus && <p className={`mt-2 text-xs ${tsStatus.problem ? 'text-amber-700 dark:text-amber-400' : 'text-muted-foreground'}`} data-testid="phone-tailscale-status">{tsStatus.text}</p>}
+            {tsFirewall && (
+              <div className="mt-2" data-testid="phone-tailscale-firewall">
+                <p className={`text-xs ${tsFirewall.warn ? 'text-amber-700 dark:text-amber-400' : 'text-muted-foreground'}`}>{tsFirewall.text}</p>
+                {tsFirewall.fix && !warning?.fix && <Button size="sm" className="mt-2" onClick={() => void letThrough()} disabled={fixing} data-testid="phone-tailscale-firewall-fix">{fixing ? 'Waiting for Windows...' : 'Let phones through'}</Button>}
+              </div>
+            )}
+          </div>
+        )}
       </section>
 
       {warning && (
@@ -161,7 +217,8 @@ export function PhonePage() {
               {/* shown as a picture, never put into the page as markup: a picture cannot run anything */}
               <img src={qrImage(pairing.qrSvg)} alt="Pairing code for the phone app" className="size-40 rounded-lg border border-border bg-white p-2" data-testid="phone-qr" />
               <div>
-                <p className="text-xs text-muted-foreground">In the phone app choose <span className="font-medium text-foreground">Scan the QR code</span> and point it here. Or type the address above and this code:</p>
+                <p className="text-xs text-muted-foreground">In the phone app choose <span className="font-medium text-foreground">Scan the QR code</span> and point it here. Or type {pairing.via === 'tailscale' ? <>the address <span className="font-mono text-foreground" data-testid="phone-code-address">{pairing.url}</span></> : 'the address above'} and this code:</p>
+                {pairing.via === 'tailscale' && <p className="text-xs text-muted-foreground" data-testid="phone-code-via">This code pairs the phone through Tailscale. Switch Tailscale on on the phone first.</p>}
                 <p className="my-1 font-mono text-3xl font-semibold tracking-widest" data-testid="phone-code">{codeText(pairing.code)}</p>
                 <p className="text-xs text-muted-foreground">Valid for {left} more second{left === 1 ? '' : 's'}.</p>
               </div>

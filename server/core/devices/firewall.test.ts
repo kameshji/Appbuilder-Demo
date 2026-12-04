@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { allowScript, checkScript, firewall, readCheck, type PowerShell } from './firewall.ts'
-import { firewallWarning } from '../../../src/portal/personal/PhonePage.tsx'
+import { firewallWarning, showReachChoice, tailscaleFirewallText, tailscaleStatus } from '../../../src/portal/personal/PhonePage.tsx'
 
 const answer = (block: string[], allow: string[], category: string) => JSON.stringify({ block, allow, category })
 
@@ -80,5 +80,31 @@ describe('the Phone page says what to do', () => {
     expect(firewallWarning('public')).toMatchObject({ fix: false, text: expect.stringContaining('Private') })
     expect(firewallWarning('ok')).toBeNull()
     expect(firewallWarning('unknown')).toBeNull()
+  })
+})
+
+describe('the Phone page and Tailscale', () => {
+  const t = (on: boolean, address: string | null, url: string | null) => ({ on, address, url })
+  it('the choice shows only when this computer has a Tailscale address, or when it is chosen (to switch it back)', () => {
+    expect(showReachChoice(undefined)).toBe(false)
+    expect(showReachChoice(t(false, null, null))).toBe(false)
+    expect(showReachChoice(t(false, '100.101.102.103', null))).toBe(true)
+    expect(showReachChoice(t(true, null, null))).toBe(true)
+  })
+  it('says where phones come in, and says so when Tailscale is not there now', () => {
+    expect(tailscaleStatus(t(false, '100.101.102.103', null), true)).toBeNull()
+    expect(tailscaleStatus(t(true, null, null), true)).toMatchObject({ problem: true, text: expect.stringContaining('not connected on this computer now') })
+    expect(tailscaleStatus(t(true, null, null), false)?.problem).toBe(true)
+    expect(tailscaleStatus(t(true, '100.101.102.103', null), false)).toBeNull()
+    expect(tailscaleStatus(t(true, '100.101.102.103', null), true)).toMatchObject({ problem: true, text: expect.stringContaining('tries again') })
+    expect(tailscaleStatus(t(true, '100.101.102.103', 'https://100.101.102.103:54442'), true)).toEqual({ problem: false, text: expect.stringContaining('https://100.101.102.103:54442') })
+  })
+  it('every firewall state has its text; only blocked and missing offer the fix; a public network is explained, never opened', () => {
+    expect(tailscaleFirewallText('ok')).toMatchObject({ fix: false, warn: false })
+    expect(tailscaleFirewallText('blocked')).toMatchObject({ fix: true, warn: true, text: expect.stringContaining('blocking') })
+    expect(tailscaleFirewallText('missing')).toMatchObject({ fix: true, warn: true })
+    expect(tailscaleFirewallText('public')).toMatchObject({ fix: false, warn: true, text: expect.stringContaining('never opens a public network') })
+    expect(tailscaleFirewallText('unknown')).toMatchObject({ fix: false, warn: false, text: expect.stringContaining('could not find out') })
+    for (const s of ['ok', 'blocked', 'missing', 'public', 'unknown'] as const) expect(tailscaleFirewallText(s).text).not.toMatch(/controls?/i)
   })
 })

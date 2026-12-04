@@ -4,6 +4,7 @@
  *   APPBUILDER_TEST_DB=postgres://... npx vitest run server/core/devices
  * The certificate; pairing (code, confirmation on the computer, the token once); the phone door lets only paired phones
  * in; a phone uses the workspace and is refused on EVERY route that builds or administers; removing a phone ends it.
+ * Works with Tailscale: 127.0.0.2 stands in for this computer's Tailscale address (no real Tailscale network is used).
  */
 import { X509Certificate, generateKeyPairSync } from 'node:crypto'
 import fs from 'node:fs'
@@ -17,8 +18,9 @@ import { setQuiet } from '../util.ts'
 import type { RouteOptions, UserContext } from '../contracts.ts'
 import { startPersonalHarness, type PersonalHarness } from '../personal/testkit.ts'
 import { certProblem, fingerprintOf, makePhoneCert } from './cert.ts'
-import { CODE_TRIES, DEVICES_FILE_NAME, MAX_DEVICES, PHONE_MESSAGE, PHONE_OPEN, cleanDeviceName, deviceRefusal, markPhoneRequest, phoneGate, readDevicesFile } from './index.ts'
-import { CERT_FILE, KEY_FILE, createPhoneListener, lanAddress } from './listener.ts'
+import { CODE_TRIES, DEVICES_FILE_NAME, MAX_DEVICES, PHONE_MESSAGE, PHONE_OPEN, cleanDeviceName, deviceRefusal, markPhoneRequest, phoneGate, readDevicesFile, setFirewallForTests } from './index.ts'
+import { CERT_FILE, KEY_FILE, createPhoneListener, lanAddress, tailscaleAddress } from './listener.ts'
+import { firewall, type PowerShell } from './firewall.ts'
 
 setQuiet(true)
 if (!PG_URL) process.stderr.write(`[server/core/devices integration] ${SKIP_PG}\n`)
@@ -104,13 +106,31 @@ describe('the certificate of the phone listener', () => {
     expect(lanAddress({ eth: [i('172.32.0.1'), i('8.8.8.8')], lo: [i('127.0.0.1', true)] })).toBeNull()
     expect(lanAddress({})).toBeNull()
   })
+  it('the Tailscale address: an IPv4 address in 100.64.0.0/10 on an adapter named Tailscale, and nothing else', () => {
+    const i = (address: string, internal = false, family = 'IPv4') => ({ address, internal, family, netmask: '', mac: '', cidr: null }) as unknown as os.NetworkInterfaceInfo
+    const home = { 'Ethernet': [i('192.168.1.9')], 'Loopback Pseudo-Interface 1': [i('127.0.0.1', true)] }
+    expect(tailscaleAddress({ ...home, 'Tailscale': [i('fd7a:115c:a1e0::1', false, 'IPv6'), i('100.101.102.103')] })).toBe('100.101.102.103')
+    expect(tailscaleAddress({ ...home, 'tailscale0': [i('100.64.0.1')] })).toBe('100.64.0.1')
+    expect(tailscaleAddress({ ...home, 'Tailscale': [i('100.127.255.254')] })).toBe('100.127.255.254')
+    // outside 100.64.0.0/10 (100.0-63 and 100.128-255 are ordinary public addresses)
+    expect(tailscaleAddress({ 'Tailscale': [i('100.63.255.255'), i('100.128.0.1')] })).toBeNull()
+    // the range on an adapter of another program (a carrier, another VPN) is not Tailscale's
+    expect(tailscaleAddress({ 'Ethernet': [i('100.70.1.2')], 'ZeroTier One': [i('100.80.1.2')] })).toBeNull()
+    // a Tailscale adapter that is not connected (no address of its range), an internal one, nonsense
+    expect(tailscaleAddress({ 'Tailscale': [i('169.254.83.107')] })).toBeNull()
+    expect(tailscaleAddress({ 'Tailscale': [i('100.100.1.1', true)] })).toBeNull()
+    expect(tailscaleAddress({ 'Tailscale': [i('100.64.0.999')] })).toBeNull()
+    expect(tailscaleAddress({})).toBeNull()
+    // the home address is chosen as before: a Tailscale adapter never becomes the home door
+    expect(lanAddress({ ...home, 'Tailscale': [i('100.101.102.103')] })).toBe('192.168.1.9')
+  })
 })
 
 describe('what is kept about phones, and the two rules of the router', () => {
   it('a damaged or tampered devices file never gives a half device', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ab-devices-'))
     try {
-      expect(readDevicesFile(dir)).toEqual({ v: 1, phoneAccess: false, port: 0, devices: [] })
+      expect(readDevicesFile(dir)).toEqual({ v: 1, phoneAccess: false, port: 0, tailscale: false, devices: [] })
       fs.writeFileSync(path.join(dir, DEVICES_FILE_NAME), 'not json')
       expect(readDevicesFile(dir).devices).toEqual([])
       const good = { id: 'dev_0123456789abcdef', name: ' My   phone ', userId: 'u1', tokenHash: 'a'.repeat(64), sessionHash: 'x', createdOn: '2026-11-21T10:00:00.000Z', lastSeenOn: '' }
@@ -164,9 +184,9 @@ describe.skipIf(!PG_URL)('the suite has no phones', () => {
   afterAll(async () => { await h?.close() }, 60_000)
   it('every device route answers 404', async () => {
     const routes = h.app.router.routes().filter((r) => r.pattern.startsWith('/devices'))
-    expect(routes.map((r) => r.key).sort()).toEqual(['DELETE /devices/:id', 'GET /devices', 'GET /devices/firewall', 'POST /devices/claim', 'POST /devices/firewall', 'POST /devices/pair', 'POST /devices/pairing', 'POST /devices/pending/:id', 'POST /devices/session', 'PUT /devices/access'])
+    expect(routes.map((r) => r.key).sort()).toEqual(['DELETE /devices/:id', 'GET /devices', 'GET /devices/firewall', 'POST /devices/claim', 'POST /devices/firewall', 'POST /devices/pair', 'POST /devices/pairing', 'POST /devices/pending/:id', 'POST /devices/session', 'PUT /devices/access', 'PUT /devices/reach'])
     for (const r of routes) {
-      const res = await h.admin.req(r.method, r.pattern.replace(':id', 'x'), r.method === 'GET' ? undefined : { on: true, code: '1', name: 'x' })
+      const res = await h.admin.req(r.method, r.pattern.replace(':id', 'x'), r.method === 'GET' ? undefined : { on: true, tailscale: true, code: '1', name: 'x' })
       expect([res.status, code(res)], r.key).toEqual([404, 'not-found'])
     }
   })
@@ -178,6 +198,8 @@ describe.skipIf(!PG_URL)('phones in Appbuilder Personal (PostgreSQL, the phone l
   let door: ReturnType<typeof createPhoneListener>
   let url = ''
   let fp = ''
+  /** this computer's "Tailscale address" as the door of this test finds it (null: none) */
+  let tsAddress: string | null = null
   const phone = (o: Parameters<typeof phoneRequest>[2]) => phoneRequest(url, fp, o)
   /** the whole pairing: code on the computer, the phone sends it, the computer confirms, the phone collects its token */
   async function pair(name: string): Promise<{ deviceId: string; token: string; cookie: string }> {
@@ -198,7 +220,7 @@ describe.skipIf(!PG_URL)('phones in Appbuilder Personal (PostgreSQL, the phone l
     // the door of this test: on this computer only
     door = createPhoneListener(h.app.services, (req, res) => {
       h.app.handle(req, res).then((handled) => { if (!handled) { res.writeHead(404); res.end('static') } }, () => { res.writeHead(500); res.end() })
-    }, { APPBUILDER_PHONE_BIND: '127.0.0.1' })
+    }, { APPBUILDER_PHONE_BIND: '127.0.0.1' }, undefined, { tailscale: () => tsAddress })
   }, 120_000)
   afterAll(async () => {
     await door?.stop()
@@ -206,7 +228,7 @@ describe.skipIf(!PG_URL)('phones in Appbuilder Personal (PostgreSQL, the phone l
   }, 120_000)
 
   it('phone access is off at first: nothing listens and nobody can pair', async () => {
-    expect((await h.admin.get('/devices')).data).toEqual({ phoneAccess: false, listening: null, devices: [], pending: [], codeValidUntil: null, limit: MAX_DEVICES })
+    expect((await h.admin.get('/devices')).data).toEqual({ phoneAccess: false, listening: null, tailscale: { on: false, address: null, url: null }, devices: [], pending: [], codeValidUntil: null, limit: MAX_DEVICES })
     expect((await h.admin.post('/devices/pairing')).status).toBe(403)
     const anon = new Client(h.base)
     expect([(await anon.post('/devices/pair', { code: '12345678', name: 'x' })).status, (await anon.post('/devices/claim', { pairingId: 'x', secret: 'y' })).status, (await anon.post('/devices/session', { deviceId: 'x', token: 'y' })).status]).toEqual([403, 403, 403])
@@ -353,7 +375,7 @@ describe.skipIf(!PG_URL)('phones in Appbuilder Personal (PostgreSQL, the phone l
     const building = routes.filter((r) => r.opts.auth === 'admin' || r.opts.auth === 'maker' || r.opts.pass === 'full' || (r.opts.design && r.method !== 'GET'))
     // the list is the server's own; these are the things the owner named
     const keys = building.map((r) => r.key)
-    for (const must of ['POST /tables', 'PUT /assistant/settings', 'POST /assistant/skills', 'POST /assistant/knowledge/rebuild', 'PUT /devices/access', 'POST /devices/pairing', 'DELETE /devices/:id', 'POST /devices/firewall', 'PUT /personal/cloud-consent']) expect(keys, must).toContain(must)
+    for (const must of ['POST /tables', 'PUT /devices/reach', 'PUT /assistant/settings', 'POST /assistant/skills', 'POST /assistant/knowledge/rebuild', 'PUT /devices/access', 'POST /devices/pairing', 'DELETE /devices/:id', 'POST /devices/firewall', 'PUT /personal/cloud-consent']) expect(keys, must).toContain(must)
     expect(keys.some((k) => /^(POST|PUT|PATCH|DELETE) \/apps/.test(k)), 'apps').toBe(true)
     expect(keys.some((k) => /^(POST|PUT|PATCH|DELETE) \/flows/.test(k)), 'flows').toBe(true)
     expect(building.length).toBeGreaterThan(100)
@@ -411,5 +433,100 @@ describe.skipIf(!PG_URL)('phones in Appbuilder Personal (PostgreSQL, the phone l
     expect(off.data.devices).toHaveLength(MAX_DEVICES)
     const sessions = JSON.parse(fs.readFileSync(path.join(h.tmp, DEVICES_FILE_NAME), 'utf8')).devices.map((x: { sessionHash: string }) => x.sessionHash)
     expect(sessions.every((x: string) => x === '')).toBe(true)
+  }, 120_000)
+  it('works with Tailscale: off is exactly the home door; on, a second door with the same certificate and gate, a home pairing keeps working, Tailscale going away never shuts the home door', async () => {
+    const devices = async () => (await h.admin.get('/devices')).data
+    const port = Number(new URL(url).port)
+    const tsUrl = `https://127.0.0.2:${port}`
+    const atTs = (o: Parameters<typeof phoneRequest>[2]) => phoneRequest(tsUrl, fp, o)
+    // room for two phones and one more code (the test before paired five)
+    for (const d of (await devices()).devices.slice(0, 3)) await h.admin.del(`/devices/${d.id}`)
+    // no Tailscale address: the choice cannot be switched on
+    tsAddress = null
+    const none = await h.admin.req('PUT', '/devices/reach', { tailscale: true })
+    expect([none.status, none.data.error.message]).toEqual([422, expect.stringMatching(/Tailscale is not connected/)])
+    expect((await h.admin.req('PUT', '/devices/reach', { tailscale: 'yes' })).status).toBe(422)
+    // a Tailscale address, the setting off (the default): the door is the home door alone, as before
+    tsAddress = '127.0.0.2'
+    const on = await h.admin.req('PUT', '/devices/access', { on: true })
+    expect(on.data).toMatchObject({ listening: { url, fingerprint: fp }, tailscale: { on: false, address: '127.0.0.2', url: null } })
+    expect(door.allowedHosts()).toEqual(['127.0.0.1', 'localhost'])
+    await expect(atTs({ path: '/status' })).rejects.toThrow()
+    const homeCode = (await h.admin.post('/devices/pairing')).data
+    expect(homeCode).toMatchObject({ url, via: 'home' })
+    expect(JSON.parse(homeCode.qrText).url).toBe(url)
+    // a phone paired at home
+    const home = await pair('Home phone')
+    // switched on: a second door on the Tailscale address, same port, same certificate; the home door is not touched
+    const chosen = await h.admin.req('PUT', '/devices/reach', { tailscale: true })
+    expect(chosen.status, JSON.stringify(chosen.data)).toBe(200)
+    expect(chosen.data).toMatchObject({ listening: { url, fingerprint: fp }, tailscale: { on: true, address: '127.0.0.2', url: tsUrl } })
+    expect(door.allowedHosts()).toEqual(['127.0.0.1', '127.0.0.2', 'localhost'])
+    expect(readDevicesFile(h.tmp).tailscale).toBe(true)
+    expect((await atTs({ path: '/status' })).status).toBe(200)
+    await expect(phoneRequest(tsUrl, 'f'.repeat(64), { path: '/status' })).rejects.toThrow(/another certificate/)
+    // the phone paired at home keeps its home address and keeps working
+    expect((await phone({ path: '/clipboard', cookie: home.cookie })).status).toBe(200)
+    // the same gate on the Tailscale door: nobody gets in without pairing, no other host name
+    expect((await atTs({ path: '/clipboard' })).status).toBe(401)
+    expect((await atTs({ method: 'POST', path: '/auth/login', body: { email: 'ada@example.test', password: 'x' } })).status).toBe(404)
+    expect((await atTs({ path: '/clipboard', cookie: h.admin.cookie })).status).toBe(401)
+    expect((await atTs({ path: '/status', host: 'evil.example' })).status).toBe(403)
+    expect((await atTs({ path: '/status', host: `127.0.0.2:${port}` })).status).toBe(200)
+    // a new pairing carries the Tailscale address (QR code and the address shown) and the same certificate
+    const tsCode = (await h.admin.post('/devices/pairing')).data
+    expect(tsCode).toMatchObject({ url: tsUrl, via: 'tailscale', fingerprint: fp })
+    expect(JSON.parse(tsCode.qrText)).toMatchObject({ url: tsUrl, fp })
+    const asked = await atTs({ method: 'POST', path: '/devices/pair', body: { code: tsCode.code, name: 'Away phone' } })
+    expect(asked.status, JSON.stringify(asked.data)).toBe(200)
+    await h.admin.post(`/devices/pending/${asked.data.pairingId}`, { confirm: true })
+    const got = await atTs({ method: 'POST', path: '/devices/claim', body: { pairingId: asked.data.pairingId, secret: asked.data.secret } })
+    const away = await atTs({ method: 'POST', path: '/devices/session', body: { deviceId: got.data.deviceId, token: got.data.token } })
+    expect((await atTs({ path: '/clipboard', cookie: away.cookie })).status).toBe(200)
+    // a phone through Tailscale is a phone like any other: it does not build
+    expect((await atTs({ method: 'POST', path: '/tables', body: { displayName: 'X', columns: [] }, cookie: away.cookie })).status).toBe(403)
+    // the firewall is checked for both doors with the same rule
+    const asked4: string[] = []
+    const run: PowerShell = async (script) => {
+      asked4.push(/IPAddress '([0-9.]+)'/.exec(script)?.[1] ?? '')
+      return { code: 0, out: JSON.stringify({ block: [], allow: ['Private'], category: script.includes("'127.0.0.2'") ? 'Public' : 'Private' }) }
+    }
+    setFirewallForTests(firewall({ platform: 'win32', program: 'C:/x.exe', run }))
+    try {
+      expect((await h.admin.get('/devices/firewall')).data).toEqual({ state: 'ok', network: 'Private', tailscale: { state: 'public', network: 'Public' } })
+      expect(asked4).toEqual(['127.0.0.1', '127.0.0.2'])
+    } finally {
+      setFirewallForTests(firewall({ platform: 'test-none' }))
+    }
+    // Tailscale goes away: its door closes at the next look, the home door stays open, the page is told
+    tsAddress = null
+    await door.refreshTailscale()
+    await expect(atTs({ path: '/status' })).rejects.toThrow()
+    expect((await phone({ path: '/clipboard', cookie: home.cookie })).status).toBe(200)
+    expect(door.allowedHosts()).toEqual(['127.0.0.1', 'localhost'])
+    expect((await devices()).tailscale).toEqual({ on: true, address: null, url: null })
+    // a code asked now carries the home address (the page says which)
+    expect((await h.admin.post('/devices/pairing')).data).toMatchObject({ url, via: 'home' })
+    // switched off and on again while Tailscale is away: the home door starts as before
+    await h.admin.req('PUT', '/devices/access', { on: false })
+    const again = await h.admin.req('PUT', '/devices/access', { on: true })
+    expect(again.status, JSON.stringify(again.data)).toBe(200)
+    expect(again.data).toMatchObject({ listening: { url, fingerprint: fp }, tailscale: { on: true, address: null, url: null } })
+    // Tailscale back: the door opens again on the same address and port; the away phone comes back with its token
+    tsAddress = '127.0.0.2'
+    await door.refreshTailscale()
+    expect((await devices()).tailscale).toEqual({ on: true, address: '127.0.0.2', url: tsUrl })
+    const back = await atTs({ method: 'POST', path: '/devices/session', body: { deviceId: got.data.deviceId, token: got.data.token } })
+    expect((await atTs({ path: '/clipboard', cookie: back.cookie })).status).toBe(200)
+    // back to home Wi-Fi only: the Tailscale door closes, the home door stays
+    const homeOnly = await h.admin.req('PUT', '/devices/reach', { tailscale: false })
+    expect(homeOnly.data).toMatchObject({ listening: { url, fingerprint: fp }, tailscale: { on: false, address: '127.0.0.2', url: null } })
+    await expect(atTs({ path: '/status' })).rejects.toThrow()
+    expect(door.allowedHosts()).toEqual(['127.0.0.1', 'localhost'])
+    expect((await phone({ path: '/status' })).status).toBe(200)
+    expect(readDevicesFile(h.tmp).tailscale).toBe(false)
+    // the door shut: nothing listens on either address
+    await h.admin.req('PUT', '/devices/access', { on: false })
+    expect(door.allowedHosts()).toEqual([])
   }, 120_000)
 })

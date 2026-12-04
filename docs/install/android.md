@@ -28,6 +28,8 @@ Install the app only from the link in your sign-up e-mail.
 
 On your computer open **Phone**, switch on **Let paired phones connect** and choose **Add a phone**. On your phone, type the address and the 8 digits shown there. The phone must be on the same network as the computer for this.
 
+If you use Tailscale on both, the phone can reach the computer from anywhere: see [Using your phone away from home with Tailscale](../guide/phone-with-tailscale.md).
+
 ## Updates
 
 When there is a new version of the app, it shows **PA Studio <version> is available** with what is new.
