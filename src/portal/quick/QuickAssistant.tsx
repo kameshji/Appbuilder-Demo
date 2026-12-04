@@ -295,23 +295,98 @@ function usePicker(enabled: boolean, fab: React.RefObject<HTMLButtonElement | nu
   return { open, ids: ring, active, setActive, choose, cancel: close, fabStyle, reduced, menuRef }
 }
 
+const SPRING = 'cubic-bezier(.34,1.56,.64,1)'
+/** where the arrow starts, from the middle of the button (the button is 56 px wide) */
+const ARROW_FROM = 34
+/** the arrow's stretch once it has landed: longer and a little thinner, like the shadow under it */
+const ARROW_STRETCH = 'scale(1.22, 0.88)'
+
+/**
+ * A hand-drawn arrow, as if with a soft pencil: a gently bowed line with round ends and a rounded head, its edge
+ * roughened a little by an SVG filter. Drawn from the button toward the lit item (the parent turns it): the line
+ * draws itself, then the head, and the whole arrow springs out and stays stretched. Without motion it is simply there.
+ */
+function PencilArrow({ length, reduced }: { length: number; reduced: boolean }) {
+  const svg = useRef<SVGSVGElement>(null)
+  const L = Math.round(length)
+  // a soft bow, as a quick stroke of the hand makes
+  const bow = Math.min(8, L * 0.14)
+  const shaft = `M2 14 Q ${L * 0.48} ${14 - bow * 2} ${L - 3} 12`
+  const head = `M${L - 13} 4.5 Q ${L - 6} 8.6, ${L - 2.5} 12 Q ${L - 6} 15.4, ${L - 13} 19.5`
+  useLayoutEffect(() => {
+    const el = svg.current
+    if (!el || reduced || typeof el.animate !== 'function') return
+    const runs = [
+      el.animate([{ transform: 'scale(0.45, 1.2)' }, { transform: ARROW_STRETCH }], { duration: 380, easing: SPRING, fill: 'both' }),
+      ...[...el.querySelectorAll<SVGPathElement>('[data-draw]')].map((p) =>
+        p.animate([{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], { duration: p.dataset.draw === 'head' ? 150 : 240, delay: p.dataset.draw === 'head' ? 190 : 0, easing: 'ease-out', fill: 'both' })),
+    ]
+    return () => runs.forEach((r) => r.cancel())
+  }, [reduced])
+  const line = { fill: 'none', stroke: 'currentColor', strokeLinecap: 'round', strokeLinejoin: 'round', vectorEffect: 'non-scaling-stroke' } as const
+  return (
+    <svg
+      ref={svg}
+      viewBox={`0 0 ${L} 24`}
+      width={L}
+      height={24}
+      className="absolute overflow-visible text-primary"
+      style={{ left: ARROW_FROM, top: -12, transformOrigin: '0 50%', transform: ARROW_STRETCH }}
+    >
+      <defs>
+        <filter id="quick-pencil" x="-10%" y="-60%" width="120%" height="220%">
+          <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="7" result="grain" />
+          <feDisplacementMap in="SourceGraphic" in2="grain" scale="1.8" xChannelSelector="R" yChannelSelector="G" />
+        </filter>
+      </defs>
+      <g filter="url(#quick-pencil)">
+        {/* a faint second pass, a hair off the first, as a pencil line has */}
+        <path d={shaft} {...line} strokeWidth={1.5} opacity={0.35} transform="translate(0.8 1)" pathLength={1} strokeDasharray={1} data-draw="shaft" />
+        <path d={shaft} {...line} strokeWidth={3} opacity={0.9} pathLength={1} strokeDasharray={1} data-draw="shaft" />
+        <path d={head} {...line} strokeWidth={3} opacity={0.9} pathLength={1} strokeDasharray={1} data-draw="head" />
+      </g>
+    </svg>
+  )
+}
+
 function PickerRing({ picker }: { picker: Picker }) {
   const { ids, active, reduced } = picker
   const n = ids.length
   const radius = Math.max(96, Math.min(150, Math.min(window.innerWidth, window.innerHeight) / 2 - 70))
   const a = active >= 0 ? itemAngle(active, n) : 0
+  // the angle taken the short way round from the last one, so going from the last item to the first does not spin
+  const turn = useRef<number | null>(null)
+  let ua = a
+  if (active >= 0) {
+    if (turn.current !== null) ua = a + Math.round((turn.current - a) / (2 * Math.PI)) * 2 * Math.PI
+    turn.current = ua
+  }
   const current = active >= 0 ? actionById(ids[active]) : undefined
-  // the one playful moment: the button's shadow is pulled toward the highlighted item, a little too far
+  // the one playful moment: the button's shadow is pulled toward the highlighted item, too far, and a pencil arrow is
+  // drawn over it and stretched the same way
   const shadow: CSSProperties = reduced || active < 0
-    ? { transform: 'translate(0px, 6px)' }
-    : { transform: `translate(${Math.cos(a) * 22}px, ${Math.sin(a) * 22 + 4}px) rotate(${a}rad) scale(1.9, 0.8)`, transition: 'transform 220ms cubic-bezier(.34,1.56,.64,1)' }
+    ? { transform: 'translate(0px, 8px)' }
+    // moved out by about its own half length, so it reaches toward the item instead of trailing behind the button
+    // and it fades toward the button, so its blur does not spread back behind it
+    : {
+        transform: `translate(${Math.cos(a) * 52}px, ${Math.sin(a) * 52 + 6}px) rotate(${ua}rad) scale(2.6, 0.7)`,
+        transition: `transform 240ms ${SPRING}`,
+        background: 'linear-gradient(90deg, transparent 8%, color-mix(in oklab, var(--primary) 75%, transparent) 62%, color-mix(in oklab, var(--primary) 55%, transparent))',
+      }
+  // the arrow ends short of the item's pill (a pill is wider than it is high)
+  const arrowLen = Math.max(28, radius - 44 - 30 * Math.abs(Math.cos(a)) - ARROW_FROM)
   return (
     <div
       className="fixed inset-0 z-[300] bg-background/80"
       data-testid="quick-picker"
       onPointerDown={(e) => { if (e.target === e.currentTarget) picker.cancel() }}
     >
-      <div aria-hidden className="pointer-events-none absolute left-1/2 top-1/2 -ml-7 -mt-7 size-14 rounded-full bg-primary/35 blur-lg" style={{ transition: reduced ? undefined : 'transform 160ms ease-out', ...shadow }} />
+      <div aria-hidden className={cn('pointer-events-none absolute left-1/2 top-1/2 -ml-7 -mt-7 size-14 rounded-full', active >= 0 && !reduced ? 'blur-[15px]' : 'bg-primary/40 blur-[18px]')} style={{ transition: reduced ? undefined : 'transform 160ms ease-out', ...shadow }} />
+      {active >= 0 && (
+        <div aria-hidden className="pointer-events-none absolute left-1/2 top-1/2 size-0" style={{ transform: `rotate(${ua}rad)`, transition: reduced ? undefined : `transform 240ms ${SPRING}` }} data-testid="quick-picker-arrow">
+          <PencilArrow key={active} length={arrowLen} reduced={reduced} />
+        </div>
+      )}
       <div
         ref={picker.menuRef}
         role="menu"

@@ -117,6 +117,7 @@ try {
     url: location.pathname + location.hash,
     inner: innerHeight,
     focus: document.hasFocus(),
+    arrow: !!document.querySelector('[data-testid="quick-picker-arrow"] svg'),
     activeEl: document.activeElement ? `${document.activeElement.tagName}${document.activeElement.getAttribute('data-testid') ? '#' + document.activeElement.getAttribute('data-testid') : ''}` : '',
   }))
   // whether the page still gets the keyboard: count the keys it sees
@@ -181,8 +182,14 @@ try {
   note('2 hold: picker', v2a.open ? 'open' : 'SHUT (wrong)')
   await must('tap 27'); await sleep(150); await must('tap 27'); await sleep(200)
   const v2b = await view()
-  note('2 two arrows: lit', v2b.active)
-  await page.screenshot({ path: path.join(OUT, `picker-arrows-${MODE}.png`) })
+  note('2 two arrows: lit', [v2b.active, v2b.arrow ? 'arrow drawn' : 'NO ARROW'])
+  await sleep(450); await page.screenshot({ path: path.join(OUT, `picker-arrows-${MODE}.png`) })
+  note('2 the shadow (from the middle of the window)', await page.evaluate(() => {
+    const el = document.querySelector('[data-testid="quick-picker"]')?.firstElementChild
+    if (!el) return null
+    const r = el.getBoundingClientRect()
+    return { x: Math.round(r.left + r.width / 2 - innerWidth / 2), y: Math.round(r.top + r.height / 2 - innerHeight / 2), w: Math.round(r.width), h: Math.round(r.height), transform: getComputedStyle(el).transform }
+  }))
   await k('up 12'); await sleep(900)
   const v2c = await view()
   note('2 let go: result', { open: v2c.open, url: v2c.url, activeEl: v2c.activeEl })
@@ -198,7 +205,7 @@ try {
   await must('move 180 0'); await sleep(250)
   const v3b = await view()
   note('3 pointer right: lit', v3b.active)
-  await page.screenshot({ path: path.join(OUT, `picker-pointer-${MODE}.png`) })
+  await sleep(450); await page.screenshot({ path: path.join(OUT, `picker-pointer-${MODE}.png`) })
   await must('move 0 160'); await sleep(250)
   note('3 pointer then down: lit', (await view()).active)
   await k('up 12'); await sleep(900)
