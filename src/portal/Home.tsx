@@ -3,7 +3,8 @@ import { Database, FileUp, LayoutGrid, LayoutTemplate, Plus } from 'lucide-react
 import { usePlatform, type AppMeta } from '@/platform'
 import { go } from '@/router'
 import { Button } from '@/components/ui/button'
-import { Empty, fmtRelative } from './kit'
+import { Empty, Screen, fmtRelative } from './kit'
+import { cn } from '@/lib/utils'
 import { AppMenu } from './AppMenu'
 import { RunChoice } from './UserMode'
 import { ImportDialog, NewAppDialog, StartWithDataDialog } from './dialogs'
@@ -15,13 +16,13 @@ function greeting(): string {
   return h < 5 ? 'Working late' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'
 }
 
-export function StartCard({ icon: Icon, title, text, onClick, testId, accent }: { icon: typeof Plus; title: string; text: string; onClick(): void; testId: string; accent: string }) {
+export function StartCard({ icon: Icon, title, text, onClick, testId, accent, row }: { icon: typeof Plus; title: string; text: string; onClick(): void; testId: string; accent: string; /** PA Studio below 640 px: a full-width row */ row?: boolean }) {
   return (
     <button
       type="button"
       onClick={onClick}
       data-testid={testId}
-      className="flex items-start gap-3.5 rounded-xl border border-border bg-card p-4 text-left outline-none transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring/50"
+      className={cn('flex items-start gap-3.5 rounded-xl border border-border bg-card p-4 text-left outline-none transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring/50', row && 'max-sm:rounded-none max-sm:border-0 max-sm:focus-visible:ring-inset')}
     >
       <Icon className={`mt-0.5 size-5 shrink-0 ${accent}`} />
       <div>
@@ -32,12 +33,12 @@ export function StartCard({ icon: Icon, title, text, onClick, testId, accent }: 
   )
 }
 
-export function AppCard({ app }: { app: AppMeta }) {
+export function AppCard({ app, row }: { app: AppMeta; /** PA Studio below 640 px: edge to edge, hairlines top and bottom */ row?: boolean }) {
   const ratio = Math.max(1, app.width) / Math.max(1, app.height)
   return (
     <div
       data-testid={`app-card-${app.id}`}
-      className="group relative flex flex-col overflow-hidden rounded-xl border border-border bg-card transition-colors hover:border-foreground/20"
+      className={cn('group relative flex flex-col overflow-hidden rounded-xl border border-border bg-card transition-colors hover:border-foreground/20', row && 'max-sm:-mt-px max-sm:rounded-none max-sm:border-x-0 max-sm:first:mt-0')}
     >
       <button
         type="button"
@@ -81,21 +82,24 @@ export function Home() {
   const [dlg, setDlg] = useState<'blank' | 'data' | 'import' | null>(null)
   const close = (o: boolean) => { if (!o) setDlg(null) }
   const me = users.find((u) => u.id === currentUserId)
+  // PA Studio below 640 px: full screen, start rows and recent apps edge to edge with hairlines
+  const full = usePlatform((s) => s.product?.kind === 'personal')
   const recent = [...apps].filter((a) => matches(q, a.name, a.description)).sort((a, b) => b.modifiedOn.localeCompare(a.modifiedOn)).slice(0, 8)
 
   return (
-    <div data-testid="page-home">
-      <div className="mb-8">
+    <div data-testid="page-home" className={cn(full && 'max-sm:h-full')}>
+      <Screen pad>
+      <div className="mb-8 max-sm:mb-5">
         <h1 className="text-2xl font-semibold leading-tight tracking-tight">{greeting()}{me ? `, ${me.name.split(' ')[0]}` : ''}</h1>
         <p className="mt-1 text-sm text-muted-foreground">
           {apps.length} {apps.length === 1 ? 'app' : 'apps'} · {tables.length} {tables.length === 1 ? 'table' : 'tables'}. What would you like to build today?
         </p>
       </div>
 
-      <section aria-label="Start building" className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
-        <StartCard testId="new-app-button" icon={LayoutTemplate} accent="text-muted-foreground" title="Blank app" text="Design an app from scratch for desktop, phone or tablet." onClick={() => setDlg('blank')} />
-        <StartCard testId="start-with-data-button" icon={Database} accent="text-muted-foreground" title="Start with data" text="Pick or create a table and get a ready-made list and edit form." onClick={() => setDlg('data')} />
-        <StartCard testId="import-package-button" icon={FileUp} accent="text-muted-foreground" title="Import package" text="Bring in an app package from a file or pasted YAML." onClick={() => setDlg('import')} />
+      <section aria-label="Start building" className={cn('grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4', full && 'max-sm:-mx-4 max-sm:gap-0 max-sm:divide-y max-sm:divide-border max-sm:border-y max-sm:border-border max-sm:bg-card')}>
+        <StartCard row={full} testId="new-app-button" icon={LayoutTemplate} accent="text-muted-foreground" title="Blank app" text="Design an app from scratch for desktop, phone or tablet." onClick={() => setDlg('blank')} />
+        <StartCard row={full} testId="start-with-data-button" icon={Database} accent="text-muted-foreground" title="Start with data" text="Pick or create a table and get a ready-made list and edit form." onClick={() => setDlg('data')} />
+        <StartCard row={full} testId="import-package-button" icon={FileUp} accent="text-muted-foreground" title="Import package" text="Bring in an app package from a file or pasted YAML." onClick={() => setDlg('import')} />
       </section>
 
       {!q.trim() && <div className="mt-9"><PinnedTiles /></div>}
@@ -114,8 +118,8 @@ export function Home() {
         ) : recent.length === 0 ? (
           <Empty icon={LayoutGrid} title="No matching apps" description={`Nothing matches "${q}".`} />
         ) : (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4" data-testid="recent-apps">
-            {recent.map((a) => <AppCard key={a.id} app={a} />)}
+          <div className={cn('grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4', full && 'max-sm:-mx-4 max-sm:gap-0')} data-testid="recent-apps">
+            {recent.map((a) => <AppCard key={a.id} app={a} row={full} />)}
           </div>
         )}
       </section>
@@ -123,6 +127,7 @@ export function Home() {
       <NewAppDialog open={dlg === 'blank'} onOpenChange={close} />
       <StartWithDataDialog open={dlg === 'data'} onOpenChange={close} />
       <ImportDialog open={dlg === 'import'} onOpenChange={close} kind="app" onDone={(r) => go({ page: 'studio', id: r.id })} />
+      </Screen>
     </div>
   )
 }

@@ -10,7 +10,7 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { usePlatform } from '@/platform'
 import { idCall } from '../identityApi'
-import { errMsg } from '../kit'
+import { PageHeader, Screen, errMsg, usePageBar } from '../kit'
 
 export type ContactKind = 'support' | 'feedback'
 export const TOPICS: { value: string; label: string }[] = [
@@ -33,6 +33,7 @@ export function contactProblem(kind: ContactKind, message: string, email: string
 
 export function HelpPage() {
   const myEmail = usePlatform((s) => s.session?.user.email ?? '')
+  const bar = usePageBar()
   const [kind, setKind] = useState<ContactKind>('support')
   const [topic, setTopic] = useState('other')
   const [rating, setRating] = useState(0)
@@ -66,9 +67,11 @@ export function HelpPage() {
   )
 
   return (
-    <div data-testid="help-page" className="max-w-2xl">
+    <div data-testid="help-page" className="max-w-2xl max-sm:h-full max-sm:max-w-none">
+      {bar && <PageHeader title="Help & feedback" />}
+      <Screen pad>
       <div className="mb-4">
-        <h1 className="text-xl font-semibold tracking-tight">Help &amp; feedback</h1>
+        {!bar && <h1 className="text-xl font-semibold tracking-tight">Help &amp; feedback</h1>}
         <p className="text-sm text-muted-foreground">A real person reads every message and answers by e-mail. The guides are on <a className="underline" href="https://pastudio.pothipath.com/docs/" target="_blank" rel="noreferrer">pastudio.pothipath.com/docs</a>.</p>
       </div>
       <div role="tablist" className="mb-4 flex gap-2">
@@ -77,13 +80,13 @@ export function HelpPage() {
       </div>
 
       {sent ? (
-        <section className="rounded-xl border border-border bg-card p-5" data-testid="help-sent">
+        <section data-slot="panel" className="rounded-xl border border-border bg-card p-5" data-testid="help-sent">
           <p className="font-medium">{kind === 'support' ? 'We have your request' : 'Thank you'}</p>
           <p className="mt-1 text-sm text-muted-foreground">{sent}</p>
           <Button size="sm" variant="outline" className="mt-4" onClick={() => setSent('')}>Write another</Button>
         </section>
       ) : (
-        <section className="space-y-4 rounded-xl border border-border bg-card p-5" data-testid={`help-form-${kind}`}>
+        <section data-slot="panel" className="space-y-4 rounded-xl border border-border bg-card p-5 max-sm:px-4" data-testid={`help-form-${kind}`}>
           {kind === 'support' ? (
             <label className="block text-sm">
               <span className="mb-1 block font-medium">About</span>
@@ -117,6 +120,7 @@ export function HelpPage() {
           <Button onClick={() => void send()} disabled={sending} data-testid="help-send">{sending ? 'Sending...' : kind === 'support' ? 'Send my request' : 'Send feedback'}</Button>
         </section>
       )}
+      </Screen>
     </div>
   )
 }

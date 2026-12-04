@@ -23,10 +23,11 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import { ArrowLeft, Bell, BellOff, ClipboardCheck, KeyRound, LayoutTemplate, Send } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { useBackClose } from '@/phone/back'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import { Textarea } from '@/components/ui/textarea'
-import { ConfirmDialog, Panel, errMsg, useToast } from '../kit'
+import { BarBack, ConfirmDialog, Panel, PhoneBar, errMsg, usePageBar, useToast } from '../kit'
 import { useReport } from './CommunityReport'
 import { AssetCard, GiveTaskDialog, ShareTemplateDialog, TaskCard, type TaskPerson } from './CommunityShare'
 import {
@@ -124,6 +125,11 @@ export interface ChannelLook {
 /** `myId`: my account, by which a task says who it is for */
 export function ConversationView({ conversation: c, onClose, onRead, channel, myId = '' }: { conversation: OpenConversation; onClose(): void; onRead(id: string): void; channel?: ChannelLook; myId?: string }) {
   const { toast } = useToast()
+  // below 640 px a conversation is the whole screen: its name in the Shell's bar, the messages fill the height, the
+  // composer is the bottom bar (a Circle's channel keeps its place inside the Circle)
+  const full = !!usePageBar() && !channel
+  // Android Back leaves the conversation, as the bar's back arrow does
+  useBackClose(full, onClose)
   const id = c.id
   const title = channel?.title ?? c.with.name
   const [messages, setMessages] = useState<ChatMessage[]>([])
@@ -385,37 +391,67 @@ export function ConversationView({ conversation: c, onClose, onRead, channel, my
 
   const now = Date.now()
   const readAt = isChannel ? null : readMark(messages, peerRead)
+  const liveDot = live && phase === 'active' && (
+    <span role="status" className="inline-flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground" title="New messages show up by themselves." data-testid="community-live">
+      <span className="size-1.5 rounded-full bg-emerald-500" aria-hidden="true" /> Live
+    </span>
+  )
+  const nameBlock = (
+    <div className="min-w-0 flex-1">
+      <h2 className={cn('truncate font-semibold', full ? 'text-[15px] leading-tight' : 'text-sm')} data-testid="community-conversation-name">{title}</h2>
+      <div className="truncate text-xs text-muted-foreground">{channel ? channel.subtitle : `@${c.with.handle}`}</div>
+    </div>
+  )
+  const actions = (
+    <>
+      {!isChannel && !c.locked && !away && <Button size="xs" variant="ghost" aria-expanded={codesOpen} onClick={() => (codesOpen ? setCodesOpen(false) : showCodes())} data-testid="community-codes-open"><KeyRound /> Device codes</Button>}
+      {!c.locked && !away && (
+        <Button size="xs" variant="ghost" disabled={muting} aria-pressed={muted} title={muted ? 'New messages here make no notice.' : 'Stop notices for new messages here.'} onClick={() => void toggleMute()} data-testid="community-mute">
+          {muted ? <><Bell /> Unmute</> : <><BellOff /> Mute</>}
+        </Button>
+      )}
+      <Button size="xs" variant="outline" onClick={leave} data-testid="community-end">End conversation</Button>
+    </>
+  )
+  const giveAndShare = (
+    <>
+      <Button type="button" size="xs" variant="outline" onClick={() => setDialog('task')} data-testid="conversation-give-task"><ClipboardCheck /> Give a task</Button>
+      {shares && <Button type="button" size="xs" variant="outline" onClick={() => setDialog('share')} data-testid="conversation-share"><LayoutTemplate /> Share</Button>}
+    </>
+  )
+  const side = full ? 'mx-3' : ''
   return (
-    <div onClick={touch} data-testid="community-conversation">
-      {!channel && <Button size="xs" variant="ghost" className="mb-2" onClick={leave} data-testid="community-conversation-back"><ArrowLeft /> Back</Button>}
-      <Panel className="p-4">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <div className="min-w-0 flex-1">
-            <h2 className="truncate text-sm font-semibold" data-testid="community-conversation-name">{title}</h2>
-            <div className="truncate text-xs text-muted-foreground">{channel ? channel.subtitle : `@${c.with.handle}`}</div>
+    <div onClick={touch} data-testid="community-conversation" data-full={full ? '' : undefined} className={cn(full && 'flex h-full min-h-0 flex-col')}>
+      {full ? (
+        <PhoneBar priority={2}>
+          <BarBack onClick={() => onClose()} label="Back to the conversations" testId="community-conversation-back" />
+          {nameBlock}
+          {liveDot}
+        </PhoneBar>
+      ) : !channel && <Button size="xs" variant="ghost" className="mb-2" onClick={leave} data-testid="community-conversation-back"><ArrowLeft /> Back</Button>}
+      <Panel className={cn('p-4', full && 'flex min-h-0 flex-1 flex-col border-0 bg-transparent p-0')}>
+        {full ? (
+          // the actions of the conversation: one row under the bar that moves sideways
+          <div className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-border bg-background px-2 py-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>*]:shrink-0" data-testid="community-conversation-actions">
+            {actions}
+            {open && giveAndShare}
           </div>
-          {live && phase === 'active' && (
-            <span role="status" className="inline-flex items-center gap-1.5 text-xs text-muted-foreground" title="New messages show up by themselves." data-testid="community-live">
-              <span className="size-1.5 rounded-full bg-emerald-500" aria-hidden="true" /> Live
-            </span>
-          )}
-          {!isChannel && !c.locked && !away && <Button size="xs" variant="ghost" aria-expanded={codesOpen} onClick={() => (codesOpen ? setCodesOpen(false) : showCodes())} data-testid="community-codes-open"><KeyRound /> Device codes</Button>}
-          {!c.locked && !away && (
-            <Button size="xs" variant="ghost" disabled={muting} aria-pressed={muted} title={muted ? 'New messages here make no notice.' : 'Stop notices for new messages here.'} onClick={() => void toggleMute()} data-testid="community-mute">
-              {muted ? <><Bell /> Unmute</> : <><BellOff /> Mute</>}
-            </Button>
-          )}
-          <Button size="xs" variant="outline" onClick={leave} data-testid="community-end">End conversation</Button>
-        </div>
+        ) : (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            {nameBlock}
+            {liveDot}
+            {actions}
+          </div>
+        )}
         {fresh.length > 0 && (
-          <div role="status" className="mt-3 flex flex-wrap items-center gap-3 rounded-md bg-muted px-3 py-2 text-sm" data-testid="community-new-device">
+          <div role="status" className={cn('mt-3 flex flex-wrap items-center gap-3 rounded-md bg-muted px-3 py-2 text-sm', side)} data-testid="community-new-device">
             <span className="min-w-0 flex-1">{newDeviceLine(c.with.handle, fresh.length)}</span>
             {!codesOpen && <Button size="xs" variant="outline" onClick={showCodes}>Device codes</Button>}
             {!onPhone && <Button size="xs" onClick={() => void seenDevices()} data-testid="community-device-seen">Seen</Button>}
           </div>
         )}
         {codesOpen && codes && (
-          <div className="mt-3 rounded-md border border-border p-3" data-testid="community-device-codes">
+          <div className={cn('mt-3 rounded-md border border-border p-3', side, full && 'max-h-[45%] shrink-0 overflow-y-auto')} data-testid="community-device-codes">
             <div className="flex items-center gap-2">
               <h3 className="flex-1 text-sm font-semibold">Device codes</h3>
               <Button size="xs" variant="ghost" onClick={() => setCodesOpen(false)}>Close</Button>
@@ -428,22 +464,22 @@ export function ConversationView({ conversation: c, onClose, onRead, channel, my
           </div>
         )}
         {live && phase === 'paused' && (
-          <div role="status" className="mt-3 flex items-center gap-3 rounded-md bg-muted px-3 py-2 text-sm" data-testid="community-paused">
+          <div role="status" className={cn('mt-3 flex items-center gap-3 rounded-md bg-muted px-3 py-2 text-sm', side)} data-testid="community-paused">
             <span className="flex-1">Paused after 2 minutes without activity.</span>
             <Button size="xs" onClick={touch} data-testid="community-continue">Continue</Button>
           </div>
         )}
         {c.locked ? (
-          <p className="mt-4 text-sm text-muted-foreground" data-testid="community-locked">This conversation is locked on this computer. It opens when the other person, or another device of yours, is online with PA Studio.</p>
+          <p className={cn('mt-4 text-sm text-muted-foreground', side)} data-testid="community-locked">This conversation is locked on this computer. It opens when the other person, or another device of yours, is online with PA Studio.</p>
         ) : !loaded ? (
-          <div className="mt-4">
+          <div className={cn('mt-4', side)}>
             {error ? <><p className="text-sm text-destructive" role="alert" data-testid="community-conversation-error">{error}</p><Button size="sm" variant="outline" className="mt-3" onClick={() => setAttempt((n) => n + 1)}>Try again</Button></> : <Spinner />}
           </div>
         ) : (
           <>
             <div
               ref={box} role="log" aria-live="polite" aria-label={channel ? `Messages in ${title}` : `Messages with ${title}`} tabIndex={0} onScroll={onScroll}
-              className="mt-3 h-[min(28rem,55vh)] overflow-y-auto rounded-md border border-border bg-background px-3 py-2 outline-none focus-visible:ring-2 focus-visible:ring-ring/30" data-testid="community-messages"
+              className={cn('overflow-y-auto outline-none focus-visible:ring-2 focus-visible:ring-ring/30', full ? 'min-h-0 flex-1 overscroll-contain px-3 py-2 focus-visible:ring-inset' : 'mt-3 h-[min(28rem,55vh)] rounded-md border border-border bg-background px-3 py-2')} data-testid="community-messages"
             >
               {earlier && <div className="mb-2 text-center"><Button size="xs" variant="ghost" disabled={loadingEarlier} onClick={() => void loadEarlier()} data-testid="community-earlier">{loadingEarlier && <Spinner />} Load earlier messages</Button></div>}
               {messages.length === 0 && <p className="py-10 text-center text-sm text-muted-foreground" data-testid="community-no-messages">{writes ? "No messages yet. Write the first one below." : "Nothing here yet."}</p>}
@@ -464,11 +500,12 @@ export function ConversationView({ conversation: c, onClose, onRead, channel, my
                 </div>
               ))}
             </div>
-            {quiet && <p className="mt-2 text-xs text-muted-foreground" data-testid="community-fetch-error">New messages could not be fetched: {quiet}</p>}
-            {error && <p className="mt-2 text-sm text-destructive" role="alert" data-testid="community-conversation-error">{error}</p>}
-            {!open ? <p className="mt-3 text-sm text-muted-foreground" data-testid="community-closed">{channel?.closedText ?? 'You are no longer connected, so no new messages can be sent.'}</p>
+            {quiet && <p className={cn('mt-2 text-xs text-muted-foreground', side)} data-testid="community-fetch-error">New messages could not be fetched: {quiet}</p>}
+            {error && <p className={cn('mt-2 text-sm text-destructive', side)} role="alert" data-testid="community-conversation-error">{error}</p>}
+            {!open ? <p className={cn('mt-3 text-sm text-muted-foreground', full && 'mb-3', side)} data-testid="community-closed">{channel?.closedText ?? 'You are no longer connected, so no new messages can be sent.'}</p>
               : channel?.readOnly ? <p className="mt-3 text-sm text-muted-foreground" data-testid="community-read-only">{channel.readOnly}</p> : (
-              <form className="mt-3" onSubmit={(e) => { e.preventDefault(); send() }}>
+              // a phone: the bottom bar (field and Send, a hairline above), above the keyboard; the assistant button keeps off it
+              <form className={cn(full ? 'ab-composer shrink-0 border-t border-border bg-background px-3 py-2' : 'mt-3')} data-fab-avoid={full ? '' : undefined} onSubmit={(e) => { e.preventDefault(); send() }}>
                 <label htmlFor="cm-composer" className="sr-only">{editing !== null ? 'Your message, changed' : `Message to ${title}`}</label>
                 {editing !== null && (
                   <div className="mb-1 flex items-center gap-2 text-xs text-muted-foreground" data-testid="community-editing">
@@ -478,19 +515,18 @@ export function ConversationView({ conversation: c, onClose, onRead, channel, my
                 )}
                 <div className="flex items-end gap-2">
                   <Textarea
-                    id="cm-composer" ref={composer} rows={2} value={draft} maxLength={MESSAGE_MAX} placeholder="Write a message" className="max-h-40 resize-none"
+                    id="cm-composer" ref={composer} rows={full ? 1 : 2} value={draft} maxLength={MESSAGE_MAX} placeholder="Write a message" className={cn('max-h-40 resize-none', full && 'min-h-10')}
                     onChange={(e) => { setDraft(e.target.value); touch() }} onKeyDown={onKey} data-testid="community-composer"
                   />
                   <Button type="submit" disabled={!sendable(draft) || saving} data-testid="community-send">{editing !== null ? <>{saving && <Spinner />} Save</> : <><Send /> Send</>}</Button>
                 </div>
-                <div className="mt-1 flex gap-3 text-xs text-muted-foreground">
-                  {shares && <span>Enter sends. Shift+Enter makes a new line.</span>}
-                  {draft.length > COUNTER_FROM && <span className="ml-auto" data-testid="community-counter">{draft.length} of {MESSAGE_MAX} characters</span>}
-                </div>
-                <div className="mt-2 flex flex-wrap gap-2">
-                  <Button type="button" size="xs" variant="outline" onClick={() => setDialog('task')} data-testid="conversation-give-task"><ClipboardCheck /> Give a task</Button>
-                  {shares && <Button type="button" size="xs" variant="outline" onClick={() => setDialog('share')} data-testid="conversation-share"><LayoutTemplate /> Share</Button>}
-                </div>
+                {(!full || draft.length > COUNTER_FROM) && (
+                  <div className="mt-1 flex gap-3 text-xs text-muted-foreground">
+                    {shares && !full && <span>Enter sends. Shift+Enter makes a new line.</span>}
+                    {draft.length > COUNTER_FROM && <span className="ml-auto" data-testid="community-counter">{draft.length} of {MESSAGE_MAX} characters</span>}
+                  </div>
+                )}
+                {!full && <div className="mt-2 flex flex-wrap gap-2">{giveAndShare}</div>}
               </form>
             )}
           </>

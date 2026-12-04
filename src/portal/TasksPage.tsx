@@ -5,7 +5,7 @@
  */
 import { UndoDelete } from '@/runtime/UndoDelete'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AtSign, Check, CheckSquare, Circle, ExternalLink, Loader2, Plus, Repeat, UserRound } from 'lucide-react'
+import { ArrowLeft, AtSign, Check, CheckSquare, Circle, ExternalLink, Loader2, Plus, Repeat, UserRound } from 'lucide-react'
 import { platform, usePlatform } from '@/platform'
 import type { MentionItem, PersonOption, TaskItem, TimelinePage } from '@/platform/collab-api'
 import { richTextToPlain } from '@/platform/system-tables'
@@ -17,10 +17,11 @@ import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
 import { cn } from '@/lib/utils'
+import { useBackClose } from '@/phone/back'
 import { ScheduleFields, browserZone, fieldSelect } from './ScheduleFields'
 import type { ScheduleValue } from './ScheduleFields'
 import { describeRecurrence, parseRecurrence } from '@/platform/recurrence'
-import { Empty, PageHeader, Segmented, errMsg, fmtRelative, useToast } from './kit'
+import { Empty, PageHeader, Screen, Segmented, errMsg, fmtRelative, usePhoneWidth, useToast } from './kit'
 import { isChatMention, loadChatMentions, mergeMentions, openChatMention } from '@/chat/mentions'
 import { useOnePerson } from '@/portal/personal/onePerson'
 import { fetchTasks } from '@/portal/personal/communityApi'
@@ -109,10 +110,10 @@ function normalise(r: Record<string, unknown>): Task {
 }
 
 /** one task row: a 44 px complete button, the subject (tap to open), what matters at a glance */
-function Row({ t, onToggle, onOpen }: { t: Task; onToggle(t: Task): void; onOpen(t: Task): void }) {
+function Row({ t, onToggle, onOpen, full }: { t: Task; onToggle(t: Task): void; onOpen(t: Task): void; /** PA Studio below 640 px: 56 px rows, edge to edge */ full?: boolean }) {
   const done = t.Status === 'Done'
   return (
-    <div className="flex items-center gap-1 rounded-md px-1 hover:bg-accent/40" data-testid="task-row" data-task-id={t.id}>
+    <div className={cn('flex items-center gap-1 rounded-md px-1 hover:bg-accent/40', full && 'max-sm:min-h-14 max-sm:rounded-none max-sm:px-3')} data-testid="task-row" data-task-id={t.id}>
       <button type="button" className="grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground hover:text-foreground" aria-label={done ? `Reopen ${t.Subject}` : `Mark ${t.Subject} done`} aria-pressed={done} onClick={() => onToggle(t)} data-testid="task-complete">
         {done ? <Check className="size-5 text-green-600" /> : <Circle className="size-5" />}
       </button>
@@ -165,11 +166,17 @@ function Detail({ task, me, server, phone, onClose, onSaved }: { task: Task; me:
       onClose()
     } catch (e) { toast(errMsg(e), 'error') } finally { setBusy(false) }
   }
+  // a phone: Android Back closes the task, as the Back arrow does
+  useBackClose(phone, onClose)
   const quick = (changes: Record<string, string | null>) => { void platform.collab!.updateActivity(task.id, changes).then(onSaved).catch((er) => toast(errMsg(er), 'error')) }
   return (
     <Sheet open onOpenChange={(o) => !o && onClose()}>
-      <SheetContent side={phone ? 'bottom' : 'right'} className="max-h-[92dvh] overflow-y-auto p-4 sm:max-w-md" data-testid="task-sheet">
-        <SheetHeader className="p-0"><SheetTitle>Task</SheetTitle></SheetHeader>
+      {/* a phone: a bottom sheet of full height, Back top-left */}
+      <SheetContent side={phone ? 'bottom' : 'right'} showCloseButton={!phone} className={cn('overflow-y-auto p-4 sm:max-w-md', phone ? 'h-full max-h-none rounded-none pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]' : 'max-h-[92dvh]')} data-testid="task-sheet">
+        <SheetHeader className="flex-row items-center gap-1 p-0">
+          {phone && <Button variant="ghost" size="icon" className="-ml-2 size-11" aria-label="Back" onClick={onClose} data-testid="task-sheet-back"><ArrowLeft className="size-5" /></Button>}
+          <SheetTitle>Task</SheetTitle>
+        </SheetHeader>
         <div className="grid gap-3 text-sm" data-testid="task-detail">
           <Input className="h-11 md:h-9" value={subject} onChange={(e) => setSubject(e.target.value)} aria-label="Subject" data-testid="task-subject" />
           <Textarea rows={3} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Description" aria-label="Description" />
@@ -264,6 +271,11 @@ export function TasksPage() {
   const me = usePlatform((s) => s.currentUserId)
   const server = usePlatform((s) => s.mode) === 'server'
   const phone = useMedia('(max-width: 599px)')
+  // below 640 px: full screen (Screen in kit.tsx); the Open/All choice moves from the bar to the filters
+  const narrow = usePhoneWidth()
+  // PA Studio (one person): the page is full screen below 640 px; Appbuilder keeps its phone layout
+  const full = usePlatform((s) => s.product?.kind === 'personal')
+  const pa = (cls: string) => (full ? cls : '')
   const [view, setView] = useState<'list' | 'board'>('list')
   const [show, setShow] = useState<'open' | 'all'>('open')
   const [scope, setScope] = useState<Scope>('mine')
@@ -327,45 +339,49 @@ export function TasksPage() {
     try { await platform.collab!.updateActivity(t.id, { Status: status }); load() } catch (e) { toast(errMsg(e), 'error') }
   }
   const toggle = (t: Task) => void setStatus(t, t.Status === 'Done' ? 'Open' : 'Done')
+  const showChoice = <Segmented label="Show" size="sm" value={show} onChange={setShow} options={[{ value: 'open', label: 'Open' }, { value: 'all', label: 'All' }]} />
 
   return (
-    <div className="mx-auto flex h-full max-w-5xl flex-col gap-3 overflow-y-auto p-3 sm:p-6" data-testid="tasks-page">
+    <div className={full ? 'flex h-full flex-col sm:mx-auto sm:max-w-5xl sm:gap-3 sm:overflow-y-auto sm:p-6' : 'mx-auto flex h-full max-w-5xl flex-col gap-3 overflow-y-auto p-3 sm:p-6'} data-testid="tasks-page">
       <PageHeader icon={CheckSquare} title="Tasks" subtitle={onePerson ? 'Your tasks, with due dates and reminders.' : 'Tasks assigned to you or your teams, and your own.'} actions={
         <div className="flex flex-wrap items-center gap-2">
-          {view === 'list' && <Segmented label="Show" size="sm" value={show} onChange={setShow} options={[{ value: 'open', label: 'Open' }, { value: 'all', label: 'All' }]} />}
+          {view === 'list' && !(narrow && full) && showChoice}
           <Segmented label="View" size="sm" value={view} onChange={setView} options={[{ value: 'list', label: 'List' }, { value: 'board', label: 'Board' }]} />
         </div>
       } />
-      <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-card p-2">
-        <Input className="h-11 min-w-0 flex-1 basis-48 md:h-9" placeholder="Add a task" value={subject} onChange={(e) => setSubject(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void add()} data-testid="task-quick-add" />
-        <Input className="h-11 w-40 md:h-9" type="date" value={dueOn} onChange={(e) => setDueOn(e.target.value)} aria-label="Due date" data-testid="task-quick-due" />
-        {!onePerson && <Assignee value={assignee} onChange={setAssignee} />}
-        <Button className="h-11 md:h-9" disabled={busy || !subject.trim()} onClick={() => void add()} data-testid="task-add">{busy ? <Loader2 className="animate-spin" /> : <Plus />}Add</Button>
-      </div>
-      <div className="flex flex-wrap items-center gap-2 text-xs" data-testid="task-filters">
-        {server && !onePerson && (
-          <select className={cn(fieldSelect, 'h-11 md:h-8')} value={scope} onChange={(e) => setScope(e.target.value as Scope)} aria-label="Which tasks" data-testid="task-scope">
-            <option value="mine">Mine and my teams</option><option value="by-me">Assigned by me</option><option value="shared">Shared with me</option>
+      <Screen className="max-sm:min-h-0 max-sm:flex-1" strip={<>
+        <div className={cn('flex flex-wrap items-center gap-2 rounded-lg border bg-card p-2', pa('max-sm:rounded-none max-sm:border-0 max-sm:border-b max-sm:bg-transparent max-sm:px-4 max-sm:py-2'))}>
+          <Input className="h-11 min-w-0 flex-1 basis-48 md:h-9" placeholder="Add a task" value={subject} onChange={(e) => setSubject(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void add()} data-testid="task-quick-add" />
+          <Input className="h-11 w-40 md:h-9" type="date" value={dueOn} onChange={(e) => setDueOn(e.target.value)} aria-label="Due date" data-testid="task-quick-due" />
+          {!onePerson && <Assignee value={assignee} onChange={setAssignee} />}
+          <Button className="h-11 md:h-9" disabled={busy || !subject.trim()} onClick={() => void add()} data-testid="task-add">{busy ? <Loader2 className="animate-spin" /> : <Plus />}Add</Button>
+        </div>
+        <div className={cn('flex flex-wrap items-center gap-2 text-xs', pa('max-sm:px-4 max-sm:py-2'))} data-testid="task-filters">
+          {view === 'list' && narrow && full && showChoice}
+          {server && !onePerson && (
+            <select className={cn(fieldSelect, 'h-11 md:h-8')} value={scope} onChange={(e) => setScope(e.target.value as Scope)} aria-label="Which tasks" data-testid="task-scope">
+              <option value="mine">Mine and my teams</option><option value="by-me">Assigned by me</option><option value="shared">Shared with me</option>
+            </select>
+          )}
+          <select className={cn(fieldSelect, 'h-11 md:h-8')} value={sort} onChange={(e) => setSort(e.target.value as Sort)} aria-label="Sort by" data-testid="task-sort">
+            <option value="due">Sort: due date</option><option value="priority">Sort: priority</option><option value="created">Sort: newest</option>
           </select>
-        )}
-        <select className={cn(fieldSelect, 'h-11 md:h-8')} value={sort} onChange={(e) => setSort(e.target.value as Sort)} aria-label="Sort by" data-testid="task-sort">
-          <option value="due">Sort: due date</option><option value="priority">Sort: priority</option><option value="created">Sort: newest</option>
-        </select>
-        <select className={cn(fieldSelect, 'h-11 md:h-8')} value={prio} onChange={(e) => setPrio(e.target.value)} aria-label="Priority" data-testid="task-prio-filter">
-          <option value="">Any priority</option>{PRIORITIES.map((p) => <option key={p}>{p}</option>)}
-        </select>
-        {!onePerson && <span className="text-muted-foreground">Tasks belong to this environment.</span>}
-      </div>
+          <select className={cn(fieldSelect, 'h-11 md:h-8')} value={prio} onChange={(e) => setPrio(e.target.value)} aria-label="Priority" data-testid="task-prio-filter">
+            <option value="">Any priority</option>{PRIORITIES.map((p) => <option key={p}>{p}</option>)}
+          </select>
+          {!onePerson && <span className="text-muted-foreground">Tasks belong to this environment.</span>}
+        </div>
+      </>}>
       {items === null ? (
         <div className="flex justify-center p-8"><Loader2 className="size-5 animate-spin text-muted-foreground" /></div>
       ) : view === 'list' ? (
-        shown.length === 0 ? <Empty icon={CheckSquare} title="No tasks" description={onePerson ? "Tasks you add here, or from a record's timeline, show up here." : "Tasks assigned to you, or added from a record's timeline, show up here."} /> : (
-          <div className="rounded-lg border bg-card p-1.5" data-testid="tasks-list">
-            {shown.map((t) => <Row key={t.id} t={t} onToggle={toggle} onOpen={(x) => setOpenId(x.id)} />)}
+        shown.length === 0 ? <Empty className={pa('max-sm:m-4')} icon={CheckSquare} title="No tasks" description={onePerson ? "Tasks you add here, or from a record's timeline, show up here." : "Tasks assigned to you, or added from a record's timeline, show up here."} /> : (
+          <div className={cn('rounded-lg border bg-card p-1.5', pa('max-sm:divide-y max-sm:divide-border max-sm:rounded-none max-sm:border-0 max-sm:border-b max-sm:p-0'))} data-testid="tasks-list">
+            {shown.map((t) => <Row key={t.id} t={t} full={full} onToggle={toggle} onOpen={(x) => setOpenId(x.id)} />)}
           </div>
         )
       ) : (
-        <>
+        <div className={cn('contents', pa('max-sm:flex max-sm:flex-col max-sm:gap-3 max-sm:p-3'))}>
           {phone && <Segmented label="Status" value={col} onChange={setCol} options={STATUSES.map((s) => ({ value: s, label: `${s} (${shown.filter((t) => t.Status === s).length})` }))} />}
           <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 md:grid-cols-3" data-testid="tasks-board">
             {STATUSES.filter((s) => !phone || s === col).map((s) => {
@@ -395,8 +411,9 @@ export function TasksPage() {
               )
             })}
           </div>
-        </>
+        </div>
       )}
+      </Screen>
       {opened && <Detail key={opened.id + (opened.Recurrence ?? '')} task={opened} me={me} server={server} phone={phone} onClose={() => setOpenId(null)} onSaved={load} />}
       {/* Activities with a recycle bin: Undo after deleting a task */}
       <UndoDelete />

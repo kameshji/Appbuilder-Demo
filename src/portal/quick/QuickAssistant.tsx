@@ -9,6 +9,10 @@
  *   focus closes it without running anything. The actions are the person's choice (Settings > Assistant button;
  *   actions.ts).
  *
+ * - Drag it anywhere, or flick it: it slides on and bounces off the edges like a carrom striker, and stays where it
+ *   stops (useStriker.ts, src/phone/striker.ts). Arrow keys move it, Home puts it back. A drag or a flick never opens
+ *   the chat.
+ *
  * Where it shows: PA Studio only, signed in (the Shell is drawn after sign-in), on every page of the Shell except the
  * full-window designers (Studio, automation designer, data model, print template designer), whose canvases use the
  * corner and the Alt key themselves, and Settings; nor on the Assistant page at phone width. A phone width or a paired phone gets the button and the side chat,
@@ -30,6 +34,7 @@ import { errMsg, useToast } from '../kit'
 import { PaStudioIcon } from '../personal/PaStudioIcon'
 import { ChatTab, loadAssistantOverview, type Overview } from '../personal/AssistantPage'
 import { useOnPhone } from '../personal/useOnPhone'
+import { useStriker } from './useStriker'
 import { actionById, runQuickAction, useQuick } from './actions'
 import { HOLD_IDLE, HOLD_MS, arrowDelta, followAnchor, holdStep, indexFromVector, itemAngle, stepIndex, type HoldEvent, type HoldState } from './logic'
 
@@ -42,6 +47,14 @@ function subscribeWide(cb: () => void) {
   return () => m.removeEventListener('change', cb)
 }
 const useWide = () => useSyncExternalStore(subscribeWide, () => window.matchMedia('(min-width: 768px)').matches, () => true)
+function subscribeSm(cb: () => void) {
+  const m = window.matchMedia('(min-width: 640px)')
+  m.addEventListener('change', cb)
+  return () => m.removeEventListener('change', cb)
+}
+const useSm = () => useSyncExternalStore(subscribeSm, () => window.matchMedia('(min-width: 640px)').matches, () => true)
+/** the hint under the button's name (aria-describedby and title) */
+const MOVE_HINT = 'Drag to move. Arrow keys move it. Home puts it back.'
 
 export function QuickAssistant() {
   const personal = usePlatform((s) => s.product?.kind === 'personal')
@@ -62,29 +75,42 @@ export function QuickAssistant() {
   useEffect(() => { if (!shown) setChatOpen(false) }, [shown, setChatOpen])
 
   const fab = useRef<HTMLButtonElement>(null)
+  const seat = useRef<HTMLDivElement>(null)
   const picker = usePicker(pickerOn, fab)
+  const reduced = useReducedMotion()
+  const sm = useSm()
+  // the button moves like a carrom striker; the open side chat (448 px from 640 px) is taken off the right
+  const striker = useStriker(seat, fab, { active: shown, disabled: picker.open, reduced, rightTaken: chatOpen && sm ? 448 : 0 })
 
   if (!shown) return null
   return (
     <>
-      <button
-        ref={fab}
-        type="button"
-        data-testid="assistant-fab"
-        aria-label={chatOpen ? 'Close the assistant' : 'Open the assistant'}
-        aria-expanded={chatOpen}
-        title={pickerOn ? 'Open the assistant (hold Alt for quick actions)' : 'Open the assistant'}
-        onClick={() => setChatOpen(!chatOpen)}
-        style={picker.fabStyle}
-        className={cn(
-          'pointer-events-auto fixed bottom-[calc(1.25rem+env(safe-area-inset-bottom))] right-5 grid size-12 place-items-center overflow-hidden rounded-[22%] shadow-lg outline-none',
-          'focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background',
-          'motion-safe:transition-[right,transform] motion-safe:duration-200 motion-safe:hover:-translate-y-0.5',
-          picker.open ? 'z-[310]' : chatOpen ? 'z-[255] hidden sm:grid sm:right-[29rem]' : 'z-[230]',
-        )}
+      {/* the seat is moved (transform: translate3d, written by useStriker); the picker moves the button inside it */}
+      <div
+        ref={seat}
+        data-testid="assistant-fab-seat"
+        data-fab-seat=""
+        className={cn('pointer-events-none', picker.open ? 'z-[310]' : chatOpen ? 'z-[255] max-sm:hidden' : 'z-[230]')}
       >
-        <PaStudioIcon className="size-full" />
-      </button>
+        <button
+          ref={fab}
+          type="button"
+          data-testid="assistant-fab"
+          aria-label={chatOpen ? 'Close the assistant' : 'Open the assistant'}
+          aria-expanded={chatOpen}
+          aria-describedby="assistant-fab-hint"
+          title={pickerOn ? `Open the assistant (hold Alt for quick actions). ${MOVE_HINT}` : `Open the assistant. ${MOVE_HINT}`}
+          onClick={() => { if (!striker.swallowClick()) setChatOpen(!chatOpen) }}
+          style={picker.fabStyle}
+          className={cn(
+            'pointer-events-auto grid size-12 cursor-grab place-items-center rounded-[22%] shadow-lg outline-none active:cursor-grabbing',
+            'focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background',
+          )}
+        >
+          <PaStudioIcon className="size-full" />
+        </button>
+        <span id="assistant-fab-hint" className="sr-only">{MOVE_HINT}</span>
+      </div>
       {picker.open && <PickerRing picker={picker} />}
       <SideChat open={chatOpen} onOpenChange={setChatOpen} fab={fab} />
     </>
@@ -112,7 +138,7 @@ function SideChat({ open, onOpenChange, fab }: { open: boolean; onOpenChange(v: 
             <button type="button" className="font-medium text-foreground underline-offset-2 hover:underline" onClick={() => { onOpenChange(false); go({ page: 'u', id: 'assistant' }) }} data-testid="assistant-side-chat-page">Open the page</button>
           </SheetDescription>
         </SheetHeader>
-        <div className="flex min-h-0 flex-1 flex-col p-3">{open && <SideChatBody onOpenPage={() => { onOpenChange(false); go({ page: 'u', id: 'assistant' }) }} />}</div>
+        <div className="flex min-h-0 flex-1 flex-col p-3 max-sm:p-0">{open && <SideChatBody onOpenPage={() => { onOpenChange(false); go({ page: 'u', id: 'assistant' }) }} />}</div>
       </SheetContent>
     </Sheet>
   )
@@ -130,7 +156,7 @@ function SideChatBody({ onOpenPage }: { onOpenPage(): void }) {
   return (
     <>
       {!ov.settings.models.small.id && (
-        <p className="mb-3 rounded-md border border-border bg-muted px-3 py-2 text-sm" data-testid="assistant-side-chat-setup">
+        <p className="mb-3 rounded-md border border-border bg-muted px-3 py-2 text-sm max-sm:m-3 max-sm:mb-0" data-testid="assistant-side-chat-setup">
           No model is set yet. <button type="button" className="font-medium underline" onClick={onOpenPage}>Choose one on the Assistant page</button>, under "Model and limits".
         </p>
       )}

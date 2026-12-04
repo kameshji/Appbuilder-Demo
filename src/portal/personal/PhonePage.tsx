@@ -9,7 +9,7 @@ import { Download, Smartphone, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { idCall } from '../identityApi'
-import { ConfirmDialog, Empty, errMsg, useToast } from '../kit'
+import { ConfirmDialog, Empty, PageHeader, Screen, errMsg, usePageBar, useToast } from '../kit'
 import { PhoneLinkSection, PhoneSharePage } from './PhoneLink'
 import { useOnPhone } from './useOnPhone'
 
@@ -67,6 +67,7 @@ export function PhonePage() {
 
 function ComputerPhonePage() {
   const { toast } = useToast()
+  const bar = usePageBar()
   const [view, setView] = useState<DevicesView | null>(null)
   const [error, setError] = useState('')
   const [pairing, setPairing] = useState<Pairing | null>(null)
@@ -142,13 +143,15 @@ function ComputerPhonePage() {
   if (!view) return <p className="text-sm text-muted-foreground">Loading...</p>
 
   return (
-    <div data-testid="phone-page">
+    <div data-testid="phone-page" className="max-sm:h-full">
+      {bar && <PageHeader title="Phone" />}
+      <Screen pad>
       <div className="mb-4">
-        <h1 className="text-xl font-semibold tracking-tight">Phone</h1>
+        {!bar && <h1 className="text-xl font-semibold tracking-tight">Phone</h1>}
         <p className="text-sm text-muted-foreground">Use your apps, tasks, notes, clipboard and assistant from your phone while it is on the same network as this computer. A phone uses the workspace; building and settings stay here. First get the Android app on your phone.</p>
       </div>
 
-      <section className="mb-6 rounded-xl border border-border bg-card p-4" data-testid="phone-download">
+      <section data-slot="panel" className="mb-6 rounded-xl border border-border bg-card p-4" data-testid="phone-download">
         <div className="flex flex-wrap items-start gap-4">
           {android?.qrSvg && <img src={qrImage(android.qrSvg)} alt="QR code of the phone app's download address" className="size-32 rounded-lg border border-border bg-white p-2" data-testid="phone-download-qr" />}
           <div className="min-w-0 flex-1 text-sm">
@@ -165,7 +168,7 @@ function ComputerPhonePage() {
         </div>
       </section>
 
-      <section className="mb-6 rounded-xl border border-border bg-card p-4" data-testid="phone-access">
+      <section data-slot="panel" className="mb-6 rounded-xl border border-border bg-card p-4" data-testid="phone-access">
         <label className="flex items-center gap-3 text-sm">
           <span className="min-w-0 flex-1"><span className="block font-medium">Let paired phones connect</span><span className="block text-xs text-muted-foreground">Opens a second, encrypted door of this computer on your home network. Only phones you paired get in. Your computer's firewall may ask once.</span></span>
           <Switch checked={view.phoneAccess} onCheckedChange={(on) => { setPairing(null); void act(() => idCall<DevicesView>('PUT', '/devices/access', { on })) }} aria-label="Let paired phones connect" data-testid="phone-access-switch" />
@@ -214,7 +217,7 @@ function ComputerPhonePage() {
       )}
 
       {view.phoneAccess && (
-        <section className="mb-6 rounded-xl border border-border bg-card p-4" data-testid="phone-pairing">
+        <section data-slot="panel" className="mb-6 rounded-xl border border-border bg-card p-4" data-testid="phone-pairing">
           <div className="flex items-center gap-3">
             <span className="min-w-0 flex-1 text-sm"><span className="block font-medium">Add a phone</span><span className="block text-xs text-muted-foreground">Shows a code for two minutes. It works once.</span></span>
             <Button size="sm" onClick={() => void addPhone()} disabled={view.devices.length >= view.limit} data-testid="phone-add">{pairing ? 'New code' : 'Add a phone'}</Button>
@@ -246,7 +249,7 @@ function ComputerPhonePage() {
       <section data-testid="phone-devices">
         <h2 className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Paired phones ({view.devices.length} of {view.limit})</h2>
         {view.devices.length === 0 ? <p className="text-sm text-muted-foreground">No phone is paired.</p> : (
-          <ul className="divide-y divide-border rounded-xl border border-border bg-card">
+          <ul data-slot="panel" className="divide-y divide-border rounded-xl border border-border bg-card">
             {view.devices.map((d) => (
               <li key={d.id} className="flex items-center gap-3 px-4 py-2.5 text-sm" data-testid="phone-device">
                 <Smartphone className="size-4 text-muted-foreground" />
@@ -266,6 +269,7 @@ function ComputerPhonePage() {
         destructive
         onConfirm={() => { const d = removing; setRemoving(null); if (d) void act(() => idCall<DevicesView>('DELETE', `/devices/${encodeURIComponent(d.id)}`), `${d.name} was removed.`) }}
       />
+      </Screen>
     </div>
   )
 }

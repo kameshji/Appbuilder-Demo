@@ -15,7 +15,8 @@ import { PlatformError } from '@/platform'
 import { environmentHeaders, withEnvironment } from '@/platform/environments'
 import { idCall } from '../identityApi'
 import { toError } from '../serverApi'
-import { ConfirmDialog, Empty, Segmented, errMsg, useToast } from '../kit'
+import { ConfirmDialog, Empty, PageHeader, Screen, Segmented, errMsg, usePageBar, useToast } from '../kit'
+import { cn } from '@/lib/utils'
 
 export type ClipKind = 'text' | 'image' | 'file'
 export interface Clip {
@@ -117,6 +118,7 @@ export function ClipboardPage() {
   const [shown, setShown] = useState<Record<string, string | true>>({})
   const fileInput = useRef<HTMLInputElement>(null)
   const shell = shellClipboard()
+  const bar = usePageBar()
   // the newest request wins: an older answer never replaces it
   const asked = useRef(0)
 
@@ -237,8 +239,11 @@ export function ClipboardPage() {
   }
 
   if (error && !list) return <Empty icon={ClipboardList} title="Clipboard" description={error} />
-  if (!list) return <p className="text-sm text-muted-foreground">Loading...</p>
+  if (!list) return <p className="text-sm text-muted-foreground max-sm:p-4">Loading...</p>
   const filtered = !!q.trim() || kind !== 'all'
+  const countLine = <><span data-testid="clipboard-count">{clipCountText(list.count, list.totalBytes)}</span>. Kept on this device. A clip that is not pinned is removed after {list.limits.unpinnedDays} days.</>
+  const captureButton = shell && <Button size={bar ? 'icon' : 'default'} aria-label={bar ? 'Capture clipboard' : undefined} title={bar ? 'Capture clipboard' : undefined} onClick={() => void capture()} disabled={busy} data-testid="clipboard-capture"><ClipboardPaste />{!bar && ' Capture clipboard'}</Button>
+  const addButton = <Button variant="outline" size={bar ? 'icon' : 'default'} aria-label={bar ? 'Add files' : undefined} title={bar ? 'Add files' : undefined} onClick={() => fileInput.current?.click()} disabled={busy} data-testid="clipboard-add-files"><Upload />{!bar && ' Add files'}</Button>
 
   return (
     <div
@@ -246,22 +251,28 @@ export function ClipboardPage() {
       onDragOver={(e) => { e.preventDefault(); setOver(true) }}
       onDragLeave={(e) => { if (e.currentTarget === e.target) setOver(false) }}
       onDrop={onDrop}
-      className={over ? 'rounded-xl outline-2 outline-dashed outline-primary/50' : undefined}
+      className={cn(over && 'rounded-xl outline-2 outline-dashed outline-primary/50', 'max-sm:h-full')}
     >
-      <div className="mb-4 flex flex-wrap items-end gap-3">
-        <div className="min-w-0 flex-1">
-          <h1 className="text-xl font-semibold tracking-tight">Clipboard</h1>
-          <p className="text-sm text-muted-foreground"><span data-testid="clipboard-count">{clipCountText(list.count, list.totalBytes)}</span>. Kept on this device. A clip that is not pinned is removed after {list.limits.unpinnedDays} days.</p>
+      {bar ? (
+        // below 640 px: the title and the main actions in the Shell's bar; the form to keep text is the strip on top
+        <PageHeader title="Clipboard" actions={<>{captureButton}{addButton}</>} />
+      ) : (
+        <div className="mb-4 flex flex-wrap items-end gap-3">
+          <div className="min-w-0 flex-1">
+            <h1 className="text-xl font-semibold tracking-tight">Clipboard</h1>
+            <p className="text-sm text-muted-foreground">{countLine}</p>
+          </div>
+          {captureButton}
+          {addButton}
         </div>
-        {shell && <Button onClick={() => void capture()} disabled={busy} data-testid="clipboard-capture"><ClipboardPaste /> Capture clipboard</Button>}
-        <Button variant="outline" onClick={() => fileInput.current?.click()} disabled={busy} data-testid="clipboard-add-files"><Upload /> Add files</Button>
-        <input
-          ref={fileInput} type="file" multiple className="hidden" aria-label="Files to keep" data-testid="clipboard-file-input"
-          onChange={(e) => { const files = Array.from(e.target.files ?? []); e.target.value = ''; void keep(files.map((f) => ({ file: { name: f.name, data: f } }))) }}
-        />
-      </div>
+      )}
+      <input
+        ref={fileInput} type="file" multiple className="hidden" aria-label="Files to keep" data-testid="clipboard-file-input"
+        onChange={(e) => { const files = Array.from(e.target.files ?? []); e.target.value = ''; void keep(files.map((f) => ({ file: { name: f.name, data: f } }))) }}
+      />
 
-      <form onSubmit={(e) => void keepText(e)} className="mb-4 rounded-xl border border-border bg-card p-3">
+      <Screen pad strip={
+      <form onSubmit={(e) => void keepText(e)} className="mb-4 rounded-xl border border-border bg-card p-3 max-sm:mb-0 max-sm:rounded-none max-sm:border-0 max-sm:bg-transparent max-sm:px-4">
         <Textarea value={text} onChange={(e) => setText(e.target.value)} placeholder="Type or paste text to keep. Files and images can be pasted or dropped anywhere on this page." aria-label="Text to keep" rows={2} data-testid="clipboard-text" />
         <div className="mt-2 flex flex-wrap items-center gap-3">
           <label className="flex items-center gap-2 text-xs text-muted-foreground">
@@ -271,10 +282,11 @@ export function ClipboardPage() {
           <span className="flex-1" />
           <Button type="submit" size="sm" disabled={busy || !text.trim()} data-testid="clipboard-text-keep">Keep text</Button>
         </div>
-      </form>
+      </form>}>
+      {bar && <p className="mb-3 text-xs text-muted-foreground">{countLine}</p>}
 
       <div className="mb-3 flex flex-wrap items-center gap-3">
-        <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search text and file names" aria-label="Search clips" className="w-72" data-testid="clipboard-search" />
+        <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search text and file names" aria-label="Search clips" className="w-72 max-sm:w-full" data-testid="clipboard-search" />
         <Segmented<KindFilter> label="Kind of clip" size="sm" value={kind} onChange={setKind} options={[{ value: 'all', label: 'All' }, { value: 'text', label: 'Text' }, { value: 'image', label: 'Images' }, { value: 'file', label: 'Files' }]} />
         <span className="flex-1" />
         <Button variant="ghost" size="sm" onClick={() => setClearing(true)} disabled={busy || list.count === 0} data-testid="clipboard-clear"><Trash2 /> Remove all that are not pinned</Button>
@@ -284,13 +296,13 @@ export function ClipboardPage() {
       {list.clips.length === 0 ? (
         <Empty icon={ClipboardList} title={filtered ? 'Nothing found' : 'Nothing kept yet'} description={filtered ? 'No clip matches the search.' : shell ? 'Copy something anywhere, then choose "Capture clipboard". Or paste, drop or type here.' : 'Paste, drop or type here to keep something.'} />
       ) : (
-        <ul className="grid gap-2" data-testid="clipboard-list">
+        <ul className="grid gap-2 max-sm:-mx-4 max-sm:gap-0" data-testid="clipboard-list">
           {list.clips.map((c) => {
             const open = shown[c.id]
             const hidden = c.private && !open
             const body = typeof open === 'string' ? open : c.text ?? ''
             return (
-              <li key={c.id} className="flex items-start gap-3 rounded-xl border border-border bg-card p-3" data-testid="clip" data-clip-id={c.id} data-kind={c.kind} data-pinned={c.pinned ? '1' : '0'} data-private={c.private ? '1' : '0'}>
+              <li key={c.id} className="flex items-start gap-3 rounded-xl border border-border bg-card p-3 max-sm:-mt-px max-sm:rounded-none max-sm:border-x-0 max-sm:px-4 max-sm:first:mt-0" data-testid="clip" data-clip-id={c.id} data-kind={c.kind} data-pinned={c.pinned ? '1' : '0'} data-private={c.private ? '1' : '0'}>
                 <div className="min-w-0 flex-1">
                   {hidden ? (
                     <p className="flex items-center gap-2 text-sm text-muted-foreground" data-testid="clip-hidden"><Lock className="size-4" /> Private {c.kind === 'text' ? 'text' : c.kind}. Hidden until you open it.</p>
@@ -322,6 +334,7 @@ export function ClipboardPage() {
           })}
         </ul>
       )}
+      </Screen>
       <ConfirmDialog
         open={clearing}
         onOpenChange={(o) => { if (!o) setClearing(false) }}

@@ -9,7 +9,7 @@
  * (src/notes/NotesPage.tsx).
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
-import { BookOpen, FilePlus2, Folder, Link2, Loader2, MoreHorizontal, Network, PanelLeft, Pencil, StickyNote, WifiOff } from 'lucide-react'
+import { ArrowLeft, BookOpen, FilePlus2, Folder, Link2, Loader2, MoreHorizontal, Network, PanelLeft, Pencil, StickyNote, WifiOff } from 'lucide-react'
 import { platform, usePlatform } from '@/platform'
 import { useConnectivity, onBackOnline } from '@/phone/connectivity'
 import { Button } from '@/components/ui/button'
@@ -17,7 +17,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { cn } from '@/lib/utils'
-import { ConfirmDialog, Empty, PageHeader, errMsg, fmtRelative, useToast } from '@/portal/kit'
+import { useBackClose } from '@/phone/back'
+import { ConfirmDialog, Empty, PageHeader, PhoneBar, errMsg, fmtRelative, usePageBar, usePhoneWidth, useToast } from '@/portal/kit'
 import { notesApi, type NoteDetail, type VaultList } from '@/notes/api'
 import { NoteConflict, createAutosave, type Autosave, type AutosaveSnapshot } from '@/notes/autosave'
 import { mergeNotes } from '@/notes/merge'
@@ -76,12 +77,17 @@ function Vault() {
   const { toast } = useToast()
   const online = useConnectivity((s) => s.status) === 'online'
   const wide = useMedia('(min-width: 1280px)')
+  // below 640 px: the tree is a left sheet with a strip of the page beside it; the graph takes the whole screen
+  const phone = usePhoneWidth()
   const [data, setData] = useState<VaultList | null>(null)
   const [openId, setOpenId] = useState<string | null>(() => hashQuery().get('n'))
   const [heading, setHeading] = useState<string | null>(null)
   const [expanded, setExpanded] = useState<Set<string>>(loadExpanded)
   const [treeOpen, setTreeOpen] = useState(false)
   const [graphOpen, setGraphOpen] = useState(false)
+  // Android Back closes the graph and the tree, as their Back arrow and the page beside the tree do
+  useBackClose(phone && graphOpen, () => setGraphOpen(false))
+  useBackClose(phone && treeOpen, () => setTreeOpen(false))
   const [editing, setEditing] = useState<TreeItem | null>(null)
   const [moving, setMoving] = useState<TreeItem | null>(null)
   const [deleting, setDeleting] = useState<TreeItem | null>(null)
@@ -262,7 +268,7 @@ function Vault() {
           />
         ) : (
           <div className="flex flex-1 flex-col">
-            {!wide && <NarrowBar onShowTree={() => setTreeOpen(true)} onShowGraph={() => setGraphOpen(true)} />}
+            {!wide && <NarrowBar title="Notes" onShowTree={() => setTreeOpen(true)} onShowGraph={() => setGraphOpen(true)} />}
             <div className="flex flex-1 items-center justify-center p-6">
               <Empty
                 icon={StickyNote} title={notes.length ? 'Open a note' : 'No notes yet'}
@@ -282,17 +288,23 @@ function Vault() {
       {!wide && (
         <>
           <Sheet open={treeOpen} onOpenChange={setTreeOpen}>
-            <SheetContent side="left" className="w-[85vw] max-w-xs gap-0 p-0" data-testid="notes-tree-sheet">
+            <SheetContent side="left" className="w-[85vw] max-w-xs gap-0 p-0 max-sm:w-[86vw] max-sm:max-w-[340px] max-sm:pt-[env(safe-area-inset-top)] max-sm:pb-[env(safe-area-inset-bottom)] max-sm:pl-[env(safe-area-inset-left)]" data-testid="notes-tree-sheet">
               <SheetTitle className="sr-only">Folders and notes</SheetTitle>
               <SheetDescription className="sr-only">Open, make, rename and move notes and folders.</SheetDescription>
               <div className="min-h-0 flex-1 pt-6">{treeEl}</div>
             </SheetContent>
           </Sheet>
           <Sheet open={graphOpen} onOpenChange={setGraphOpen}>
-            <SheetContent side="right" className="w-[92vw] max-w-md gap-0 p-0" data-testid="notes-graph-sheet">
-              <SheetTitle className="sr-only">Graph of notes</SheetTitle>
+            <SheetContent side="right" showCloseButton={!phone} className="w-[92vw] max-w-md gap-0 p-0 max-sm:w-full max-sm:max-w-none max-sm:border-l-0 max-sm:pt-[env(safe-area-inset-top)] max-sm:pb-[env(safe-area-inset-bottom)] max-sm:pr-[env(safe-area-inset-right)]" data-testid="notes-graph-sheet">
+              {/* a phone: the graph needs the whole screen; Back sits top-left, as in the bar */}
+              {phone ? (
+                <div className="flex h-12 shrink-0 items-center gap-1 border-b border-border px-2">
+                  <Button variant="ghost" size="icon" className="size-11" aria-label="Back" title="Back" onClick={() => setGraphOpen(false)} data-testid="notes-graph-back"><ArrowLeft className="size-5" /></Button>
+                  <SheetTitle className="text-[15px]">Graph</SheetTitle>
+                </div>
+              ) : <SheetTitle className="sr-only">Graph of notes</SheetTitle>}
               <SheetDescription className="sr-only">Notes as dots, links as lines. Open a note with its dot.</SheetDescription>
-              <div className="min-h-0 flex-1 pt-6">{graphEl}</div>
+              <div className={cn('min-h-0 flex-1', !phone && 'pt-6')}>{graphEl}</div>
             </SheetContent>
           </Sheet>
         </>
@@ -313,7 +325,19 @@ function Vault() {
   )
 }
 
-function NarrowBar({ onShowTree, onShowGraph, children }: { onShowTree(): void; onShowGraph(): void; children?: React.ReactNode }) {
+function NarrowBar({ onShowTree, onShowGraph, children, title, actions }: { onShowTree(): void; onShowGraph(): void; children?: React.ReactNode; /** phone width: the name in the bar */ title?: string; /** phone width: beside the name */ actions?: React.ReactNode }) {
+  // below 640 px this row is the Shell's bar: the tree, the note's name, its actions, the graph
+  const bar = usePageBar()
+  if (bar) {
+    return (
+      <PhoneBar>
+        <Button variant="ghost" size="icon" className="size-10 shrink-0" onClick={onShowTree} aria-label="Show folders and notes" title="Folders and notes" data-testid="notes-show-tree"><PanelLeft /></Button>
+        <h1 className="min-w-0 flex-1 truncate px-1 text-[15px] font-semibold leading-tight tracking-tight" data-testid="notes-bar-title">{title || 'Untitled'}</h1>
+        {actions}
+        <Button variant="ghost" size="icon" className="size-10 shrink-0" onClick={onShowGraph} aria-label="Show the graph" title="Graph" data-testid="notes-show-graph"><Network /></Button>
+      </PhoneBar>
+    )
+  }
   return (
     <div className="flex items-center gap-1 border-b border-border bg-background px-2 py-1.5">
       <Button variant="ghost" size="icon" onClick={onShowTree} aria-label="Show folders and notes" title="Folders and notes" data-testid="notes-show-tree"><PanelLeft /></Button>
@@ -472,7 +496,7 @@ function NoteDoc(p: NoteDocProps) {
         <Button
           variant="ghost" size="sm" onClick={() => setMode((m) => (m === 'read' ? 'edit' : 'read'))} data-testid="note-mode" data-mode={mode}
           title={mode === 'read' ? 'Edit (Ctrl+E)' : 'Read (Ctrl+E)'}
-        >{mode === 'read' ? <><Pencil />Edit</> : <><BookOpen />Read</>}</Button>
+        >{mode === 'read' ? <><Pencil /><span className="max-sm:sr-only">Edit</span></> : <><BookOpen /><span className="max-sm:sr-only">Read</span></>}</Button>
       )}
       <DropdownMenu>
         <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-sm" aria-label="More for this note" data-testid="note-menu"><MoreHorizontal /></Button></DropdownMenuTrigger>
@@ -501,7 +525,7 @@ function NoteDoc(p: NoteDocProps) {
           <div className="ml-auto">{toolbar}</div>
         </div>
       ) : (
-        <NarrowBar onShowTree={p.onShowTree} onShowGraph={p.onShowGraph}>
+        <NarrowBar onShowTree={p.onShowTree} onShowGraph={p.onShowGraph} title={title} actions={toolbar}>
           <div className="flex items-center gap-1"><div className="min-w-0 flex-1"><Crumbs folder={folder} onFolder={p.onFolder} /></div>{toolbar}</div>
         </NarrowBar>
       )}
@@ -516,7 +540,7 @@ function NoteDoc(p: NoteDocProps) {
         {!d ? (
           <div className="flex items-center justify-center py-16 text-sm text-muted-foreground"><Loader2 className="mr-2 size-4 animate-spin" />Opening...</div>
         ) : (
-          <div className="mx-auto w-full max-w-3xl px-5 py-6 md:px-10 md:py-8">
+          <div className="mx-auto w-full max-w-3xl px-5 py-6 max-sm:px-4 max-sm:py-5 md:px-10 md:py-8">
             <input
               ref={titleRef} value={title} onChange={(e) => setTitle(e.target.value)} readOnly={readOnly} aria-label="Note name" data-testid="note-title"
               onBlur={() => void commitTitle()}

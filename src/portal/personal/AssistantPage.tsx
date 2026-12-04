@@ -7,7 +7,7 @@
  * without a change to this page.
  */
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { Bot, Download, Plus, RefreshCw, Trash2 } from 'lucide-react'
+import { Bot, Download, List, Plus, RefreshCw, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
@@ -16,7 +16,8 @@ import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
 import { usePlatform } from '@/platform'
 import { idCall } from '../identityApi'
-import { Empty, Segmented, downloadText, errMsg, useToast } from '../kit'
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
+import { Empty, PageHeader, Panel, PhoneBar, Screen, Segmented, downloadText, errMsg, usePageBar, useToast } from '../kit'
 import type { AskAnswer, AskElement, LinkTo } from '@/platform/assistant-ui'
 import { Answer, ApprovalCard, AskCard, ConfirmCard, Receipt, type PendingCall } from './ChatElements'
 
@@ -101,7 +102,7 @@ function Card({ title, children, testId, action }: { title: string; children: Re
   return (
     <section className="mb-6" data-testid={testId}>
       <div className="mb-2 flex items-center gap-2"><h2 className="flex-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{title}</h2>{action}</div>
-      <div className="rounded-xl border border-border bg-card p-4">{children}</div>
+      <Panel className="p-4">{children}</Panel>
     </section>
   )
 }
@@ -119,6 +120,7 @@ export function AssistantPage() {
   const [tab, setTab] = useState<Tab>('chat')
   const [ov, setOv] = useState<Overview | null>(null)
   const [error, setError] = useState('')
+  const bar = usePageBar()
   const refresh = useCallback(() => api.overview().then((o) => { setOv(o); setError('') }, (e) => setError(errMsg(e))), [])
   useEffect(() => { void refresh() }, [refresh])
   /** runs a change, shows what went wrong, and takes the server's new overview when it gives one */
@@ -135,32 +137,43 @@ export function AssistantPage() {
   }, [toast])
 
   if (error && !ov) return <Empty icon={Bot} title="Assistant" description={error} />
-  if (!ov) return <p className="text-sm text-muted-foreground">Loading...</p>
+  if (!ov) return <p className="text-sm text-muted-foreground max-sm:p-4">Loading...</p>
   const ready = !!ov.settings.models.small.id
+  const provider = ov.settings.provider.kind === 'relay' ? 'PA Studio AI: your messages and what the tools read go to the AI service of PA Studio.' : ov.settings.provider.kind === 'ollama' ? 'A model on this device (Ollama): nothing leaves this computer.' : `Your own key: your messages and what the tools read go to ${ov.settings.provider.baseUrl || 'the provider you set'}, nowhere else.`
+  const usage = <><span data-testid="assistant-usage">{usageText(ov.today)}</span>.</>
+  const parts = <Segmented<Tab> label="Part of the assistant" value={tab} onChange={setTab} options={[{ value: 'chat', label: 'Chat' }, { value: 'skills', label: 'Skills' }, { value: 'tools', label: 'Tools' }, { value: 'knowledge', label: 'Knowledge' }, { value: 'settings', label: 'Model and limits' }, { value: 'activity', label: 'Activity' }]} />
+  const hint = !ready && tab === 'chat' && (
+    <p className="mb-4 rounded-md border border-border bg-muted px-3 py-2 text-sm max-sm:m-0 max-sm:rounded-none max-sm:border-0 max-sm:border-b" data-testid="assistant-setup-hint">
+      {device ? 'No model is set yet. Choose one on the computer: Assistant, then "Model and limits".' : <>No model is set yet. <button type="button" className="font-medium underline" onClick={() => setTab('settings')}>Choose a model</button> first: one that runs on this device with Ollama, or your own key for an OpenAI-compatible service.</>}
+    </p>
+  )
 
   return (
-    <div data-testid="assistant-page" data-tab={tab}>
-      <div className="mb-4 flex flex-wrap items-end gap-3">
-        <div className="min-w-0 flex-1">
-          <h1 className="text-xl font-semibold tracking-tight">Assistant</h1>
-          <p className="text-sm text-muted-foreground">
-            {ov.settings.provider.kind === 'relay' ? 'PA Studio AI: your messages and what the tools read go to the AI service of PA Studio.' : ov.settings.provider.kind === 'ollama' ? 'A model on this device (Ollama): nothing leaves this computer.' : `Your own key: your messages and what the tools read go to ${ov.settings.provider.baseUrl || 'the provider you set'}, nowhere else.`}{' '}
-            <span data-testid="assistant-usage">{usageText(ov.today)}</span>.
-          </p>
+    <div data-testid="assistant-page" data-tab={tab} className="max-sm:flex max-sm:h-full max-sm:flex-col">
+      {/* below 640 px the title is in the Shell's bar; the provider line and the usage go to the top of the log */}
+      {bar ? <PageHeader title="Assistant" /> : (
+        <div className="mb-4 flex flex-wrap items-end gap-3">
+          <div className="min-w-0 flex-1">
+            <h1 className="text-xl font-semibold tracking-tight">Assistant</h1>
+            <p className="text-sm text-muted-foreground">{provider}{' '}{usage}</p>
+          </div>
+          {!device && parts}
         </div>
-        {!device && <Segmented<Tab> label="Part of the assistant" value={tab} onChange={setTab} options={[{ value: 'chat', label: 'Chat' }, { value: 'skills', label: 'Skills' }, { value: 'tools', label: 'Tools' }, { value: 'knowledge', label: 'Knowledge' }, { value: 'settings', label: 'Model and limits' }, { value: 'activity', label: 'Activity' }]} />}
-      </div>
-      {!ready && tab === 'chat' && (
-        <p className="mb-4 rounded-md border border-border bg-muted px-3 py-2 text-sm" data-testid="assistant-setup-hint">
-          {device ? 'No model is set yet. Choose one on the computer: Assistant, then "Model and limits".' : <>No model is set yet. <button type="button" className="font-medium underline" onClick={() => setTab('settings')}>Choose a model</button> first: one that runs on this device with Ollama, or your own key for an OpenAI-compatible service.</>}
-        </p>
       )}
-      {tab === 'chat' && <ChatTab ov={ov} onUsed={refresh} />}
-      {tab === 'skills' && <SkillsTab ov={ov} run={run} refresh={refresh} />}
-      {tab === 'tools' && <ToolsTab ov={ov} run={run} />}
-      {tab === 'knowledge' && <KnowledgeTab ov={ov} run={run} refresh={refresh} />}
-      {tab === 'settings' && <SettingsTab ov={ov} run={run} />}
-      {tab === 'activity' && <ActivityTab />}
+      <Screen
+        className="max-sm:min-h-0 max-sm:flex-1"
+        // a narrow window on the computer: the six parts are one row that moves sideways
+        strip={bar && !device ? <div className="overflow-x-auto px-3 py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&_[role=radiogroup]]:w-max">{parts}</div> : null}
+        bodyClassName={tab === 'chat' ? 'max-sm:flex max-sm:flex-col max-sm:overflow-hidden' : 'max-sm:px-4 max-sm:py-4'}
+      >
+        {hint}
+        {tab === 'chat' && <ChatTab ov={ov} onUsed={refresh} topLine={bar ? <>{provider}{' '}{usage}</> : undefined} />}
+        {tab === 'skills' && <SkillsTab ov={ov} run={run} refresh={refresh} />}
+        {tab === 'tools' && <ToolsTab ov={ov} run={run} />}
+        {tab === 'knowledge' && <KnowledgeTab ov={ov} run={run} refresh={refresh} />}
+        {tab === 'settings' && <SettingsTab ov={ov} run={run} />}
+        {tab === 'activity' && <ActivityTab />}
+      </Screen>
     </div>
   )
 }
@@ -170,8 +183,11 @@ type Run = <R>(fn: () => Promise<R>, done?: string) => Promise<R | null>
 /* ------------------------------------------------------------------ chat */
 
 /** compact: the narrow side chat of the assistant button (one column, the list of chats kept short) */
-export function ChatTab({ ov, onUsed, compact }: { ov: Overview; onUsed(): void; compact?: boolean }) {
+export function ChatTab({ ov, onUsed, compact, topLine }: { ov: Overview; onUsed(): void; compact?: boolean; /** phone width: the provider line and the usage, at the top of the log */ topLine?: ReactNode }) {
   const { toast } = useToast()
+  // below 640 px: no card; the page's chat list is a side sheet opened from the bar, the composer is the bottom bar
+  const narrow = !!usePageBar()
+  const [listOpen, setListOpen] = useState(false)
   const [chats, setChats] = useState<ChatSummary[]>([])
   const [chat, setChat] = useState<Chat | null>(null)
   const [text, setText] = useState('')
@@ -212,21 +228,45 @@ export function ChatTab({ ov, onUsed, compact }: { ov: Overview; onUsed(): void;
   const hasLarge = !!ov.settings.models.large.id && ov.settings.models.large.id !== ov.settings.models.small.id
   const skills = ov.skills.filter((s) => s.enabled)
 
+  const newChat = () => { lastChatId = null; setChat(null) }
+  const list = (
+    <ul className={cn('grid gap-1', compact && 'max-h-24 overflow-auto')} data-testid="assistant-chats">
+      {chats.map((c) => (
+        <li key={c.id} className={cn('flex items-center rounded-md text-sm', chat?.id === c.id && 'bg-muted')}>
+          <button type="button" className="min-w-0 flex-1 truncate px-2 py-1.5 text-left max-sm:py-2.5" onClick={() => { setListOpen(false); void work(() => api.chat(c.id)) }} title={c.title}>{c.title}</button>
+          <button type="button" aria-label={`Delete ${c.title}`} title="Delete chat" className="px-1.5 text-muted-foreground hover:text-foreground max-sm:px-3" onClick={() => void api.deleteChat(c.id).then(() => { if (lastChatId === c.id) lastChatId = null; if (chat?.id === c.id) setChat(null); void loadChats() }, (e) => toast(errMsg(e), 'error'))}><Trash2 className="size-3.5" /></button>
+        </li>
+      ))}
+    </ul>
+  )
+  const sheetList = narrow && !compact
+
   return (
-    <div className={compact ? 'flex h-full min-h-0 flex-col gap-3' : 'grid gap-4 lg:grid-cols-[220px_1fr]'}>
-      <div className={compact ? 'shrink-0' : undefined}>
-        <Button variant="outline" size="sm" className="mb-2 w-full" onClick={() => { lastChatId = null; setChat(null) }} data-testid="assistant-new-chat"><Plus /> New chat</Button>
-        <ul className={cn('grid gap-1', compact && 'max-h-24 overflow-auto')} data-testid="assistant-chats">
-          {chats.map((c) => (
-            <li key={c.id} className={cn('flex items-center rounded-md text-sm', chat?.id === c.id && 'bg-muted')}>
-              <button type="button" className="min-w-0 flex-1 truncate px-2 py-1.5 text-left" onClick={() => void work(() => api.chat(c.id))} title={c.title}>{c.title}</button>
-              <button type="button" aria-label={`Delete ${c.title}`} title="Delete chat" className="px-1.5 text-muted-foreground hover:text-foreground" onClick={() => void api.deleteChat(c.id).then(() => { if (lastChatId === c.id) lastChatId = null; if (chat?.id === c.id) setChat(null); void loadChats() }, (e) => toast(errMsg(e), 'error'))}><Trash2 className="size-3.5" /></button>
-            </li>
-          ))}
-        </ul>
-      </div>
-      <div className={cn('flex flex-col rounded-xl border border-border bg-card', compact ? 'min-h-0 flex-1' : 'min-h-[420px]')}>
+    <div className={compact || sheetList ? 'flex h-full min-h-0 flex-col gap-3 max-sm:gap-0' : 'grid gap-4 lg:grid-cols-[220px_1fr]'}>
+      {sheetList ? (
+        <>
+          <PhoneBar priority={2}>
+            <div className="min-w-0 flex-1 px-1"><h1 className="truncate text-[15px] font-semibold leading-tight tracking-tight">Assistant</h1></div>
+            <Button variant="ghost" size="icon" className="size-10" aria-label="Chats" title="Chats" onClick={() => setListOpen(true)} data-testid="assistant-chats-open"><List /></Button>
+            <Button variant="ghost" size="icon" className="size-10" aria-label="New chat" title="New chat" onClick={newChat} data-testid="assistant-new-chat"><Plus /></Button>
+          </PhoneBar>
+          <Sheet open={listOpen} onOpenChange={setListOpen}>
+            <SheetContent side="left" className="w-[86vw] max-w-[340px] gap-0 p-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))]" data-testid="assistant-chats-sheet">
+              <SheetTitle className="px-2 py-2 text-sm">Chats</SheetTitle>
+              <SheetDescription className="sr-only">Open an earlier chat, or delete one.</SheetDescription>
+              <div className="min-h-0 flex-1 overflow-y-auto">{chats.length ? list : <p className="px-2 text-sm text-muted-foreground">No chats yet.</p>}</div>
+            </SheetContent>
+          </Sheet>
+        </>
+      ) : (
+        <div className={cn(compact && 'shrink-0', compact && narrow && 'px-3 pt-3')}>
+          <Button variant="outline" size="sm" className="mb-2 w-full" onClick={newChat} data-testid="assistant-new-chat"><Plus /> New chat</Button>
+          {list}
+        </div>
+      )}
+      <div className={cn('flex flex-col rounded-xl border border-border bg-card', compact || sheetList ? 'min-h-0 flex-1' : 'min-h-[420px]', narrow && 'rounded-none border-0')}>
         <div className="flex-1 space-y-3 overflow-auto p-4" data-testid="assistant-log">
+          {topLine && <p className="text-xs text-muted-foreground" data-testid="assistant-provider-line">{topLine}</p>}
           {!chat?.log.length && <p className="text-sm text-muted-foreground">Ask about your tasks, notes, clips and tables, or ask for something to be written down, logged or planned. Every change is shown to you before it is made.</p>}
           {chat?.log.map((e, i) => (e.kind === 'tool' && e.outcome === 'waiting' && chat.pending?.callId === e.callId ? null : (
             <Entry key={i} e={e} live={!!chat.pending?.ask && e.kind === 'ask' && e.callId === chat.pending.callId} busy={busy}
@@ -238,7 +278,7 @@ export function ChatTab({ ov, onUsed, compact }: { ov: Overview; onUsed(): void;
           {busy && <p className="text-sm text-muted-foreground" data-testid="assistant-busy">Working...</p>}
           <div ref={end} />
         </div>
-        <form onSubmit={send} className="border-t border-border p-3">
+        <form onSubmit={send} className={cn('border-t border-border p-3', narrow && 'ab-composer bg-background')} data-fab-avoid={narrow ? '' : undefined}>
           <Textarea value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) send(e) }} rows={2} placeholder={chat?.pending ? 'Answer the question above first.' : 'Message the assistant (Enter sends, Shift+Enter makes a new line)'} aria-label="Message" disabled={busy || !!chat?.pending} maxLength={20000} data-testid="assistant-text" />
           <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
             <label className="flex items-center gap-1.5">Skill

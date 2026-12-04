@@ -1,0 +1,480 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PA Studio on a phone: full screen and the movable button (mock)</title>
+<style>
+/* the app's palette (src/index.css), light and dark */
+:root {
+  --background: oklch(1 0 0); --foreground: oklch(0.21 0.02 265); --card: oklch(1 0 0);
+  --primary: oklch(0.51 0.19 277); --primary-foreground: oklch(0.99 0 0);
+  --muted: oklch(0.965 0.005 265); --muted-foreground: oklch(0.52 0.02 265);
+  --accent: oklch(0.955 0.02 277); --accent-foreground: oklch(0.3 0.1 277);
+  --border: oklch(0.915 0.006 265); --canvas: oklch(0.955 0.004 265); --destructive: oklch(0.58 0.22 27);
+}
+@media (prefers-color-scheme: dark) { :root {
+  --background: oklch(0.19 0.012 265); --foreground: oklch(0.96 0.005 265); --card: oklch(0.225 0.014 265);
+  --primary: oklch(0.68 0.16 277); --primary-foreground: oklch(0.16 0.02 265);
+  --muted: oklch(0.27 0.015 265); --muted-foreground: oklch(0.7 0.02 265);
+  --accent: oklch(0.3 0.05 277); --accent-foreground: oklch(0.93 0.04 277);
+  --border: oklch(0.31 0.015 265); --canvas: oklch(0.155 0.01 265); --destructive: oklch(0.65 0.2 25);
+} }
+* { box-sizing: border-box; }
+body { margin: 0; padding: 28px; background: var(--canvas); color: var(--foreground);
+  font: 13px/1.45 "IBM Plex Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased; }
+h1 { font-size: 20px; font-weight: 600; letter-spacing: -0.01em; margin: 0 0 4px; }
+h2 { font-size: 14px; font-weight: 600; letter-spacing: -0.01em; margin: 36px 0 12px; }
+p.lead { color: var(--muted-foreground); margin: 0; max-width: 70ch; }
+.row { display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start; }
+figure { margin: 0; width: 390px; }
+figcaption { margin-top: 10px; color: var(--muted-foreground); font-size: 12px; }
+figcaption b { color: var(--foreground); font-weight: 600; }
+
+/* a 390 px phone */
+.phone { position: relative; width: 390px; height: 780px; display: flex; flex-direction: column; overflow: hidden;
+  border: 1px solid var(--border); border-radius: 30px; background: var(--background); }
+.status { flex: none; height: 30px; display: flex; align-items: center; justify-content: space-between; padding: 0 26px; font-size: 12px; font-weight: 600; background: var(--background); }
+.status i { width: 84px; height: 18px; border-radius: 10px; background: var(--foreground); opacity: .9; }
+.home { flex: none; height: 22px; display: grid; place-items: center; background: var(--background); }
+.home i { width: 120px; height: 4px; border-radius: 2px; background: var(--foreground); opacity: .55; }
+.bar { flex: none; height: 48px; display: flex; align-items: center; gap: 2px; padding: 0 2px; border-bottom: 1px solid var(--border); background: var(--background); }
+.bar .t { flex: 1; min-width: 0; padding: 0 6px; }
+.bar .t strong { display: block; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bar .t small { display: block; font-size: 11px; color: var(--muted-foreground); margin-top: -2px; }
+.ib { flex: none; width: 44px; height: 44px; display: grid; place-items: center; color: var(--muted-foreground); border-radius: 8px; }
+.ib svg, .ic { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.strip { flex: none; border-bottom: 1px solid var(--border); background: var(--background); }
+.body { flex: 1; min-height: 0; overflow: hidden; background: var(--background); position: relative; }
+.muted { color: var(--muted-foreground); }
+.seg { display: inline-flex; background: var(--muted); border-radius: 6px; padding: 2px; font-size: 11px; font-weight: 500; margin-right: 8px; }
+.seg span { padding: 3px 8px; border-radius: 5px; color: var(--muted-foreground); }
+.seg .on { background: var(--background); color: var(--foreground); }
+.field { flex: 1; min-width: 0; height: 40px; display: flex; align-items: center; padding: 0 12px; border: 1px solid var(--border); border-radius: 8px; color: var(--muted-foreground); font-size: 14px; background: var(--background); }
+.btn { flex: none; height: 40px; padding: 0 14px; display: inline-flex; align-items: center; gap: 6px; border-radius: 8px; background: var(--primary); color: var(--primary-foreground); font-weight: 500; font-size: 13px; }
+.btn.q { background: transparent; color: var(--foreground); border: 1px solid var(--border); }
+.composer { flex: none; display: flex; gap: 8px; align-items: flex-end; padding: 8px 12px; border-top: 1px solid var(--border); background: var(--background); }
+.kb { flex: none; height: 270px; background: var(--muted); border-top: 1px solid var(--border); display: grid; place-items: center; color: var(--muted-foreground); font-size: 12px; }
+
+/* chat */
+.log { padding: 12px; display: flex; flex-direction: column; gap: 8px; font-size: 14px; }
+.msg { max-width: 80%; padding: 8px 12px; border-radius: 16px; background: var(--muted); }
+.msg.me { align-self: flex-end; background: var(--primary); color: var(--primary-foreground); }
+.day { align-self: center; font-size: 11px; color: var(--muted-foreground); }
+.ask { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; font-size: 13px; }
+.ask .acts { display: flex; gap: 8px; margin-top: 8px; }
+.ask .btn { height: 32px; }
+
+/* lists */
+.li { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 16px; border-bottom: 1px solid var(--border); font-size: 14px; }
+.li .ck { flex: none; width: 20px; height: 20px; border-radius: 50%; border: 1.6px solid var(--muted-foreground); opacity: .7; }
+.li .m { flex: 1; min-width: 0; }
+.li small { display: block; font-size: 12px; color: var(--muted-foreground); }
+.li .due { font-size: 12px; color: var(--muted-foreground); }
+.li .late { color: var(--destructive); }
+
+/* notes */
+.doc { padding: 20px 16px; font-size: 14px; }
+.doc h3 { font-size: 20px; font-weight: 600; letter-spacing: -0.01em; margin: 0 0 10px; }
+.doc h4 { font-size: 14px; font-weight: 600; margin: 18px 0 6px; }
+.doc p { margin: 0 0 10px; }
+.doc a { color: var(--primary); text-decoration: none; }
+.doc ul { margin: 0 0 10px; padding-left: 18px; }
+.scrim { position: absolute; inset: 0; background: rgb(0 0 0 / .5); }
+.sheet { position: absolute; top: 0; bottom: 0; background: var(--background); display: flex; flex-direction: column; box-shadow: 0 0 30px rgb(0 0 0 / .25); }
+.sheet.left { left: 0; width: 86%; max-width: 340px; border-right: 1px solid var(--border); }
+.sheet.right { right: 0; width: 100%; }
+.tree { padding: 8px; font-size: 14px; }
+.tree div { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 8px; border-radius: 6px; }
+.tree .in { padding-left: 28px; }
+.tree .on { background: var(--accent); color: var(--accent-foreground); }
+.tree .ic { width: 16px; height: 16px; color: var(--muted-foreground); }
+.tree .on .ic { color: var(--primary); }
+
+/* the button (the logo: gradient of brand/pa-studio-icon.svg; the mark is a stand-in here) */
+.fab { position: absolute; width: 48px; height: 48px; border-radius: 22%; overflow: hidden; touch-action: none; cursor: grab;
+  background: linear-gradient(135deg, #6A2BEA 0%, #2E0A86 55%, #16053F 100%);
+  box-shadow: 0 10px 15px -3px rgb(0 0 0 / .1), 0 4px 6px -4px rgb(0 0 0 / .1); }
+.fab::before, .fab::after { content: ''; position: absolute; left: 12px; height: 7px; border-radius: 6px 10px 10px 6px; background: linear-gradient(90deg, #A774FF, #6526EC); transform: rotate(-14deg); }
+.fab::before { top: 13px; width: 22px; } .fab::after { top: 24px; width: 26px; }
+.fab.held { transform: scale(1.06); box-shadow: 0 14px 28px rgb(0 0 0 / .28); cursor: grabbing; }
+.fab.ghost { opacity: .28; box-shadow: none; }
+.area { position: absolute; border: 1px dashed var(--muted-foreground); border-radius: 14px; opacity: .55; pointer-events: none; }
+.tag { position: absolute; font-size: 11px; color: var(--muted-foreground); background: var(--background); padding: 1px 5px; border-radius: 4px; border: 1px solid var(--border); white-space: nowrap; }
+.path { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.path path { fill: none; stroke: var(--muted-foreground); stroke-width: 1.5; stroke-dasharray: 4 5; }
+.path circle { fill: var(--muted-foreground); }
+.faded > .li, .faded > .strip { opacity: .45; }
+
+/* today, for contrast */
+.old-wrap { padding: 16px; background: var(--canvas); height: 100%; }
+.old-in { padding: 12px; }
+.old-card { border: 1px solid var(--border); border-radius: 8px; background: var(--card); padding: 8px; display: flex; gap: 8px; margin-bottom: 12px; }
+.old-list { border: 1px solid var(--border); border-radius: 12px; background: var(--card); overflow: hidden; }
+table { border-collapse: collapse; font-size: 12px; margin-top: 8px; }
+td, th { text-align: left; padding: 4px 14px 4px 0; border-bottom: 1px solid var(--border); font-weight: 400; }
+th { color: var(--muted-foreground); }
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+    <symbol id="back" viewBox="0 0 24 24"><path d="M19 12H5m6-6-6 6 6 6"/></symbol>
+    <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="tree" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></symbol>
+    <symbol id="graph" viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.2"/><circle cx="18" cy="8" r="2.2"/><circle cx="11" cy="18" r="2.2"/><path d="M8 7l8 1M7 8l3 8M17 10l-5 6"/></symbol>
+    <symbol id="bell" viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/></symbol>
+    <symbol id="more" viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="2.6"/></symbol>
+    <symbol id="list" viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></symbol>
+    <symbol id="send" viewBox="0 0 24 24"><path d="M21 3 10 14M21 3l-7 18-4-7-7-4z"/></symbol>
+    <symbol id="note" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6zM14 3v5h5"/></symbol>
+    <symbol id="folder" viewBox="0 0 24 24"><path d="M3 6h6l2 2h10v11H3z"/></symbol>
+  </defs>
+</svg>
+
+<h1>PA Studio on a phone: full screen, and the button as a carrom striker</h1>
+<p class="lead">Mock for <code>personal-phone-fullscreen.md</code>. Frames are 390 px wide. Colours are the app's own tokens (light or dark with your system). The last frame is live: tap, drag or flick the button.</p>
+
+<h2>Today, and after</h2>
+<div class="row">
+  <figure>
+    <div class="phone">
+      <div class="status"><span>9:41</span><i></i><span>5G</span></div>
+      <div class="bar"><span class="ib"><svg><use href="#menu"/></svg></span><div class="t"><strong>PA Studio</strong></div><span class="ib">AR</span></div>
+      <div class="body" style="background:var(--canvas)"><div class="old-wrap"><div class="old-in">
+        <div style="font-size:20px;font-weight:600;margin-bottom:2px">Tasks</div>
+        <div class="muted" style="margin-bottom:16px">Your tasks, with due dates and reminders.</div>
+        <div class="old-card"><span class="field">Add a task</span><span class="btn">Add</span></div>
+        <div class="old-list">
+          <div class="li"><span class="ck"></span><div class="m">Send the GST papers</div></div>
+          <div class="li"><span class="ck"></span><div class="m">Call the printer</div></div>
+          <div class="li" style="border:0"><span class="ck"></span><div class="m">Renew the domain</div></div>
+        </div>
+      </div></div>
+      <span class="fab" style="right:20px;bottom:20px"></span></div>
+      <div class="home"><i></i></div>
+    </div>
+    <figcaption><b>Today.</b> 16 px from the Shell wrapper, 12 px more from the page, then cards. Two headers. 28 px lost each side.</figcaption>
+  </figure>
+
+  <figure>
+    <div class="phone">
+      <div class="status"><span>9:41</span><i></i><span>5G</span></div>
+      <div class="bar"><span class="ib"><svg><use href="#menu"/></svg></span><div class="t"><strong>Tasks</strong></div><span class="seg"><span class="on">List</span><span>Board</span></span></div>
+      <div class="strip" style="display:flex;gap:8px;padding:8px 12px"><span class="field">Add a task</span><span class="btn"><svg class="ic" style="width:16px;height:16px"><use href="#plus"/></svg>Add</span></div>
+      <div class="strip" style="padding:8px 16px"><span class="seg"><span class="on">Open</span><span>All</span></span><span class="muted" style="font-size:12px">6 open</span></div>
+      <div class="body">
+        <div class="li"><span class="ck"></span><div class="m">Send the GST papers<small>Accounts</small></div><span class="due late">Yesterday</span></div>
+        <div class="li"><span class="ck"></span><div class="m">Call the printer about the handout</div><span class="due">Today</span></div>
+        <div class="li"><span class="ck"></span><div class="m">Renew the domain</div><span class="due">Fri</span></div>
+        <div class="li"><span class="ck"></span><div class="m">Draft the webinar slides<small>Launch</small></div><span class="due">Mon</span></div>
+        <div class="li"><span class="ck"></span><div class="m">Back up the laptop</div><span class="due">12 Dec</span></div>
+        <div class="li"><span class="ck"></span><div class="m">Book the train to Pune</div><span class="due">15 Dec</span></div>
+        <span class="fab" style="right:20px;bottom:20px"></span>
+      </div>
+      <div class="home"><i></i></div>
+    </div>
+    <figcaption><b>Tasks.</b> One 48 px bar. Add row and filter stay on top. Rows run edge to edge. The button at its default place.</figcaption>
+  </figure>
+</div>
+
+<h2>Chat, Assistant</h2>
+<div class="row">
+  <figure>
+    <div class="phone">
+      <div class="status"><span>9:41</span><i></i><span>5G</span></div>
+      <div class="bar"><span class="ib"><svg><use href="#back"/></svg></span><div class="t"><strong>Meera Iyer</strong><small>@meera · Live</small></div><span class="ib"><svg><use href="#bell"/></svg></span></div>
+      <div class="body"><div class="log">
+        <span class="day">Today</span>
+        <div class="msg">Did the invoice template work for you?</div>
+        <div class="msg me">Yes. I changed the tax row and it prints well.</div>
+        <div class="msg">Good. Can you share your version?</div>
+        <div class="msg me">Sending it now.</div>
+        <div class="msg">Got it, thank you.</div>
+      </div>
+        <span class="fab" style="right:14px;bottom:10px"></span>
+      </div>
+      <div class="composer"><span class="field">Write a message</span><span class="btn"><svg class="ic" style="width:16px;height:16px"><use href="#send"/></svg></span></div>
+      <div class="home"><i></i></div>
+    </div>
+    <figcaption><b>Chat</b> (Community, a conversation). Back top-left. Messages fill the screen. The composer is the bottom bar; the button can rest just above it but never on it.</figcaption>
+  </figure>
+
+  <figure>
+    <div class="phone">
+      <div class="status"><span>9:41</span><i></i><span>5G</span></div>
+      <div class="bar"><span class="ib"><svg><use href="#back"/></svg></span><div class="t"><strong>Meera Iyer</strong><small>@meera · Live</small></div><span class="ib"><svg><use href="#bell"/></svg></span></div>
+      <div class="body"><div class="log" style="position:absolute;bottom:0;left:0;right:0">
+        <div class="msg me">Sending it now.</div>
+        <div class="msg">Got it, thank you.</div>
+      </div>
+        <span class="fab" style="right:14px;bottom:10px"></span>
+      </div>
+      <div class="composer"><span class="field" style="color:var(--foreground)">See you on the call at 4</span><span class="btn"><svg class="ic" style="width:16px;height:16px"><use href="#send"/></svg></span></div>
+      <div class="kb">on-screen keyboard (--kb)</div>
+    </div>
+    <figcaption><b>Chat with the keyboard.</b> The composer sits on the keyboard, the log shrinks, the button rides up with its area and goes back after.</figcaption>
+  </figure>
+
+  <figure>
+    <div class="phone">
+      <div class="status"><span>9:41</span><i></i><span>5G</span></div>
+      <div class="bar"><span class="ib"><svg><use href="#menu"/></svg></span><div class="t"><strong>Assistant</strong></div><span class="ib"><svg><use href="#list"/></svg></span><span class="ib"><svg><use href="#plus"/></svg></span></div>
+      <div class="body"><div class="log">
+        <span class="muted" style="font-size:12px">A model on this device (Ollama): nothing leaves this computer. 3 messages today.</span>
+        <div class="msg me">Add a task to renew the domain on Friday.</div>
+        <div style="max-width:85%">I can add this task. Check it first.</div>
+        <div class="ask"><b style="font-weight:600">Add a task</b><div class="muted">Renew the domain · due Fri 11 Dec</div>
+          <div class="acts"><span class="btn">Approve</span><span class="btn q">Cancel</span></div></div>
+      </div></div>
+      <div class="composer" style="flex-direction:column;align-items:stretch">
+        <span class="field" style="flex:none">Message the assistant</span>
+        <div style="display:flex;align-items:center;gap:8px;font-size:12px" class="muted"><span>Skill: let it choose</span><span style="flex:1"></span><span class="btn" style="height:32px">Send</span></div>
+      </div>
+      <div class="home"><i></i></div>
+    </div>
+    <figcaption><b>Assistant.</b> No card around the chat. Chats open as a left sheet from the list icon. No floating button here: the page is the assistant.</figcaption>
+  </figure>
+</div>
+
+<h2>Notes, with the tree and the graph as side panels</h2>
+<div class="row">
+  <figure>
+    <div class="phone">
+      <div class="status"><span>9:41</span><i></i><span>5G</span></div>
+      <div class="bar"><span class="ib"><svg><use href="#menu"/></svg></span><span class="ib"><svg><use href="#tree"/></svg></span><div class="t"><strong>Launch plan</strong></div><span class="ib"><svg><use href="#graph"/></svg></span><span class="ib"><svg><use href="#more"/></svg></span></div>
+      <div class="body"><div class="doc">
+        <h3>Launch plan</h3>
+        <p>The webinar is on 18 December. Slides are in <a>[[Webinar slides]]</a>, the handout in <a>[[One-page handout]]</a>.</p>
+        <h4>This week</h4>
+        <ul><li>Finish the phone layout</li><li>Record the demo</li><li>Send invites to the first list</li></ul>
+        <h4>Open questions</h4>
+        <p>Price of the Hero edition for early buyers. See <a>[[Pricing notes]]</a>.</p>
+        <p class="muted" style="margin-top:28px;border-top:1px solid var(--border);padding-top:12px">Linked from: Home base, December</p>
+      </div>
+        <span class="fab" style="right:20px;top:300px"></span>
+      </div>
+      <div class="home"><i></i></div>
+    </div>
+    <figcaption><b>Notes.</b> Tree icon left, graph icon right, both in the one bar. The button rests mid-right, where this owner left it.</figcaption>
+  </figure>
+
+  <figure>
+    <div class="phone">
+      <div class="status"><span>9:41</span><i></i><span>5G</span></div>
+      <div class="bar"><span class="ib"><svg><use href="#menu"/></svg></span><span class="ib"><svg><use href="#tree"/></svg></span><div class="t"><strong>Launch plan</strong></div><span class="ib"><svg><use href="#graph"/></svg></span></div>
+      <div class="body"><div class="doc"><h3>Launch plan</h3><p>The webinar is on 18 December.</p></div></div>
+      <div class="home"><i></i></div>
+      <div class="scrim"></div>
+      <div class="sheet left">
+        <div class="status" style="padding:0 16px"><span>9:41</span></div>
+        <div class="bar"><div class="t" style="padding-left:14px"><strong>Notes</strong></div><span class="ib"><svg><use href="#plus"/></svg></span></div>
+        <div class="tree" style="flex:1">
+          <div><svg class="ic"><use href="#folder"/></svg>Work</div>
+          <div class="in on"><svg class="ic"><use href="#note"/></svg>Launch plan</div>
+          <div class="in"><svg class="ic"><use href="#note"/></svg>Webinar slides</div>
+          <div class="in"><svg class="ic"><use href="#note"/></svg>Pricing notes</div>
+          <div><svg class="ic"><use href="#folder"/></svg>Home</div>
+          <div><svg class="ic"><use href="#note"/></svg>December</div>
+        </div>
+        <div class="home"><i style="opacity:0"></i></div>
+      </div>
+    </div>
+    <figcaption><b>Tree.</b> A left sheet, full height, 86 % wide: the strip on the right closes it. The button is under the sheet.</figcaption>
+  </figure>
+
+  <figure>
+    <div class="phone">
+      <div class="status"><span>9:41</span><i></i><span>5G</span></div>
+      <div class="sheet right" style="position:relative;flex:1;box-shadow:none">
+        <div class="bar"><span class="ib"><svg><use href="#back"/></svg></span><div class="t"><strong>Graph</strong><small>6 notes, 7 links</small></div></div>
+        <div class="body">
+          <svg viewBox="0 0 390 640" style="width:100%;height:100%" fill="none">
+            <g stroke="var(--border)" stroke-width="1.5"><path d="M195 250 110 150M195 250 300 170M195 250 250 400M195 250 100 380M300 170 320 300M250 400 150 500M100 380 150 500"/></g>
+            <g fill="var(--muted-foreground)"><circle cx="110" cy="150" r="7"/><circle cx="300" cy="170" r="7"/><circle cx="250" cy="400" r="7"/><circle cx="100" cy="380" r="7"/><circle cx="320" cy="300" r="6"/><circle cx="150" cy="500" r="6"/></g>
+            <circle cx="195" cy="250" r="10" fill="var(--primary)"/>
+            <g fill="var(--foreground)" font-size="12" font-family="inherit"><text x="212" y="254">Launch plan</text></g>
+            <g fill="var(--muted-foreground)" font-size="11" font-family="inherit"><text x="60" y="134">Webinar slides</text><text x="262" y="154">Pricing notes</text><text x="262" y="422">Handout</text><text x="52" y="402">December</text></g>
+          </svg>
+        </div>
+      </div>
+      <div class="home"><i></i></div>
+    </div>
+    <figcaption><b>Graph.</b> A right sheet, full height and full width, Back top-left. A dot opens its note and closes the sheet.</figcaption>
+  </figure>
+</div>
+
+<h2>The button: rest, held, flicked</h2>
+<div class="row">
+  <figure>
+    <div class="phone">
+      <div class="status"><span>9:41</span><i></i><span>5G</span></div>
+      <div class="bar"><span class="ib"><svg><use href="#menu"/></svg></span><div class="t"><strong>Tasks</strong></div></div>
+      <div class="body faded">
+        <div class="li"><span class="ck"></span><div class="m">Send the GST papers</div></div>
+        <div class="li"><span class="ck"></span><div class="m">Call the printer</div></div>
+        <div class="li"><span class="ck"></span><div class="m">Renew the domain</div></div>
+        <div class="area" style="inset:8px"></div>
+        <span class="tag" style="left:16px;top:16px">usable area: 8 px inside bar, edges, home bar, keyboard</span>
+        <span class="fab" style="left:60px;top:330px"></span>
+        <span class="tag" style="left:60px;top:386px">at rest: anywhere, no snap</span>
+        <span class="fab ghost" style="right:20px;bottom:20px"></span>
+        <span class="tag" style="right:76px;bottom:34px">default (Home key)</span>
+      </div>
+      <div class="home"><i></i></div>
+    </div>
+    <figcaption><b>Rest.</b> Same logo, 48 px, same calm shadow. It stays where it stopped. A tap opens the chat.</figcaption>
+  </figure>
+
+  <figure>
+    <div class="phone">
+      <div class="status"><span>9:41</span><i></i><span>5G</span></div>
+      <div class="bar"><span class="ib"><svg><use href="#menu"/></svg></span><div class="t"><strong>Tasks</strong></div></div>
+      <div class="body faded">
+        <div class="li"><span class="ck"></span><div class="m">Send the GST papers</div></div>
+        <div class="li"><span class="ck"></span><div class="m">Call the printer</div></div>
+        <div class="li"><span class="ck"></span><div class="m">Renew the domain</div></div>
+        <span class="fab ghost" style="left:60px;top:330px"></span>
+        <svg class="path"><path d="M108 340 C150 320 190 290 222 262"/></svg>
+        <span class="fab held" style="left:214px;top:226px"></span>
+        <span class="tag" style="left:150px;top:290px">held: scale 1.06, deeper shadow</span>
+        <span class="tag" style="left:16px;top:400px">drag starts after 8 px (mouse 4 px); it follows the finger 1:1</span>
+      </div>
+      <div class="home"><i></i></div>
+    </div>
+    <figcaption><b>Held and dragged.</b> A small lift, nothing else. Letting go slowly puts it down right there. No chat opens.</figcaption>
+  </figure>
+
+  <figure>
+    <div class="phone">
+      <div class="status"><span>9:41</span><i></i><span>5G</span></div>
+      <div class="bar"><span class="ib"><svg><use href="#menu"/></svg></span><div class="t"><strong>Tasks</strong></div></div>
+      <div class="body faded">
+        <div class="li"><span class="ck"></span><div class="m">Send the GST papers</div></div>
+        <div class="li"><span class="ck"></span><div class="m">Call the printer</div></div>
+        <div class="li"><span class="ck"></span><div class="m">Renew the domain</div></div>
+        <div class="area" style="inset:8px"></div>
+        <span class="fab ghost" style="left:60px;top:480px"></span>
+        <svg class="path"><path d="M84 504 L358 300 L262 228"/><circle cx="358" cy="300" r="3"/></svg>
+        <span class="fab" style="left:238px;top:204px"></span>
+        <span class="tag" style="left:196px;top:318px">soft bounce: 45 % comes back</span>
+        <span class="tag" style="left:150px;top:176px">slows by friction, stops here</span>
+        <span class="tag" style="left:16px;top:540px">flick: 300 px/s or more, at most 4000 px/s</span>
+      </div>
+      <div class="home"><i></i></div>
+    </div>
+    <figcaption><b>Flicked.</b> It slides, loses speed, bounces softly off an edge and rests where it stops. With reduced motion it does not slide.</figcaption>
+  </figure>
+
+  <figure>
+    <div class="phone" id="demo">
+      <div class="status"><span>9:41</span><i></i><span>5G</span></div>
+      <div class="bar"><span class="ib"><svg><use href="#menu"/></svg></span><div class="t"><strong>Try it</strong><small id="demo-say">Tap, drag or flick the button</small></div></div>
+      <div class="body" id="demo-body">
+        <div class="li"><span class="ck"></span><div class="m">Send the GST papers</div></div>
+        <div class="li"><span class="ck"></span><div class="m">Call the printer</div></div>
+        <div class="li"><span class="ck"></span><div class="m">Renew the domain</div></div>
+        <div class="li"><span class="ck"></span><div class="m">Draft the webinar slides</div></div>
+        <span class="fab" id="demo-fab" style="left:0;top:0" role="button" tabindex="0" aria-label="Open the assistant" title="Drag to move. Arrow keys move it. Home puts it back."></span>
+      </div>
+      <div class="home"><i></i></div>
+    </div>
+    <figcaption><b>Live.</b> The numbers of the note, running. Arrow keys move it 24 px, Home puts it back.
+      <table>
+        <tr><th>Friction</th><td>4.5 per second</td></tr>
+        <tr><th>Bounce</th><td>0.45</td></tr>
+        <tr><th>Tap</th><td>under 8 px and 600 ms</td></tr>
+        <tr><th>Stops</th><td>under 20 px/s</td></tr>
+      </table>
+    </figcaption>
+  </figure>
+</div>
+
+<script>
+// the striker of the note, in small (the real one: src/phone/striker.ts)
+(() => {
+  const K = { SLOP_TOUCH: 8, SLOP_MOUSE: 4, TAP_MS: 600, WINDOW_MS: 100, STALE_MS: 60, MIN_FLICK: 300, MAX_SPEED: 4000,
+    FRICTION: 4.5, RESTITUTION: 0.45, MIN_BOUNCE: 60, STOP_SPEED: 20, MAX_SLIDE_MS: 1500, MARGIN: 8, SIZE: 48 }
+  const body = document.getElementById('demo-body'), fab = document.getElementById('demo-fab'), say = document.getElementById('demo-say')
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
+  const bounds = () => ({ minX: K.MARGIN, minY: K.MARGIN, maxX: body.clientWidth - K.SIZE - K.MARGIN, maxY: body.clientHeight - K.SIZE - K.MARGIN })
+  const clamp = (p, b) => ({ x: Math.min(b.maxX, Math.max(b.minX, p.x)), y: Math.min(b.maxY, Math.max(b.minY, p.y)) })
+  const home = () => { const b = bounds(); return { x: b.maxX - 12, y: b.maxY - 12 } }
+  let s = { ...home(), vx: 0, vy: 0 }, raf = 0, press = null, open = false
+  const draw = () => { fab.style.transform = `translate3d(${s.x}px, ${s.y}px, 0)` + (press && press.lifted ? ' scale(1.06)' : '') }
+  const lift = (on) => { fab.style.boxShadow = on ? '0 14px 28px rgb(0 0 0 / .28)' : ''; draw() }
+  function velocity(samples, now) {
+    const last = samples[samples.length - 1]
+    if (!last || now - last.t > K.STALE_MS) return { vx: 0, vy: 0 }
+    const first = samples.find((p) => last.t - p.t <= K.WINDOW_MS)
+    const dt = (last.t - first.t) / 1000
+    if (dt < 0.016) return { vx: 0, vy: 0 }
+    let vx = (last.x - first.x) / dt, vy = (last.y - first.y) / dt
+    const sp = Math.hypot(vx, vy)
+    if (sp > K.MAX_SPEED) { vx *= K.MAX_SPEED / sp; vy *= K.MAX_SPEED / sp }
+    return { vx, vy }
+  }
+  function step(st, dtMs, b) {
+    const dt = Math.min(32, dtMs) / 1000, decay = Math.exp(-K.FRICTION * dt), travel = (1 - decay) / K.FRICTION
+    let x = st.x + st.vx * travel, y = st.y + st.vy * travel, vx = st.vx * decay, vy = st.vy * decay
+    const wall = (p, v, lo, hi) => {
+      if (p < lo) return Math.abs(v) < K.MIN_BOUNCE ? [lo, 0] : [Math.min(hi, lo + (lo - p) * K.RESTITUTION), -v * K.RESTITUTION]
+      if (p > hi) return Math.abs(v) < K.MIN_BOUNCE ? [hi, 0] : [Math.max(lo, hi - (p - hi) * K.RESTITUTION), -v * K.RESTITUTION]
+      return [p, v]
+    }
+    ;[x, vx] = wall(x, vx, b.minX, b.maxX); [y, vy] = wall(y, vy, b.minY, b.maxY)
+    return { x, y, vx, vy, done: Math.hypot(vx, vy) < K.STOP_SPEED }
+  }
+  function slide() {
+    let t0 = performance.now(), start = t0
+    const tick = (t) => {
+      const n = step(s, t - t0, bounds()); t0 = t; s = n; draw()
+      if (n.done || t - start > K.MAX_SLIDE_MS) { raf = 0; s.vx = s.vy = 0; say.textContent = 'At rest. It stays here.'; return }
+      raf = requestAnimationFrame(tick)
+    }
+    raf = requestAnimationFrame(tick)
+  }
+  fab.addEventListener('pointerdown', (e) => {
+    if (!e.isPrimary) return
+    cancelAnimationFrame(raf); raf = 0
+    fab.setPointerCapture(e.pointerId)
+    press = { id: e.pointerId, x0: e.clientX, y0: e.clientY, ox: e.clientX - s.x, oy: e.clientY - s.y, t0: e.timeStamp, drag: false, lifted: false, samples: [{ t: e.timeStamp, x: e.clientX, y: e.clientY }],
+      timer: setTimeout(() => { if (press) { press.lifted = true; lift(true) } }, K.TAP_MS) }
+  })
+  fab.addEventListener('pointermove', (e) => {
+    if (!press || e.pointerId !== press.id) return
+    const slop = e.pointerType === 'mouse' ? K.SLOP_MOUSE : K.SLOP_TOUCH
+    if (!press.drag && Math.hypot(e.clientX - press.x0, e.clientY - press.y0) > slop) { press.drag = true; press.lifted = !reduced; lift(true); say.textContent = 'Dragging' }
+    if (!press.drag) return
+    press.samples.push({ t: e.timeStamp, x: e.clientX, y: e.clientY })
+    if (press.samples.length > 12) press.samples.shift()
+    s = { ...clamp({ x: e.clientX - press.ox, y: e.clientY - press.oy }, bounds()), vx: 0, vy: 0 }
+    draw()
+  })
+  const up = (e) => {
+    if (!press || e.pointerId !== press.id) return
+    const p = press; press = null; clearTimeout(p.timer); lift(false)
+    if (e.type === 'pointercancel') return
+    if (!p.drag) {
+      if (e.timeStamp - p.t0 <= K.TAP_MS) { open = !open; say.textContent = open ? 'Tap: the assistant opens' : 'Tap: the assistant closes' }
+      else say.textContent = 'Held, then put down. Nothing opens.'
+      return
+    }
+    const v = velocity(p.samples, e.timeStamp), sp = Math.hypot(v.vx, v.vy)
+    if (reduced || sp < K.MIN_FLICK) { say.textContent = 'Put down. It stays here.'; return }
+    s = { ...s, ...v }; say.textContent = `Flick at ${Math.round(sp)} px/s`; slide()
+  }
+  fab.addEventListener('pointerup', up); fab.addEventListener('pointercancel', up)
+  fab.addEventListener('keydown', (e) => {
+    const d = e.shiftKey ? 96 : 24, m = { ArrowLeft: [-d, 0], ArrowRight: [d, 0], ArrowUp: [0, -d], ArrowDown: [0, d] }[e.key]
+    if (m) { s = { ...clamp({ x: s.x + m[0], y: s.y + m[1] }, bounds()), vx: 0, vy: 0 }; draw(); e.preventDefault() }
+    else if (e.key === 'Home') { s = { ...home(), vx: 0, vy: 0 }; draw(); e.preventDefault() }
+    else if (e.key === 'Enter' || e.key === ' ') { open = !open; say.textContent = open ? 'The assistant opens' : 'The assistant closes'; e.preventDefault() }
+  })
+  draw()
+})()
+</script>
+</body>
+</html>

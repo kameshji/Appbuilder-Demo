@@ -214,15 +214,18 @@ export function Shell({ route, mode, canSwitch, onModeChange, activeTab, hidden,
     <div data-testid="portal-root" data-mode={mode} data-product={personal ? 'personal' : undefined} data-edition={personal ? product.edition : undefined} hidden={hidden} className={cn('flex h-full flex-col overflow-hidden bg-background text-foreground', hidden && 'hidden')}>
       {/* the header and the menu share one quiet surface, a shade off the page; hairlines part them (index.css) */}
       {personal && <PhoneLinkBar onPhone={phoneSession} />}
-      <header className="flex h-12 shrink-0 items-center gap-2 border-b border-border bg-background px-2 md:gap-3 md:px-4">
+      {/* PA Studio at phone width (below 640 px): this is the one bar of the page. The page's title, back arrow and
+          actions come into #page-bar (PageHeader, kit.tsx); the logo, the edition and the avatar give them the room.
+          data-fab-top: the assistant button stays below it */}
+      <header data-fab-top="" className="flex h-12 shrink-0 items-center gap-2 border-b border-border bg-background px-2 md:gap-3 md:px-4">
         {!appTab && (
-          <Button variant="ghost" size="icon-sm" className="min-[900px]:hidden" aria-label="Menu" aria-expanded={navOpen} onClick={() => setNavOpen((v) => !v)} data-testid="nav-toggle">
+          <Button variant="ghost" size="icon-sm" className={cn('min-[900px]:hidden', personal && 'max-sm:size-11')} aria-label="Menu" aria-expanded={navOpen} onClick={() => setNavOpen((v) => !v)} data-testid="nav-toggle">
             <Menu />
           </Button>
         )}
-        <button type="button" onClick={() => go(user && !personal ? { page: 'u' } : { page: 'home' })} title="Appbuilder home" className="flex shrink-0 items-center gap-2 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring/40" aria-label="Appbuilder home">
+        <button type="button" onClick={() => go(user && !personal ? { page: 'u' } : { page: 'home' })} title="Appbuilder home" data-bar-brand="" className="flex shrink-0 items-center gap-2 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring/40" aria-label="Appbuilder home">
           {personal ? <PaStudioIcon className="size-7 shrink-0 rounded-lg" /> : <span className="grid size-7 place-items-center rounded-lg bg-primary text-primary-foreground shadow-xs"><Shapes className="size-4" /></span>}
-          <span className="hidden text-[15px] font-semibold tracking-tight sm:inline">{personal ? 'PA Studio' : 'Appbuilder'}</span>
+          <span className="hidden text-[15px] font-semibold tracking-tight sm:inline" data-bar-brand-text={personal ? '' : undefined}>{personal ? 'PA Studio' : 'Appbuilder'}</span>
         </button>
         {personal && (
           <button type="button" data-testid="edition-badge" onClick={() => go({ page: 'settings', id: 'edition' })} title="Edition and cloud features" className="hidden h-6 shrink-0 items-center rounded-md border border-border px-2 text-xs font-medium text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40 sm:inline-flex">
@@ -230,6 +233,7 @@ export function Shell({ route, mode, canSwitch, onModeChange, activeTab, hidden,
           </button>
         )}
         {canSwitch && !personal && <div className="hidden min-[900px]:block"><ModeSwitch mode={mode} onChange={onModeChange} /></div>}
+        {personal && <div id="page-bar" className="flex h-full min-w-0 flex-1 items-center sm:hidden" data-testid="page-bar" />}
         <div className="relative mx-auto hidden w-full max-w-lg md:block">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <input
@@ -270,7 +274,7 @@ export function Shell({ route, mode, canSwitch, onModeChange, activeTab, hidden,
           <QuickNoteButton />
           <NotificationBell />
           {!personal && <div className="hidden items-center gap-2 md:flex"><ChatButton /><EnvironmentPicker /></div>}
-          <ProfileAvatar />
+          {personal ? <span className="contents max-sm:hidden"><ProfileAvatar /></span> : <ProfileAvatar />}
         </div>
       </header>
       <EnvironmentStripe />
@@ -321,7 +325,13 @@ export function Shell({ route, mode, canSwitch, onModeChange, activeTab, hidden,
         <main className="relative min-w-0 flex-1 overflow-hidden bg-canvas">
           <div className={cn('absolute inset-0 overflow-auto', appTab && 'hidden')}>
             {/* full-bleed pages (the data model designer's canvas, PA Studio's notes with their side panes) fill the area themselves */}
-            <div className={route.page === 'datamodel' || (personal && route.page === 'u' && 'id' in route && route.id === 'notes') ? 'h-full w-full' : 'mx-auto w-full max-w-[1500px] px-4 py-4 md:px-8 md:py-7'}>{children}</div>
+            {/* PA Studio below 640 px: no padding and no max width; a page made of a Screen (kit.tsx) fills it, other
+                pages get 16 px sides from phone.css */}
+            {route.page === 'datamodel' || (personal && route.page === 'u' && 'id' in route && route.id === 'notes')
+              ? <div className="h-full w-full">{children}</div>
+              : personal
+                ? <div data-page-wrap="" className="mx-auto w-full max-w-[1500px] max-sm:h-full sm:px-4 sm:py-4 md:px-8 md:py-7">{children}</div>
+                : <div className="mx-auto w-full max-w-[1500px] px-4 py-4 md:px-8 md:py-7">{children}</div>}
           </div>
           <AppTabPanes activeId={user ? activeTab : null} />
         </main>

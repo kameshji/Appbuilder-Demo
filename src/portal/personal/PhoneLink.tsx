@@ -15,7 +15,7 @@ import { askPhone, endPhoneLink, resumePhoneLink, retryPhoneLink, testPhoneSpeak
 import { allowLink, checkComputer, inUse, stopSharing, switchCamera, usePhoneShare } from '@/devices/phone-share'
 import { LINK_KINDS, type LinkKind } from '@/devices/link-protocol'
 import { useDeviceSources, type SourceKind } from '@/devices/sources'
-import { errMsg, useToast } from '../kit'
+import { PageHeader, Screen, errMsg, usePageBar, useToast } from '../kit'
 
 const KIND_LABEL: Record<LinkKind, string> = { camera: 'Camera', microphone: 'Microphone', speaker: 'Speaker', location: 'Location' }
 const KIND_ICON: Record<LinkKind, typeof Camera> = { camera: Camera, microphone: Mic, speaker: Volume2, location: MapPin }
@@ -90,7 +90,7 @@ export function PhoneLinkSection({ devices }: { devices: { id: string; name: str
   const toggle = (k: LinkKind) => setKinds((ks) => (ks.includes(k) ? ks.filter((x) => x !== k) : LINK_KINDS.filter((x) => ks.includes(x) || x === k)))
 
   return (
-    <section className="mb-6 rounded-xl border border-border bg-card p-4" data-testid="phone-link">
+    <section data-slot="panel" className="mb-6 rounded-xl border border-border bg-card p-4" data-testid="phone-link">
       <div className="flex items-start gap-3">
         <MonitorSmartphone className="mt-0.5 size-4 text-muted-foreground" />
         <div className="min-w-0 flex-1 text-sm">
@@ -172,6 +172,7 @@ export function PhoneLinkSection({ devices }: { devices: { id: string; name: str
 
 export function PhoneSharePage() {
   const { toast } = useToast()
+  const bar = usePageBar()
   const s = usePhoneShare()
   // the QR code opens this page with the code in the address: fill it in, the person still allows
   const [code, setCode] = useState(() => (typeof location !== 'undefined' ? new URLSearchParams(location.search).get('link') ?? '' : '').replace(/\D/g, '').slice(0, 6))
@@ -190,12 +191,13 @@ export function PhoneSharePage() {
   const sharing = s.phase === 'connecting' || s.phase === 'sharing' || s.phase === 'failed'
 
   return (
-    <div data-testid="phone-share-page" className="mx-auto max-w-md">
-      <h1 className="mb-1 text-xl font-semibold tracking-tight">Link to computer</h1>
+    <div data-testid="phone-share-page" className="mx-auto max-w-md max-sm:h-full max-sm:max-w-none">
+      {bar ? <PageHeader title="Link to computer" /> : <h1 className="mb-1 text-xl font-semibold tracking-tight">Link to computer</h1>}
+      <Screen pad>
       <p className="mb-4 text-sm text-muted-foreground">Let your computer use this phone's camera, microphone, speaker and location while both are on the same network. You can stop at any time.</p>
 
       {!sharing && (
-        <form onSubmit={(e) => void allow(e)} className="rounded-xl border border-border bg-card p-4" data-testid="phone-share-form">
+        <form onSubmit={(e) => void allow(e)} data-slot="panel" className="rounded-xl border border-border bg-card p-4" data-testid="phone-share-form">
           {s.request ? (
             <p className="mb-3 text-sm" data-testid="phone-share-request">Your computer asks for this phone's <span className="font-medium">{kindList(s.request.kinds)}</span>. Type the code it shows to allow it.</p>
           ) : (
@@ -208,7 +210,7 @@ export function PhoneSharePage() {
       )}
 
       {sharing && (
-        <div className="rounded-xl border border-border bg-card p-4" data-testid="phone-share-live" data-phase={s.phase}>
+        <div data-slot="panel" className="rounded-xl border border-border bg-card p-4" data-testid="phone-share-live" data-phase={s.phase}>
           <p className="text-sm">{s.phase === 'sharing' ? 'Sharing with your computer.' : s.phase === 'failed' ? s.message : 'Connecting to your computer…'}</p>
           <ul className="mt-3 space-y-1.5 text-sm">
             {(s.link?.kinds ?? []).map((k) => {
@@ -223,6 +225,7 @@ export function PhoneSharePage() {
           </div>
         </div>
       )}
+      </Screen>
     </div>
   )
 }

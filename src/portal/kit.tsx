@@ -2,9 +2,10 @@
  * Small shared building blocks for the portal: toasts, page header, empty state, confirm/text/code dialogs,
  * formatting helpers. Local on purpose (no dependency on other agents' primitives).
  */
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react'
-import { CheckCircle2, CircleAlert, Copy, Download, Info, X } from 'lucide-react'
-import { PlatformError } from '@/platform'
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentType, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
+import { ArrowLeft, CheckCircle2, CircleAlert, Copy, Download, Info, X } from 'lucide-react'
+import { PlatformError, usePlatform } from '@/platform'
 import { cn } from '@/lib/utils'
 import { CODE_MESSAGES, errorReference, referenceOf, rememberErrorReference } from '@/platform/errorMessages'
 import { Button } from '@/components/ui/button'
@@ -138,7 +139,91 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
 /* ------------------------------------------------------------------ layout bits */
 
-export function PageHeader({ title, subtitle, actions, icon: Icon, back }: { title: ReactNode; subtitle?: ReactNode; actions?: ReactNode; icon?: ComponentType<{ className?: string }>; back?: ReactNode }) {
+/* ------------------------------------------------------------------ phone width: one bar, full-screen pages */
+
+/** below Tailwind's `sm` (640 px): a phone, or a narrow window (docs/plan/personal-phone-fullscreen.md) */
+export const PHONE_WIDTH_QUERY = '(max-width: 639.98px)'
+function subscribePhoneWidth(cb: () => void) {
+  if (typeof window === 'undefined' || !window.matchMedia) return () => undefined
+  const m = window.matchMedia(PHONE_WIDTH_QUERY)
+  m.addEventListener('change', cb)
+  return () => m.removeEventListener('change', cb)
+}
+export const usePhoneWidth = (): boolean =>
+  useSyncExternalStore(subscribePhoneWidth, () => typeof window !== 'undefined' && !!window.matchMedia?.(PHONE_WIDTH_QUERY).matches, () => false)
+
+/*
+ * The bar of the Shell (`#page-bar`, PA Studio only) shows ONE page's title and actions at phone width: the one of
+ * highest priority, the latest of them on a tie (a conversation over the Community page's title).
+ */
+let barSeq = 0
+let bars: { id: number; priority: number }[] = []
+let topBar: number | null = null
+const barListeners = new Set<() => void>()
+function settleBars() {
+  const best = bars.reduce<{ id: number; priority: number } | null>((a, b) => (!a || b.priority > a.priority || (b.priority === a.priority && b.id > a.id) ? b : a), null)
+  const next = best?.id ?? null
+  if (next !== topBar) { topBar = next; barListeners.forEach((l) => l()) }
+}
+const useTopBar = () => useSyncExternalStore((cb) => { barListeners.add(cb); return () => barListeners.delete(cb) }, () => topBar, () => null)
+
+/** the Shell's bar slot, at phone width only (null: draw in the page as on a wide screen) */
+export function usePageBar(): HTMLElement | null {
+  const phone = usePhoneWidth()
+  const [slot, setSlot] = useState<HTMLElement | null>(null)
+  useLayoutEffect(() => { setSlot(phone ? document.getElementById('page-bar') : null) }, [phone])
+  return phone && slot?.isConnected ? slot : null
+}
+
+/** puts its children into the Shell's bar at phone width; draws nothing otherwise */
+export function PhoneBar({ children, priority = 1 }: { children: ReactNode; priority?: number }) {
+  const slot = usePageBar()
+  const [id] = useState(() => ++barSeq)
+  useLayoutEffect(() => {
+    if (!slot) return
+    bars = [...bars, { id, priority }]
+    settleBars()
+    return () => { bars = bars.filter((b) => b.id !== id); settleBars() }
+  }, [slot, id, priority])
+  const top = useTopBar()
+  if (!slot || top !== id) return null
+  return createPortal(<div className="flex h-full min-w-0 flex-1 items-center gap-1" data-bar-owner="">{children}</div>, slot)
+}
+
+/** the 44 x 44 back arrow of the bar (top-left, in place of the menu button) */
+export function BarBack({ onClick, label = 'Back', testId }: { onClick(): void; label?: string; testId?: string }) {
+  return (
+    <Button variant="ghost" size="icon" className="size-11 shrink-0" aria-label={label} title={label} onClick={onClick} data-bar-back="" data-testid={testId}>
+      <ArrowLeft className="size-5" />
+    </Button>
+  )
+}
+
+/**
+ * The page's title. At phone width (PA Studio) it goes into the Shell's one bar: back arrow, title, actions; nothing
+ * stays in the page (the subtitle is kept for screen readers).
+ */
+export function PageHeader({ title, subtitle, actions, icon: Icon, back, onBack, backLabel, barActions }: {
+  title: ReactNode; subtitle?: ReactNode; actions?: ReactNode; icon?: ComponentType<{ className?: string }>; back?: ReactNode
+  /** the bar's back arrow at phone width (a sub-view is open) */
+  onBack?: () => void; backLabel?: string
+  /** what the bar shows on the right at phone width (default: the actions) */
+  barActions?: ReactNode
+}) {
+  const bar = usePageBar()
+  if (bar) {
+    const right = barActions === undefined ? actions : barActions
+    return (
+      <PhoneBar>
+        {onBack ? <BarBack onClick={onBack} label={backLabel} /> : back ? <span className="flex shrink-0 items-center" data-bar-back="">{back}</span> : null}
+        <div className="min-w-0 flex-1 px-1">
+          <h1 className="truncate text-[15px] font-semibold leading-tight tracking-tight">{title}</h1>
+          {subtitle && <p className="sr-only">{subtitle}</p>}
+        </div>
+        {right && <div className="flex shrink-0 items-center gap-1">{right}</div>}
+      </PhoneBar>
+    )
+  }
   return (
     <div className="mb-6">
       {back}
@@ -156,6 +241,29 @@ export function PageHeader({ title, subtitle, actions, icon: Icon, back }: { tit
   )
 }
 
+/**
+ * A page scaffold (`data-screen`). At phone width: a column of full height with an optional strip on top (tabs,
+ * filters, an add row), one scroll body and an optional bottom bar (a composer: it stays above the keyboard and the
+ * assistant button keeps off it). From 640 px it adds nothing: its parts are `display: contents`, so the page lays
+ * out as it always did.
+ */
+export function Screen({ strip, bottom, children, className, stripClassName, bodyClassName, pad, ...rest }: {
+  strip?: ReactNode; bottom?: ReactNode; children?: ReactNode; className?: string; stripClassName?: string; bodyClassName?: string
+  /** text in the body gets 16 px sides; its panels still run edge to edge (phone.css) */
+  pad?: boolean
+} & Omit<React.HTMLAttributes<HTMLDivElement>, 'children'>) {
+  // PA Studio only: Appbuilder's shell keeps its own phone layout, so there the parts add nothing at any width
+  const personal = usePlatform((s) => s.product?.kind === 'personal')
+  if (!personal) return <div className="contents" {...rest}>{strip}{children}{bottom}</div>
+  return (
+    <div data-screen="" className={cn('max-sm:flex max-sm:h-full max-sm:min-h-0 max-sm:flex-col sm:contents', className)} {...rest}>
+      {strip != null && strip !== false && <div data-screen-strip="" className={cn('max-sm:shrink-0 max-sm:border-b max-sm:border-border max-sm:bg-background sm:contents', stripClassName)}>{strip}</div>}
+      <div data-screen-body="" data-pad={pad ? '' : undefined} className={cn('max-sm:min-h-0 max-sm:flex-1 max-sm:overflow-y-auto max-sm:overscroll-contain sm:contents', pad && 'max-sm:px-4 max-sm:py-4', bodyClassName)}>{children}</div>
+      {bottom != null && bottom !== false && <div data-screen-bottom="" data-fab-avoid="" className="ab-composer max-sm:shrink-0 max-sm:border-t max-sm:border-border max-sm:bg-background sm:contents">{bottom}</div>}
+    </div>
+  )
+}
+
 export function Empty({ icon: Icon, title, description, action, className }: { icon: ComponentType<{ className?: string }>; title: string; description?: string; action?: ReactNode; className?: string }) {
   return (
     <div className={cn('flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border px-6 py-12 text-center', className)}>
@@ -169,7 +277,8 @@ export function Empty({ icon: Icon, title, description, action, className }: { i
 
 export function Panel({ className, children, ...rest }: { className?: string; children: ReactNode } & React.HTMLAttributes<HTMLDivElement>) {
   return (
-    <div className={cn('rounded-xl border border-border bg-card', className)} {...rest}>
+    // at phone width, inside a full-screen page, a panel runs edge to edge with hairlines top and bottom (phone.css)
+    <div data-slot="panel" className={cn('rounded-xl border border-border bg-card', className)} {...rest}>
       {children}
     </div>
   )

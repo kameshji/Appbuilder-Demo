@@ -178,7 +178,7 @@ export function BrowserPage() {
       {(problem || active?.problem) && <p className="mb-2 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-1.5 text-xs text-destructive" role="alert" data-testid="browser-problem">{problem || active?.problem}</p>}
 
       {managing ? (
-        <div className="rounded-xl border border-border bg-card p-4" data-testid="browser-profiles">
+        <div data-slot="panel" className="rounded-xl border border-border bg-card p-4" data-testid="browser-profiles">
           <h2 className="text-sm font-semibold">Profiles</h2>
           <p className="mt-1 text-xs text-muted-foreground">Each profile keeps its own sign-ins, cookies and site data, apart from every other profile and from Appbuilder itself. {SOCIAL_NOTICE}</p>
           <ul className="mt-3 grid gap-2">

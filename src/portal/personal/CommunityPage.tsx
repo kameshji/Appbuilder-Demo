@@ -42,11 +42,12 @@ const PHONE_ROOT = 'min-w-0 max-w-full [overflow-wrap:anywhere] [&_[data-slot=bu
 /** the root of the page; the session of a paired phone is marked around it */
 function Root({ onPhone, className, children }: { onPhone: boolean; className?: string; children: ReactNode }) {
   const away = useAwayFromHome()
-  const page = <div data-testid="community-page" className={className}>{children}</div>
+  // below 640 px a joined page is a full-height column (Joined); the rest keeps the 16 px sides of the Shell
+  const page = <div data-testid="community-page" className={cn(className, 'max-sm:flex max-sm:h-full max-sm:min-h-0 max-sm:flex-col')}>{children}</div>
   if (!onPhone) return page
   return (
-    <div data-testid="community-on-phone" className={PHONE_ROOT}>
-      {away && <p className="mb-2 border-b border-border pb-1.5 text-xs text-muted-foreground" role="status" data-testid="community-away">{AWAY_LINE}</p>}
+    <div data-testid="community-on-phone" className={cn(PHONE_ROOT, 'max-sm:flex max-sm:h-full max-sm:min-h-0 max-sm:flex-col [&>[data-testid=community-page]]:max-sm:min-h-0 [&>[data-testid=community-page]]:max-sm:flex-1')}>
+      {away && <p className="mb-2 border-b border-border pb-1.5 text-xs text-muted-foreground max-sm:mb-0 max-sm:px-4 max-sm:pt-1.5" role="status" data-testid="community-away">{AWAY_LINE}</p>}
       {page}
     </div>
   )
@@ -156,6 +157,8 @@ function Joined({ view, account, onView }: { view: CommunityView; account: Commu
   // a wide window: the sections as a quiet list on the left, like the main menu; a phone or a narrow window: one row
   // of underlined tabs that moves sideways
   const wide = useWide() && !onPhone
+  // a phone width: the tab row is the strip on top, the section scrolls under it; a conversation takes the whole screen
+  const inConversation = tab === 'messages' && !!chats.current
   const count = (t: CommunityTab) => {
     const n = t === 'connections' ? requests : t === 'circles' ? circles.count : t === 'messages' ? chats.unread : 0
     if (n <= 0) return null
@@ -179,7 +182,8 @@ function Joined({ view, account, onView }: { view: CommunityView; account: Commu
       <Tabs
         value={tab} onValueChange={(v) => open(asTab(v, onPhone, 'profile', away))}
         orientation={wide ? 'vertical' : 'horizontal'}
-        className={wide ? 'grid grid-cols-[11.5rem_minmax(0,1fr)] items-start gap-10' : 'gap-5'}
+        className={wide ? 'grid grid-cols-[11.5rem_minmax(0,1fr)] items-start gap-10' : 'gap-5 max-sm:min-h-0 max-sm:flex-1 max-sm:gap-0'}
+        data-screen=""
       >
         {wide ? (
           <TabsList aria-label="Community" className="sticky top-0 grid h-auto w-full gap-px bg-transparent p-0 text-muted-foreground" data-testid="community-sections">
@@ -195,11 +199,14 @@ function Joined({ view, account, onView }: { view: CommunityView; account: Commu
             })}
           </TabsList>
         ) : (
-          <TabsList aria-label="Community" className="flex h-auto w-full max-w-full flex-nowrap justify-start gap-1 overflow-x-auto overscroll-x-contain rounded-none border-b border-border bg-transparent p-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <TabsList aria-label="Community" data-screen-strip="" className={cn('flex h-auto w-full max-w-full flex-nowrap justify-start gap-1 overflow-x-auto overscroll-x-contain rounded-none border-b border-border bg-transparent p-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden max-sm:shrink-0 max-sm:bg-background max-sm:px-2', inConversation && 'max-sm:hidden')}>
             {tabs.map(trigger)}
           </TabsList>
         )}
-        <div className="min-w-0 max-w-2xl">
+        <div
+          data-screen-body="" data-pad={inConversation ? undefined : ''}
+          className={cn('min-w-0 max-w-2xl max-sm:min-h-0 max-sm:max-w-none max-sm:flex-1 max-sm:overscroll-contain', inConversation ? 'max-sm:flex max-sm:flex-col max-sm:overflow-hidden [&>[data-state=active]]:max-sm:min-h-0 [&>[data-state=active]]:max-sm:flex-1' : 'max-sm:overflow-y-auto max-sm:px-4 max-sm:py-4')}
+        >
           {tabs.includes('feed') && <TabsContent value="feed">{shown(<FeedTab focus={focusPost} onOpenPerson={setPerson} />)}</TabsContent>}
           <TabsContent value="profile"><ProfileTab account={account} profile={view.profile} onView={onView} /></TabsContent>
           <TabsContent value="people">{shown(<FindTab people={people} />)}</TabsContent>

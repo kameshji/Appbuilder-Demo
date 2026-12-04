@@ -9,7 +9,7 @@ import { useSaveAsTemplate } from '@/templates/OwnTemplateDialogs'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { idCall } from '../identityApi'
-import { ConfirmDialog, Empty, errMsg, useToast } from '../kit'
+import { ConfirmDialog, Empty, PageHeader, Screen, errMsg, usePageBar, useToast } from '../kit'
 
 export interface BoardSummary { id: string; name: string; version: number; createdOn: string; modifiedOn: string; bytes?: number }
 interface BoardList { whiteboards: BoardSummary[]; limit: number | null }
@@ -31,6 +31,7 @@ const openBoard = (id: string) => window.location.assign(boardAddress(id))
 
 export function WhiteboardsPage() {
   const { toast } = useToast()
+  const bar = usePageBar()
   const [list, setList] = useState<BoardList | null>(null)
   const [error, setError] = useState('')
   const [name, setName] = useState('')
@@ -88,14 +89,16 @@ export function WhiteboardsPage() {
   const full = atLimit(list.whiteboards.length, list.limit)
 
   return (
-    <div data-testid="whiteboards-page">
+    <div data-testid="whiteboards-page" className="max-sm:h-full">
+      {bar && <PageHeader title="Whiteboards" />}
+      <Screen pad>
       <div className="mb-5 flex flex-wrap items-end gap-4">
         <div className="min-w-0 flex-1">
-          <h1 className="text-xl font-semibold tracking-tight">Whiteboards</h1>
+          {!bar && <h1 className="text-xl font-semibold tracking-tight">Whiteboards</h1>}
           <p className="text-sm text-muted-foreground" data-testid="whiteboards-count">{countText(list.whiteboards.length, list.limit)}. Drawings are stored on this device.</p>
         </div>
-        <form onSubmit={(e) => void create(e)} className="flex items-center gap-2">
-          <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Name of a new whiteboard" aria-label="Name of a new whiteboard" maxLength={120} disabled={full || busy} className="w-64" data-testid="whiteboard-new-name" />
+        <form onSubmit={(e) => void create(e)} className="flex items-center gap-2 max-sm:w-full">
+          <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Name of a new whiteboard" aria-label="Name of a new whiteboard" maxLength={120} disabled={full || busy} className="w-64 max-sm:min-w-0 max-sm:flex-1" data-testid="whiteboard-new-name" />
           <Button type="submit" disabled={full || busy || !name.trim()} data-testid="whiteboard-new"><Plus /> New whiteboard</Button>
         </form>
       </div>
@@ -103,9 +106,9 @@ export function WhiteboardsPage() {
       {list.whiteboards.length === 0 ? (
         <Empty icon={PenLine} title="No whiteboards yet" description="Give a new whiteboard a name above to start drawing." />
       ) : (
-        <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 max-sm:-mx-4 max-sm:gap-0">
           {list.whiteboards.map((b) => (
-            <li key={b.id} className="flex items-center gap-2 rounded-xl border border-border bg-card p-3" data-testid={`whiteboard-${b.id}`}>
+            <li key={b.id} className="flex items-center gap-2 rounded-xl border border-border bg-card p-3 max-sm:-mt-px max-sm:rounded-none max-sm:border-x-0 max-sm:px-4 max-sm:first:mt-0" data-testid={`whiteboard-${b.id}`}>
               <button type="button" className="flex min-w-0 flex-1 items-center gap-3 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/40" onClick={() => openBoard(b.id)} data-testid="whiteboard-open-button">
                 <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary"><PenLine className="size-5" /></span>
                 <span className="min-w-0">
@@ -122,7 +125,7 @@ export function WhiteboardsPage() {
       )}
       {saveTpl.dialog}
       {renaming && (
-        <form onSubmit={(e) => void rename(e)} className="mt-5 flex items-center gap-2 rounded-xl border border-border bg-card p-3" data-testid="whiteboard-rename-form">
+        <form onSubmit={(e) => void rename(e)} data-slot="panel" className="mt-5 flex items-center gap-2 rounded-xl border border-border bg-card p-3 max-sm:flex-wrap max-sm:px-4" data-testid="whiteboard-rename-form">
           <span className="text-sm text-muted-foreground">New name</span>
           <Input autoFocus value={renaming.name} onChange={(e) => setRenaming({ ...renaming, name: e.target.value })} maxLength={120} aria-label="New name" className="flex-1" data-testid="whiteboard-rename-name" />
           <Button type="submit" disabled={busy || !renaming.name.trim()} data-testid="whiteboard-rename-save">Rename</Button>
@@ -138,6 +141,7 @@ export function WhiteboardsPage() {
         destructive
         onConfirm={() => void remove()}
       />
+      </Screen>
     </div>
   )
 }
