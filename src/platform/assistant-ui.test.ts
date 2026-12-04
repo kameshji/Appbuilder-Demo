@@ -1,0 +1,146 @@
+/**
+ * The assistant's chat elements (assistant-ui.ts): the checks every element passes before it is shown, the person's
+ * answers and edits, receipts, help links and the small markdown. The run loop's side is in
+ * server/core/assistant/elements.test.ts.
+ */
+import { describe, expect, it } from 'vitest'
+import { ASK_LIMITS, applyEdits, approvalItem, askAsText, checkAnswer, helpFor, inlineMd, linkKind, parseAsk, parseMd, receiptFor, type AskElement } from './assistant-ui'
+
+const choice = (o: Record<string, unknown> = {}) => ({ kind: 'choice', question: 'Which list?', options: ['Home', 'Work'], ...o })
+const form = (fields: unknown[]) => ({ kind: 'form', question: 'When?', fields })
+
+describe('questions: only a checked element is shown', () => {
+  it('a choice and a form pass; names come from the labels when not given', () => {
+    expect(parseAsk(choice())).toEqual({ ok: true, element: { kind: 'choice', question: 'Which list?', options: ['Home', 'Work'], multiple: false } })
+    const f = parseAsk(form([{ label: 'Due date', type: 'date' }, { label: 'Time', type: 'time', optional: true }, { name: 'list', label: 'List', type: 'select', options: ['Home', 'Work'] }, { label: 'Hours', type: 'number' }, { label: 'Note' }]))
+    expect(f.ok && f.element).toEqual({ kind: 'form', question: 'When?', fields: [
+      { name: 'due_date', label: 'Due date', type: 'date' }, { name: 'time', label: 'Time', type: 'time', optional: true },
+      { name: 'list', label: 'List', type: 'select', options: ['Home', 'Work'] }, { name: 'hours', label: 'Hours', type: 'number' }, { name: 'note', label: 'Note', type: 'text' },
+    ] })
+  })
+
+  it.each([
+    ['not an object', 'ask'],
+    ['no question', { kind: 'choice', options: ['a', 'b'] }],
+    ['a question too long', choice({ question: 'x'.repeat(ASK_LIMITS.question + 1) })],
+    ['an unknown kind', { kind: 'slider', question: 'How much?' }],
+    ['one option', choice({ options: ['Only'] })],
+    ['nine options', choice({ options: ['1', '2', '3', '4', '5', '6', '7', '8', '9'] })],
+    ['the same option twice', choice({ options: ['Home', 'home'] })],
+    ['an option that is not text', choice({ options: ['Home', 5] })],
+    ['a choice with fields', choice({ fields: [{ label: 'x' }] })],
+    ['multiple not a boolean', choice({ multiple: 'yes' })],
+    ['a form without fields', form([])],
+    ['seven fields', form([1, 2, 3, 4, 5, 6, 7].map((n) => ({ label: `F${n}` })))],
+    ['a field without a label', form([{ type: 'text' }])],
+    ['an unknown field type', form([{ label: 'Colour', type: 'color' }])],
+    ['an unknown part of a field', form([{ label: 'Name', placeholder: 'x' }])],
+    ['a select without options', form([{ label: 'List', type: 'select' }])],
+    ['options on a text field', form([{ label: 'Name', options: ['a'] }])],
+    ['two fields with one name', form([{ label: 'Name' }, { label: 'name' }])],
+    ['a form with options', { ...form([{ label: 'Name' }]), options: ['a', 'b'] }],
+  ])('refused: %s', (_why, args) => {
+    expect(parseAsk(args).ok).toBe(false)
+  })
+
+  it('a refused question is shown as plain text: the question and its options, never anything to run', () => {
+    expect(askAsText({ kind: 'slider', question: 'Which list?', options: ['Home', 'Work'] })).toBe('Which list?\n- Home\n- Work')
+    expect(askAsText(null)).toMatch(/could not show/)
+  })
+})
+
+describe('answers: checked against the question', () => {
+  const single = (parseAsk(choice()) as { element: AskElement }).element
+  const multi = (parseAsk(choice({ multiple: true, options: ['Milk', 'Bread', 'Eggs'] })) as { element: AskElement }).element
+  const f = (parseAsk(form([{ label: 'Due', type: 'date' }, { label: 'At', type: 'time', optional: true }, { label: 'Hours', type: 'number' }, { label: 'List', type: 'select', options: ['Home', 'Work'] }])) as { element: AskElement }).element
+
+  it('a choice: one of the options; several only when it allows several', () => {
+    expect(checkAnswer(single, 'Work')).toEqual({ ok: true, answer: 'Work' })
+    expect(checkAnswer(single, 'Garden').ok).toBe(false)
+    expect(checkAnswer(single, ['Home', 'Work']).ok).toBe(false)
+    expect(checkAnswer(multi, ['Eggs', 'Milk'])).toEqual({ ok: true, answer: ['Eggs', 'Milk'] })
+    expect(checkAnswer(multi, []).ok).toBe(false)
+    expect(checkAnswer(multi, ['Milk', 'Milk']).ok).toBe(false)
+  })
+
+  it('a form: every value in its type; optional fields may stay empty; nothing extra', () => {
+    expect(checkAnswer(f, { due: '2026-12-10', at: '', hours: '2.5', list: 'Work' })).toEqual({ ok: true, answer: { due: '2026-12-10', at: '', hours: 2.5, list: 'Work' } })
+    expect(checkAnswer(f, { due: '2026-02-30', hours: 1, list: 'Work' })).toMatchObject({ ok: false, problem: expect.stringMatching(/Due must be a date/) })
+    expect(checkAnswer(f, { due: '2026-12-10', at: '25:00', hours: 1, list: 'Work' }).ok).toBe(false)
+    expect(checkAnswer(f, { due: '2026-12-10', hours: 'two', list: 'Work' }).ok).toBe(false)
+    expect(checkAnswer(f, { due: '2026-12-10', hours: 1, list: 'Garden' }).ok).toBe(false)
+    expect(checkAnswer(f, { hours: 1, list: 'Work' })).toMatchObject({ ok: false, problem: 'Fill in Due.' })
+    expect(checkAnswer(f, { due: '2026-12-10', hours: 1, list: 'Work', admin: 'yes' }).ok).toBe(false)
+    expect(checkAnswer(f, 'all of it').ok).toBe(false)
+  })
+})
+
+describe('approval items and edits', () => {
+  it('a task as an item with its fields; fields the model left out can be filled in', () => {
+    const item = approvalItem('create_task', { subject: 'Call the bank', due: '2026-12-01' })!
+    expect(item.kind).toBe('task')
+    expect(item.fields.map((f) => [f.path, f.value, f.editable])).toEqual([['subject', 'Call the bank', true], ['due', '2026-12-01', true], ['priority', '', true], ['description', '', true]])
+    expect(item.fields.find((f) => f.path === 'priority')!.options).toContain('High')
+  })
+
+  it('ids are not shown; rows show their values; a message shows its recipient, not editable', () => {
+    expect(approvalItem('update_task', { id: 't1', status: 'Done' })!.fields.map((f) => f.path)).not.toContain('id')
+    expect(approvalItem('create_row', { table: 'contacts', values: { Name: 'Asha', Age: 31 } })!.fields.map((f) => [f.path, f.value, f.editable])).toEqual([['table', 'contacts', false], ['values.Name', 'Asha', true], ['values.Age', '31', true]])
+    expect(approvalItem('send_message', { to: '@ravi', text: 'Hi' })!.fields.map((f) => [f.path, f.editable])).toEqual([['to', false], ['text', true]])
+  })
+
+  it('edits change only editable fields, in their type', () => {
+    expect(applyEdits('create_task', { subject: 'Call', due: '2026-12-01' }, { subject: 'Call the bank ', priority: 'High', due: '' })).toEqual({ ok: true, args: { subject: 'Call the bank', priority: 'High' } })
+    expect(applyEdits('create_row', { table: 'contacts', values: { Name: 'Asha', Age: 31 } }, { 'values.Age': '32' })).toEqual({ ok: true, args: { table: 'contacts', values: { Name: 'Asha', Age: 32 } } })
+    expect(applyEdits('send_message', { to: '@ravi', text: 'Hi' }, { text: 'Hello' })).toEqual({ ok: true, args: { to: '@ravi', text: 'Hello' } })
+  })
+
+  it.each([
+    ['the recipient of a message', 'send_message', { to: '@ravi', text: 'Hi' }, { to: '@someone_else' }],
+    ['the table of a row', 'create_row', { table: 'contacts', values: { Name: 'A' } }, { table: 'users' }],
+    ['a column the model did not set', 'create_row', { table: 'contacts', values: { Name: 'A' } }, { 'values.IsAdmin': 'true' }],
+    ['a number column with text', 'create_row', { table: 'contacts', values: { Age: 31 } }, { 'values.Age': 'old' }],
+    ['the row of a delete', 'delete_row', { table: 'contacts', id: 'r1' }, { id: 'r2' }],
+    ['a tool without edits', 'some_new_tool', { x: 'a' }, { x: 'b' }],
+    ['a value that is not text', 'create_task', { subject: 'A' }, { subject: 5 }],
+  ])('refused edit: %s', (_why, tool, args, edits) => {
+    expect(applyEdits(tool, args, edits).ok).toBe(false)
+  })
+})
+
+describe('receipts, help topics and links', () => {
+  it('a receipt links to the page of what was made', () => {
+    expect(receiptFor('create_task', { created: 'task', id: 'a1', subject: 'Call the bank' })).toEqual({ title: 'Task: Call the bank', href: '#u-tasks' })
+    expect(receiptFor('write_note', { title: 'Ideas' })).toEqual({ title: 'Note: Ideas', href: '#u-notes' })
+    expect(receiptFor('search_knowledge', {})).toBeNull()
+  })
+
+  it('help: the topic the question is about, or none', () => {
+    expect(helpFor('How do repeating tasks work?')).toEqual({ title: 'Tasks', href: '#u-tasks' })
+    expect(helpFor('how do I restore a backup')).toEqual({ title: 'Backups', href: '#settings-backups' })
+    expect(helpFor('What is the capital of France?')).toBeNull()
+  })
+
+  it('links: help topics of this app and web addresses; anything else is text', () => {
+    expect(linkKind('#u-notes')).toBe('internal')
+    expect(linkKind('#u-made-up-page')).toBeNull()
+    expect(linkKind('https://example.com/a')).toBe('external')
+    expect(linkKind('javascript:alert(1)')).toBeNull()
+    expect(linkKind('https://user:pw@example.com')).toBeNull()
+    expect(linkKind('data:text/html,x')).toBeNull()
+  })
+})
+
+describe('answers: a small, safe markdown', () => {
+  it('bold, code, help links and web addresses become marks and chips; a made-up link stays text', () => {
+    expect(inlineMd('**Tip:** see [Tasks](#u-tasks), `due`, https://example.com/docs. And [this](#u-secret) or [x](javascript:alert(1)).')).toEqual([
+      { t: 'strong', v: 'Tip:' }, { t: 'text', v: ' see ' }, { t: 'link', text: 'Tasks', href: '#u-tasks', kind: 'internal' }, { t: 'text', v: ', ' }, { t: 'code', v: 'due' }, { t: 'text', v: ', ' },
+      { t: 'link', text: 'example.com/docs', href: 'https://example.com/docs', kind: 'external' }, { t: 'text', v: '. And this or x).' },
+    ])
+  })
+
+  it('paragraphs, lists, headings and code blocks', () => {
+    expect(parseMd('# Steps\n1. Open Tasks\n2. Pick one\n\n- a\n- b\nText\nmore\n\n```\ncode <b>\n```').map((b) => b.t)).toEqual(['h', 'ol', 'ul', 'p', 'pre'])
+    expect(parseMd('```\n<script>x</script>\n```')).toEqual([{ t: 'pre', v: '<script>x</script>' }])
+  })
+})

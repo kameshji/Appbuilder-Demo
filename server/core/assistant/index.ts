@@ -29,7 +29,7 @@ import { personalFor } from '../personal/edition.ts'
 import { applyChange, effective, sealedKey, type AssistantSettings } from './settings.ts'
 import { ProviderError, createProvider, type Provider } from './provider.ts'
 import { RELAY_SYSTEM, createRelayProvider, relayDefaultFor } from './relay.ts'
-import { BASE_SYSTEM, advance, decide, newChatState, startRequest, type AuditEntry, type ChatState, type RunDeps } from './run.ts'
+import { AnswerProblem, BASE_SYSTEM, advance, answerAsk, decide, newChatState, startRequest, type AuditEntry, type ChatState, type RunDeps } from './run.ts'
 import { KNOWN_TOOLS, TOOL_LIST, toolInfo, toolsFor } from './tools.ts'
 import { BUILTIN_SKILLS, allSkills, createSkill, deleteSkill, findSkill, skillText, skillsPrompt, updateSkill, type Skill } from './skills.ts'
 import { createKnowledge } from './rag.ts'
@@ -133,7 +133,9 @@ export function assistantRoutes(router: Router, services: CoreServices): void {
       id: row.id, title, createdOn: iso(row.created_on), log: state.log,
       // preview: what will happen, in plain words (the recipient and the whole text of a message, the row that is deleted)
       // confirmWord: a delete or a message is approved only with this word typed (personal-spec.md 7.4)
-      pending: p ? { callId: p.call.id, name: p.call.name, title: tool?.title ?? p.call.name, args: p.call.args, more: p.queue.length, ...(p.preview ? { preview: p.preview } : {}), ...(tool?.alwaysAsk ? { alwaysAsk: true } : {}), ...(tool?.confirmWord ? { confirmWord: tool.confirmWord } : {}) } : null,
+      // ask: a question of the model (a choice or a small form), answered on the answer route; consequence: one line
+      // for a delete or a send
+      pending: p ? { callId: p.call.id, name: p.call.name, title: tool?.title ?? p.call.name, args: p.call.args, more: p.queue.length, ...(p.preview ? { preview: p.preview } : {}), ...(p.consequence ? { consequence: p.consequence } : {}), ...(p.ask ? { ask: p.ask } : {}), ...(tool?.alwaysAsk ? { alwaysAsk: true } : {}), ...(tool?.confirmWord ? { confirmWord: tool.confirmWord } : {}) } : null,
       // the request goes on after the person's answer
       waiting: !!p,
     }
@@ -278,14 +280,39 @@ export function assistantRoutes(router: Router, services: CoreServices): void {
     const d = db()
     const b = body(ctx)
     if (typeof b.callId !== 'string' || (b.decision !== 'approve' && b.decision !== 'reject')) throw new HttpError(422, 'invalid', 'Give callId and decision ("approve" or "reject").')
+    // edits: the fields the person changed before approving ({ path: text }); checked in run.ts decide
+    if (b.edits !== undefined && (!b.edits || typeof b.edits !== 'object' || Array.isArray(b.edits))) throw new HttpError(422, 'invalid', 'edits are field names with texts.', 'edits')
     return withChat(d, ctx.params.id, async (row, state) => {
-      if (!state.pending || state.pending.call.id !== b.callId) throw new HttpError(409, 'conflict', 'This tool call is not waiting any more.')
+      if (!state.pending || state.pending.call.id !== b.callId || state.pending.ask) throw new HttpError(409, 'conflict', 'This tool call is not waiting any more.')
       // a delete or a message: the typed word, every time (a click alone is not enough; the call keeps waiting)
       const word = TOOL_LIST.find((t) => t.name === state.pending!.call.name)?.confirmWord
       if (word && b.decision === 'approve' && (typeof b.confirm !== 'string' || b.confirm.trim().toLowerCase() !== word)) throw new HttpError(422, 'invalid', `Type "${word}" to approve this.`, 'confirm')
       const deps = await depsFor(d, ctx, row.id, state)
       try {
-        await decide(state, deps, b.callId as string, b.decision as 'approve' | 'reject')
+        await decide(state, deps, b.callId as string, b.decision as 'approve' | 'reject', b.edits as Record<string, unknown> | undefined)
+      } catch (e) {
+        if (e instanceof AnswerProblem) throw new HttpError(422, 'invalid', e.message, 'edits')
+        throw e
+      } finally {
+        await saveChat(d, row.id, row.title, state)
+      }
+      return chatView(row, state)
+    })
+  }, { auth: 'user' })
+
+  // the person's answer to a question of the model; skip: true leaves it unanswered. Answered once (409 after that)
+  router.add('POST', '/assistant/chats/:id/answer', async (ctx) => {
+    const d = db()
+    const b = body(ctx)
+    if (typeof b.callId !== 'string' || (b.answer === undefined && b.skip !== true)) throw new HttpError(422, 'invalid', 'Give callId and answer (or skip).')
+    return withChat(d, ctx.params.id, async (row, state) => {
+      if (!state.pending || state.pending.call.id !== b.callId || !state.pending.ask) throw new HttpError(409, 'conflict', 'This question is not waiting any more.')
+      const deps = await depsFor(d, ctx, row.id, state)
+      try {
+        await answerAsk(state, deps, b.callId as string, b.skip === true ? null : b.answer)
+      } catch (e) {
+        if (e instanceof AnswerProblem) throw new HttpError(422, 'invalid', e.message, 'answer')
+        throw e
       } finally {
         await saveChat(d, row.id, row.title, state)
       }

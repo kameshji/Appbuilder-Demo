@@ -7,7 +7,7 @@
  * without a change to this page.
  */
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { Bot, Check, Download, Plus, RefreshCw, Trash2, X } from 'lucide-react'
+import { Bot, Download, Plus, RefreshCw, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
@@ -17,6 +17,8 @@ import { cn } from '@/lib/utils'
 import { usePlatform } from '@/platform'
 import { idCall } from '../identityApi'
 import { Empty, Segmented, downloadText, errMsg, useToast } from '../kit'
+import type { AskAnswer, AskElement, LinkTo } from '@/platform/assistant-ui'
+import { Answer, ApprovalCard, AskCard, ConfirmCard, Receipt, type PendingCall } from './ChatElements'
 
 interface ModelSetting { id: string; inPrice: number; outPrice: number }
 export interface Settings {
@@ -30,10 +32,11 @@ interface Skill { id: string; name: string; description: string; instructions: s
 export interface Overview { settings: Settings; tools: ToolInfo[]; skills: Skill[]; today: { tokens: number; cost: number; calls: number }; knowledge: { chunks: number; withVectors: number } }
 export type LogEntry =
   | { kind: 'user'; text: string; at: string }
-  | { kind: 'assistant'; text: string; at: string; model: string; tier: 'small' | 'large' }
-  | { kind: 'tool'; callId: string; name: string; title: string; class: 'read' | 'write'; args: string; decision: string; outcome: string; note: string; at: string }
+  | { kind: 'assistant'; text: string; at: string; model: string; tier: 'small' | 'large'; help?: LinkTo }
+  | { kind: 'tool'; callId: string; name: string; title: string; class: 'read' | 'write'; args: string; decision: string; outcome: string; note: string; at: string; edited?: boolean; link?: LinkTo }
   | { kind: 'notice'; text: string; at: string }
-interface Chat { id: string; title: string; log: LogEntry[]; pending: { callId: string; name: string; title: string; args: string; more: number; preview?: string; alwaysAsk?: boolean; confirmWord?: string } | null; waiting: boolean }
+  | { kind: 'ask'; callId: string; element: AskElement; answer: AskAnswer | null; skipped?: boolean; at: string }
+interface Chat { id: string; title: string; log: LogEntry[]; pending: (PendingCall & { ask?: AskElement }) | null; waiting: boolean }
 interface ChatSummary { id: string; title: string; modifiedOn: string }
 type Kind = 'relay' | 'ollama' | 'openai'
 const RELAY_URL = 'https://kameshji.com/relay/v1'
@@ -50,7 +53,8 @@ const api = {
   chat: (id: string) => idCall<Chat>('GET', `/assistant/chats/${encodeURIComponent(id)}`),
   deleteChat: (id: string) => idCall<{ ok: true }>('DELETE', `/assistant/chats/${encodeURIComponent(id)}`),
   say: (id: string, text: string, skill: string, large: boolean) => idCall<Chat>('POST', `/assistant/chats/${encodeURIComponent(id)}/messages`, { text, ...(skill ? { skill } : {}), ...(large ? { large: true } : {}) }),
-  decide: (id: string, callId: string, decision: 'approve' | 'reject', confirm?: string) => idCall<Chat>('POST', `/assistant/chats/${encodeURIComponent(id)}/decision`, { callId, decision, ...(confirm !== undefined ? { confirm } : {}) }),
+  decide: (id: string, callId: string, decision: 'approve' | 'reject', o: { confirm?: string; edits?: Record<string, string> } = {}) => idCall<Chat>('POST', `/assistant/chats/${encodeURIComponent(id)}/decision`, { callId, decision, ...(o.confirm !== undefined ? { confirm: o.confirm } : {}), ...(o.edits ? { edits: o.edits } : {}) }),
+  answer: (id: string, callId: string, answer: AskAnswer | null) => idCall<Chat>('POST', `/assistant/chats/${encodeURIComponent(id)}/answer`, answer === null ? { callId, skip: true } : { callId, answer }),
   addSkill: (s: unknown) => idCall<Skill>('POST', '/assistant/skills', s),
   saveSkill: (id: string, s: unknown) => idCall<Skill>('PUT', `/assistant/skills/${encodeURIComponent(id)}`, s),
   deleteSkill: (id: string) => idCall<{ ok: true }>('DELETE', `/assistant/skills/${encodeURIComponent(id)}`),
@@ -174,8 +178,6 @@ export function ChatTab({ ov, onUsed, compact }: { ov: Overview; onUsed(): void;
   const [skill, setSkill] = useState('')
   const [large, setLarge] = useState(false)
   const [busy, setBusy] = useState(false)
-  /** the word typed to approve a delete or a message (asked every time) */
-  const [confirmText, setConfirmText] = useState('')
   const end = useRef<HTMLDivElement>(null)
   const loadChats = useCallback(() => api.chats().then((r) => setChats(r.chats), () => {}), [])
   useEffect(() => { void loadChats() }, [loadChats])
@@ -226,23 +228,13 @@ export function ChatTab({ ov, onUsed, compact }: { ov: Overview; onUsed(): void;
       <div className={cn('flex flex-col rounded-xl border border-border bg-card', compact ? 'min-h-0 flex-1' : 'min-h-[420px]')}>
         <div className="flex-1 space-y-3 overflow-auto p-4" data-testid="assistant-log">
           {!chat?.log.length && <p className="text-sm text-muted-foreground">Ask about your tasks, notes, clips and tables, or ask for something to be written down, logged or planned. Every change is shown to you before it is made.</p>}
-          {chat?.log.map((e, i) => <Entry key={i} e={e} />)}
-          {chat?.pending && (
-            <div className="rounded-lg border border-primary/40 bg-primary/5 p-3" data-testid="assistant-pending">
-              <p className="text-sm font-medium">The assistant wants to: {chat.pending.title}</p>
-              {chat.pending.preview && <p className="my-2 whitespace-pre-wrap break-words text-sm" data-testid="assistant-pending-preview">{chat.pending.preview}</p>}
-              {chat.pending.alwaysAsk && <p className="mb-2 text-xs text-muted-foreground" data-testid="assistant-pending-always-ask">This is asked every time.</p>}
-              {chat.pending.preview
-                ? <details className="mb-2 text-xs text-muted-foreground"><summary className="cursor-pointer">Details</summary><ul className="mt-1 space-y-0.5" data-testid="assistant-pending-args">{argLines(chat.pending.args).map((l, i) => <li key={i} className="whitespace-pre-wrap break-words">{l}</li>)}</ul></details>
-                : <ul className="my-2 space-y-0.5 text-sm" data-testid="assistant-pending-args">{argLines(chat.pending.args).map((l, i) => <li key={i} className="whitespace-pre-wrap break-words">{l}</li>)}</ul>}
-              <p className="mb-2 text-xs text-muted-foreground">Nothing has been changed yet.{chat.pending.more ? ` ${chat.pending.more} more step${chat.pending.more === 1 ? '' : 's'} follow${chat.pending.more === 1 ? 's' : ''}.` : ''}</p>
-              <div className="flex gap-2">
-                {chat.pending.confirmWord && <Input className="h-8 w-40" value={confirmText} onChange={(e) => setConfirmText(e.target.value)} placeholder={`Type ${chat.pending.confirmWord}`} aria-label={`Type ${chat.pending.confirmWord} to approve`} data-testid="assistant-confirm-word" />}
-                <Button size="sm" disabled={busy || (!!chat.pending.confirmWord && confirmText.trim().toLowerCase() !== chat.pending.confirmWord)} onClick={() => { const typed = chat.pending!.confirmWord ? confirmText : undefined; setConfirmText(''); void work(() => api.decide(chat.id, chat.pending!.callId, 'approve', typed)) }} data-testid="assistant-approve"><Check /> Approve</Button>
-                <Button size="sm" variant="outline" disabled={busy} onClick={() => void work(() => api.decide(chat.id, chat.pending!.callId, 'reject'))} data-testid="assistant-reject"><X /> Reject</Button>
-              </div>
-            </div>
-          )}
+          {chat?.log.map((e, i) => (
+            <Entry key={i} e={e} live={!!chat.pending?.ask && e.kind === 'ask' && e.callId === chat.pending.callId} busy={busy}
+              onAnswer={(callId, a) => void work(() => api.answer(chat.id, callId, a))} />
+          ))}
+          {chat?.pending && !chat.pending.ask && (chat.pending.confirmWord
+            ? <ConfirmCard key={chat.pending.callId} p={chat.pending} busy={busy} onConfirm={(word) => void work(() => api.decide(chat.id, chat.pending!.callId, 'approve', { confirm: word }))} onCancel={() => void work(() => api.decide(chat.id, chat.pending!.callId, 'reject'))} />
+            : <ApprovalCard key={chat.pending.callId} p={chat.pending} busy={busy} onApprove={(edits) => void work(() => api.decide(chat.id, chat.pending!.callId, 'approve', { edits }))} onCancel={() => void work(() => api.decide(chat.id, chat.pending!.callId, 'reject'))} />)}
           {busy && <p className="text-sm text-muted-foreground" data-testid="assistant-busy">Working...</p>}
           <div ref={end} />
         </div>
@@ -265,15 +257,26 @@ export function ChatTab({ ov, onUsed, compact }: { ov: Overview; onUsed(): void;
   )
 }
 
-function Entry({ e }: { e: LogEntry }) {
+function Entry({ e, live, busy, onAnswer }: { e: LogEntry; live: boolean; busy: boolean; onAnswer(callId: string, a: AskAnswer | null): void }) {
   if (e.kind === 'user') return <div className="ml-auto max-w-[85%] whitespace-pre-wrap break-words rounded-lg bg-primary px-3 py-2 text-sm text-primary-foreground" data-testid="assistant-entry" data-kind="user">{e.text}</div>
   if (e.kind === 'assistant') return (
-    <div className="max-w-[85%]" data-testid="assistant-entry" data-kind="assistant">
-      <div className="whitespace-pre-wrap break-words rounded-lg bg-muted px-3 py-2 text-sm">{e.text}</div>
+    <div className="max-w-[min(85%,42rem)]" data-testid="assistant-entry" data-kind="assistant">
+      <Answer text={e.text} help={e.help} />
       <p className="mt-0.5 text-[11px] text-muted-foreground">{e.model}{e.tier === 'large' ? ' (larger model)' : ''}</p>
     </div>
   )
   if (e.kind === 'notice') return <p className="rounded-md border border-border bg-background px-3 py-1.5 text-xs text-muted-foreground" data-testid="assistant-entry" data-kind="notice">{e.text}</p>
+  if (e.kind === 'ask') {
+    // an element this page does not know is shown as its question, in plain text
+    if (!e.element || (e.element.kind !== 'choice' && e.element.kind !== 'form')) return <p className="whitespace-pre-wrap break-words rounded-lg bg-muted px-3 py-2 text-sm" data-testid="assistant-entry" data-kind="ask-text">{String((e.element as { question?: unknown } | undefined)?.question ?? '')}</p>
+    return (
+      <div data-testid="assistant-entry" data-kind="ask">
+        <AskCard element={e.element} answer={e.answer} skipped={e.skipped} live={live} busy={busy} onAnswer={(a) => onAnswer(e.callId, a)} onSkip={() => onAnswer(e.callId, null)} />
+      </div>
+    )
+  }
+  if (e.kind !== 'tool') return <p className="whitespace-pre-wrap break-words text-sm" data-testid="assistant-entry" data-kind="unknown">{String((e as { text?: unknown }).text ?? '')}</p>
+  if (e.link && e.outcome === 'ok') return <div data-testid="assistant-entry" data-kind="tool" data-tool={e.name} data-outcome={e.outcome} data-decision={e.decision}><Receipt title={e.title} edited={e.edited} link={e.link} /></div>
   return (
     <div className="rounded-md border border-border px-3 py-1.5 text-xs" data-testid="assistant-entry" data-kind="tool" data-tool={e.name} data-outcome={e.outcome} data-decision={e.decision}>
       <span className="font-medium">{e.title}</span> <span className="text-muted-foreground">({e.class === 'write' ? 'changes something' : 'reads'})</span>: {toolOutcome(e)}

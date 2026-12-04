@@ -205,7 +205,7 @@ describe.skipIf(!PG_URL)('the suite has no assistant', () => {
   afterAll(async () => { await h?.close() }, 60_000)
   it('every assistant route answers 404', async () => {
     const routes = h.app.router.routes().filter((r) => r.pattern.startsWith('/assistant'))
-    expect(routes.length).toBe(15)
+    expect(routes.length).toBe(16)
     for (const r of routes) {
       const res = await h.admin.req(r.method, r.pattern.replace(':id', 'x'), r.method === 'GET' ? undefined : { text: 'x' })
       expect([res.status, code(res)], r.key).toEqual([404, 'not-found'])
@@ -337,6 +337,33 @@ describe.skipIf(!PG_URL)('the assistant in Appbuilder Personal (PostgreSQL, a sc
     expect((await decide(chat, 'w2', 'reject')).status).toBe(409)
   }, 60_000)
 
+  it('chat elements: a question is answered once; an edited approval creates the edited task, with a receipt', async () => {
+    const chat = await newChat()
+    const answer = (callId: string, body: Record<string, unknown>) => h.admin.post(`/assistant/chats/${chat}/answer`, { callId, ...body })
+    fake.script.push({ calls: [{ id: 'q1', name: 'ask_person', args: { kind: 'choice', question: 'Which day?', options: ['Monday', 'Friday'] } }] })
+    const asked = await say(chat, 'Plan the review')
+    expect(asked.data.pending).toMatchObject({ callId: 'q1', ask: { kind: 'choice', question: 'Which day?', options: ['Monday', 'Friday'], multiple: false } })
+    // not an approval; a wrong answer is refused and it keeps waiting
+    expect((await decide(chat, 'q1', 'approve')).status).toBe(409)
+    expect((await answer('q1', { answer: 'Sunday' })).status).toBe(422)
+    fake.script.push({ calls: [{ id: 'w9', name: 'create_task', args: { subject: 'Review', due: '2026-12-11' } }] })
+    const next = await answer('q1', { answer: 'Friday' })
+    expect(of(next, 'ask')).toEqual([expect.objectContaining({ callId: 'q1', answer: 'Friday' })])
+    expect(chatRequests().at(-1)!.body.messages.at(-1)!.content).toBe('The person picked: Friday')
+    // answered once
+    expect((await answer('q1', { answer: 'Monday' })).status).toBe(409)
+    // an edit outside the editable fields is refused; then the edited task is created
+    expect((await h.admin.post(`/assistant/chats/${chat}/decision`, { callId: 'w9', decision: 'approve', edits: { id: 'x' } })).status).toBe(422)
+    fake.script.push({ text: 'Booked.' })
+    const done = await h.admin.post(`/assistant/chats/${chat}/decision`, { callId: 'w9', decision: 'approve', edits: { subject: 'Quarterly review', priority: 'High' } })
+    expect(done.status, JSON.stringify(done.data)).toBe(200)
+    expect(of(done, 'tool').at(-1)).toMatchObject({ name: 'create_task', outcome: 'ok', edited: true, link: { title: 'Task: Quarterly review', href: '#u-tasks' } })
+    fake.script.push({ calls: [{ name: 'list_tasks', args: { status: 'all' } }] }, { text: 'ok' })
+    await say(chat, 'Show my tasks')
+    expect(lastResult()).toContain('"subject":"Quarterly review"')
+    expect(lastResult()).toContain('"priority":"High"')
+  }, 60_000)
+
   it('tables: the model sees the person\'s tables, reads pages, and adds or changes a row only after approval; system tables are not offered', async () => {
     const t = await h.admin.post('/tables', { displayName: 'Expenses', columns: [{ displayName: 'What', type: 'text' }, { displayName: 'Amount', type: 'number' }] })
     expect(t.status, JSON.stringify(t.data)).toBe(200)
@@ -377,8 +404,8 @@ describe.skipIf(!PG_URL)('the assistant in Appbuilder Personal (PostgreSQL, a sc
     const built = await h.admin.post('/assistant/knowledge/rebuild')
     expect(built.status, JSON.stringify(built.data)).toBe(200)
     expect(built.data).toMatchObject({ problem: '', embedded: 0, withVectors: 0 })
-    // the note, the task from the test before, the clip that is not private
-    expect(built.data.chunks).toBe(3)
+    // the note, the two tasks from the tests before, the clip that is not private
+    expect(built.data.chunks).toBe(4)
     const find = async (query: string) => (await h.admin.post('/assistant/knowledge/search', { query })).data.hits as { kind: string; title: string; text: string; by: string }[]
     const note = await find('How much is the deposit?')
     expect(note[0]).toMatchObject({ kind: 'note', title: 'Landlord and deposit', by: 'words' })
@@ -535,8 +562,10 @@ describe.skipIf(!PG_URL)('the assistant in Appbuilder Personal (PostgreSQL, a sc
     const tools = a.filter((e) => e.kind === 'tool')
     expect(turns.length).toBe(chatRequests().length)
     expect(turns.every((e) => e.model === 'small-1' && e.provider === 'openai' && e.tokensIn === 200 && e.tokensOut === 40 && Math.abs(e.cost - (200 * 1 + 40 * 2) / 1e6) < 1e-9)).toBe(true)
-    expect(new Set(tools.map((e) => e.decision))).toEqual(new Set(['auto', 'asked', 'approved', 'rejected', 'always']))
-    expect(tools.find((e) => e.tool === 'create_task' && e.decision === 'approved')).toMatchObject({ args: expect.stringContaining('Call the bank'), outcome: 'ok' })
+    expect(new Set(tools.map((e) => e.decision))).toEqual(new Set(['auto', 'asked', 'approved', 'rejected', 'always', 'answered']))
+    expect(tools.find((e) => e.tool === 'create_task' && e.decision === 'approved' && e.args.includes('Call the bank'))).toMatchObject({ outcome: 'ok' })
+    // an edited approval is written down with the values it ran with
+    expect(tools.find((e) => e.tool === 'create_task' && e.decision === 'approved' && e.args.includes('Quarterly review'))).toMatchObject({ outcome: 'ok' })
     expect(tools.filter((e) => e.tool === 'create_task' && e.args.includes('evil.example')).map((e) => `${e.decision}:${e.outcome}`).sort()).toEqual(['asked:waiting', 'rejected:not run'])
     expect(JSON.stringify(a)).not.toContain(KEY)
     const today = (await h.admin.get('/assistant')).data.today

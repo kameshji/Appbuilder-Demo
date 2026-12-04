@@ -266,7 +266,7 @@ try {
     el.dispatchEvent(new Event('input', { bubbles: true }))
   }, sel, value)
   const entries = () => page.evaluate(() => [...document.querySelectorAll('[data-testid="assistant-entry"]')].map((e) => ({ kind: e.getAttribute('data-kind'), tool: e.getAttribute('data-tool'), outcome: e.getAttribute('data-outcome'), decision: e.getAttribute('data-decision'), text: e.innerText })))
-  const pendingCard = () => page.evaluate(() => { const p = document.querySelector('[data-testid="assistant-pending"]'); return p ? { text: p.innerText, args: [...p.querySelectorAll('[data-testid="assistant-pending-args"] li')].map((l) => l.textContent) } : null })
+  const pendingCard = () => page.evaluate(() => { const p = document.querySelector('[data-testid="assistant-pending"]'); return p ? { text: p.innerText, args: [...p.querySelectorAll('[data-testid="assistant-pending-args"] [data-path]')].filter((d) => d.dataset.value).map((d) => `${d.dataset.path}: ${d.dataset.value}`) } : null })
   const idle = () => until(() => page.evaluate(() => !document.querySelector('[data-testid="assistant-busy"]')), 60_000)
   /** types a message and sends it; waits until the assistant has stopped working */
   const say = async (text) => {
@@ -345,7 +345,7 @@ try {
   const after3b = lastToolResult()
   const tool3 = e3.find((e) => e.kind === 'tool')
   record('A3', 'a change is shown and waits for Approve; after Approve the task is really there; after Reject nothing was created',
-    !!card3 && /wants to: Create a task/.test(card3.text) && /Nothing has been changed yet/.test(card3.text) && card3.args.join('|') === 'subject: Call the bank|due: 2026-12-01|priority: High' && composerLocked && activitiesBefore === 200
+    !!card3 && /Create a task/.test(card3.text) && /Nothing has been changed yet/.test(card3.text) && card3.args.join('|') === 'subject: Call the bank|due: 2026-12-01|priority: High' && composerLocked && activitiesBefore === 200
       && !before3.includes('Call the bank') && tool3?.outcome === 'ok' && tool3.decision === 'approved' && /Done, approved by you/.test(tool3.text) && after3.includes('"subject":"Call the bank"') && after3.includes('"due":"2026-12-01"')
       && e3b.some((e) => e.kind === 'tool' && e.outcome === 'rejected' && /nothing was changed/.test(e.text)) && !after3b.includes('Not wanted') && after3b.includes('Call the bank'),
     `card: ${card3 ? card3.args.join(' | ') : 'none'}; message box locked while waiting: ${composerLocked}; task there before Approve: ${before3.includes('Call the bank')}, after: ${after3.includes('Call the bank')}; rejected task there: ${after3b.includes('Not wanted')}`)

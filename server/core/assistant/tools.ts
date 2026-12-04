@@ -35,7 +35,8 @@ import type { AssistantSettings } from './settings.ts'
 import type { Provider } from './provider.ts'
 import type { Knowledge } from './rag.ts'
 import { findSkill, skillText, type Skill } from './skills.ts'
-import type { ToolClass, ToolDef } from './run.ts'
+import type { Preview, ToolClass, ToolDef } from './run.ts'
+import { ASK_SPEC } from '../../../src/platform/assistant-ui.ts'
 
 export interface ToolContext { services: CoreServices; db: SqlDb; user: UserContext; settings: AssistantSettings; knowledge: Knowledge; provider: Provider | null; skills: Skill[] }
 /** one tool: the shared definition every caller uses */
@@ -49,7 +50,7 @@ export interface ToolEntry {
    */
   confirmWord?: string
   /** what the person reads before Approve; may read, never change; throws when the call cannot be done */
-  preview?(c: ToolContext, args: Record<string, unknown>): Promise<string>
+  preview?(c: ToolContext, args: Record<string, unknown>): Promise<Preview>
   run(c: ToolContext, args: Record<string, unknown>): Promise<unknown>
 }
 
@@ -186,6 +187,11 @@ export const TOOL_LIST: ToolEntry[] = [
       if (!s) throw new Error(`There is no skill called "${str(a.name)}". Skills: ${c.skills.filter((x) => x.enabled).map((x) => x.name).join(', ') || 'none'}.`)
       return skillText(s)
     },
+  },
+  {
+    // the model's question to the person (run.ts rule 7): the run loop shows it and waits; it is never run itself
+    ...ASK_SPEC, title: 'Ask you', class: 'read', trusted: true,
+    run: async () => { throw new Error('A question is answered by the person, not run.') },
   },
   {
     name: 'search_knowledge', title: 'Search notes, tasks, clips and chosen tables', class: 'read',
@@ -418,7 +424,8 @@ export const TOOL_LIST: ToolEntry[] = [
       const row = await rowById(c, t, str(a.id))
       if (!row) throw new Error(`There is no row with the id "${str(a.id)}" in ${t.displayName}. Use read_rows to find it.`)
       const days = t.recycleDays ?? 0
-      return `Delete the row ${rowName(t, row)} from ${t.displayName}. ${days > 0 ? `It goes to the recycle bin and can be restored for ${days} days.` : 'This table keeps no deleted rows: it cannot be undone.'}`
+      const consequence = days > 0 ? `It goes to the recycle bin and can be restored for ${days} days.` : 'This table keeps no deleted rows: it cannot be undone.'
+      return { text: `Delete the row ${rowName(t, row)} from ${t.displayName}. ${consequence}`, consequence }
     },
     run: async (c, a) => {
       const t = await userTable(c, a.table)
@@ -436,7 +443,7 @@ export const TOOL_LIST: ToolEntry[] = [
     preview: async (c, a) => {
       const text = messageText(a.text)
       const who = await connection(c, a.to)
-      return `Send this message to ${who.name || '@' + who.handle} (@${who.handle}). It leaves this computer.\n\n${text}`
+      return { text: `Send this message to ${who.name || '@' + who.handle} (@${who.handle}). It leaves this computer.\n\n${text}`, consequence: 'It leaves this computer: a sent message cannot be taken back.' }
     },
     run: async (c, a) => {
       const text = messageText(a.text)

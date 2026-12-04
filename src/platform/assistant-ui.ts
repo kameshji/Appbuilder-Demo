@@ -1,0 +1,368 @@
+/**
+ * The assistant's chat elements (Appbuilder Personal P6), shared by the server (run loop, routes) and the page. Pure:
+ * no React, DOM or network. Every element comes from a structured answer that is checked here, never from free text,
+ * and an element that does not pass the check falls back to plain text: nothing is run because of it.
+ *
+ *  - Ask: the model asks the person with the ask_person tool: a choice (buttons or chips, one or several) or a small
+ *    form (text, number, date, time, a pick from a list). The answer is checked against the element, once.
+ *  - Approval: a change the model wants (a task, a note, a row, a clip, a message) as an item with its fields; the
+ *    person may edit the fields this file allows for the tool, and the edit is checked again on the server.
+ *  - Confirm: deletes and sends (the tools with a confirm word) with their consequence in one line.
+ *  - Receipt: after a change ran, a short line that links to where it is.
+ *  - Answers: short markdown (ANSWER_MAX characters shown, the rest behind "Show all"), links as chips: a help topic
+ *    of this app (only from HELP_TOPICS, never made up) or an external web address.
+ */
+
+import { ACTIVITY_PRIORITIES, ACTIVITY_STATUSES } from './system-tables.ts'
+
+/* ------------------------------------------------------------------ ask: choice and small forms */
+
+export const ASK_TOOL = 'ask_person'
+export const ASK_LIMITS = { question: 300, options: 8, option: 80, fields: 6, label: 60, selectOptions: 20, text: 1000 } as const
+export type AskFieldType = 'text' | 'number' | 'date' | 'time' | 'select'
+export const ASK_FIELD_TYPES: AskFieldType[] = ['text', 'number', 'date', 'time', 'select']
+export interface AskField { name: string; label: string; type: AskFieldType; options?: string[]; optional?: boolean }
+export type AskElement =
+  | { kind: 'choice'; question: string; options: string[]; multiple: boolean }
+  | { kind: 'form'; question: string; fields: AskField[] }
+/** a choice: the picked option(s); a form: values by field name ('' for an optional field left empty) */
+export type AskAnswer = string | string[] | Record<string, string | number>
+
+/** the tool the model asks with; its arguments are checked by the run loop (argsProblem), then by parseAsk */
+export const ASK_SPEC = {
+  name: ASK_TOOL,
+  description: 'Asks the person and waits for the answer. kind "choice": options (2-8 short texts), multiple true to pick several. kind "form": fields, each {"label", "type": text|number|date|time|select, "options" for select, "optional": true}. Not for approving a change: changes are shown to the person anyway.',
+  parameters: {
+    type: 'object', additionalProperties: false, required: ['kind', 'question'],
+    properties: {
+      kind: { type: 'string', enum: ['choice', 'form'] },
+      question: { type: 'string', maxLength: ASK_LIMITS.question },
+      options: { type: 'array' },
+      multiple: { type: 'boolean' },
+      fields: { type: 'array' },
+    },
+  } as Record<string, unknown>,
+}
+
+const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
+const text = (v: unknown, max: number): string | null => (typeof v === 'string' && v.trim() && v.trim().length <= max ? v.trim() : null)
+
+/** what the person reads when an element cannot be shown: the question and its options as plain lines */
+export function askAsText(args: unknown): string {
+  const a = isObj(args) ? args : {}
+  const q = typeof a.question === 'string' ? a.question.trim().slice(0, ASK_LIMITS.question) : ''
+  const opts = Array.isArray(a.options) ? a.options.filter((o): o is string => typeof o === 'string' && !!o.trim()).slice(0, ASK_LIMITS.options).map((o) => `- ${o.trim().slice(0, ASK_LIMITS.option)}`) : []
+  const fields = Array.isArray(a.fields) ? a.fields.map((f) => (isObj(f) && typeof f.label === 'string' ? `- ${f.label.trim().slice(0, ASK_LIMITS.label)}` : '')).filter(Boolean) : []
+  return [q || 'The assistant has a question it could not show. Say again what you need.', ...opts, ...fields].join('\n')
+}
+
+/** the element the model asked for, checked; or the problem (then it is shown as plain text, nothing runs) */
+export function parseAsk(args: unknown): { ok: true; element: AskElement } | { ok: false; problem: string } {
+  if (!isObj(args)) return { ok: false, problem: 'the arguments are not an object' }
+  const question = text(args.question, ASK_LIMITS.question)
+  if (!question) return { ok: false, problem: 'question is missing or too long' }
+  if (args.kind === 'choice') {
+    if (!Array.isArray(args.options)) return { ok: false, problem: 'options must be a list' }
+    const options = args.options.map((o) => text(o, ASK_LIMITS.option))
+    if (options.some((o) => o === null)) return { ok: false, problem: `every option must be a text of at most ${ASK_LIMITS.option} characters` }
+    if (options.length < 2 || options.length > ASK_LIMITS.options) return { ok: false, problem: `give 2 to ${ASK_LIMITS.options} options` }
+    if (new Set(options.map((o) => o!.toLowerCase())).size !== options.length) return { ok: false, problem: 'two options are the same' }
+    if (args.fields !== undefined) return { ok: false, problem: 'a choice has no fields' }
+    if (args.multiple !== undefined && typeof args.multiple !== 'boolean') return { ok: false, problem: 'multiple must be true or false' }
+    return { ok: true, element: { kind: 'choice', question, options: options as string[], multiple: args.multiple === true } }
+  }
+  if (args.kind === 'form') {
+    if (!Array.isArray(args.fields) || !args.fields.length || args.fields.length > ASK_LIMITS.fields) return { ok: false, problem: `give 1 to ${ASK_LIMITS.fields} fields` }
+    if (args.options !== undefined || args.multiple !== undefined) return { ok: false, problem: 'a form has fields, not options' }
+    const fields: AskField[] = []
+    for (const [i, f] of args.fields.entries()) {
+      if (!isObj(f)) return { ok: false, problem: `field ${i + 1} is not an object` }
+      const label = text(f.label, ASK_LIMITS.label)
+      if (!label) return { ok: false, problem: `field ${i + 1} needs a label of at most ${ASK_LIMITS.label} characters` }
+      const type = f.type === undefined ? 'text' : f.type
+      if (!ASK_FIELD_TYPES.includes(type as AskFieldType)) return { ok: false, problem: `field "${label}" has an unknown type` }
+      for (const k of Object.keys(f)) if (!['name', 'label', 'type', 'options', 'optional'].includes(k)) return { ok: false, problem: `field "${label}" has an unknown part "${k}"` }
+      let options: string[] | undefined
+      if (type === 'select') {
+        if (!Array.isArray(f.options)) return { ok: false, problem: `field "${label}" needs options` }
+        const o = f.options.map((x) => text(x, ASK_LIMITS.option))
+        if (!o.length || o.length > ASK_LIMITS.selectOptions || o.some((x) => x === null)) return { ok: false, problem: `field "${label}" needs 1 to ${ASK_LIMITS.selectOptions} short options` }
+        options = o as string[]
+      } else if (f.options !== undefined) return { ok: false, problem: `field "${label}" is not a select, so it has no options` }
+      if (f.optional !== undefined && typeof f.optional !== 'boolean') return { ok: false, problem: `field "${label}": optional must be true or false` }
+      // the name the answer uses: the one given, or the label as a key; unique
+      const name = (typeof f.name === 'string' && /^[A-Za-z][\w]{0,39}$/.test(f.name) ? f.name : label.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40)) || `field_${i + 1}`
+      if (fields.some((x) => x.name === name)) return { ok: false, problem: `two fields are called "${name}"` }
+      fields.push({ name, label, type: type as AskFieldType, ...(options ? { options } : {}), ...(f.optional === true ? { optional: true } : {}) })
+    }
+    return { ok: true, element: { kind: 'form', question, fields } }
+  }
+  return { ok: false, problem: 'kind must be "choice" or "form"' }
+}
+
+const validDate = (s: string): boolean => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false
+  const d = new Date(s + 'T00:00:00Z')
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s
+}
+
+/** the person's answer, checked against the element: the clean answer, or what is wrong with it */
+export function checkAnswer(el: AskElement, answer: unknown): { ok: true; answer: AskAnswer } | { ok: false; problem: string } {
+  if (el.kind === 'choice') {
+    const picked = Array.isArray(answer) ? answer : [answer]
+    if (!picked.length || picked.some((p) => typeof p !== 'string' || !el.options.includes(p))) return { ok: false, problem: 'Pick one of the options.' }
+    if (new Set(picked).size !== picked.length) return { ok: false, problem: 'An option is picked twice.' }
+    if (!el.multiple && picked.length !== 1) return { ok: false, problem: 'Pick one option.' }
+    return { ok: true, answer: el.multiple ? (picked as string[]) : (picked[0] as string) }
+  }
+  if (!isObj(answer)) return { ok: false, problem: 'Fill in the form.' }
+  for (const k of Object.keys(answer)) if (!el.fields.some((f) => f.name === k)) return { ok: false, problem: `"${k}" is not a field of this form.` }
+  const out: Record<string, string | number> = {}
+  for (const f of el.fields) {
+    const v = answer[f.name]
+    const empty = v === undefined || v === null || (typeof v === 'string' && !v.trim())
+    if (empty) {
+      if (!f.optional) return { ok: false, problem: `Fill in ${f.label}.` }
+      out[f.name] = ''
+      continue
+    }
+    if (f.type === 'number') {
+      const n = typeof v === 'number' ? v : typeof v === 'string' && /^\s*-?\d+(\.\d+)?\s*$/.test(v) ? Number(v) : NaN
+      if (!Number.isFinite(n)) return { ok: false, problem: `${f.label} must be a number.` }
+      out[f.name] = n
+      continue
+    }
+    if (typeof v !== 'string') return { ok: false, problem: `${f.label} must be text.` }
+    const s = v.trim()
+    if (f.type === 'date' && !validDate(s)) return { ok: false, problem: `${f.label} must be a date (YYYY-MM-DD).` }
+    if (f.type === 'time' && !/^([01]\d|2[0-3]):[0-5]\d$/.test(s)) return { ok: false, problem: `${f.label} must be a time (HH:MM).` }
+    if (f.type === 'select' && !f.options!.includes(s)) return { ok: false, problem: `Pick ${f.label} from the list.` }
+    if (s.length > ASK_LIMITS.text) return { ok: false, problem: `${f.label} has more than ${ASK_LIMITS.text} characters.` }
+    out[f.name] = s
+  }
+  return { ok: true, answer: out }
+}
+
+/** the answer as the model reads it */
+export function answerText(el: AskElement, a: AskAnswer): string {
+  if (el.kind === 'choice') return `The person picked: ${Array.isArray(a) ? a.join(', ') : String(a)}`
+  const v = a as Record<string, string | number>
+  return `The person answered:\n${el.fields.map((f) => `${f.label}: ${v[f.name] === '' || v[f.name] === undefined ? '(left empty)' : String(v[f.name])}`).join('\n')}`
+}
+
+/* ------------------------------------------------------------------ approval: the item and what may be edited */
+
+export type ItemKind = 'task' | 'note' | 'clip' | 'row' | 'message' | 'change'
+export interface ItemField { path: string; label: string; value: string; editable: boolean; multiline?: boolean; options?: string[]; kind?: 'text' | 'date' | 'number' }
+export interface ApprovalItem { kind: ItemKind; fields: ItemField[] }
+
+interface ToolShape { kind: ItemKind; labels: Record<string, string>; editable: string[]; multiline?: string[]; options?: Record<string, string[]>; dates?: string[]; hidden?: string[]; editValues?: boolean }
+/** per changing tool: what the item is, the field labels, which fields the person may edit before approving */
+const SHAPES: Record<string, ToolShape> = {
+  create_task: { kind: 'task', labels: { subject: 'Subject', due: 'Due', priority: 'Priority', description: 'Description' }, editable: ['subject', 'due', 'priority', 'description'], multiline: ['description'], options: { priority: ACTIVITY_PRIORITIES }, dates: ['due'] },
+  update_task: { kind: 'task', labels: { subject: 'Subject', due: 'Due', priority: 'Priority', status: 'Status', description: 'Description' }, editable: ['subject', 'due', 'priority', 'status', 'description'], multiline: ['description'], options: { priority: ACTIVITY_PRIORITIES, status: ACTIVITY_STATUSES }, dates: ['due'], hidden: ['id'] },
+  complete_task: { kind: 'task', labels: {}, editable: [], hidden: ['id'] },
+  write_note: { kind: 'note', labels: { title: 'Title', text: 'Text' }, editable: ['title', 'text'], multiline: ['text'] },
+  append_to_note: { kind: 'note', labels: { title: 'Note', text: 'Text to add' }, editable: ['text'], multiline: ['text'], hidden: ['id'] },
+  add_clip: { kind: 'clip', labels: { text: 'Text' }, editable: ['text'], multiline: ['text'] },
+  create_row: { kind: 'row', labels: { table: 'Table' }, editable: [], editValues: true },
+  update_row: { kind: 'row', labels: { table: 'Table' }, editable: [], editValues: true, hidden: ['id'] },
+  delete_row: { kind: 'row', labels: { table: 'Table' }, editable: [], hidden: ['id'] },
+  send_message: { kind: 'message', labels: { to: 'To', text: 'Message' }, editable: ['text'], multiline: ['text'] },
+}
+const show = (v: unknown): string => (v === null || v === undefined ? '' : typeof v === 'string' ? v : JSON.stringify(v))
+
+/** a changing tool call as an item with its fields; null when the arguments are not an object */
+export function approvalItem(tool: string, args: unknown): ApprovalItem | null {
+  if (!isObj(args)) return null
+  const s = SHAPES[tool] ?? { kind: 'change', labels: {}, editable: [] }
+  const fields: ItemField[] = []
+  for (const [k, v] of Object.entries(args)) {
+    if (s.hidden?.includes(k)) continue
+    if (k === 'values' && isObj(v)) {
+      for (const [c, x] of Object.entries(v)) {
+        const scalar = x === null || ['string', 'number', 'boolean'].includes(typeof x)
+        fields.push({ path: `values.${c}`, label: c, value: show(x), editable: !!s.editValues && scalar && typeof x !== 'boolean', ...(typeof x === 'number' ? { kind: 'number' as const } : {}) })
+      }
+      continue
+    }
+    const label = s.labels[k] ?? k
+    fields.push({ path: k, label, value: show(v), editable: s.editable.includes(k) && (typeof v === 'string' || v === undefined), ...(s.multiline?.includes(k) ? { multiline: true } : {}), ...(s.options?.[k] ? { options: s.options[k] } : {}), ...(s.dates?.includes(k) ? { kind: 'date' as const } : {}) })
+  }
+  // an editable field the model left out can still be filled in (a due date, a priority)
+  for (const k of s.editable) if (!(k in args) && s.labels[k]) fields.push({ path: k, label: s.labels[k]!, value: '', editable: true, ...(s.multiline?.includes(k) ? { multiline: true } : {}), ...(s.options?.[k] ? { options: s.options[k] } : {}), ...(s.dates?.includes(k) ? { kind: 'date' as const } : {}) })
+  return { kind: s.kind, fields }
+}
+
+/**
+ * The person's edits applied to the model's arguments: only fields this file marks editable for the tool, the value
+ * kept in its type. The result is checked again by the server against the tool (argsProblem, preview) before it runs.
+ */
+export function applyEdits(tool: string, args: unknown, edits: unknown): { ok: true; args: Record<string, unknown> } | { ok: false; problem: string } {
+  if (!isObj(args)) return { ok: false, problem: 'This call cannot be edited.' }
+  if (!isObj(edits)) return { ok: false, problem: 'The edits are not readable.' }
+  const s = SHAPES[tool]
+  const out: Record<string, unknown> = { ...args, ...(isObj(args.values) ? { values: { ...args.values } } : {}) }
+  for (const [path, v] of Object.entries(edits)) {
+    if (typeof v !== 'string' || v.length > 50_000) return { ok: false, problem: `The value for ${path} is not a text.` }
+    if (path.startsWith('values.')) {
+      const col = path.slice(7)
+      const vals = out.values as Record<string, unknown> | undefined
+      if (!s?.editValues || !vals || !(col in vals)) return { ok: false, problem: `${col} cannot be edited here.` }
+      const before = vals[col]
+      if (typeof before === 'boolean') return { ok: false, problem: `${col} cannot be edited here.` }
+      if (typeof before === 'number') {
+        if (!/^\s*-?\d+(\.\d+)?\s*$/.test(v)) return { ok: false, problem: `${col} must be a number.` }
+        vals[col] = Number(v)
+      } else vals[col] = v
+      continue
+    }
+    if (!s || !s.editable.includes(path) || (path in args && typeof args[path] !== 'string')) return { ok: false, problem: `${path} cannot be edited here.` }
+    // an optional field emptied is left out
+    if (!v.trim() && !(path in args)) continue
+    if (!v.trim()) delete out[path]
+    else out[path] = v.trim()
+  }
+  return { ok: true, args: out }
+}
+
+/* ------------------------------------------------------------------ receipts, help topics, links */
+
+export interface LinkTo { title: string; href: string }
+/** where a change can be seen after it ran: a page of this app; null when there is none */
+export function receiptFor(tool: string, result: unknown): LinkTo | null {
+  const r = isObj(result) ? result : {}
+  const name = (k: string) => (typeof r[k] === 'string' && r[k] ? `: ${String(r[k]).slice(0, 80)}` : '')
+  switch (tool) {
+    case 'create_task': case 'update_task': case 'complete_task': return { title: `Task${name('subject')}`, href: '#u-tasks' }
+    case 'write_note': case 'append_to_note': return { title: `Note${name('title')}`, href: '#u-notes' }
+    case 'add_clip': return { title: 'Clipboard', href: '#u-clipboard' }
+    case 'create_row': case 'update_row': case 'delete_row': return { title: `Table${name('table')}`, href: '#tables' }
+    case 'send_message': return { title: `Message${name('to')}`, href: '#u-community' }
+    default: return null
+  }
+}
+
+/** the help topics an answer may link to: pages of this app that exist (never a made-up address) */
+export interface HelpTopic extends LinkTo { words: string[] }
+export const HELP_TOPICS: HelpTopic[] = [
+  { title: 'Tasks', href: '#u-tasks', words: ['task', 'tasks', 'todo', 'to-do', 'due', 'reminder', 'reminders', 'repeating'] },
+  { title: 'Notes', href: '#u-notes', words: ['note', 'notes', 'notebook', 'journal'] },
+  { title: 'Clipboard', href: '#u-clipboard', words: ['clipboard', 'clip', 'clips', 'copied', 'paste'] },
+  { title: 'Whiteboards', href: '#u-whiteboards', words: ['whiteboard', 'whiteboards', 'sketch', 'drawing'] },
+  { title: 'Assistant settings', href: '#u-assistant', words: ['assistant', 'model', 'models', 'ollama', 'skill', 'skills', 'tokens', 'budget', 'ai'] },
+  { title: 'Tables', href: '#tables', words: ['table', 'tables', 'column', 'columns', 'row', 'rows'] },
+  { title: 'Apps', href: '#apps', words: ['app', 'apps', 'screen', 'screens', 'studio'] },
+  { title: 'Automations', href: '#flows', words: ['automation', 'automations', 'flow', 'flows', 'trigger', 'schedule'] },
+  { title: 'Dashboards', href: '#u-dashboards', words: ['dashboard', 'dashboards', 'chart', 'charts', 'report', 'reports'] },
+  { title: 'Phone', href: '#u-phonesync', words: ['phone', 'mobile', 'android', 'sync'] },
+  { title: 'Community', href: '#u-community', words: ['community', 'connection', 'connections', 'message', 'messages', 'circle', 'circles'] },
+  { title: 'Backups', href: '#settings-backups', words: ['backup', 'backups', 'restore'] },
+  { title: 'Help & feedback', href: '#u-help', words: ['help', 'support', 'feedback', 'licence', 'license', 'install', 'update'] },
+]
+
+/** the help topic a question is about: the one most of its words point to; null when none does */
+export function helpFor(question: string): LinkTo | null {
+  const words = new Set(question.toLowerCase().match(/[a-z][a-z-]*/g) ?? [])
+  let best: HelpTopic | null = null
+  let score = 0
+  for (const t of HELP_TOPICS) {
+    const n = t.words.filter((w) => words.has(w)).length
+    if (n > score) { best = t; score = n }
+  }
+  return best ? { title: best.title, href: best.href } : null
+}
+
+/** a link in an answer: a help topic of this app, an external web address, or not a link (shown as text) */
+export function linkKind(href: string): 'internal' | 'external' | null {
+  const h = href.trim()
+  if (HELP_TOPICS.some((t) => t.href === h)) return 'internal'
+  try {
+    const u = new URL(h)
+    return (u.protocol === 'https:' || u.protocol === 'http:') && !u.username && !u.password ? 'external' : null
+  } catch {
+    return null
+  }
+}
+
+/* ------------------------------------------------------------------ answers: a small, safe markdown */
+
+/** characters of an answer shown before "Show all" */
+export const ANSWER_MAX = 600
+
+export type Inline =
+  | { t: 'text'; v: string }
+  | { t: 'strong'; v: string }
+  | { t: 'em'; v: string }
+  | { t: 'code'; v: string }
+  | { t: 'link'; text: string; href: string; kind: 'internal' | 'external' }
+export type Block =
+  | { t: 'p'; c: Inline[] }
+  | { t: 'h'; c: Inline[] }
+  | { t: 'ul' | 'ol'; items: Inline[][] }
+  | { t: 'pre'; v: string }
+
+const TRAIL = /[.,;:!?)\]]+$/
+/** one line's inline marks; a link that is not a help topic or a web address stays text */
+export function inlineMd(s: string): Inline[] {
+  const out: Inline[] = []
+  const re = /`([^`\n]+)`|\*\*([^*\n]+)\*\*|\*([^*\n]+)\*|_([^_\n]+)_|\[([^\]\n]{1,200})\]\(([^)\s]{1,500})\)|(https?:\/\/[^\s<>"')]+)/g
+  let last = 0
+  let m: RegExpExecArray | null
+  const push = (x: Inline) => {
+    const prev = out[out.length - 1]
+    if (x.t === 'text' && prev?.t === 'text') prev.v += x.v
+    else if (x.t !== 'text' || x.v) out.push(x)
+  }
+  while ((m = re.exec(s))) {
+    push({ t: 'text', v: s.slice(last, m.index) })
+    last = m.index + m[0].length
+    if (m[1] !== undefined) push({ t: 'code', v: m[1] })
+    else if (m[2] !== undefined) push({ t: 'strong', v: m[2] })
+    else if (m[3] !== undefined || m[4] !== undefined) push({ t: 'em', v: (m[3] ?? m[4])! })
+    else if (m[5] !== undefined) {
+      const kind = linkKind(m[6]!)
+      push(kind ? { t: 'link', text: m[5], href: m[6]!, kind } : { t: 'text', v: m[5] })
+    } else {
+      const url = m[7]!.replace(TRAIL, '')
+      last -= m[7]!.length - url.length
+      const kind = linkKind(url)
+      push(kind ? { t: 'link', text: url.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, ''), href: url, kind } : { t: 'text', v: url })
+    }
+  }
+  push({ t: 'text', v: s.slice(last) })
+  return out
+}
+
+/** an answer as blocks: paragraphs, headings (shown as bold lines), lists, code */
+export function parseMd(src: string): Block[] {
+  const lines = src.replace(/\r\n?/g, '\n').split('\n')
+  const out: Block[] = []
+  let para: string[] = []
+  const flush = () => { if (para.length) out.push({ t: 'p', c: inlineMd(para.join(' ')) }); para = [] }
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i]!
+    if (/^\s*```/.test(l)) {
+      flush()
+      const code: string[] = []
+      for (i++; i < lines.length && !/^\s*```/.test(lines[i]!); i++) code.push(lines[i]!)
+      out.push({ t: 'pre', v: code.join('\n') })
+      continue
+    }
+    const h = /^\s{0,3}#{1,6}\s+(.*)$/.exec(l)
+    if (h) { flush(); out.push({ t: 'h', c: inlineMd(h[1]!) }); continue }
+    const li = /^\s*(?:([-*+])|(\d{1,3})[.)])\s+(.*)$/.exec(l)
+    if (li) {
+      flush()
+      const t = li[1] ? 'ul' : 'ol'
+      const prev = out[out.length - 1]
+      if (prev && prev.t === t && /^\s*(?:[-*+]|\d{1,3}[.)])\s+/.test(lines[i - 1] ?? '')) prev.items.push(inlineMd(li[3]!))
+      else out.push({ t, items: [inlineMd(li[3]!)] })
+      continue
+    }
+    if (!l.trim()) { flush(); continue }
+    para.push(l.trim())
+  }
+  flush()
+  return out
+}
