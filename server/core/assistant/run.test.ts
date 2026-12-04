@@ -322,3 +322,84 @@ describe('small parts', () => {
     expect(DEFAULTS.provider.baseUrl).toBe('http://127.0.0.1:11434/v1')
   })
 })
+
+describe('a tool that always asks, and what the person reads before Approve', () => {
+  /** a message tool (always asks) and a delete tool with a preview that can refuse; "always allow" is set for both */
+  function messenger(script: Step[]) {
+    const sent: string[] = []
+    const deleted: string[] = []
+    const tools: ToolDef[] = [
+      { name: 'read_note', title: 'Read a note', class: 'read', description: 'r', parameters: { type: 'object', properties: {} }, run: async () => 'a note' },
+      {
+        name: 'send_message', title: 'Send a message', class: 'write', alwaysAsk: true, description: 'm',
+        parameters: { type: 'object', properties: { to: { type: 'string' }, text: { type: 'string' } }, required: ['to', 'text'], additionalProperties: false },
+        preview: async (a) => { if (a.to !== 'ravi_k') throw new Error(`You are not connected with @${String(a.to)}.`); return `Send this message to Ravi (@ravi_k).\n\n${String(a.text)}` },
+        run: async (a) => { sent.push(String(a.text)); return { sent: 'message' } },
+      },
+      {
+        name: 'delete_row', title: 'Delete a row', class: 'write', description: 'd',
+        parameters: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] },
+        preview: async (a) => { if (a.id !== 'r1') throw new Error('There is no row with that id.'); return 'Delete the row "Invoice 42" from Orders.' },
+        run: async (a) => { deleted.push(String(a.id)); return { deleted: 'row' } },
+      },
+    ]
+    const known = { tools: tools.map((t) => ({ name: t.name, write: t.class === 'write', ...(t.alwaysAsk ? { alwaysAsk: true } : {}) })), skills: [] }
+    const settings = effective({ models: { small: { id: 'small-1', inPrice: 0, outPrice: 0 } }, tools: { send_message: { alwaysAllow: true }, delete_row: { alwaysAllow: true } } }, known)
+    const audit: AuditEntry[] = []
+    const deps: RunDeps = {
+      settings, system: 'SYSTEM', tools,
+      chat: async () => { const s = script.shift(); if (!s || s instanceof Error || typeof s === 'function') throw new Error('script'); return { text: '', toolCalls: [], tokensIn: 10, tokensOut: 5, ...s } },
+      dayUsage: async () => ({ tokens: 0, cost: 0 }), audit: async (e) => { audit.push(e) },
+    }
+    const state = newChatState()
+    const ask = async (text: string) => { startRequest(state, deps, text); await advance(state, deps) }
+    return { state, deps, ask, sent, deleted, audit, settings }
+  }
+
+  it('"always allow" cannot be stored for it: the settings say no, and the loop asks anyway', async () => {
+    const w = messenger([{ toolCalls: [call('send_message', { to: 'ravi_k', text: 'See you at 5.' }, 'm1')] }, { text: 'Sent.' }])
+    expect(w.settings.tools.send_message).toEqual({ enabled: true, alwaysAllow: false })
+    expect(w.settings.tools.delete_row).toEqual({ enabled: true, alwaysAllow: true })
+    // even if a stored "always allow" got through, the loop asks
+    w.deps.settings.tools.send_message!.alwaysAllow = true
+    await w.ask('Tell Ravi I will be there at 5')
+    expect(w.sent).toEqual([])
+    expect(w.state.pending).toMatchObject({ call: { id: 'm1' }, preview: 'Send this message to Ravi (@ravi_k).\n\nSee you at 5.' })
+    await decide(w.state, w.deps, 'm1', 'approve')
+    expect(w.sent).toEqual(['See you at 5.'])
+    // asked again the next time: one approval is for one message
+    w.deps.chat = async () => ({ text: '', toolCalls: [call('send_message', { to: 'ravi_k', text: 'And bring the keys.' }, 'm2')], tokensIn: 1, tokensOut: 1 })
+    startRequest(w.state, w.deps, 'And the keys')
+    await advance(w.state, w.deps)
+    expect(w.state.pending?.call.id).toBe('m2')
+    expect(w.sent).toHaveLength(1)
+  })
+
+  it('a preview that finds the call cannot be done refuses it without asking; nothing runs; the model is told why', async () => {
+    const w = messenger([{ toolCalls: [call('send_message', { to: 'stranger', text: 'Hi' }, 'm3'), call('delete_row', { id: 'nope' }, 'd1')] }, { text: 'I could not.' }])
+    await w.ask('Write to a stranger and delete a row')
+    expect(w.state.pending).toBeNull()
+    expect([w.sent, w.deleted]).toEqual([[], []])
+    const tools = w.state.log.filter((e) => e.kind === 'tool') as Extract<ChatState['log'][number], { kind: 'tool' }>[]
+    expect(tools.map((e) => [e.name, e.outcome, e.note])).toEqual([['send_message', 'error', 'You are not connected with @stranger.'], ['delete_row', 'error', 'There is no row with that id.']])
+    expect(w.state.messages.filter((m) => m.role === 'tool').map((m) => m.content)).toEqual([expect.stringMatching(/Not run \(nothing was changed\): You are not connected/), expect.stringMatching(/Not run \(nothing was changed\): There is no row/)])
+    expect(w.audit.filter((e) => e.kind === 'tool').map((e) => e.outcome)).toEqual(['refused', 'refused'])
+  })
+
+  it('a message is written down whole in the audit, however long; other tools are cut as before', async () => {
+    const long = 'x'.repeat(3500)
+    const w = messenger([{ toolCalls: [call('send_message', { to: 'ravi_k', text: long }, 'm4')] }, { text: 'Sent.' }])
+    await w.ask('Send the long one')
+    await decide(w.state, w.deps, 'm4', 'approve')
+    const rows = w.audit.filter((e) => e.kind === 'tool' && e.tool === 'send_message')
+    expect(rows.map((e) => `${e.decision}:${e.outcome}`)).toEqual(['asked:waiting', 'approved:ok'])
+    for (const e of rows) expect(e.args).toContain(long)
+  })
+
+  it('"always allow" still works for a changing tool not marked alwaysAsk (here a scripted one), with its preview not shown (nothing waits)', async () => {
+    const w = messenger([{ toolCalls: [call('delete_row', { id: 'r1' }, 'd2')] }, { text: 'Deleted.' }])
+    await w.ask('Delete invoice 42')
+    expect(w.deleted).toEqual(['r1'])
+    expect(w.audit.find((e) => e.tool === 'delete_row')).toMatchObject({ decision: 'always', outcome: 'ok' })
+  })
+})

@@ -1,0 +1,414 @@
+﻿/**
+ * The assistant's tools across the apps and the proactive notices (docs/plan/personal-assistant-tools.md), in a real
+ * Personal install against the sandbox PostgreSQL, a scripted model server of this test (no real model, no key), and for
+ * messages the real PHP gateway of the tests (gateway-testkit; skipped without php):
+ *   APPBUILDER_TEST_DB=postgres://... npx vitest run server/core/assistant
+ * Each tool: works, asks first and names what it changes, is written down, refuses what it must. Each notice: comes once,
+ * respects its switch, stays quiet when there is nothing.
+ */
+import http from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { randomBytes } from 'node:crypto'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { PG_URL, SKIP_PG } from '../testdb.ts'
+import type { KernelHarness } from '../kernel-testkit.ts'
+import { setQuiet } from '../util.ts'
+import { runInEnvironment } from '../env-context.ts'
+import { BUILTIN_SCHEDULES } from '../kernel.ts'
+import { startPersonalHarness, type PersonalHarness } from '../personal/testkit.ts'
+import { startCloudSync } from '../cloud/index.ts'
+import { gatewayKit, havePhp, sleep, startTestGateway, type TestGateway } from '../cloud/gateway-testkit.ts'
+import { signBoxKey, newBoxKey } from '../community/seal.ts'
+import { startCommunity, stopCommunity } from '../community/index.ts'
+import { MIN_READ_GAP_MS } from '../community/conversations.ts'
+import type { PlatformEvent } from '../cloud/gateway-client.ts'
+import { KNOWN_TOOLS } from './tools.ts'
+import { BUILTIN_SKILLS } from './skills.ts'
+import { COMMUNITY_GAP_MS, communityText, nearLimit, runNotices } from './notices.ts'
+
+vi.setConfig({ testTimeout: 60_000 })
+setQuiet(true)
+if (!PG_URL) process.stderr.write(`[server/core/assistant tools integration] ${SKIP_PG}\n`)
+
+/* ------------------------------------------------------------------ a scripted model server */
+type Answer = { text?: string; calls?: { id?: string; name: string; args: unknown }[] }
+interface ChatBody { model: string; messages: { role: string; content: string }[]; tools?: { function: { name: string } }[] }
+interface Fake { url: string; script: Answer[]; requests: ChatBody[]; close(): Promise<void> }
+async function startFake(): Promise<Fake> {
+  const fake: Fake = { url: '', script: [], requests: [], close: async () => {} }
+  const server = http.createServer((req, res) => {
+    let raw = ''
+    req.on('data', (d) => { raw += d })
+    req.on('end', () => {
+      const send = (status: number, data: unknown) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(data)) }
+      if (req.url !== '/v1/chat/completions') return send(404, { error: 'no such path' })
+      const body = JSON.parse(raw) as ChatBody
+      fake.requests.push(body)
+      const a = fake.script.shift()
+      if (!a) return send(500, { error: { message: 'the test script has no more answers' } })
+      send(200, {
+        choices: [{ message: { role: 'assistant', content: a.text ?? '', ...(a.calls ? { tool_calls: a.calls.map((c, i) => ({ id: c.id ?? `call_${fake.requests.length}_${i}`, type: 'function', function: { name: c.name, arguments: JSON.stringify(c.args) } })) } : {}) } }],
+        usage: { prompt_tokens: 100, completion_tokens: 20 },
+      })
+    })
+  })
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
+  fake.url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`
+  fake.close = () => new Promise<void>((r) => { server.close(() => r()); server.closeAllConnections() })
+  return fake
+}
+
+type Entry = { kind: string; name?: string; decision?: string; outcome?: string; note?: string }
+type Res = { status: number; data: { log: Entry[]; pending: { callId: string; name: string; preview?: string; alwaysAsk?: boolean; confirmWord?: string; args: string } | null } }
+/** the chat helpers of one install */
+function chatKit(h: () => KernelHarness, fake: () => Fake) {
+  const newChat = async () => (await h().admin.post('/assistant/chats')).data.id as string
+  const say = (chat: string, text: string, extra: Record<string, unknown> = {}) => h().admin.post(`/assistant/chats/${chat}/messages`, { text, ...extra }) as Promise<Res>
+  const decide = (chat: string, callId: string, decision: 'approve' | 'reject', confirm?: string) => h().admin.post(`/assistant/chats/${chat}/decision`, { callId, decision, ...(confirm !== undefined ? { confirm } : {}) }) as Promise<Res>
+  const tools = (r: Res) => r.data.log.filter((e) => e.kind === 'tool')
+  const lastResult = () => fake().requests.at(-1)!.messages.filter((m) => m.role === 'tool').at(-1)!.content
+  const setup = async () => {
+    const r = await h().admin.req('PUT', '/assistant/settings', { provider: { kind: 'openai', baseUrl: fake().url, key: 'sk-test-not-real' }, models: { small: { id: 'small-1', inPrice: 0, outPrice: 0 } } })
+    expect(r.status, JSON.stringify(r.data)).toBe(200)
+  }
+  /** the model makes one call, then answers; returns the page's view after the message */
+  const one = async (chat: string, text: string, call: { id?: string; name: string; args: unknown }, answer = 'ok'): Promise<Res> => {
+    fake().script.push({ calls: [call] }, { text: answer })
+    return say(chat, text)
+  }
+  /** the model makes one call that waits for the person */
+  const wait = (chat: string, text: string, call: { id?: string; name: string; args: unknown }): Promise<Res> => {
+    fake().script.push({ calls: [call] })
+    return say(chat, text)
+  }
+  return { newChat, say, decide, tools, lastResult, setup, one, wait }
+}
+
+describe('the parts of the notices without a database', () => {
+  it('nearly at a limit: the last fifth of the places, at least the last one', () => {
+    expect([nearLimit(19, 25), nearLimit(20, 25), nearLimit(25, 25)]).toEqual([false, true, true])
+    expect([nearLimit(7, 10), nearLimit(8, 10)]).toEqual([false, true])
+    expect([nearLimit(1, 3), nearLimit(2, 3), nearLimit(3, 3)]).toEqual([false, true, true])
+  })
+  it('the community in plain words; what is not worth a notice says nothing', () => {
+    const ev = (seq: number, kind: string, ref = 'x'): PlatformEvent => ({ seq, kind, ref, at: '2026-12-04T10:00:00Z' })
+    expect(communityText([ev(1, 'message'), ev(2, 'message'), ev(3, 'connection', 'request:ravi_k')])).toBe('You have 2 new messages and 1 connection request.')
+    expect(communityText([ev(1, 'invite'), ev(2, 'connection', 'accepted:ravi_k'), ev(3, 'post', 'mention:p1')])).toBe('You have 1 person accepted your connection request, 1 invitation to a Circle and 1 mention in posts.')
+    expect(communityText([ev(1, 'post', 'p1'), ev(2, 'notice', 'welcome'), ev(3, 'member', 'joined:c:x')])).toBe('')
+  })
+  it('the ready-made agents name only tools that exist; the message tool always asks', () => {
+    const names = KNOWN_TOOLS.map((t) => t.name)
+    for (const s of BUILTIN_SKILLS) for (const t of s.tools) expect(names, `${s.id} -> ${t}`).toContain(t)
+    expect(BUILTIN_SKILLS.map((s) => s.name)).toEqual(['Plan my day', 'Find in my workspace', 'Note taker', 'Task keeper', 'Follow up', 'Log to a table'])
+    expect(KNOWN_TOOLS.filter((t) => t.alwaysAsk).map((t) => t.name)).toEqual(['delete_row', 'send_message'])
+    for (const t of ['list_notes', 'read_note', 'append_to_note', 'update_task', 'complete_task', 'delete_row', 'list_connections', 'send_message']) expect(names).toContain(t)
+  })
+})
+
+describe.skipIf(!PG_URL)('tools across the apps, and the notices (PostgreSQL, a scripted model server)', () => {
+  let p: PersonalHarness
+  let h: KernelHarness
+  let fake: Fake
+  const k = chatKit(() => h, () => fake)
+  const notices = async (o: Parameters<typeof runNotices>[1] = {}) => runInEnvironment('default', () => runNotices(h.app.services, o))
+  const bell = async (kind?: string) => ((await h.admin.get('/notifications?limit=100')).data.items as { kind: string; title: string; body: string; link: string }[]).filter((n) => !kind || n.kind === kind)
+  const switchKind = async (kind: string, on: boolean) => {
+    const cur = (await h.admin.get('/notifications/settings')).data
+    const r = await h.admin.req('PUT', '/notifications/settings', { ...cur, kinds: { ...cur.kinds, [kind]: on } })
+    expect(r.status, JSON.stringify(r.data)).toBe(200)
+  }
+
+  beforeAll(async () => {
+    p = await startPersonalHarness('asst2', 'free')
+    h = p.h
+    fake = await startFake()
+    await k.setup()
+  }, 120_000)
+  afterAll(async () => {
+    await fake?.close()
+    await p?.close()
+  }, 120_000)
+
+  it('the page lists the new tools; "always allow" cannot be set for sending a message', async () => {
+    const r = await h.admin.req('PUT', '/assistant/settings', { tools: { send_message: { alwaysAllow: true }, delete_row: { alwaysAllow: false } } })
+    const t = (r.data.tools as { name: string; alwaysAllow: boolean; alwaysAsk?: boolean }[])
+    expect(t.map((x) => x.name)).toEqual(KNOWN_TOOLS.map((x) => x.name))
+    expect(t.find((x) => x.name === 'send_message')).toMatchObject({ alwaysAllow: false, alwaysAsk: true })
+  })
+
+  it('notes: write, find by title, add to it after Approve (the note is named), read it back; several matches are said, not guessed', async () => {
+    const chat = await k.newChat()
+    let r = await k.wait(chat, 'Note my groceries', { id: 'n1', name: 'write_note', args: { title: 'Groceries', text: 'Milk\n\nEggs' } })
+    expect(r.data.pending).toMatchObject({ callId: 'n1', preview: expect.stringMatching(/^Save a new note "Groceries" with this text:\n\nMilk\n\nEggs$/) })
+    fake.script.push({ text: 'Saved.' })
+    await k.decide(chat, 'n1', 'approve')
+    // a second note with a similar title
+    await k.wait(chat, 'Another', { id: 'n2', name: 'write_note', args: { title: 'Groceries for the party', text: 'Cake' } })
+    fake.script.push({ text: 'Saved.' })
+    await k.decide(chat, 'n2', 'approve')
+    // the exact title wins over the one that only contains it
+    r = await k.wait(chat, 'Add bread to my groceries note', { id: 'a1', name: 'append_to_note', args: { title: 'groceries', text: 'Bread' } })
+    expect(r.data.pending).toMatchObject({ callId: 'a1', name: 'append_to_note', preview: 'Add to the end of the note "Groceries":\n\nBread' })
+    fake.script.push({ calls: [{ name: 'read_note', args: { title: 'Groceries' } }] }, { text: 'Added.' })
+    r = await k.decide(chat, 'a1', 'approve')
+    expect(k.tools(r).at(-2)).toMatchObject({ name: 'append_to_note', decision: 'approved', outcome: 'ok' })
+    const read = JSON.parse(/\{[\s\S]*\}/.exec(k.lastResult())![0]) as { id: string; title: string; text: string }
+    expect(read.title).toBe('Groceries')
+    expect(read.text).toMatch(/Milk[\s\S]*Eggs[\s\S]*Bread/)
+    // several notes contain the words, none is called that: refused without asking, both named with their ids
+    r = await k.one(chat, 'Add candles to the groceries', { id: 'a2', name: 'append_to_note', args: { title: 'grocer', text: 'Candles' } }, 'Which one?')
+    expect(r.data.pending).toBeNull()
+    expect(k.tools(r).at(-1)).toMatchObject({ name: 'append_to_note', outcome: 'error', note: expect.stringMatching(/2 notes match "grocer": "Groceries(?: for the party)?" \(id .+\), "Groceries/) })
+    // by id it works; markup in the text stays text
+    r = await k.wait(chat, 'by id', { id: 'a3', name: 'append_to_note', args: { id: read.id, text: '<b>Salt</b>' } })
+    fake.script.push({ calls: [{ name: 'read_note', args: { id: read.id } }] }, { text: 'Done.' })
+    await k.decide(chat, 'a3', 'approve')
+    expect(k.lastResult()).toContain('<b>Salt</b>')
+    const body = (await h.q<{ Body: string }>(`SELECT "Body" FROM env_default.sys_activities WHERE id = $1`, [read.id]))[0]!.Body
+    expect(body).toContain('&lt;b&gt;Salt&lt;/b&gt;')
+    // list_notes finds by title words
+    await k.one(chat, 'which notes', { name: 'list_notes', args: { query: 'party' } })
+    expect(k.lastResult()).toContain('Groceries for the party')
+    expect(k.lastResult()).not.toContain('"title":"Groceries"')
+    // an unknown note
+    r = await k.one(chat, 'x', { name: 'read_note', args: { title: 'Holiday' } })
+    expect(k.tools(r).at(-1)).toMatchObject({ outcome: 'error', note: expect.stringMatching(/No note has the title "Holiday"/) })
+  })
+
+  it('tasks: change and mark done only after Approve, naming the task; a repeat of done, a note or an unknown id is refused without asking', async () => {
+    const chat = await k.newChat()
+    await k.wait(chat, 'Remind me to pay rent', { id: 't1', name: 'create_task', args: { subject: 'Pay rent', due: '2026-12-10' } })
+    fake.script.push({ calls: [{ name: 'list_tasks', args: {} }] }, { text: 'Added.' })
+    await k.decide(chat, 't1', 'approve')
+    const id = /"id":"([^"]+)","subject":"Pay rent"/.exec(k.lastResult())![1]!
+    let r = await k.wait(chat, 'Move rent to the 12th, high', { id: 'u1', name: 'update_task', args: { id, due: '2026-12-12', priority: 'High' } })
+    expect(r.data.pending?.preview).toBe('Change the task "Pay rent": due date to 2026-12-12, priority to High.')
+    fake.script.push({ text: 'Moved.' })
+    await k.decide(chat, 'u1', 'approve')
+    let row = (await h.q<{ DueOn: Date; Priority: string; Status: string; CompletedOn: Date | null }>(`SELECT "DueOn", "Priority", "Status", "CompletedOn" FROM env_default.sys_activities WHERE id = $1`, [id]))[0]!
+    expect([new Date(row.DueOn).toISOString().slice(0, 10), row.Priority, row.Status]).toEqual(['2026-12-12', 'High', 'Open'])
+    // rejected: nothing changes
+    await k.wait(chat, 'done', { id: 'c0', name: 'complete_task', args: { id } })
+    fake.script.push({ text: 'Fine.' })
+    await k.decide(chat, 'c0', 'reject')
+    expect((await h.q<{ Status: string }>(`SELECT "Status" FROM env_default.sys_activities WHERE id = $1`, [id]))[0]!.Status).toBe('Open')
+    r = await k.wait(chat, 'I paid the rent', { id: 'c1', name: 'complete_task', args: { id } })
+    expect(r.data.pending?.preview).toBe('Mark the task "Pay rent" as done.')
+    fake.script.push({ text: 'Done.' })
+    await k.decide(chat, 'c1', 'approve')
+    row = (await h.q<{ DueOn: Date; Priority: string; Status: string; CompletedOn: Date | null }>(`SELECT "DueOn", "Priority", "Status", "CompletedOn" FROM env_default.sys_activities WHERE id = $1`, [id]))[0]!
+    expect(row.Status).toBe('Done')
+    // the Tasks page's own rule fills in when it was done
+    expect(row.CompletedOn).not.toBeNull()
+    r = await k.one(chat, 'again', { id: 'c2', name: 'complete_task', args: { id } })
+    expect([r.data.pending, k.tools(r).at(-1)?.note]).toEqual([null, 'The task "Pay rent" is already done.'])
+    const note = (await h.q<{ id: string }>(`SELECT id FROM env_default.sys_activities WHERE "Type" = 'Note' LIMIT 1`))[0]!.id
+    r = await k.one(chat, 'a note', { id: 'c3', name: 'complete_task', args: { id: note } })
+    expect([r.data.pending, k.tools(r).at(-1)?.note]).toEqual([null, expect.stringMatching(/There is no task with the id/)])
+    r = await k.one(chat, 'nothing to change', { id: 'u2', name: 'update_task', args: { id } })
+    expect([r.data.pending, k.tools(r).at(-1)?.note]).toEqual([null, expect.stringMatching(/Say what to change/)])
+  })
+
+  it('rows: find by a column, delete one only after Approve, naming it and saying whether it can be restored; system tables stay out', async () => {
+    const t = await h.admin.post('/tables', { displayName: 'Deliveries', columns: [{ displayName: 'Buyer', type: 'text' }, { displayName: 'Amount', type: 'number' }] })
+    expect(t.status, JSON.stringify(t.data)).toBe(200)
+    const chat = await k.newChat()
+    for (const [id, v] of [['r1', { Buyer: 'Asha Rao', Amount: 1200 }], ['r2', { Buyer: 'Ravi Kumar', Amount: 300 }]] as const) {
+      const r = await k.wait(chat, 'log', { id, name: 'create_row', args: { table: 'Deliveries', values: v } })
+      expect(r.data.pending?.preview).toMatch(/^Add a row to Deliveries: /)
+      fake.script.push({ text: 'ok' })
+      await k.decide(chat, id, 'approve')
+    }
+    await k.one(chat, 'find Ravi', { name: 'read_rows', args: { table: 'Deliveries', column: 'Buyer', value: 'ravi' } })
+    const found = k.lastResult()
+    expect(found).toContain('Ravi Kumar')
+    expect(found).not.toContain('Asha Rao')
+    const rowId = /"id":"([^"]+)"/.exec(found)![1]!
+    await k.one(chat, 'amount 1200', { name: 'read_rows', args: { table: 'Deliveries', column: 'Amount', value: '1200' } })
+    expect(k.lastResult()).toContain('Asha Rao')
+    let r = await k.wait(chat, 'delete Ravi\'s order', { id: 'd1', name: 'delete_row', args: { table: 'Deliveries', id: rowId } })
+    expect(r.data.pending?.preview).toMatch(/^Delete the row "Ravi Kumar" from Deliveries\. (It goes to the recycle bin and can be restored for \d+ days\.|This table keeps no deleted rows: it cannot be undone\.)$/)
+    fake.script.push({ calls: [{ name: 'read_rows', args: { table: 'Deliveries' } }] }, { text: 'Deleted.' })
+    // a click is not enough: the word, every time; the call keeps waiting until then
+    expect(r.data.pending).toMatchObject({ alwaysAsk: true, confirmWord: 'delete' })
+    for (const typed of [undefined, '', 'yes']) expect((await k.decide(chat, 'd1', 'approve', typed)).status).toBe(422)
+    expect((await h.admin.get(`/assistant/chats/${chat}`)).data.pending.callId).toBe('d1')
+    r = await k.decide(chat, 'd1', 'approve', ' Delete ')
+    expect(k.tools(r).find((e) => e.name === 'delete_row' && e.decision === 'approved')).toMatchObject({ outcome: 'ok' })
+    expect(k.lastResult()).not.toContain('Ravi Kumar')
+    expect(k.lastResult()).toContain('Asha Rao')
+    // gone already, an unknown id, a system table: refused without asking
+    for (const args of [{ table: 'Deliveries', id: rowId }, { table: 'Activities', id: 'x' }]) {
+      r = await k.one(chat, 'again', { name: 'delete_row', args })
+      expect(r.data.pending).toBeNull()
+      expect(k.tools(r).at(-1)).toMatchObject({ outcome: 'error', note: expect.stringMatching(/no row with the id|no table called "Activities"/) })
+    }
+  })
+
+  it('every new tool call is written down with the person\'s decision', async () => {
+    const a = (await h.admin.get('/assistant/audit?limit=500')).data.entries as { tool: string; decision: string; outcome: string; args: string }[]
+    const seen = (tool: string, decision: string) => a.some((e) => e.tool === tool && e.decision === decision)
+    for (const t of ['write_note', 'append_to_note', 'update_task', 'complete_task', 'create_row', 'delete_row']) expect(seen(t, 'approved'), t).toBe(true)
+    expect(seen('complete_task', 'rejected')).toBe(true)
+    expect(a.filter((e) => e.outcome === 'refused').map((e) => e.tool)).toEqual(expect.arrayContaining(['append_to_note', 'complete_task', 'update_task', 'delete_row']))
+    expect(a.filter((e) => e.tool === 'append_to_note' && e.decision === 'approved').map((e) => e.args)).toEqual(expect.arrayContaining([expect.stringContaining('Bread'), expect.stringContaining('Salt')]))
+  })
+
+  it('the community: without joining, listing and sending are refused in a plain sentence; nothing is asked', async () => {
+    const chat = await k.newChat()
+    let r = await k.one(chat, 'Write to Ravi', { id: 'm1', name: 'send_message', args: { to: '@ravi_k', text: 'Hello' } })
+    expect(r.data.pending).toBeNull()
+    expect(k.tools(r).at(-1)).toMatchObject({ name: 'send_message', outcome: 'error', note: expect.stringMatching(/You have not joined the community/) })
+    r = await k.one(chat, 'Who am I connected with?', { name: 'list_connections', args: {} })
+    expect(k.tools(r).at(-1)).toMatchObject({ outcome: 'error', note: expect.stringMatching(/You have not joined the community/) })
+  })
+
+  it('a skill picked for the request gets only its own tools', async () => {
+    fake.script.push({ text: 'ok' })
+    await k.say(await k.newChat(), 'Write to Ravi that I am late', { skill: 'Follow up' })
+    expect(fake.requests.at(-1)!.tools!.map((t) => t.function.name).sort()).toEqual(['list_connections', 'list_tasks', 'search_knowledge', 'send_message'])
+  })
+
+  it('notices: quiet when there is nothing; an old backup and a limit nearly reached come once each; a switched-off kind is not looked at', async () => {
+    // the timed job exists in PA Studio, every 5 minutes
+    // (the schedules table is filled by the worker's first tick, which this harness does not run: the list it is made from)
+    expect(BUILTIN_SCHEDULES.filter((s) => s.id === 'sched_personal_notices').map((s) => [s.cron, s.jobType])).toEqual([['*/5 * * * *', 'personal.notices']])
+    const t0 = new Date()
+    const first = await notices({ now: t0, events: () => [] })
+    expect(first.sent).toEqual([])
+    expect((await bell()).filter((n) => n.kind.startsWith('notice-'))).toEqual([])
+    // a week without a backup
+    const week = new Date(t0.getTime() + 8 * 86_400_000)
+    expect((await notices({ now: week, events: () => [] })).sent).toEqual(['notice-backup'])
+    expect(await bell('notice-backup')).toEqual([expect.objectContaining({ title: 'You have no backup yet', link: '#settings-backups' })])
+    expect((await notices({ now: new Date(week.getTime() + 3600_000), events: () => [] })).sent).toEqual([])
+    expect(await bell('notice-backup')).toHaveLength(1)
+    // switched off: the next week says nothing
+    await switchKind('notice-backup', false)
+    expect((await notices({ now: new Date(week.getTime() + 8 * 86_400_000), events: () => [] })).sent).toEqual([])
+    expect(await bell('notice-backup')).toHaveLength(1)
+    // the Free edition allows 3 whiteboards: the second is "nearly", the third is "reached"; each once
+    for (const name of ['Board 1', 'Board 2']) expect((await h.admin.post('/whiteboards', { name })).status).toBe(200)
+    expect((await notices({ now: week, events: () => [] })).sent).toEqual(['notice-limit'])
+    expect((await notices({ now: week, events: () => [] })).sent).toEqual([])
+    expect((await h.admin.post('/whiteboards', { name: 'Board 3' })).status).toBe(200)
+    expect((await notices({ now: week, events: () => [] })).sent).toEqual(['notice-limit'])
+    expect((await bell('notice-limit')).map((n) => [n.title, n.link])).toEqual([['You have reached the limit of 3 whiteboards', '#u-whiteboards'], ['You have 2 of 3 whiteboards', '#u-whiteboards']])
+    expect((await bell('notice-limit'))[1]!.body).toBe('The Free edition allows 3 whiteboards. You can add 1 more.')
+  })
+
+  it('notices of the community: each event once, at most one notice an hour, old or unimportant events quietly passed over, the switch holds', async () => {
+    const now = new Date()
+    const at = (ms: number) => new Date(now.getTime() + ms).toISOString()
+    const events: PlatformEvent[] = [{ seq: 1, kind: 'message', ref: 'cv_1', at: at(0) }]
+    const run = (ms: number) => notices({ now: new Date(now.getTime() + ms), events: () => events })
+    expect((await run(0)).sent).toEqual(['notice-community'])
+    expect(await bell('notice-community')).toEqual([expect.objectContaining({ title: 'New in the community', body: 'You have 1 new message.', link: '#u-community' })])
+    expect((await run(1000)).sent).toEqual([])
+    // more within the hour: they wait, then come together
+    events.push({ seq: 2, kind: 'message', ref: 'cv_1', at: at(60_000) }, { seq: 3, kind: 'connection', ref: 'request:meera_s', at: at(60_000) })
+    expect((await run(120_000)).sent).toEqual([])
+    expect((await run(COMMUNITY_GAP_MS + 1000)).sent).toEqual(['notice-community'])
+    expect((await bell('notice-community'))[0]!.body).toBe('You have 1 new message and 1 connection request.')
+    // a like on a post: nothing to say
+    events.push({ seq: 4, kind: 'post', ref: 'p_1', at: at(COMMUNITY_GAP_MS * 3) })
+    expect((await run(COMMUNITY_GAP_MS * 3)).sent).toEqual([])
+    // switched off: not looked at
+    await switchKind('notice-community', false)
+    events.push({ seq: 5, kind: 'message', ref: 'cv_2', at: at(COMMUNITY_GAP_MS * 5) })
+    expect((await run(COMMUNITY_GAP_MS * 5)).sent).toEqual([])
+    await switchKind('notice-community', true)
+    // a message from long ago (this computer was off): passed over
+    events.splice(0, events.length, { seq: 6, kind: 'message', ref: 'cv_3', at: at(-5 * 86_400_000) })
+    expect((await run(COMMUNITY_GAP_MS * 7)).sent).toEqual([])
+    expect(await bell('notice-community')).toHaveLength(2)
+  })
+})
+
+/* ------------------------------------------------------------------ a message to a connection, through the real gateway */
+
+describe.skipIf(!PG_URL || !havePhp)('send_message through the PHP gateway: only to a connection, asked every time, the whole text shown and written down', () => {
+  let p: PersonalHarness
+  let h: KernelHarness
+  let gw: TestGateway
+  let fake: Fake
+  const g = gatewayKit(() => gw)
+  const k = chatKit(() => h, () => fake)
+
+  const other = async (handle: string, name: string) => {
+    const { pc } = await g.computer('personal-hero')
+    const r = await g.send(pc, 'POST', '/v1/pf/account', { handle, name })
+    expect(r.status, JSON.stringify(r.data)).toBe(201)
+    const box = newBoxKey()
+    expect((await g.send(pc, 'POST', '/v1/pf/boxkey', { key: box.publicKey, signature: signBoxKey(pc, box.publicKey) })).status).toBe(200)
+    return { pc, handle }
+  }
+
+  beforeAll(async () => {
+    p = await startPersonalHarness('asst3', 'free', { APPBUILDER_CLOUD_URL: 'https://gateway.test' })
+    h = p.h
+    gw = await startTestGateway([`'ticket_secret' => '${randomBytes(32).toString('base64')}'`, `'max_phones' => 2`], { licencePublicKey: p.licencePublicKey, ownKeyToo: true })
+    startCloudSync(h.app.services, { fetch: gw.fetch, localOrigin: h.base, pollMs: 0 })
+    startCommunity(h.app.services, { pulseMs: 0 })
+    fake = await startFake()
+    await k.setup()
+    const j = await h.admin.post('/personal/community/join', { handle: 'asha_rao', name: 'Asha Rao' })
+    expect(j.status, JSON.stringify(j.data)).toBe(200)
+    const ravi = await other('ravi_k', 'Ravi Kumar')
+    await other('meera_s', 'Meera S')
+    expect((await h.admin.post('/personal/community/connections', { handle: 'ravi_k' })).status).toBe(200)
+    expect((await g.send(ravi.pc, 'POST', '/v1/pf/connections/accept', { handle: 'asha_rao' })).status).toBe(200)
+  }, 180_000)
+  afterAll(async () => {
+    if (h) stopCommunity(h.app.services)
+    await fake?.close()
+    gw?.stop()
+    await p?.close()
+  }, 120_000)
+
+  it('lists the connections; a message waits with the recipient and the whole text, and goes only after Approve', async () => {
+    const chat = await k.newChat()
+    await k.one(chat, 'Who am I connected with?', { name: 'list_connections', args: {} })
+    expect(k.lastResult()).toContain('"handle":"@ravi_k","name":"Ravi Kumar"')
+    expect(k.lastResult()).not.toContain('meera_s')
+    const text = 'Hi Ravi,\n\nI will bring the plans on Friday.'
+    let r = await k.wait(chat, 'Tell Ravi I bring the plans Friday', { id: 's1', name: 'send_message', args: { to: '@Ravi_K', text } })
+    expect(r.data.pending).toMatchObject({ callId: 's1', name: 'send_message', alwaysAsk: true, preview: `Send this message to Ravi Kumar (@ravi_k). It leaves this computer.\n\n${text}` })
+    const conv = (await h.admin.post('/personal/community/conversations', { handle: 'ravi_k' })).data.conversation.id as string
+    await sleep(MIN_READ_GAP_MS + 50)
+    expect((await h.admin.get(`/personal/community/conversations/${conv}/messages?after=0`)).data.messages).toEqual([])
+    fake.script.push({ text: 'Sent.' })
+    expect(r.data.pending?.confirmWord).toBe('send')
+    for (const typed of [undefined, 'sned']) {
+      const no = await k.decide(chat, 's1', 'approve', typed)
+      expect([no.status, (no.data as unknown as { error: { message: string } }).error.message]).toEqual([422, 'Type "send" to approve this.'])
+    }
+    await sleep(MIN_READ_GAP_MS + 50)
+    expect((await h.admin.get(`/personal/community/conversations/${conv}/messages?after=0`)).data.messages).toEqual([])
+    r = await k.decide(chat, 's1', 'approve', 'send')
+    expect(k.tools(r).at(-1)).toMatchObject({ name: 'send_message', decision: 'approved', outcome: 'ok' })
+    await sleep(MIN_READ_GAP_MS + 50)
+    const msgs = (await h.admin.get(`/personal/community/conversations/${conv}/messages?after=0`)).data.messages as { text: string; mine: boolean }[]
+    expect(msgs).toEqual([expect.objectContaining({ text, mine: true })])
+    // the audit has the recipient and the whole text
+    const a = (await h.admin.get('/assistant/audit?limit=50')).data.entries as { tool: string; decision: string; args: string }[]
+    expect(a.find((e) => e.tool === 'send_message' && e.decision === 'approved')!.args).toBe(JSON.stringify({ to: '@Ravi_K', text }))
+    // "always allow" stored by hand does not make it go unasked
+    await h.q(`UPDATE env_default.ab_assistant_settings SET data = jsonb_set(data::jsonb, '{tools}', '{"send_message":{"alwaysAllow":true}}'::jsonb)::text WHERE id = 'settings'`)
+    r = await k.wait(chat, 'And thanks', { id: 's2', name: 'send_message', args: { to: 'ravi_k', text: 'Thanks!' } })
+    expect(r.data.pending?.callId).toBe('s2')
+    fake.script.push({ text: 'Not sent.' })
+    await k.decide(chat, 's2', 'reject')
+    await sleep(MIN_READ_GAP_MS + 50)
+    expect((await h.admin.get(`/personal/community/conversations/${conv}/messages?after=0`)).data.messages).toHaveLength(1)
+  })
+
+  it('somebody who is not a connection, or no handle at all: refused, nothing asked, nothing sent', async () => {
+    const chat = await k.newChat()
+    for (const to of ['meera_s', 'nobody_here', 'not a handle!']) {
+      const r = await k.one(chat, `Write to ${to}`, { name: 'send_message', args: { to, text: 'Hello' } })
+      expect(r.data.pending).toBeNull()
+      expect(k.tools(r).at(-1)).toMatchObject({ outcome: 'error', note: expect.stringMatching(/not connected with @|not a community handle/) })
+    }
+  })
+})

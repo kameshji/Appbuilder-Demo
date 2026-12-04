@@ -1,6 +1,7 @@
 /**
  * The assistant of Appbuilder Personal (docs/plan/personal-spec.md section 7, package P6; docs/dev/personal.md).
- * A chat that works with the person's tables, tasks, notes and clipboard through tools, on a model of the person's
+ * A chat that works with the person's tables, tasks, notes, clipboard and community messages through tools (tools.ts;
+ * the inventory: docs/plan/personal-assistant-tools.md), and proactive notices in the bell (notices.ts), on a model of the person's
  * choice: Ollama on this device, or their own key for an OpenAI-compatible service. Nothing is sent anywhere but to
  * that provider. Parts: settings.ts (what can be configured, kept across updates), provider.ts (the model client),
  * run.ts (the loop and its rules), tools.ts, skills.ts, rag.ts (the knowledge index).
@@ -13,7 +14,8 @@
  *   POST   /api/v1/assistant/knowledge/search     { query } -> what the assistant would find
  *   GET    /api/v1/assistant/chats                the chats; POST a new one; GET and DELETE /assistant/chats/:id
  *   POST   /api/v1/assistant/chats/:id/messages   { text, skill?, large? }: runs until the answer, or until a tool call waits
- *   POST   /api/v1/assistant/chats/:id/decision   { callId, decision: 'approve' | 'reject' }
+ *   POST   /api/v1/assistant/chats/:id/decision   { callId, decision: 'approve' | 'reject', confirm? } (confirm: the typed
+ *                                                  word of a delete or a message, required to approve those)
  *   GET    /api/v1/assistant/audit?limit=         every model call and tool call, newest first
  *
  * Changing the settings, the skills and the index is done on the computer (pass: 'full'): a paired phone chats, approves
@@ -30,6 +32,7 @@ import { BASE_SYSTEM, advance, decide, newChatState, startRequest, type AuditEnt
 import { KNOWN_TOOLS, TOOL_LIST, toolInfo, toolsFor } from './tools.ts'
 import { BUILTIN_SKILLS, allSkills, createSkill, deleteSkill, findSkill, skillText, skillsPrompt, updateSkill, type Skill } from './skills.ts'
 import { createKnowledge } from './rag.ts'
+import { registerNotices } from './notices.ts'
 
 export { ASSISTANT_TABLES, assistantEnvironmentDdl } from './ddl.ts'
 
@@ -47,6 +50,8 @@ const notFound = () => new HttpError(404, 'not-found', 'Chat not found.')
 
 export function assistantRoutes(router: Router, services: CoreServices): void {
   const knowledge = createKnowledge(services)
+  // proactive notices in the bell (no model): the job, and in PA Studio its schedule
+  registerNotices(services)
   /** one run per chat at a time */
   const running = new Set<string>()
 
@@ -122,7 +127,9 @@ export function assistantRoutes(router: Router, services: CoreServices): void {
     const tool = p ? TOOL_LIST.find((t) => t.name === p.call.name) : null
     return {
       id: row.id, title, createdOn: iso(row.created_on), log: state.log,
-      pending: p ? { callId: p.call.id, name: p.call.name, title: tool?.title ?? p.call.name, args: p.call.args, more: p.queue.length } : null,
+      // preview: what will happen, in plain words (the recipient and the whole text of a message, the row that is deleted)
+      // confirmWord: a delete or a message is approved only with this word typed (personal-spec.md 7.4)
+      pending: p ? { callId: p.call.id, name: p.call.name, title: tool?.title ?? p.call.name, args: p.call.args, more: p.queue.length, ...(p.preview ? { preview: p.preview } : {}), ...(tool?.alwaysAsk ? { alwaysAsk: true } : {}), ...(tool?.confirmWord ? { confirmWord: tool.confirmWord } : {}) } : null,
       // the request goes on after the person's answer
       waiting: !!p,
     }
@@ -134,7 +141,9 @@ export function assistantRoutes(router: Router, services: CoreServices): void {
     const provider = providerOf(settings, raw)
     const skills: Skill[] = await allSkills(d, settings)
     const picked = state.skill ? findSkill(skills, state.skill) : null
-    const tools = toolsFor({ services, db: d, user: ctx.user!, settings, knowledge, provider, skills })
+    // a skill the person picked for the request that names its tools gets only those (an agent with its own tools)
+    const allowed = picked && picked.tools.length ? new Set(picked.tools) : null
+    const tools = toolsFor({ services, db: d, user: ctx.user!, settings, knowledge, provider, skills }).filter((t) => !allowed || allowed.has(t.name))
     const system = [
       BASE_SYSTEM,
       `Today is ${new Date().toISOString().slice(0, 10)}. The person is ${ctx.user!.user.name || 'the owner of this workspace'}.`,
@@ -266,6 +275,9 @@ export function assistantRoutes(router: Router, services: CoreServices): void {
     if (typeof b.callId !== 'string' || (b.decision !== 'approve' && b.decision !== 'reject')) throw new HttpError(422, 'invalid', 'Give callId and decision ("approve" or "reject").')
     return withChat(d, ctx.params.id, async (row, state) => {
       if (!state.pending || state.pending.call.id !== b.callId) throw new HttpError(409, 'conflict', 'This tool call is not waiting any more.')
+      // a delete or a message: the typed word, every time (a click alone is not enough; the call keeps waiting)
+      const word = TOOL_LIST.find((t) => t.name === state.pending!.call.name)?.confirmWord
+      if (word && b.decision === 'approve' && (typeof b.confirm !== 'string' || b.confirm.trim().toLowerCase() !== word)) throw new HttpError(422, 'invalid', `Type "${word}" to approve this.`, 'confirm')
       const deps = await depsFor(d, ctx, row.id, state)
       try {
         await decide(state, deps, b.callId as string, b.decision as 'approve' | 'reject')

@@ -151,6 +151,7 @@ export const JOB_READ_ONLY: Readonly<Record<string, { mode: 'run' | 'pause'; why
   'actions.retention': P('retention sweep of connector activity'),
   'notifications.digest': P('notification digests and emails held back by quiet hours: sent on resume'),
   'notifications.delivery-retention': P('retention sweep of the delivery log'),
+  'personal.notices': P('the proactive notices of PA Studio (backup overdue, edition limits, community): they write notifications; the next look after resume'),
   'whatsapp.notify': P('WhatsApp sends: queued, sent on resume (each is checked again at sending time)'),
   'whatsapp.retention': P('retention sweep of the WhatsApp log'),
   'report.run': P('scheduled report emails: missed slots follow the misfire policy on resume'),

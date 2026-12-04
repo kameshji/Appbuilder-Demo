@@ -239,7 +239,7 @@ export interface NotificationSettings {
 export type EmailMode = 'off' | 'immediate' | 'digest'
 export const EMAIL_MODES: readonly EmailMode[] = ['off', 'immediate', 'digest']
 
-export const NOTIFICATION_KINDS: readonly { kind: string; label: string; description: string }[] = [
+export const NOTIFICATION_KINDS: readonly { kind: string; label: string; description: string; /** PA Studio only (server/core/assistant/notices.ts) */ onePerson?: true }[] = [
   { kind: 'app', label: 'From apps', description: 'Sent by an app with SendNotification (for example "your request was approved").' },
   { kind: 'system', label: 'From Appbuilder', description: 'Account and environment notices (for example "you were given access to Production").' },
   { kind: 'event', label: 'From table events', description: 'Sent by a table event with NotifyUser (for example "a new order over 10,000 arrived").' },
@@ -249,6 +249,9 @@ export const NOTIFICATION_KINDS: readonly { kind: string; label: string; descrip
   { kind: 'task', label: 'Tasks', description: 'A task was assigned to you.' },
   { kind: 'chat', label: 'Chat', description: 'Direct messages and mentions in chat (ordinary channel messages only raise the unread count).' },
   { kind: 'health', label: 'Server health', description: 'Install administrators: the daily health summary and alerts (degraded server, failed backup, dead jobs, failing flows), when turned on in Admin console > Server logs.' },
+  { kind: 'notice-backup', label: 'Backups', description: 'When your last backup is more than a week old.', onePerson: true },
+  { kind: 'notice-limit', label: 'Edition limits', description: 'When you are close to the number of tables, automations or whiteboards your edition allows.', onePerson: true },
+  { kind: 'notice-community', label: 'Community', description: 'New messages, connection requests and invitations, at most once an hour.', onePerson: true },
 ]
 
 export function defaultNotificationSettings(): NotificationSettings {

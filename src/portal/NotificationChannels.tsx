@@ -14,6 +14,7 @@ import { useNotificationSettings } from './Notifications'
 import { deliveryApi, type Channels, type DeliveryEntry, type EmailMode } from './actionsApi'
 import { WhatsappCell, WhatsappConsent, useWhatsappMe } from './WhatsappNotificationChoice'
 import { useOnePerson } from './personal/onePerson'
+import { NOTIFICATION_KINDS } from '@/platform/live-protocol'
 
 /** PA Studio (one person): kinds that need other people are left out, and these read differently */
 const ONE_PERSON_HIDDEN = ['approval', 'mention', 'chat']
@@ -47,7 +48,8 @@ export function NotificationChannels() {
   if (error) return <p className="text-xs text-destructive">{error}</p>
   if (!ch) return <div className="py-4"><Spinner /></div>
   const zone = ch.timeZone
-  const kinds = onePerson ? ch.kinds.filter((k) => !ONE_PERSON_HIDDEN.includes(k.kind)).map((k) => ({ ...k, ...ONE_PERSON_TEXT[k.kind] })) : ch.kinds
+  // the notices of PA Studio (server/core/assistant/notices.ts) exist only there
+  const kinds = onePerson ? ch.kinds.filter((k) => !ONE_PERSON_HIDDEN.includes(k.kind)).map((k) => ({ ...k, ...ONE_PERSON_TEXT[k.kind] })) : ch.kinds.filter((k) => !NOTIFICATION_KINDS.find((x) => x.kind === k.kind)?.onePerson)
   return (
     <div className="grid gap-4" data-testid="notification-channels">
       {!ch.emailAvailable && <p className="rounded-md bg-amber-500/10 px-3 py-2 text-xs">{onePerson ? 'PA Studio cannot send email yet. Your email choices are kept for then.' : <>Email is not set up on this server: an install administrator sets up the mail relay in Admin console &gt; Email. Your email choices are kept for then.</>}</p>}

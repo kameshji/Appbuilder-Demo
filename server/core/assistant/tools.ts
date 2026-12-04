@@ -1,19 +1,36 @@
 /**
- * The assistant's tools (Appbuilder Personal P6; docs/plan/personal-spec.md section 7.3). Each tool is one entry of
- * TOOL_LIST: a name, what it is for, the shape of its arguments, whether it only reads or changes something, and what
- * it does. A later version adds a tool by adding an entry; the settings switch tools on and off by name, so the
- * person's choices carry over (settings.ts).
+ * The assistant's tools (Appbuilder Personal P6; docs/plan/personal-spec.md section 7.3; the inventory and how to add
+ * one: docs/plan/personal-assistant-tools.md). Each tool is one entry of TOOL_LIST, one shared typed definition: a name,
+ * what it is for, the shape of its arguments, whether it only reads or changes something, what the person reads before
+ * Approve (`preview`), and what it does. The run loop (run.ts), the skills (skills.ts: by name) and a later automation
+ * step use the same entry. A later version adds a tool by adding an entry; the settings switch tools on and off by name,
+ * so the person's choices carry over (settings.ts).
  *
- * Every tool works as the signed-in person through the server's own data service, so the rights that hold for the
- * person hold for the assistant. System tables are not offered. There is no tool that deletes, sends a message, reads a
- * web page, runs a program or touches files. Private clips are never returned.
+ * Every tool works as the signed-in person through the server's own services, so the rights, checks and limits that
+ * hold for the person's pages hold for the assistant: the data service for tables, tasks and notes (rights, validation,
+ * the note sanitiser, recurrence, the recycle bin), the clipboard's own function, the community's own sealed send.
+ * System tables are not offered. Private clips are never returned. There is no tool that reads a web page, runs a
+ * program or touches files.
+ *
+ * Destructive or outward tools (personal-spec.md 7.4): delete_row and send_message ask every time ("always allow" cannot
+ * be set for them) and are approved only with a typed word ("delete", "send"), never remembered. send_message is the one
+ * tool that reaches another person: it shows the recipient and the whole text, is written down whole in the audit, and
+ * only goes to a connection of the person's community account. It refuses in plain words when the person has not joined
+ * or is suspended.
  */
 import type { SqlDb, UserContext } from '../contracts.ts'
 import type { CoreServices } from '../services.ts'
 import type { TableDef } from '../../../src/platform/contracts.ts'
-import { ACTIVITY_PRIORITIES, SYS } from '../../../src/platform/system-tables.ts'
+import type { Condition, QueryValue } from '../../../src/platform/http.ts'
+import { ACTIVITY_PRIORITIES, ACTIVITY_STATUSES, SYS } from '../../../src/platform/system-tables.ts'
+import { noteToPlain } from '../../../src/notes/sanitize.ts'
 import { currentEnvironment } from '../env-context.ts'
 import { addTextClip, keptClipsSql } from '../clipboard/index.ts'
+import { GatewayError } from '../cloud/gateway-client.ts'
+import type { GatewayDevice } from '../cloud/index.ts'
+import { asDevice, asOurs, communityAccount } from '../community/index.ts'
+import { MESSAGE_MAX as COMMUNITY_MESSAGE_MAX, sendSealed } from '../community/conversations.ts'
+import { personalFor } from '../personal/edition.ts'
 import type { AssistantSettings } from './settings.ts'
 import type { Provider } from './provider.ts'
 import type { Knowledge } from './rag.ts'
@@ -21,15 +38,29 @@ import { findSkill, skillText, type Skill } from './skills.ts'
 import type { ToolClass, ToolDef } from './run.ts'
 
 export interface ToolContext { services: CoreServices; db: SqlDb; user: UserContext; settings: AssistantSettings; knowledge: Knowledge; provider: Provider | null; skills: Skill[] }
-interface ToolEntry {
+/** one tool: the shared definition every caller uses */
+export interface ToolEntry {
   name: string; title: string; class: ToolClass; trusted?: boolean; description: string; parameters: Record<string, unknown>
+  /** asks every time, "always allow" or not (a message that leaves this computer) */
+  alwaysAsk?: boolean
+  /**
+   * destructive or outward (personal-spec.md 7.4: delete, send): the person types this word to approve, every time.
+   * Implies alwaysAsk. Checked by the decision route (index.ts), not by the page.
+   */
+  confirmWord?: string
+  /** what the person reads before Approve; may read, never change; throws when the call cannot be done */
+  preview?(c: ToolContext, args: Record<string, unknown>): Promise<string>
   run(c: ToolContext, args: Record<string, unknown>): Promise<unknown>
 }
 
 export const ROWS_MAX = 50
+export const NOTE_TEXT_MAX = 50_000
 const str = (v: unknown): string => (v === null || v === undefined ? '' : v instanceof Date ? v.toISOString() : String(v))
 const obj = (properties: Record<string, unknown>, required: string[] = []) => ({ type: 'object', properties, required, additionalProperties: false })
 const escapeHtml = (s: string): string => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
+/** plain text as note paragraphs; nothing the model wrote is treated as markup */
+const paragraphs = (text: string): string => text.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean).map((p) => `<p>${escapeHtml(p).replace(/\n/g, '<br>')}</p>`).join('')
+const quote = (s: string, max = 80): string => `"${s.length > max ? s.slice(0, max - 1) + '…' : s}"`
 
 /** the person's own tables (never the system's), by name or display name */
 async function userTable(c: ToolContext, name: unknown): Promise<TableDef> {
@@ -56,6 +87,93 @@ function rowValues(t: TableDef, values: unknown): Record<string, string | number
   if (!Object.keys(out).length) throw new Error('Give at least one value.')
   return out
 }
+/** one row the person may read, by id */
+async function rowById(c: ToolContext, t: TableDef, id: string, extra: Condition[] = []): Promise<Record<string, QueryValue> | null> {
+  if (!id.trim()) return null
+  const res = await c.services.data.query(c.user, t, { where: { and: [{ col: 'id', op: 'eq', value: id.trim() }, ...extra] }, top: 1 })
+  return res.rows[0] ?? null
+}
+/** how a row is named to the person: its primary column, else its id */
+const rowName = (t: TableDef, r: Record<string, QueryValue>): string => {
+  const v = str(r[t.primaryColumn ?? ''] ?? '').trim()
+  return v ? quote(v) : `with the id ${str(r.id)}`
+}
+
+/* ---------------------------------------------------------------- tasks and notes */
+
+const isTask: Condition = { col: 'Type', op: 'eq', value: 'Task' }
+const isNote: Condition = { col: 'Type', op: 'eq', value: 'Note' }
+async function taskById(c: ToolContext, id: unknown): Promise<{ acts: TableDef; row: Record<string, QueryValue> }> {
+  const acts = await activities(c)
+  const row = await rowById(c, acts, str(id), [isTask])
+  if (!row) throw new Error(`There is no task with the id "${str(id)}". Use list_tasks to see the tasks and their ids.`)
+  return { acts, row }
+}
+function dueValue(v: unknown): string | null {
+  if (!str(v)) return null
+  const d = new Date(str(v))
+  if (Number.isNaN(d.getTime())) throw new Error('due is not a date. Use YYYY-MM-DD.')
+  return d.toISOString()
+}
+/** a note by id, or by title (exact title first, else the titles that contain it); several or none: said plainly */
+async function findNote(c: ToolContext, a: Record<string, unknown>): Promise<{ acts: TableDef; row: Record<string, QueryValue> }> {
+  const acts = await activities(c)
+  const id = str(a.id).trim()
+  const title = str(a.title).trim()
+  if (id) {
+    const row = await rowById(c, acts, id, [isNote])
+    if (!row) throw new Error(`There is no note with the id "${id}". Use list_notes to see the notes and their ids.`)
+    return { acts, row }
+  }
+  if (!title) throw new Error('Give the id or the title of the note.')
+  const res = await c.services.data.query(c.user, acts, { where: { and: [isNote, { col: 'Subject', op: 'contains', value: title }] }, select: ['id', 'Subject', 'modifiedOn'], orderBy: [{ col: 'modifiedOn', dir: 'desc' }], top: 20 })
+  const exact = res.rows.filter((r) => str(r.Subject).trim().toLowerCase() === title.toLowerCase())
+  const pick = exact.length ? exact : res.rows
+  if (!pick.length) throw new Error(`No note has the title "${title}". Use list_notes to see the notes.`)
+  if (pick.length > 1) throw new Error(`${pick.length} notes match "${title}": ${pick.slice(0, 8).map((r) => `${quote(str(r.Subject))} (id ${str(r.id)})`).join(', ')}. Ask the person which one, then use its id.`)
+  const row = await rowById(c, acts, str(pick[0]!.id), [isNote])
+  if (!row) throw new Error(`No note has the title "${title}".`)
+  return { acts, row }
+}
+
+/* ---------------------------------------------------------------- the community */
+
+const HANDLE_RE = /^[a-z][a-z0-9_]{2,29}$/
+const handleOf = (v: unknown): string => str(v).trim().replace(/^@+/, '').toLowerCase()
+/** the person's community account, or a plain refusal (not Personal, not joined, suspended) */
+function joinedAccount(c: ToolContext): { id: string; handle: string } {
+  if (!personalFor(c.services).personal) throw new Error('The community is part of PA Studio only.')
+  const a = communityAccount(c.services)
+  if (!a) throw new Error('You have not joined the community, so there is nobody to write to. Join it on the Community page first.')
+  if (a.status === 'suspended') throw new Error('Your community account is suspended, so messages cannot be sent. Write to support to learn why.')
+  return a
+}
+/** a call to the gateway as this computer; what it refuses becomes the community's own plain sentence */
+async function community<T>(c: ToolContext, fn: (d: GatewayDevice) => Promise<T>): Promise<T> {
+  try {
+    return await asDevice(c.services, fn)
+  } catch (e) {
+    if (e instanceof GatewayError) asOurs(e)
+    throw e
+  }
+}
+/** one of the person's connections, by handle; nobody else */
+async function connection(c: ToolContext, to: unknown): Promise<{ handle: string; name: string }> {
+  joinedAccount(c)
+  const handle = handleOf(to)
+  if (!HANDLE_RE.test(handle)) throw new Error(`"${str(to)}" is not a community handle (like @ravi_k).`)
+  const { connections } = await community(c, (d) => d.client.pfConnections())
+  const found = connections.find((x) => x.handle.toLowerCase() === handle)
+  if (!found) throw new Error(`You are not connected with @${handle}. You can only write to your connections. Use list_connections to see them.`)
+  return { handle: found.handle, name: found.name }
+}
+const messageText = (v: unknown): string => {
+  const t = str(v).replace(/\r\n/g, '\n').trim()
+  if (!t) throw new Error('The message is empty.')
+  if (t.length > COMMUNITY_MESSAGE_MAX) throw new Error(`A message is at most ${COMMUNITY_MESSAGE_MAX} characters.`)
+  return t
+}
+
 const CLIPS = (): string => `"${currentEnvironment().schema}"."ab_clips"`
 
 export const TOOL_LIST: ToolEntry[] = [
@@ -86,25 +204,59 @@ export const TOOL_LIST: ToolEntry[] = [
   },
   {
     name: 'read_rows', title: 'Read rows of a table', class: 'read',
-    description: `Reads rows of one table, a page at a time (at most ${ROWS_MAX} rows). Use skip for the next page.`,
-    parameters: obj({ table: { type: 'string', maxLength: 100 }, top: { type: 'integer', minimum: 1, maximum: ROWS_MAX }, skip: { type: 'integer', minimum: 0, maximum: 1_000_000 } }, ['table']),
+    description: `Reads rows of one table, a page at a time (at most ${ROWS_MAX} rows). Use skip for the next page. To find rows, give column and value: text matches when the column contains it, other values when equal.`,
+    parameters: obj({ table: { type: 'string', maxLength: 100 }, top: { type: 'integer', minimum: 1, maximum: ROWS_MAX }, skip: { type: 'integer', minimum: 0, maximum: 1_000_000 }, column: { type: 'string', maxLength: 100 }, value: { type: 'string', maxLength: 200 } }, ['table']),
     run: async (c, a) => {
       const t = await userTable(c, a.table)
       const top = typeof a.top === 'number' ? a.top : 20
-      const res = await c.services.data.query(c.user, t, { top: top + 1, skip: typeof a.skip === 'number' ? a.skip : 0 })
+      let where: Condition | undefined
+      if (str(a.column)) {
+        const col = t.columns.find((x) => x.name.toLowerCase() === str(a.column).toLowerCase() || x.displayName.toLowerCase() === str(a.column).toLowerCase())
+        if (!col) throw new Error(`The table ${t.displayName} has no column "${str(a.column)}". Its columns: ${t.columns.map((x) => x.name).join(', ')}.`)
+        const v = str(a.value).trim()
+        if (!v) throw new Error('Give value with column.')
+        if (col.type === 'number' || col.type === 'decimal' || col.type === 'currency') {
+          if (!Number.isFinite(Number(v))) throw new Error(`${col.name} holds numbers: give a number.`)
+          where = { col: col.name, op: 'eq', value: Number(v) }
+        } else if (col.type === 'boolean') where = { col: col.name, op: 'eq', value: v.toLowerCase() === 'true' || v.toLowerCase() === 'yes' }
+        else if (['text', 'multiline', 'email', 'url', 'phone'].includes(col.type)) where = { col: col.name, op: 'contains', value: v }
+        else where = { col: col.name, op: 'eq', value: v }
+      }
+      const res = await c.services.data.query(c.user, t, { ...(where ? { where } : {}), top: top + 1, skip: typeof a.skip === 'number' ? a.skip : 0 })
       return { table: t.name, rows: res.rows.slice(0, top), more: res.rows.length > top }
     },
   },
   {
     name: 'list_tasks', title: 'List tasks', class: 'read',
-    description: 'Lists the person\'s tasks. status: open (default), done or all.',
+    description: 'Lists the person\'s tasks with their ids. status: open (default), done or all.',
     parameters: obj({ status: { type: 'string', enum: ['open', 'done', 'all'] }, top: { type: 'integer', minimum: 1, maximum: ROWS_MAX } }),
     run: async (c, a) => {
       const acts = await activities(c)
       const status = str(a.status) || 'open'
-      const where = { and: [{ col: 'Type', op: 'eq' as const, value: 'Task' }, ...(status === 'open' ? [{ col: 'Status', op: 'in' as const, value: ['Open', 'In progress'] }] : status === 'done' ? [{ col: 'Status', op: 'eq' as const, value: 'Done' }] : [])] }
+      const where = { and: [isTask, ...(status === 'open' ? [{ col: 'Status', op: 'in' as const, value: ['Open', 'In progress'] }] : status === 'done' ? [{ col: 'Status', op: 'eq' as const, value: 'Done' }] : [])] }
       const res = await c.services.data.query(c.user, acts, { where, select: ['id', 'Subject', 'Status', 'Priority', 'DueOn', 'Description'], orderBy: [{ col: 'DueOn', dir: 'asc' }], top: typeof a.top === 'number' ? a.top : 30 })
       return res.rows.map((r) => ({ id: str(r.id), subject: str(r.Subject), status: str(r.Status), priority: str(r.Priority), due: str(r.DueOn).slice(0, 10) || null, ...(str(r.Description) ? { description: str(r.Description).slice(0, 300) } : {}) }))
+    },
+  },
+  {
+    name: 'list_notes', title: 'List notes', class: 'read',
+    description: 'Lists the person\'s notes (titles and ids, newest first). query keeps the notes whose title contains it.',
+    parameters: obj({ query: { type: 'string', maxLength: 200 }, top: { type: 'integer', minimum: 1, maximum: ROWS_MAX } }),
+    run: async (c, a) => {
+      const acts = await activities(c)
+      const q = str(a.query).trim()
+      const res = await c.services.data.query(c.user, acts, { where: { and: [isNote, ...(q ? [{ col: 'Subject', op: 'contains' as const, value: q }] : [])] }, select: ['id', 'Subject', 'modifiedOn'], orderBy: [{ col: 'modifiedOn', dir: 'desc' }], top: typeof a.top === 'number' ? a.top : 20 })
+      return res.rows.length ? res.rows.map((r) => ({ id: str(r.id), title: str(r.Subject), changed: str(r.modifiedOn).slice(0, 10) })) : { found: 'nothing' }
+    },
+  },
+  {
+    name: 'read_note', title: 'Read a note', class: 'read',
+    description: 'Reads one note as plain text, by its id or its title.',
+    parameters: obj({ id: { type: 'string', maxLength: 100 }, title: { type: 'string', maxLength: 200 } }),
+    run: async (c, a) => {
+      const { row } = await findNote(c, a)
+      const text = noteToPlain(str(row.Body))
+      return { id: str(row.id), title: str(row.Subject), text: text.length > 8000 ? text.slice(0, 8000) + ' [cut]' : text, changed: str(row.modifiedOn).slice(0, 10) }
     },
   },
   {
@@ -121,37 +273,105 @@ export const TOOL_LIST: ToolEntry[] = [
     },
   },
   {
+    name: 'list_connections', title: 'List my community connections', class: 'read',
+    description: 'Lists the people the person is connected with in the community (handle and name). Only they can get a message.',
+    parameters: obj({}),
+    run: async (c) => {
+      joinedAccount(c)
+      const { connections } = await community(c, (d) => d.client.pfConnections())
+      return connections.length ? connections.slice(0, 200).map((x) => ({ handle: '@' + x.handle, name: x.name, ...(x.headline ? { headline: x.headline } : {}) })) : { found: 'nobody yet' }
+    },
+  },
+  {
     name: 'create_task', title: 'Create a task', class: 'write',
     description: 'Creates a task for the person. due is a date (YYYY-MM-DD) or a date and time (ISO 8601).',
     parameters: obj({ subject: { type: 'string', maxLength: 200 }, description: { type: 'string', maxLength: 4000 }, due: { type: 'string', maxLength: 40 }, priority: { type: 'string', enum: ACTIVITY_PRIORITIES } }, ['subject']),
+    preview: async (_c, a) => {
+      const due = dueValue(a.due)
+      return `Create the task ${quote(str(a.subject).trim(), 200)}${due ? `, due ${due.slice(0, 10)}` : ''}${str(a.priority) ? `, priority ${str(a.priority)}` : ''}.`
+    },
     run: async (c, a) => {
       const acts = await activities(c)
-      let due: string | null = null
-      if (str(a.due)) {
-        const d = new Date(str(a.due))
-        if (Number.isNaN(d.getTime())) throw new Error('due is not a date. Use YYYY-MM-DD.')
-        due = d.toISOString()
-      }
+      const due = dueValue(a.due)
       const row = await c.services.data.insert(c.user, acts, { Type: 'Task', Subject: str(a.subject).trim(), ...(str(a.description) ? { Description: str(a.description) } : {}), ...(due ? { DueOn: due } : {}), Priority: str(a.priority) || 'Normal', Status: 'Open', AssignedTo: c.user.user.id })
       return { created: 'task', id: str(row.id), subject: str(row.Subject) }
     },
   },
   {
+    name: 'update_task', title: 'Change a task', class: 'write',
+    description: 'Changes a task: its subject, description, due date (YYYY-MM-DD, or "" to remove it), priority or status. id is the task\'s id from list_tasks.',
+    parameters: obj({ id: { type: 'string', maxLength: 100 }, subject: { type: 'string', maxLength: 200 }, description: { type: 'string', maxLength: 4000 }, due: { type: 'string', maxLength: 40 }, priority: { type: 'string', enum: ACTIVITY_PRIORITIES }, status: { type: 'string', enum: ACTIVITY_STATUSES } }, ['id']),
+    preview: async (c, a) => {
+      const { row } = await taskById(c, a.id)
+      const parts = [
+        a.subject !== undefined ? `subject to ${quote(str(a.subject).trim(), 200)}` : '', a.description !== undefined ? 'its description' : '',
+        a.due !== undefined ? (str(a.due) ? `due date to ${dueValue(a.due)!.slice(0, 10)}` : 'no due date') : '', a.priority !== undefined ? `priority to ${str(a.priority)}` : '', a.status !== undefined ? `status to ${str(a.status)}` : '',
+      ].filter(Boolean)
+      if (!parts.length) throw new Error('Say what to change: subject, description, due, priority or status.')
+      return `Change the task ${quote(str(row.Subject))}: ${parts.join(', ')}.`
+    },
+    run: async (c, a) => {
+      const { acts, row } = await taskById(c, a.id)
+      const changes: Record<string, QueryValue> = {}
+      if (a.subject !== undefined) changes.Subject = str(a.subject).trim()
+      if (a.description !== undefined) changes.Description = str(a.description)
+      if (a.due !== undefined) changes.DueOn = dueValue(a.due)
+      if (a.priority !== undefined) changes.Priority = str(a.priority)
+      if (a.status !== undefined) changes.Status = str(a.status)
+      if (!Object.keys(changes).length) throw new Error('Say what to change: subject, description, due, priority or status.')
+      const r = await c.services.data.update(c.user, acts, str(row.id), changes)
+      return { changed: 'task', id: str(r.id), subject: str(r.Subject), status: str(r.Status) }
+    },
+  },
+  {
+    name: 'complete_task', title: 'Mark a task done', class: 'write',
+    description: 'Marks one task as done (a repeating task makes its next one, as on the Tasks page). id is the task\'s id from list_tasks.',
+    parameters: obj({ id: { type: 'string', maxLength: 100 } }, ['id']),
+    preview: async (c, a) => {
+      const { row } = await taskById(c, a.id)
+      if (str(row.Status) === 'Done') throw new Error(`The task ${quote(str(row.Subject))} is already done.`)
+      return `Mark the task ${quote(str(row.Subject))} as done.`
+    },
+    run: async (c, a) => {
+      const { acts, row } = await taskById(c, a.id)
+      const r = await c.services.data.update(c.user, acts, str(row.id), { Status: 'Done' })
+      return { done: 'task', id: str(r.id), subject: str(r.Subject) }
+    },
+  },
+  {
     name: 'write_note', title: 'Write a note', class: 'write',
     description: 'Saves a new note with a title and plain text (blank lines separate paragraphs).',
-    parameters: obj({ title: { type: 'string', maxLength: 200 }, text: { type: 'string', maxLength: 50_000 } }, ['title', 'text']),
+    parameters: obj({ title: { type: 'string', maxLength: 200 }, text: { type: 'string', maxLength: NOTE_TEXT_MAX } }, ['title', 'text']),
+    preview: async (_c, a) => `Save a new note ${quote(str(a.title).trim(), 200)} with this text:\n\n${str(a.text).trim()}`,
     run: async (c, a) => {
       const acts = await activities(c)
-      // plain text becomes paragraphs; nothing the model wrote is treated as markup
-      const body = str(a.text).split(/\n{2,}/).map((p) => p.trim()).filter(Boolean).map((p) => `<p>${escapeHtml(p).replace(/\n/g, '<br>')}</p>`).join('')
-      const row = await c.services.data.insert(c.user, acts, { Type: 'Note', Subject: str(a.title).trim(), Body: body, Status: 'Open' })
+      const row = await c.services.data.insert(c.user, acts, { Type: 'Note', Subject: str(a.title).trim(), Body: paragraphs(str(a.text)), Status: 'Open' })
       return { created: 'note', id: str(row.id), title: str(row.Subject) }
+    },
+  },
+  {
+    name: 'append_to_note', title: 'Add to a note', class: 'write',
+    description: 'Adds plain text at the end of an existing note, found by its id or its title. When several notes match the title, it says which; ask the person and use the id.',
+    parameters: obj({ id: { type: 'string', maxLength: 100 }, title: { type: 'string', maxLength: 200 }, text: { type: 'string', maxLength: 20_000 } }, ['text']),
+    preview: async (c, a) => {
+      const { row } = await findNote(c, a)
+      if (!str(a.text).trim()) throw new Error('The text to add is empty.')
+      return `Add to the end of the note ${quote(str(row.Subject))}:\n\n${str(a.text).trim()}`
+    },
+    run: async (c, a) => {
+      const { acts, row } = await findNote(c, a)
+      const add = paragraphs(str(a.text))
+      if (!add) throw new Error('The text to add is empty.')
+      // changed in the meantime (the note is open on another page): refused, never overwritten
+      const r = await c.services.data.update(c.user, acts, str(row.id), { Body: str(row.Body) + add }, { ifModifiedOn: str(row.modifiedOn) })
+      return { appended: 'note', id: str(r.id), title: str(r.Subject) }
     },
   },
   {
     name: 'add_clip', title: 'Keep text on the clipboard page', class: 'write',
     description: 'Keeps a text on the person\'s clipboard page, so they can copy it later.',
     parameters: obj({ text: { type: 'string', maxLength: 100_000 } }, ['text']),
+    preview: async (_c, a) => `Keep this text on your clipboard page:\n\n${str(a.text).length > 2000 ? str(a.text).slice(0, 2000) + '…' : str(a.text)}`,
     run: async (c, a) => {
       const clip = await addTextClip(c.services, c.db, c.user.user.id, str(a.text))
       return { kept: 'clip', id: str(clip.id), already: clip.again === true }
@@ -161,6 +381,11 @@ export const TOOL_LIST: ToolEntry[] = [
     name: 'create_row', title: 'Add a row to a table', class: 'write',
     description: 'Adds one row to one of the person\'s tables. values: column names and values.',
     parameters: obj({ table: { type: 'string', maxLength: 100 }, values: { type: 'object' } }, ['table', 'values']),
+    preview: async (c, a) => {
+      const t = await userTable(c, a.table)
+      const v = rowValues(t, a.values)
+      return `Add a row to ${t.displayName}: ${Object.entries(v).map(([k, x]) => `${k} = ${x === null ? 'empty' : String(x)}`).join(', ')}.`
+    },
     run: async (c, a) => {
       const t = await userTable(c, a.table)
       const row = await c.services.data.insert(c.user, t, rowValues(t, a.values))
@@ -171,21 +396,72 @@ export const TOOL_LIST: ToolEntry[] = [
     name: 'update_row', title: 'Change a row of a table', class: 'write',
     description: 'Changes values of one row of one of the person\'s tables. id is the row\'s id from read_rows.',
     parameters: obj({ table: { type: 'string', maxLength: 100 }, id: { type: 'string', maxLength: 100 }, values: { type: 'object' } }, ['table', 'id', 'values']),
+    preview: async (c, a) => {
+      const t = await userTable(c, a.table)
+      const v = rowValues(t, a.values)
+      const row = await rowById(c, t, str(a.id))
+      if (!row) throw new Error(`There is no row with the id "${str(a.id)}" in ${t.displayName}. Use read_rows to find it.`)
+      return `Change the row ${rowName(t, row)} of ${t.displayName}: ${Object.entries(v).map(([k, x]) => `${k} to ${x === null ? 'empty' : String(x)}`).join(', ')}.`
+    },
     run: async (c, a) => {
       const t = await userTable(c, a.table)
       const row = await c.services.data.update(c.user, t, str(a.id), rowValues(t, a.values))
       return { changed: 'row', table: t.name, id: str(row.id) }
     },
   },
+  {
+    name: 'delete_row', title: 'Delete a row of a table', class: 'write', alwaysAsk: true, confirmWord: 'delete',
+    description: 'Deletes one row of one of the person\'s tables. id is the row\'s id from read_rows. One row per call.',
+    parameters: obj({ table: { type: 'string', maxLength: 100 }, id: { type: 'string', maxLength: 100 } }, ['table', 'id']),
+    preview: async (c, a) => {
+      const t = await userTable(c, a.table)
+      const row = await rowById(c, t, str(a.id))
+      if (!row) throw new Error(`There is no row with the id "${str(a.id)}" in ${t.displayName}. Use read_rows to find it.`)
+      const days = t.recycleDays ?? 0
+      return `Delete the row ${rowName(t, row)} from ${t.displayName}. ${days > 0 ? `It goes to the recycle bin and can be restored for ${days} days.` : 'This table keeps no deleted rows: it cannot be undone.'}`
+    },
+    run: async (c, a) => {
+      const t = await userTable(c, a.table)
+      const row = await rowById(c, t, str(a.id))
+      if (!row) throw new Error(`There is no row with the id "${str(a.id)}" in ${t.displayName}.`)
+      const n = await c.services.data.delete(c.user, t, [str(row.id)])
+      if (!n) throw new Error('The row was not deleted.')
+      return { deleted: 'row', table: t.name, id: str(row.id) }
+    },
+  },
+  {
+    name: 'send_message', title: 'Send a message to a connection', class: 'write', alwaysAsk: true, confirmWord: 'send',
+    description: 'Sends a direct message in the community to one of the person\'s connections (to: their handle, like @ravi_k). It leaves this computer, so the person always sees it first. Only send what the person asked for.',
+    parameters: obj({ to: { type: 'string', maxLength: 31 }, text: { type: 'string', maxLength: COMMUNITY_MESSAGE_MAX } }, ['to', 'text']),
+    preview: async (c, a) => {
+      const text = messageText(a.text)
+      const who = await connection(c, a.to)
+      return `Send this message to ${who.name || '@' + who.handle} (@${who.handle}). It leaves this computer.\n\n${text}`
+    },
+    run: async (c, a) => {
+      const text = messageText(a.text)
+      // checked again when it is sent: a connection removed since the question gets nothing
+      const me = joinedAccount(c)
+      const who = await connection(c, a.to)
+      const sent = await community(c, async (d) => {
+        const conv = await d.client.pfOpenConversation(who.handle)
+        return sendSealed(c.services, d, conv.id, me.id, { t: text })
+      })
+      return { sent: 'message', to: '@' + who.handle, at: sent.at }
+    },
+  },
 ]
 
 /** what the settings and the page need to know about the tools of this version */
-export const KNOWN_TOOLS = TOOL_LIST.map((t) => ({ name: t.name, write: t.class === 'write' }))
-export const toolInfo = (s: AssistantSettings) => TOOL_LIST.map((t) => ({ name: t.name, title: t.title, class: t.class, description: t.description, enabled: s.tools[t.name]?.enabled !== false, alwaysAllow: s.tools[t.name]?.alwaysAllow === true }))
+export const KNOWN_TOOLS = TOOL_LIST.map((t) => ({ name: t.name, write: t.class === 'write', ...(t.alwaysAsk ? { alwaysAsk: true } : {}) }))
+export const toolInfo = (s: AssistantSettings) => TOOL_LIST.map((t) => ({ name: t.name, title: t.title, class: t.class, description: t.description, enabled: s.tools[t.name]?.enabled !== false, alwaysAllow: s.tools[t.name]?.alwaysAllow === true, ...(t.alwaysAsk ? { alwaysAsk: true } : {}), ...(t.confirmWord ? { confirmWord: t.confirmWord } : {}) }))
+export const toolByName = (name: string): ToolEntry | undefined => TOOL_LIST.find((t) => t.name === name)
 
 /** the tools of one request: those switched on, bound to the person and the workspace */
 export function toolsFor(c: ToolContext): ToolDef[] {
   return TOOL_LIST.filter((t) => c.settings.tools[t.name]?.enabled !== false).map((t) => ({
-    name: t.name, title: t.title, class: t.class, trusted: t.trusted, description: t.description, parameters: t.parameters, run: (args) => t.run(c, args),
+    name: t.name, title: t.title, class: t.class, trusted: t.trusted, alwaysAsk: t.alwaysAsk, description: t.description, parameters: t.parameters,
+    ...(t.preview ? { preview: (args: Record<string, unknown>) => t.preview!(c, args) } : {}),
+    run: (args) => t.run(c, args),
   }))
 }

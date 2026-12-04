@@ -185,6 +185,12 @@ export function communityAccount(services: CoreServices): CommunityAccount | nul
   return communityConsent(services) ? stateOf(services).file.account : null
 }
 
+/** the newest events this computer has taken, oldest first; none while not joined (assistant/notices.ts reads them, nothing is asked) */
+export function communityEvents(services: CoreServices): PlatformEvent[] {
+  const s = stateOf(services)
+  return communityConsent(services) && s.file.account ? [...s.file.events] : []
+}
+
 /** the pulse, and the events when something is pending. Returns how many events were taken. */
 async function checkOnce(services: CoreServices): Promise<number> {
   const s = stateOf(services)

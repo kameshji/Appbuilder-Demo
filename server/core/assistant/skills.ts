@@ -23,8 +23,8 @@ export const MAX_OWN_SKILLS = 50
 export const BUILTIN_SKILLS: Omit<Skill, 'enabled' | 'builtin'>[] = [
   {
     id: 'plan-my-day', name: 'Plan my day', description: 'Use when the person asks what to do today, for a plan, or for priorities.',
-    instructions: 'List the open tasks with list_tasks. Put overdue and due-today tasks first, then by priority (Urgent, High, Normal, Low). Give a short numbered plan of at most 7 items with the due date where there is one. Mention how many more tasks are open. Do not create or change anything unless asked.',
-    tools: ['list_tasks'],
+    instructions: 'List the open tasks with list_tasks. Put overdue and due-today tasks first, then by priority (Urgent, High, Normal, Low). Give a short numbered plan of at most 7 items with the due date where there is one. Mention how many more tasks are open. If the person names notes to plan from, read them with list_notes and read_note. When something they must do has no task yet, offer it as a task; create it with create_task only after they say yes. Change nothing else.',
+    tools: ['list_tasks', 'list_notes', 'read_note', 'create_task'],
   },
   {
     id: 'find-in-workspace', name: 'Find in my workspace', description: 'Use when the person asks what they wrote, saved or decided, or to look something up in notes, tasks, clips or tables.',
@@ -32,9 +32,20 @@ export const BUILTIN_SKILLS: Omit<Skill, 'enabled' | 'builtin'>[] = [
     tools: ['search_knowledge'],
   },
   {
-    id: 'capture-note', name: 'Capture as a note', description: 'Use when the person wants something written down, summarised into a note, or kept for later.',
-    instructions: 'Write a note with write_note: a short title that says what it is about, and a body in plain sentences or a list. Keep the person\'s own facts and numbers exactly. Do not add anything they did not say. After the note is saved, answer with its title in one line.',
-    tools: ['write_note'],
+    // the id stays from the first version (the person's on/off choice is kept by it)
+    id: 'capture-note', name: 'Note taker', description: 'Use when the person wants something written down, added to a note, summarised into a note, or kept for later.',
+    instructions: 'When the person names a note that exists ("add to my groceries note"), add the text with append_to_note by its title; if several notes match, ask which one and use its id. Otherwise write a new note with write_note: a short title that says what it is about, and a body in plain sentences or a list. Keep the person\'s own facts and numbers exactly. Do not add anything they did not say. After the note is saved, answer with its title in one line.',
+    tools: ['list_notes', 'read_note', 'write_note', 'append_to_note'],
+  },
+  {
+    id: 'task-keeper', name: 'Task keeper', description: 'Use when the person says a task is done, or wants a task moved, renamed or given another priority.',
+    instructions: 'Find the task with list_tasks (status all when it may be done already). If two tasks fit, ask which one. Then use complete_task to mark it done, or update_task for a new subject, due date, priority or status. One change per task, only what the person said. Answer in one line with what changed.',
+    tools: ['list_tasks', 'update_task', 'complete_task'],
+  },
+  {
+    id: 'follow-up', name: 'Follow up', description: 'Use when the person wants to write to, remind, thank or follow up with somebody from their community connections.',
+    instructions: 'Find the person in list_connections; if the name fits nobody or more than one, ask. If the message is about something in the workspace, look it up first (search_knowledge, list_tasks). Write a short, friendly message in the person\'s own words and language: no made-up facts, no promises they did not make. Send it with send_message: the person always sees the recipient and the whole text and approves it. One message per request unless asked for more. If they are not connected with that person, say so and send nothing.',
+    tools: ['list_connections', 'search_knowledge', 'list_tasks', 'send_message'],
   },
   {
     id: 'log-to-table', name: 'Log to a table', description: 'Use when the person gives data that belongs in one of their tables (an expense, a contact, a reading, an order).',

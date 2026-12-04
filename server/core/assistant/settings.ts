@@ -71,7 +71,7 @@ function model(v: unknown, def: ModelSetting): ModelSetting {
  * back to its default). toolNames and skillIds are those of the running version: entries for others are left out here
  * (and stay in storage).
  */
-export function effective(storedIn: unknown, known: { tools: { name: string; write: boolean }[]; skills: string[] }): AssistantSettings {
+export function effective(storedIn: unknown, known: { tools: { name: string; write: boolean; alwaysAsk?: boolean }[]; skills: string[] }): AssistantSettings {
   const p = migrate(storedIn)
   const prov = isObj(p.provider) ? p.provider : {}
   const kind: ProviderKind = prov.kind === 'openai' ? 'openai' : 'ollama'
@@ -83,8 +83,9 @@ export function effective(storedIn: unknown, known: { tools: { name: string; wri
   const tools: AssistantSettings['tools'] = {}
   for (const t of known.tools) {
     const o = isObj(toolsIn[t.name]) ? (toolsIn[t.name] as Json) : {}
-    // "always allow" exists for tools that change something; a tool that only reads never asks
-    tools[t.name] = { enabled: bool(o.enabled, true), alwaysAllow: t.write ? bool(o.alwaysAllow, false) : false }
+    // "always allow" exists for tools that change something; a tool that only reads never asks; a tool that always asks
+    // (a message to another person) cannot be allowed once for all, whatever is stored
+    tools[t.name] = { enabled: bool(o.enabled, true), alwaysAllow: t.write && !t.alwaysAsk ? bool(o.alwaysAllow, false) : false }
   }
   const skillsIn = isObj(p.skills) ? p.skills : {}
   const skills: AssistantSettings['skills'] = {}
