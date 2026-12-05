@@ -6,4 +6,4 @@ define('GW', 1);
 require __DIR__ . '/app/bootstrap.php';
 $config = gw_config(getenv('APPBUILDER_GATEWAY_CONFIG') ?: __DIR__ . '/config.php');
 $db = new GwDb($config);
-echo json_encode(gw_cleanup($db, $config, gw_now())) . "\n";
+echo json_encode(gw_cleanup($db, $config, gw_now()) + ['newsletter' => gwn_send_due($db, $config, gw_now())]) . "\n";

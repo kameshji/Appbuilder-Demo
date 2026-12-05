@@ -1,0 +1,21 @@
+Subject: Pothipath newsletter #1: from a sheet to an app, and what to try this fortnight
+Send-after: 2026-12-20T10:00:00+05:30
+
+Hello {name},
+
+welcome to the first Pothipath newsletter. Every two weeks: one useful idea about AI for a small business, one thing to try in PA Studio, and what is new.
+
+1. One idea: start from the sheet you already have
+Most small businesses already run on a spreadsheet. The quickest win is not a new system; it is turning that one sheet into an app people can use on their phone. Read how: https://pastudio.pothipath.com/articles/spreadsheet-to-app/
+
+2. One thing to try: the two sample apps
+If you came to the webinar, you saw a stock sheet become an app. Two more full examples, a rentals manager and a daily-rounds tracker, are free to import, with step-by-step videos:
+https://pastudio.pothipath.com/docs/#sample-apps
+
+3. What PA Studio is, in one page
+https://pastudio.pothipath.com/articles/what-is-pa-studio/
+
+Write to hello@pothipath.com with what you would like to build. I read every message, and the best questions become the next issue.
+
+Kamesh, Pothipath
+https://pastudio.pothipath.com

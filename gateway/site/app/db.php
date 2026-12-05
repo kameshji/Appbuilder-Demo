@@ -137,6 +137,7 @@ final class GwDb
             'CREATE INDEX web_bookings_email ON web_bookings (email, slot)',
             'CREATE TABLE IF NOT EXISTS news_subscribers (email VARCHAR(254) NOT NULL PRIMARY KEY, name VARCHAR(120) NOT NULL, source VARCHAR(20) NOT NULL, created_at BIGINT NOT NULL, token_hash VARCHAR(64) NOT NULL, unsubscribed_at BIGINT NULL)' . $end,
             'CREATE INDEX news_subscribers_token ON news_subscribers (token_hash)',
+            'CREATE TABLE IF NOT EXISTS news_sends (issue VARCHAR(40) NOT NULL, email VARCHAR(254) NOT NULL, sent_at BIGINT NOT NULL, PRIMARY KEY (issue, email))' . $end,
             'CREATE TABLE IF NOT EXISTS lic_audit (id VARCHAR(24) NOT NULL PRIMARY KEY, at BIGINT NOT NULL, admin VARCHAR(40) NOT NULL, command VARCHAR(20) NOT NULL, licence_id VARCHAR(40) NULL, details TEXT NULL)' . $end,
             'CREATE TABLE IF NOT EXISTS lic_owner_tokens (id VARCHAR(20) NOT NULL PRIMARY KEY, token_hash VARCHAR(64) NOT NULL, label VARCHAR(60) NOT NULL, created_at BIGINT NOT NULL, last_used_at BIGINT NULL, revoked_at BIGINT NULL)' . $end,
             'CREATE INDEX lic_owner_tokens_hash ON lic_owner_tokens (token_hash)',

@@ -33,6 +33,7 @@ require __DIR__ . '/licensing.php';
 require __DIR__ . '/signup.php';
 require __DIR__ . '/places.php';
 require __DIR__ . '/webinar.php';
+require __DIR__ . '/newsletter.php';
 require __DIR__ . '/contact.php';
 require __DIR__ . '/kelviq.php';
 require __DIR__ . '/razorpay.php';
@@ -289,7 +290,7 @@ function gw_route(GwDb $db, array $config, array $req, int $now, array &$seen): 
         return [200, $out];
     }
 
-    $licensing = gl_route($db, $config, $req, $now, $seen) ?? gs_route($db, $config, $req, $now, $seen) ?? gp_route($db, $config, $req, $now) ?? gwb_route($db, $config, $req, $now) ?? gc_route($db, $config, $req, $now) ?? gk_route($db, $config, $req, $now) ?? gr_route($db, $config, $req, $now);
+    $licensing = gl_route($db, $config, $req, $now, $seen) ?? gs_route($db, $config, $req, $now, $seen) ?? gp_route($db, $config, $req, $now) ?? gwb_route($db, $config, $req, $now) ?? gwn_route($db, $config, $req, $now) ?? gc_route($db, $config, $req, $now) ?? gk_route($db, $config, $req, $now) ?? gr_route($db, $config, $req, $now);
     if ($licensing !== null) return $licensing;
 
     // reads with a ticket (platform.php): no signature, no nonce
