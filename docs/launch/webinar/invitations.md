@@ -93,6 +93,73 @@ own computer, your data stays with you. Save a seat: [LINK]
 [DATE] ko [TIME] baje free live session: stock ki Excel sheet se phone ka app, 15 minute mein. Aapke apne
 computer par chalta hai, data aapke paas hi rehta hai. Seat yahan: [LINK]
 
+**WhatsApp, long post with a gift (English)**
+
+The gift is the two sample apps (rental properties, subscription deliveries). Send this only once both are
+finished and can be handed over; the owner decides how they are given (a download link after the session).
+
+```
+🎁 *Free live webinar, and a gift for everyone who joins*
+
+Still running your shop, rentals or deliveries on Excel sheets, notebooks and WhatsApp messages? 📒
+
+Join me live and watch a plain stock sheet become a working app on your phone, *in 15 minutes, without code.* 📱
+
+*PA Studio*: your own app builder, on your own computer.
+✅ Your data stays with you, not in somebody else's cloud
+✅ No bill per user per month
+✅ Your app on your Android phone: at the counter, in the storeroom, on the road
+
+*In 45 minutes you will see:*
+▫️ A real app built live, start to finish
+▫️ Stock counted on the phone
+▫️ An alert that tells you when stock runs low
+▫️ Your own questions, answered live
+
+🎁 *Your gift for joining live*
+Two ready-made apps, yours to keep:
+🏠 *Rental Properties Manager*: tenants, rent and payments
+🥛 *Subscription Manager*: milk, newspaper and daily deliveries, with monthly bills
+Open them in PA Studio the same day and start using them.
+
+🗓 [DATE]   ⏰ [TIME] IST   💻 Online, free
+👉 Save your seat: [LINK]
+
+Know someone who still runs their business from a notebook? Forward this to them 🙏
+```
+
+**WhatsApp, long post with a gift (Hindi, Roman script)**
+
+```
+🎁 *Free live webinar, aur judne wale har vyakti ke liye ek tohfa*
+
+Kya aap abhi bhi dukaan, kiraye ya delivery ka hisaab Excel, register aur WhatsApp par rakhte hain? 📒
+
+Live judiye aur dekhiye: ek saadhi stock sheet aapke phone ka app kaise banti hai, *15 minute mein, bina coding.* 📱
+
+*PA Studio*: aapka apna app builder, aapke apne computer par.
+✅ Data aapke paas rehta hai, kisi aur ke cloud mein nahi
+✅ Har user ka mahina-dar-mahina bill nahi
+✅ App aapke Android phone par: counter par, godaam mein, raste mein
+
+*45 minute mein aap dekhenge:*
+▫️ Ek asli app, shuru se aakhir tak, live banta hua
+▫️ Phone par stock ki ginti
+▫️ Stock kam hone par apne aap alert
+▫️ Aapke sawaalon ke jawaab, live
+
+🎁 *Live judne par aapka tohfa*
+Do taiyaar apps, hamesha ke liye aapke:
+🏠 *Rental Properties Manager*: kirayedaar, kiraya aur payment
+🥛 *Subscription Manager*: doodh, akhbaar aur roz ki delivery, mahine ke bill ke saath
+Usi din PA Studio mein kholiye aur kaam shuru kijiye.
+
+🗓 [DATE]   ⏰ [TIME] IST   💻 Online, free
+👉 Apni seat pakki kijiye: [LINK]
+
+Koi jaanne wala abhi bhi register se dhandha chala raha hai? Unhe yeh zaroor bhejiye 🙏
+```
+
 ## 6. After the session: to those who came
 
 **Subject:** The recording, and the one-page summary
