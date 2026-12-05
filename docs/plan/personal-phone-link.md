@@ -63,11 +63,18 @@ Files: `server/core/devices/link.ts` (rules, in memory), routes at the end of `s
 - `scripts/exit-check/personal-phone-link.mjs`: a real Electron as the computer and a headless Chrome as the phone
   (Chrome's fake camera and microphone, a set position), WebRTC between them on this computer.
 - The Android app compiles (`gradlew compileDebugJavaWithJavac`).
+- On a real phone (Samsung SM-G781B, Android 13) over the home network, with the owner's word
+  (`scripts/exit-check/personal-phone-link-real.mjs`, 11/11): pairing over Wi-Fi, the code typed and allowed,
+  Android's own questions, the camera picture, microphone and position on the computer, the computer's sound on the
+  phone's speaker, the phone's in-use bar and Stop, End from the computer, and the Clipboard page's copy and paste
+  both ways (each system clipboard was overwritten with a made-up test text).
+- Found there: the WebView's "back camera" on that phone was a second back camera that never starts, after which
+  Android drops every camera for seconds. Cameras are now opened by the phone's own order, main camera of the side
+  first, once they have names (`src/devices/camera.ts`), for the link and for the app's own camera and scanner.
 
 ## Not checked
 
-- A real phone on a real home network (the owner allowed the real phone for the Tailscale test only), and the
-  Android app's camera / microphone / location path at run time (emulator or phone).
+- The QR code scanned by a real phone's camera (the code was typed).
 - Location in the desktop app on Windows: Chromium may answer "unavailable" without a location provider; the
   message says so and the linked phone is the way around it.
 - iPhone Safari as the phone.

@@ -7,6 +7,7 @@
 import { create } from 'zustand'
 import { mediaErrorState, notePermission, permissionMessage, geoErrorState, type DeviceKind, type PermissionState } from './permissions'
 import { phoneShares, useComputerLink } from './phone-link'
+import { facingOf, openSideCamera, type Facing } from './camera'
 
 export type SourceKind = 'camera' | 'microphone' | 'location'
 export type SourceChoice = 'this' | 'phone'
@@ -60,7 +61,7 @@ export async function openCamera(video: MediaTrackConstraints = { facingMode: { 
   const src = o.source ? effectiveSource(o.source, phoneShares('camera')) : current('camera')
   if (src === 'phone') return { stream: new MediaStream([useComputerLink.getState().camera!.clone()]), from: 'phone' }
   if (src === 'phone-missing') throw new DeviceError('camera', 'phone-missing', PHONE_MISSING)
-  return { stream: await localMedia('camera', { video, audio: false }), from: 'this' }
+  return { stream: await localMedia('camera', { video, audio: false }, facingOf(video)), from: 'this' }
 }
 
 /** a microphone stream from the chosen source (copies of the phone's track, as for the camera) */
@@ -71,11 +72,16 @@ export async function openMicrophone(o: { source?: SourceChoice } = {}): Promise
   return { stream: await localMedia('microphone', { audio: { echoCancellation: true }, video: false }), from: 'this' }
 }
 
-async function localMedia(kind: 'camera' | 'microphone', c: MediaStreamConstraints): Promise<MediaStream> {
+const withoutFacing = (v: MediaStreamConstraints['video']): MediaTrackConstraints => {
+  const { facingMode: _side, ...rest } = typeof v === 'object' ? v : {}
+  return rest
+}
+async function localMedia(kind: 'camera' | 'microphone', c: MediaStreamConstraints, facing: Facing | null = null): Promise<MediaStream> {
   if (typeof window === 'undefined' || !window.isSecureContext) throw failWith(kind, 'insecure')
   if (!navigator.mediaDevices?.getUserMedia) throw failWith(kind, 'unavailable')
   try {
-    const s = await navigator.mediaDevices.getUserMedia(c)
+    // a side asked for (front or back): chosen by the phone's own camera order (camera.ts)
+    const s = facing ? await openSideCamera(facing, withoutFacing(c.video)) : await navigator.mediaDevices.getUserMedia(c)
     notePermission(kind, 'granted')
     return s
   } catch (e) {
