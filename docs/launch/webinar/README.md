@@ -4,7 +4,7 @@ Status: draft for the owner, 3 Dec 2026. Nothing here is published or sent. Ever
 (the page, the mails, the posts) needs the owner's yes first.
 
 **Working title:** "From a stock sheet to an app on your phone, in one sitting"
-**Length:** 45 minutes (30 talk and demo, 15 questions). **Language:** English, with Hindi where the room wants it.
+**Length:** 60 minutes (about 40 talk and demo, 15 questions, 5 gift and close). **Language:** English, with Hindi where the room wants it.
 **For:** people who run their work on spreadsheets, notebooks and WhatsApp (see
 [pastudio-founding-push.md](../marketing/pastudio-founding-push.md) §3, groups 1, 3 and 4).
 **One aim:** each person leaves knowing what PA Studio is, has seen one real app built, and knows how to
@@ -15,7 +15,7 @@ take a founding place.
 | File | What it is for |
 |---|---|
 | [pa-studio-webinar.pptx](pa-studio-webinar.pptx) | The slides (14), with the talk in the notes of each slide |
-| [run-of-show.md](run-of-show.md) | The 45 minutes, minute by minute, and the checks before going live |
+| [run-of-show.md](run-of-show.md) | The 60 minutes, minute by minute, and the checks before going live |
 | [demo-script.md](demo-script.md) | The live build, press by press, and what to do when something fails |
 | [speaker-script.md](speaker-script.md) | What to say on each slide (the same text as the slide notes) |
 | [invitations.md](invitations.md) | Sign-up page, invitation, reminders, posts, and the mails afterwards |
