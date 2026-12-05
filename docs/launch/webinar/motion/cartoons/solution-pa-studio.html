@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <title>PA Studio webinar cartoon 3: the sheet becomes an app</title>
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+    <link rel="stylesheet" href="shared.css" />
+    <link rel="stylesheet" href="cartoon.css" />
+    <script src="cast.js"></script>
+    <style>
+      .cap { top: 70px }
+      .sack { position: absolute; width: 200px; height: 240px }
+      .shelf-up { position: absolute; width: 30px; top: 180px; height: 830px; background: #9A5A12; border: 5px solid #141A2E; border-radius: 6px 6px 0 0 }
+      .plank { position: absolute; height: 28px; background: #C8791B; border: 5px solid #141A2E; border-radius: 6px }
+      .tag-lbl { position: absolute; background: #FCFAF5; border: 4px solid #141A2E; border-radius: 8px; padding: 0 16px 4px; font-size: 44px; font-weight: 700; color: #9A5A12 }
+
+      /* scene A: the real PA Studio screen arrives in the laptop */
+      #shot { position: absolute; left: 0; top: 0; width: 100%; display: block }
+      #a-phone { left: 1300px; top: 570px; width: 150px; height: 270px; padding: 12px; border-radius: 30px }
+      #a-phone .inner { border-radius: 20px; background: #F6F1E7 }
+
+      /* the app: one record, every change with who and when */
+      .app-bar { display: flex; align-items: center; gap: 16px; height: 72px; padding: 0 22px; background: #F6F1E7; border-bottom: 3px solid #E3D9C6; font-size: 40px; font-weight: 650; color: #3A415A }
+      .app-bar .dot { width: 34px; height: 34px; border-radius: 10px; background: #C8791B }
+      .rec { display: flex; align-items: center; justify-content: space-between; padding: 18px 28px 10px }
+      .rec .name { font-size: 60px; font-weight: 700; color: #141A2E }
+      .rec .stock { text-align: right; font-size: 40px; font-weight: 560; color: #3A415A; line-height: 1 }
+      .num { position: relative; display: inline-block; width: 150px; height: 96px; vertical-align: middle }
+      .num i { position: absolute; right: 0; top: 0; font-style: normal; font-size: 96px; font-weight: 750; color: #141A2E; line-height: 1; font-feature-settings: 'tnum' 1 }
+      .chg-h { padding: 6px 28px 6px; font-size: 40px; font-weight: 600; color: #9A5A12; border-top: 3px solid #E3D9C6 }
+      .chg { display: flex; align-items: center; gap: 22px; height: 66px; padding: 0 28px; font-size: 42px; font-weight: 540; color: #141A2E }
+      .chg .av { width: 40px; height: 40px; border-radius: 50%; flex: none; border: 3px solid #141A2E }
+      .chg .who { width: 200px }
+      .chg .amt { width: 120px; font-weight: 700; font-feature-settings: 'tnum' 1 }
+      .chg .when { color: #3A415A; font-feature-settings: 'tnum' 1 }
+
+      .ph-bar { height: 70px; display: flex; align-items: center; justify-content: center; background: #F6F1E7; border-bottom: 3px solid #E3D9C6; font-size: 40px; font-weight: 650; color: #3A415A }
+      .ph-name { text-align: center; font-size: 52px; font-weight: 700; margin-top: 22px }
+      .ph-num { position: relative; height: 110px; margin-top: 6px }
+      .ph-num i { position: absolute; left: 0; right: 0; text-align: center; font-style: normal; font-size: 104px; font-weight: 750; line-height: 110px; font-feature-settings: 'tnum' 1 }
+      .ph-btn { margin: 26px auto 0; width: 150px; text-align: center; font-size: 44px; font-weight: 700; color: #FCFAF5; background: #3A415A; border-radius: 16px; line-height: 70px }
+      .ph-row { display: flex; justify-content: space-between; padding: 0 24px; height: 74px; align-items: center; border-bottom: 2px solid #E3D9C6; font-size: 44px; font-weight: 560 }
+      .ph-row b { font-weight: 750; font-feature-settings: 'tnum' 1 }
+
+      #sync { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: visible }
+      .pulse { position: absolute; width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%; background: #C8791B; border: 4px solid #141A2E }
+
+      .note { position: absolute; display: flex; align-items: center; gap: 22px; background: #FCFAF5; border: 5px solid #141A2E; border-radius: 26px; padding: 18px 30px 20px 22px;
+        font-size: 48px; font-weight: 650; color: #141A2E; white-space: nowrap; box-shadow: 0 20px 36px -22px rgba(20,26,46,.6) }
+      .note .bell { width: 64px; height: 64px; border-radius: 18px; background: #C8791B; display: flex; align-items: center; justify-content: center; flex: none }
+      .buzz { position: absolute; width: 40px; height: 120px; border: 6px solid #C8791B; border-left: 0; border-top-color: transparent; border-bottom-color: transparent; border-radius: 50% }
+
+      #end-logo { position: absolute; left: 870px; top: 300px; width: 180px; height: 180px }
+      #end-line { top: 560px; font-size: 80px }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="main" data-start="0" data-duration="30" data-width="1920" data-height="1080">
+      <div class="ground" data-layout-ignore></div>
+
+      <!-- A: the sheet becomes an app -->
+      <section id="sA" class="clip scene" data-start="0" data-duration="6.3" data-track-index="1" data-layout-allow-overlap>
+        <div id="a-cam" style="position: absolute; inset: 0">
+        <div class="floor"></div>
+        <div class="desk-leg" style="left: 560px; top: 894px; height: 200px"></div>
+        <div class="desk-leg" style="left: 1310px; top: 894px; height: 200px"></div>
+        <div class="desk" style="left: 520px; top: 868px; width: 840px"></div>
+        <div class="laptop" id="a-lap" style="left: 620px; top: 420px; width: 640px">
+          <div class="screen"><div class="inner" style="height: 387px">
+            <img id="shot" src="assets/screens/look-tables.jpg" alt="PA Studio, the Tables screen" />
+            <div class="content" id="a-sheet">
+              <div class="bar"><span>Stock FINAL v3</span></div>
+              <div class="sheet">
+                <div class="row hd"><span>Item</span><span>Stock</span></div>
+                <div class="row"><span>Rice</span><span class="cell"><i class="v">40</i></span></div>
+                <div class="row"><span>Dal</span><span class="cell"><i class="v">25</i></span></div>
+                <div class="row"><span>Atta</span><span class="cell"><i class="v">18</i></span></div>
+              </div>
+            </div>
+          </div></div>
+          <div class="deck"></div>
+        </div>
+        <div class="phone" id="a-phone"><div class="inner"><img src="assets/screens/look-home-phone.png" alt="PA Studio on a phone" style="width: 100%; height: 100%; object-fit: cover; object-position: top; display: block" /></div></div>
+        <div id="a-owner" data-person="owner" style="left: 230px; top: 440px"></div>
+        <div id="a-helper" data-person="helper" style="left: 1380px; top: 446px"></div>
+        </div>
+        <div id="capA" class="line serif cap">The sheet becomes an <span class="hi">app.</span></div>
+      </section>
+
+      <!-- B: two people, one record, nothing lost -->
+      <section id="sB" class="clip scene" data-start="6.0" data-duration="9.3" data-track-index="2" data-layout-allow-overlap>
+        <div class="floor"></div>
+        <div class="desk-leg" style="left: 350px; top: 858px; height: 230px"></div>
+        <div class="desk-leg" style="left: 1100px; top: 858px; height: 230px"></div>
+        <div class="desk" style="left: 310px; top: 832px; width: 850px"></div>
+        <div class="laptop" id="b-lap" style="left: 390px; top: 370px; width: 700px">
+          <div class="screen"><div class="inner">
+            <div class="app-bar"><span class="dot"></span>Stock</div>
+            <div class="rec"><div class="name">Rice</div><div class="stock">In stock <span class="num"><i id="n40">40</i><i id="n65">65</i><i id="n55">55</i></span></div></div>
+            <div class="chg-h">Changes</div>
+            <div class="chg" id="c1"><span class="av" style="background: #5E6E93"></span><span class="who">Meena</span><span class="amt">+25</span><span class="when">10:42</span></div>
+            <div class="chg" id="c2"><span class="av" style="background: #C8791B"></span><span class="who">Ravi</span><span class="amt">&minus;10</span><span class="when">10:44</span></div>
+            <div class="flash" id="b-flash"></div>
+          </div></div>
+          <div class="deck"></div>
+        </div>
+        <div class="phone" id="b-phone" style="left: 1270px; top: 420px; width: 270px; height: 480px">
+          <div class="inner">
+            <div class="ph-bar">Stock</div>
+            <div class="ph-name">Rice</div>
+            <div class="ph-num"><i id="p40">40</i><i id="p65">65</i><i id="p55">55</i></div>
+            <div class="ph-btn" id="plus">+25</div>
+          </div>
+        </div>
+        <svg id="sync" viewBox="0 0 1920 1080"><path id="arc" d="M1405 410 Q1240 190 950 360" fill="none" stroke="#C8B89A" stroke-width="6" stroke-dasharray="4 16" stroke-linecap="round"/></svg>
+        <div class="pulse" id="dot1"></div>
+        <div class="pulse" id="dot2"></div>
+        <div id="b-owner" data-person="owner" style="left: 40px; top: 440px"></div>
+        <div id="b-helper" data-person="helper" style="left: 1560px; top: 446px"></div>
+        <div id="capB" class="line serif cap">One record. <span class="hi">Both changes kept.</span></div>
+      </section>
+
+      <!-- C: the storeroom, phone in hand, warned in time -->
+      <section id="sC" class="clip scene" data-start="15.0" data-duration="10.6" data-track-index="3" data-layout-allow-overlap>
+        <div class="floor"></div>
+        <div class="sack" data-sack="DAL" style="left: 160px; top: 196px"></div>
+        <div class="sack" data-sack="DAL" style="left: 370px; top: 196px"></div>
+        <div class="sack" data-sack="DAL" style="left: 580px; top: 196px"></div>
+        <div class="sack" data-sack="ATTA" style="left: 160px; top: 456px"></div>
+        <div class="sack" data-sack="ATTA" style="left: 370px; top: 456px"></div>
+        <div class="sack" data-sack="ATTA" style="left: 580px; top: 456px"></div>
+        <div class="sack" data-sack="RICE" style="left: 160px; top: 716px"></div>
+        <div class="sack" id="cSack" data-sack="RICE" style="left: 370px; top: 716px; z-index: 2"></div>
+        <div class="shelf-up" style="left: 120px"></div>
+        <div class="shelf-up" style="left: 1000px"></div>
+        <div class="plank" style="left: 100px; top: 436px; width: 960px"></div>
+        <div class="plank" style="left: 100px; top: 696px; width: 960px"></div>
+        <div class="plank" style="left: 100px; top: 956px; width: 960px"></div>
+        <div class="tag-lbl" style="left: 300px; top: 990px">RICE</div>
+        <div id="c-owner" data-person="owner" style="left: 1060px; top: 440px"></div>
+        <div id="c-cust" data-person="customer" data-flip="1" style="left: 1500px; top: 452px"></div>
+        <div class="bubble tr" id="bCust" style="left: 1250px; top: 300px; --tail: 120px">Rice, 5 kg please.</div>
+
+        <div class="phone" id="c-phone" style="left: 1470px; top: 400px; width: 300px; height: 520px">
+          <div class="inner">
+            <div class="ph-bar">Stock</div>
+            <div class="ph-row" id="rRice"><span>Rice</span><b style="position: relative; width: 60px; text-align: right"><span id="r9" style="position: absolute; right: 0; top: -27px">9</span><span id="r8" style="position: absolute; right: 0; top: -27px; color: #C8791B">8</span></b></div>
+            <div class="ph-row"><span>Dal</span><b>25</b></div>
+            <div class="ph-row"><span>Atta</span><b>18</b></div>
+            <div class="flash" id="c-flash"></div>
+          </div>
+        </div>
+        <div class="buzz" id="bz1" style="left: 1790px; top: 560px"></div>
+        <div class="buzz" id="bz2" style="left: 1410px; top: 560px; transform: scaleX(-1)"></div>
+        <div class="note" id="note" style="left: 1110px; top: 214px">
+          <div class="bell"><svg width="38" height="40" viewBox="0 0 38 40"><path d="M19 4 Q8 4 8 18 L8 26 L3 32 L35 32 L30 26 L30 18 Q30 4 19 4Z" fill="#FCFAF5"/><circle cx="19" cy="36" r="4" fill="#FCFAF5"/></svg></div>
+          <span>Rice: 8 left, reorder</span>
+        </div>
+        <div id="capC1" class="line serif cap">In the storeroom, <span class="hi">phone in hand.</span></div>
+        <div id="capC2" class="line serif cap">Told before the shelf is <span class="hi">empty.</span></div>
+      </section>
+
+      <!-- D: the end card -->
+      <section id="sD" class="clip scene" data-start="25.6" data-duration="4.4" data-track-index="4">
+        <img id="end-logo" class="tile" src="assets/logo-512.png" alt="Pothipath" />
+        <div id="end-line" class="line serif">PA Studio <span class="hi">&middot; the app builder you own</span></div>
+      </section>
+    </div>
+
+    <script>
+      Cast.mount()
+      document.querySelectorAll('.line').forEach((el) => {
+        const parts = []
+        el.childNodes.forEach((n) => {
+          const cls = n.nodeType === 1 ? ' ' + n.className : ''
+          n.textContent.trim().split(/\s+/).filter(Boolean).forEach((w) => parts.push(`<span class="w${cls}">${w} </span>`))
+        })
+        el.innerHTML = parts.join('')
+      })
+
+      const tl = gsap.timeline({ paused: true })
+      const $ = (s) => document.querySelector(s)
+      const words = (sel, t, s = 0.08) => tl.fromTo(sel, { opacity: 0, filter: 'blur(8px)' }, { opacity: 1, filter: 'blur(0px)', duration: 0.45, ease: 'power3.out', stagger: s }, t)
+      const out = (sel, t) => tl.fromTo(sel, { opacity: 1, filter: 'blur(0px)' }, { opacity: 0, filter: 'blur(8px)', duration: 0.25, ease: 'power2.in', immediateRender: false }, t)
+      const show = (sel, t) => tl.set(sel, { opacity: 1 }, t)
+      const hide = (sel, t) => tl.set(sel, { opacity: 0 }, t)
+      const sceneIn = (sel, t) => tl.fromTo(sel, { opacity: 0, filter: 'blur(10px)' }, { opacity: 1, filter: 'blur(0px)', duration: 0.35, ease: 'power2.out', immediateRender: false }, t)
+      const sceneOut = (sel, t) => tl.fromTo(sel, { opacity: 1, filter: 'blur(0px)' }, { opacity: 0, filter: 'blur(10px)', duration: 0.3, ease: 'power2.in', immediateRender: false }, t)
+      const press = (sel, t) => {
+        tl.to(sel, { scale: 0.85, backgroundColor: '#C8791B', duration: 0.08 }, t)
+        tl.to(sel, { scale: 1, duration: 0.3, ease: 'back.out(3)' }, t + 0.09)
+        tl.to(sel, { backgroundColor: '#3A415A', duration: 0.3 }, t + 0.5)
+      }
+      const travel = (sel, pts, t, d) => {
+        tl.set(sel, { opacity: 1, left: pts[0][0], top: pts[0][1] }, t)
+        tl.to(sel, { keyframes: pts.slice(1).map(([l, tp]) => ({ left: l, top: tp, duration: d / (pts.length - 1) })), ease: 'sine.inOut' }, t)
+        tl.to(sel, { opacity: 0, scale: 1.8, duration: 0.2 }, t + d)
+      }
+
+      gsap.set('#shot, #a-phone, .pulse, #c1, #c2, #n65, #n55, #p65, #p55, #r8, .note, .buzz, .bubble, .line .w', { opacity: 0 })
+
+      // ---------- A (0 - 6.3) ----------
+      const AO = Cast.Rig(tl, $('#a-owner')), AH = Cast.Rig(tl, $('#a-helper'))
+      AO.face(0, 'smile').breathe(0, 6).blinks(0.9, 4.2).look(0, 10, 4)
+      AH.face(0, 'smile').breathe(0.3, 6).blinks(1.5, 5.2).look(0, -10, 4)
+      words('#capA .w', 0.3, 0.1)
+      AO.arm(1.3, 'b', -48, 0.35).type(1.65, 0.5, ['b']).arm(2.4, 'b', 0, 0.4, 'power2.inOut')
+      // the rows of the sheet lift off and the app takes their place
+      tl.to('#a-sheet .row, #a-sheet .bar', { y: -30, opacity: 0, scale: 0.9, duration: 0.3, ease: 'power2.in', stagger: 0.07 }, 2.1)
+      tl.fromTo('#shot', { opacity: 0, scale: 1.08 }, { opacity: 1, scale: 1, duration: 0.6, ease: 'power3.out', immediateRender: false }, 2.5)
+      // push in on the real screen, then back out for the phone
+      tl.to('#a-cam', { scale: 1.75, transformOrigin: '940px 640px', duration: 0.7, ease: 'power2.inOut' }, 2.4)
+      tl.to('#a-cam', { scale: 1, duration: 0.6, ease: 'power2.inOut' }, 3.9)
+      AO.take(2.8, 'happy', 0.8); AH.take(2.95, 'shock', 0.6).face(3.4, 'happy')
+      // and a copy of it hops onto the helper's phone
+      tl.fromTo('#a-phone', { opacity: 0, x: -440, y: -140, scale: 0.3, rotation: -20 }, { opacity: 1, x: 0, y: 0, scale: 1, rotation: 0, duration: 0.7, ease: 'back.out(1.4)', immediateRender: false }, 4.5)
+      AH.arm(4.95, 'a', 38, 0.35).look(4.9, -12, 10).nod(5.3, 1)
+      out('#capA .w', 5.7)
+      sceneOut('#sA > *', 5.95)
+
+      // ---------- B (6.0 - 15.3) ----------
+      const BO = Cast.Rig(tl, $('#b-owner')), BH = Cast.Rig(tl, $('#b-helper'))
+      sceneIn('#sB > *:not(.pulse):not(.line)', 6.0)
+      tl.set('#sB .pulse', { opacity: 0 }, 6.0)
+      BO.face(6, 'smile').breathe(6, 15).blinks(7.2, 12.4).look(6, 10, 4)
+      BH.face(6, 'smile').breathe(6.3, 15).blinks(8.9, 13.6).look(6, -12, 6).arm(6, 'a', 34, 0.01)
+      // she adds the delivery on her phone
+      press('#plus', 7.0)
+      BH.nod(7.0, 1)
+      hide('#p40', 7.15); show('#p65', 7.15)
+      travel('#dot1', [[1405, 410], [1240, 260], [950, 360]], 7.3, 0.7)
+      hide('#n40', 8.0); show('#n65', 8.0)
+      tl.fromTo('#b-flash', { opacity: 0.5 }, { opacity: 0, duration: 0.6, immediateRender: false }, 8.0)
+      tl.fromTo('#c1', { opacity: 0, x: -30 }, { opacity: 1, x: 0, duration: 0.45, ease: 'power3.out', immediateRender: false }, 8.05)
+      BO.look(7.5, 14, -8, 0.3).take(8.1, 'happy', 0.6)
+      // he takes ten off on the laptop: both changes stay
+      BO.arm(8.9, 'b', -44, 0.35).look(8.9, 12, 8).type(9.25, 0.8, ['b']).arm(10.2, 'b', 0, 0.4, 'power2.inOut')
+      hide('#n65', 10.1); show('#n55', 10.1)
+      tl.fromTo('#b-flash', { opacity: 0.5 }, { opacity: 0, duration: 0.6, immediateRender: false }, 10.1)
+      tl.fromTo('#c2', { opacity: 0, x: -30 }, { opacity: 1, x: 0, duration: 0.45, ease: 'power3.out', immediateRender: false }, 10.15)
+      travel('#dot2', [[950, 360], [1240, 260], [1405, 410]], 10.3, 0.7)
+      hide('#p65', 11.0); show('#p55', 11.0)
+      BH.look(10.4, -14, -6, 0.3).take(11.1, 'happy', 0.6)
+      words('#capB .w', 11.6, 0.09)
+      BO.look(12.2, 16, 0, 0.3).nod(12.5, 1); BH.look(12.3, -16, 0, 0.3).nod(12.6, 1)
+      out('#capB .w', 14.7)
+      sceneOut('#sB > *', 14.95)
+
+      // ---------- C (15.0 - 25.6) ----------
+      const CO = Cast.Rig(tl, $('#c-owner')), CC = Cast.Rig(tl, $('#c-cust'))
+      sceneIn('#sC > *:not(.note):not(.buzz):not(.bubble):not(.line):not(.phone)', 15.0)
+      tl.set('#c-phone', { opacity: 0 }, 15.0)
+      CO.face(15, 'smile').breathe(15, 25.4).blinks(16.2, 19.4, 23.8).look(15, 8, 0)
+      CC.face(15, 'smile').breathe(15.3, 19).blinks(16.9).look(15, -8, 0)
+      words('#capC1 .w', 15.3, 0.09)
+      tl.fromTo('#bCust', { opacity: 0, scale: 0.6, transformOrigin: '50% 100%' }, { opacity: 1, scale: 1, duration: 0.35, ease: 'back.out(2.2)', immediateRender: false }, 15.7)
+      tl.to('#bCust', { opacity: 0, duration: 0.2 }, 17.5)
+      out('#capC1 .w', 17.6)
+      // there is rice: he hands a sack over
+      CO.nod(16.5, 1).face(16.5, 'happy').look(16.9, -14, 6).arm(17.0, 'a', 56, 0.35).arm(17.6, 'a', 0, 0.4, 'power2.inOut')
+      tl.to('#cSack', { keyframes: [{ x: 560, y: -200, rotation: 10, duration: 0.35, ease: 'power2.out' }, { x: 1090, y: 130, rotation: 0, duration: 0.4, ease: 'power2.in' }] }, 17.3)
+      tl.to('#cSack', { scaleY: 0.85, scaleX: 1.1, transformOrigin: '50% 100%', duration: 0.08, yoyo: true, repeat: 1 }, 18.05)
+      CO.look(17.6, 10, 8, 0.3)
+      CC.look(17.6, -10, 12, 0.3).take(18.2, 'happy', 0.6).nod(18.5, 1)
+      // she goes, the sack with her
+      tl.to('#c-cust', { scaleX: -1, duration: 0.2 }, 19.0)
+      CC.walk(19.2, 760, 1.8)
+      tl.to('#cSack', { x: '+=760', duration: 1.8, ease: 'none' }, 19.2)
+      // the phone comes up. The sale counts down to 8, and the alert arrives while there is still rice on the shelf
+      CO.look(19.6, 12, 4, 0.3).arm(20.0, 'b', -72, 0.45, 'power2.out')
+      tl.fromTo('#c-phone', { opacity: 0, y: 500 }, { opacity: 1, y: 0, duration: 0.6, ease: 'power3.out', immediateRender: false }, 20.0)
+      hide('#r9', 20.9); show('#r8', 20.9)
+      tl.fromTo('#c-flash', { opacity: 0.6 }, { opacity: 0, duration: 0.6, immediateRender: false }, 20.9)
+      tl.to('#c-phone', { x: 8, duration: 0.05, yoyo: true, repeat: 9, ease: 'none' }, 21.2)
+      tl.fromTo('.buzz', { opacity: 0 }, { opacity: 1, duration: 0.1, yoyo: true, repeat: 3, immediateRender: false }, 21.2)
+      tl.fromTo('#note', { opacity: 0, y: 160, scale: 0.4, transformOrigin: '70% 100%' }, { opacity: 1, y: 0, scale: 1, duration: 0.55, ease: 'back.out(1.8)', immediateRender: false }, 21.35)
+      CO.take(21.6, 'shock', 0.7).look(21.6, 10, -16, 0.2)
+      CO.face(22.4, 'happy').look(22.6, -16, 8, 0.35).nod(23.0, 2)
+      words('#capC2 .w', 22.6, 0.09)
+      CO.look(24.0, 10, -10, 0.35)
+      sceneOut('#sC > *', 25.3)
+
+      // ---------- D (25.6 - 30) ----------
+      tl.fromTo('#end-logo', { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.8, ease: 'power3.out' }, 25.7)
+      words('#end-line .w', 26.2, 0.1)
+      tl.to({}, { duration: 0.01 }, 29.95)
+
+      window.__timelines = window.__timelines || {}
+      window.__timelines['main'] = tl
+    </script>
+  </body>
+</html>

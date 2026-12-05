@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <title>PA Studio webinar cartoon 2: far from the sheet</title>
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+    <link rel="stylesheet" href="shared.css" />
+    <link rel="stylesheet" href="cartoon.css" />
+    <script src="cast.js"></script>
+    <style>
+      #world { position: absolute; left: 0; top: 0; width: 5760px; height: 1080px }
+      .wall { position: absolute; top: 0; height: 1010px; width: 1920px }
+      .cap { top: 70px }
+      .window { position: absolute; background: #FCFAF5; border: 6px solid #141A2E; border-radius: 10px; overflow: hidden }
+      .window::before { content: ''; position: absolute; left: 50%; top: 0; bottom: 0; width: 6px; margin-left: -3px; background: #141A2E }
+      .window::after { content: ''; position: absolute; top: 50%; left: 0; right: 0; height: 6px; margin-top: -3px; background: #141A2E }
+      .door { position: absolute; width: 250px; height: 560px; top: 450px; background: #C8A170; border: 6px solid #141A2E; border-radius: 10px 10px 0 0 }
+      .door::after { content: ''; position: absolute; right: 26px; top: 280px; width: 22px; height: 22px; border-radius: 50%; background: #141A2E }
+      .frame { position: absolute; border: 6px solid #141A2E; background: #F6F1E7; border-radius: 6px }
+      .sign { position: absolute; background: #FCFAF5; border: 5px solid #141A2E; border-radius: 14px; padding: 10px 28px 14px; font-size: 52px; font-weight: 650; color: #141A2E; white-space: nowrap }
+      .step { position: absolute; width: 34px; height: 18px; border-radius: 50%; background: #E3D9C6 }
+      .shelf-up { position: absolute; width: 30px; top: 180px; height: 830px; background: #9A5A12; border: 5px solid #141A2E; border-radius: 6px 6px 0 0 }
+      .plank { position: absolute; height: 28px; background: #C8791B; border: 5px solid #141A2E; border-radius: 6px }
+      .tag-lbl { position: absolute; background: #FCFAF5; border: 4px solid #141A2E; border-radius: 8px; padding: 0 16px 4px; font-size: 44px; font-weight: 700; color: #9A5A12 }
+      .zz { position: absolute; font-family: Fraunces, Georgia, serif; font-size: 72px; font-style: italic; font-weight: 500; color: #3A415A }
+      .sleep { position: absolute; inset: 0; background: #141A2E; opacity: .3; z-index: 3 }
+      #lap .low { color: #141A2E }
+      .sack { position: absolute; width: 200px; height: 240px }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="main" data-start="0" data-duration="28" data-width="1920" data-height="1080">
+      <div class="ground" data-layout-ignore></div>
+
+      <section id="stage" class="clip scene" data-start="0" data-duration="28" data-track-index="1" data-layout-allow-overlap data-layout-allow-overflow>
+        <div id="world">
+          <div class="floor"></div>
+
+          <!-- the office: the laptop with the sheet, asleep -->
+          <div class="window" style="left: 150px; top: 210px; width: 330px; height: 360px"></div>
+          <svg style="position: absolute; left: 1640px; top: 170px; width: 170px; height: 170px" viewBox="0 0 170 170"><circle cx="85" cy="85" r="76" fill="#FCFAF5" stroke="#141A2E" stroke-width="7"/><path d="M85 85 L85 40 M85 85 L118 98" stroke="#141A2E" stroke-width="8" stroke-linecap="round"/></svg>
+          <div class="desk-leg" style="left: 612px; top: 884px; height: 130px"></div>
+          <div class="desk-leg" style="left: 1222px; top: 884px; height: 130px"></div>
+          <div class="desk" style="left: 570px; top: 858px; width: 720px"></div>
+          <div class="laptop" id="lap" style="left: 670px; top: 470px; width: 520px">
+            <div class="screen"><div class="inner">
+              <div class="sleep" id="sleep"></div>
+              <div class="content">
+                <div class="bar"><span>Stock FINAL v3</span></div>
+                <div class="sheet">
+                  <div class="row hd"><span>Item</span><span>Stock</span></div>
+                  <div class="row" id="rowRice"><span>Rice</span><span class="cell"><div class="flash"></div><i class="v low" id="two">2</i></span></div>
+                  <div class="row"><span>Dal</span><span class="cell"><i class="v">25</i></span></div>
+                  <div class="row"><span>Atta</span><span class="cell"><i class="v">18</i></span></div>
+                </div>
+              </div>
+            </div></div>
+            <div class="deck"></div>
+          </div>
+          <div class="zz" id="z1" style="left: 1150px; top: 380px">z</div>
+          <div class="zz" id="z2" style="left: 1150px; top: 380px">z</div>
+          <div class="zz" id="z3" style="left: 1150px; top: 380px">z</div>
+
+          <!-- the long corridor -->
+          <div class="door" style="left: 2140px"></div>
+          <div class="frame" style="left: 2560px; top: 260px; width: 220px; height: 160px"></div>
+          <div class="sign" style="left: 2900px; top: 300px">Storeroom &rarr;</div>
+          <div class="door" style="left: 3420px"></div>
+          <div class="step" style="left: 2000px; top: 1030px"></div><div class="step" style="left: 2240px; top: 1046px"></div>
+          <div class="step" style="left: 2480px; top: 1030px"></div><div class="step" style="left: 2720px; top: 1046px"></div>
+          <div class="step" style="left: 2960px; top: 1030px"></div><div class="step" style="left: 3200px; top: 1046px"></div>
+          <div class="step" style="left: 3440px; top: 1030px"></div><div class="step" style="left: 3680px; top: 1046px"></div>
+
+          <!-- the storeroom: dal, atta, and the rice place, empty -->
+          <div class="sack" data-sack="DAL" style="left: 4010px; top: 196px"></div>
+          <div class="sack" data-sack="DAL" style="left: 4220px; top: 196px"></div>
+          <div class="sack" data-sack="DAL" style="left: 4430px; top: 196px"></div>
+          <div class="sack" data-sack="ATTA" style="left: 4010px; top: 456px"></div>
+          <div class="sack" data-sack="ATTA" style="left: 4220px; top: 456px"></div>
+          <div class="sack" data-sack="ATTA" style="left: 4430px; top: 456px"></div>
+          <div class="sack" data-sack="DAL" style="left: 4640px; top: 716px"></div>
+          <svg id="web" style="position: absolute; left: 4010px; top: 720px; width: 170px; height: 170px" viewBox="0 0 170 170" fill="none" stroke="#3A415A" stroke-width="2.5" opacity=".7"><path d="M0 0 L170 170 M0 0 L170 60 M0 0 L60 170 M0 0 L120 170 M0 0 L170 120"/><path d="M0 40 Q30 30 40 0 M0 80 Q60 60 80 0 M0 125 Q90 90 125 0"/></svg>
+          <div class="shelf-up" style="left: 3970px"></div>
+          <div class="shelf-up" style="left: 4870px"></div>
+          <div class="plank" style="left: 3950px; top: 436px; width: 980px"></div>
+          <div class="plank" style="left: 3950px; top: 696px; width: 980px"></div>
+          <div class="plank" style="left: 3950px; top: 956px; width: 980px"></div>
+          <div class="tag-lbl" id="riceTag" style="left: 4290px; top: 990px">RICE</div>
+          <svg id="moth" style="position: absolute; left: 4230px; top: 860px; width: 90px; height: 70px" viewBox="0 0 90 70"><g class="wing-a"><ellipse cx="26" cy="32" rx="24" ry="17" fill="#E3D9C6" stroke="#141A2E" stroke-width="4"/></g><g class="wing-b"><ellipse cx="64" cy="32" rx="24" ry="17" fill="#E3D9C6" stroke="#141A2E" stroke-width="4"/></g><ellipse cx="45" cy="36" rx="7" ry="16" fill="#3A415A"/></svg>
+
+          <div id="owner" data-person="owner" style="left: 4960px; top: 440px"></div>
+          <div id="cust" data-person="customer" data-flip="1" style="left: 5370px; top: 452px"></div>
+          <div id="helper" data-person="helper" style="left: 1960px; top: 446px"></div>
+
+          <div class="bubble tr" id="bCust" style="left: 5110px; top: 300px; --tail: 120px">Rice, 5 kg please.</div>
+          <div class="bubble tl" id="bOwn" style="left: 4900px; top: 290px; --tail: 150px">What does the sheet say?</div>
+          <div class="bubble tr" id="bHelp" style="left: 1060px; top: 300px; --tail: 110px">It says 2.</div>
+        </div>
+
+        <div id="cap1" class="line serif cap">The sheet is in the office.</div>
+        <div id="cap2" class="line serif cap">You are in the storeroom.</div>
+        <div id="end" class="line serif cap">Stock ran out. <span class="hi">Nothing told you.</span></div>
+      </section>
+    </div>
+
+    <script>
+      Cast.mount()
+      document.querySelectorAll('.line').forEach((el) => {
+        const parts = []
+        el.childNodes.forEach((n) => {
+          const cls = n.nodeType === 1 ? ' ' + n.className : ''
+          n.textContent.trim().split(/\s+/).filter(Boolean).forEach((w) => parts.push(`<span class="w${cls}">${w} </span>`))
+        })
+        el.innerHTML = parts.join('')
+      })
+
+      const tl = gsap.timeline({ paused: true })
+      const $ = (s) => document.querySelector(s)
+      const O = Cast.Rig(tl, $('#owner'))
+      const C = Cast.Rig(tl, $('#cust'))
+      const H = Cast.Rig(tl, $('#helper'))
+      const words = (sel, t, s = 0.08) => tl.fromTo(sel, { opacity: 0, filter: 'blur(8px)' }, { opacity: 1, filter: 'blur(0px)', duration: 0.45, ease: 'power3.out', stagger: s }, t)
+      const out = (sel, t) => tl.fromTo(sel, { opacity: 1, filter: 'blur(0px)' }, { opacity: 0, filter: 'blur(8px)', duration: 0.25, ease: 'power2.in', immediateRender: false }, t)
+      const bubble = (sel, t0, t1) => {
+        tl.fromTo(sel, { opacity: 0, scale: 0.6, transformOrigin: '50% 100%' }, { opacity: 1, scale: 1, duration: 0.35, ease: 'back.out(2.2)', immediateRender: false }, t0)
+        tl.to(sel, { opacity: 0, scale: 0.9, duration: 0.2, ease: 'power2.in' }, t1)
+      }
+      const cam = (x, t, d, whip) => {
+        tl.to('#world', { x, duration: d, ease: whip ? 'power3.inOut' : 'power2.inOut' }, t)
+        if (whip) {
+          tl.to('#world', { filter: 'blur(14px)', duration: d / 2, ease: 'power2.in' }, t)
+          tl.to('#world', { filter: 'blur(0px)', duration: d / 2, ease: 'power2.out' }, t + d / 2)
+        }
+      }
+
+      gsap.set('.bubble, #end .w, #helper', { opacity: 0 })
+      gsap.set('#world', { x: 0, filter: 'blur(0px)' })
+
+      // the laptop snores the whole time nobody is near it
+      ;['#z1', '#z2', '#z3'].forEach((z, i) => {
+        tl.fromTo(z, { opacity: 0, x: 0, y: 0, scale: 0.6 }, { keyframes: [{ opacity: 1, x: 20, y: -50, scale: 0.85, duration: 0.6 }, { opacity: 0, x: 60, y: -150, scale: 1.1, duration: 0.9 }],
+          ease: 'sine.out', repeat: 8, immediateRender: false }, i * 0.5)
+      })
+
+      // 0 - 2.7: the office
+      words('#cap1 .w', 0.3, 0.09)
+      out('#cap1 .w', 2.6)
+
+      // 2.9 - 5.9: the long walk to the storeroom
+      cam(-3840, 2.9, 3.0)
+      words('#cap2 .w', 5.0, 0.09)
+      out('#cap2 .w', 7.7)
+
+      // storeroom life
+      O.face(0, 'smile').breathe(0, 27.5).blinks(1, 6.2, 10.9, 19.6, 23.4, 26.2)
+      C.face(0, 'smile').breathe(0.5, 17.5).blinks(1.6, 7.4, 12.0)
+      C.look(0, -8, 0); O.look(0, 8, 0)
+
+      // 6.0 - 8.2: a customer asks for rice
+      bubble('#bCust', 6.0, 8.1)
+      O.nod(6.9, 1).face(6.9, 'happy')
+
+      // 8.2 - 9.8: he turns to the shelf. The rice place is empty. A moth.
+      O.look(8.2, -14, 6, 0.25).tilt(8.2, -8).arm(8.4, 'a', 58, 0.4)
+      tl.fromTo('#moth', { x: 0, y: 0, rotation: 0 }, { keyframes: [{ x: 120, y: -160, rotation: 12, duration: 0.6 }, { x: 260, y: -330, rotation: -10, duration: 0.6 }, { x: 160, y: -560, rotation: 8, duration: 0.7 }, { x: 420, y: -1100, rotation: 0, duration: 0.8 }], ease: 'sine.inOut', immediateRender: false }, 8.9)
+      tl.fromTo('#moth .wing-a, #moth .wing-b', { scaleY: 1, transformOrigin: '50% 50%' }, { scaleY: 0.25, duration: 0.07, yoyo: true, repeat: 39, ease: 'sine.inOut', immediateRender: false }, 8.9)
+      O.take(9.2, 'shock', 1.3).look(9.2, -6, -18, 0.2)
+      C.face(9.4, 'puzzled')
+      O.arm(10.0, 'a', 0, 0.4, 'power2.inOut').tilt(10.0, 0).face(10.2, 'worried').look(10.2, 6, 0)
+
+      // 10.4 - 12.6: he phones the office
+      tl.set('#owner .handset', { opacity: 1 }, 10.4)
+      O.arm(10.4, 'b', -160, 0.45, 'power2.out').tilt(10.5, 6)
+      bubble('#bOwn', 10.8, 12.7)
+
+      // 12.8 - 13.6: whip back across the building to the office
+      cam(0, 12.8, 0.7, true)
+
+      // 13.5 - 17.6: the helper comes to the laptop, phone at her ear, and wakes it
+      tl.set('#helper', { opacity: 1 }, 13.0)
+      tl.set('#helper .handset', { opacity: 1 }, 13.0)
+      H.arm(13.0, 'b', -160, 0.01).face(13.0, 'neutral').walk(13.3, -620, 1.2)
+      H.arm(14.6, 'a', 46, 0.35).look(14.6, -12, 8)
+      tl.to('#sleep', { opacity: 0, duration: 0.3 }, 14.9)
+      tl.to('.zz', { opacity: 0, duration: 0.2 }, 14.9)
+      tl.set('#two', { color: '#C8791B' }, 15.2)
+      tl.fromTo('#rowRice .flash', { opacity: 0.8 }, { opacity: 0, duration: 0.7, immediateRender: false }, 15.2)
+      tl.fromTo('#two', { scale: 1 }, { scale: 1.5, duration: 0.25, ease: 'back.out(3)', yoyo: true, repeat: 1, immediateRender: false }, 15.2)
+      H.take(15.4, 'worried', 0.8).arm(15.3, 'a', 0, 0.4, 'power2.inOut')
+      bubble('#bHelp', 15.6, 17.6)
+
+      // 17.8 - 18.5: whip back to the storeroom
+      cam(-3840, 17.8, 0.7, true)
+
+      // 18.5 - 21: no rice. The customer leaves. He sags.
+      O.take(18.6, 'sad', 0.8).tilt(18.6, -6).arm(18.8, 'b', 0, 0.5, 'power2.inOut')
+      tl.set('#owner .handset', { opacity: 0 }, 19.3)
+      C.face(18.7, 'cross').shake(18.9, 1)
+      tl.to('#cust', { scaleX: -1, duration: 0.2, ease: 'power2.inOut' }, 19.7)
+      C.walk(19.9, 700, 1.9)
+      tl.to('#owner .body-g', { y: 10, duration: 0.6, ease: 'power2.out' }, 20.0)
+
+      // 21 - 28: the line
+      words('#end .w', 21.2, 0.1)
+      O.look(22.5, 14, 6, 0.4).look(24.5, 0, 10, 0.6)
+      tl.to({}, { duration: 0.01 }, 27.95)
+
+      window.__timelines = window.__timelines || {}
+      window.__timelines['main'] = tl
+    </script>
+  </body>
+</html>

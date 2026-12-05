@@ -1,0 +1,29 @@
+/* PA Studio webinar motion: the shared look (1920x1080). Pothipath Studio palette, Fraunces + Inter from assets/fonts.
+   Fraunces here is a Latin subset (ASCII, the middle dot, en and em dash): keep serif copy to those characters. */
+@font-face { font-family: Fraunces; src: url(assets/fonts/Fraunces-var.woff2) format('woff2'); font-weight: 100 900; font-style: normal }
+@font-face { font-family: Fraunces; src: url(assets/fonts/Fraunces-italic-var.woff2) format('woff2'); font-weight: 100 900; font-style: italic }
+@font-face { font-family: Inter; src: url(assets/fonts/Inter-var.woff2) format('woff2'); font-weight: 100 900 }
+
+:root {
+  --paper: #FCFAF5; --parchment: #F6F1E7; --sepia: #E3D9C6; --ink: #141A2E; --ink-soft: #3A415A;
+  --saffron: #C8791B; --ochre: #9A5A12; --soft: #F1B24A;
+}
+* { box-sizing: border-box; margin: 0; padding: 0 }
+html, body { width: 1920px; height: 1080px; overflow: hidden; background: #FCFAF5 }
+#root { position: relative; width: 1920px; height: 1080px; overflow: hidden; background: #FCFAF5; color: #141A2E;
+  font-family: Inter, 'Segoe UI', Arial, sans-serif; -webkit-font-smoothing: antialiased }
+
+/* the ground: paper, warming to parchment at the edges, with a faint ruled grain */
+.ground { position: absolute; inset: 0; background: radial-gradient(ellipse 75% 70% at 50% 46%, #FCFAF5 0%, #FAF6EE 55%, #F3EDE1 100%) }
+.ground::after { content: ''; position: absolute; inset: 0; opacity: .45;
+  background-image: repeating-linear-gradient(0deg, rgba(154,90,18,.035) 0 1px, transparent 1px 6px) }
+
+.serif { font-family: Fraunces, Georgia, 'Times New Roman', serif; font-variation-settings: 'SOFT' 50 }
+.abs { position: absolute }
+.ink-soft { color: #3A415A }
+.ochre { color: #9A5A12 }
+.saffron { color: #C8791B }
+em { font-style: italic }
+
+.tile { border-radius: 22%; box-shadow: 0 1px 0 rgba(20,26,46,.06), 0 18px 40px -18px rgba(20,26,46,.35) }
+.live-dot { display: inline-block; width: .42em; height: .42em; border-radius: 50%; background: #C8791B; vertical-align: .12em; margin-right: .45em }
