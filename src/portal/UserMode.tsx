@@ -10,7 +10,7 @@ import { go } from '@/router'
 import { setAppManifest } from '@/phone/pwa'
 import { OpenOnPhone } from '@/phone/QrCode'
 import { AddToHome } from '@/phone/AddToHome'
-import { Empty, PageHeader, fmtRelative, useToast } from './kit'
+import { Empty, PageHeader, Screen, fmtRelative, useToast } from './kit'
 import { matches, useSearch } from './Shell'
 import { canRun, closeAppTab, openAppTab, openAppWindow, useWorkspace } from './workspace'
 import { PinnedTiles } from './dashboards/PinnedTiles'
@@ -66,13 +66,13 @@ export function RunChoice({ app, size = 'xs', variant = 'ghost' }: { app: AppMet
 
 /* ------------------------------------------------------------------ launcher */
 
-function AppTile({ app }: { app: AppMeta }) {
+function AppTile({ app, row }: { app: AppMeta; /** PA Studio below 640 px: edge to edge, hairlines top and bottom */ row?: boolean }) {
   const inWindow = useOpenInWindow()
   const onePerson = useOnePerson()
   const device = deviceOf(app.width, app.height)
   const portrait = app.height > app.width
   return (
-    <div data-testid={`launcher-app-${app.id}`} className="group relative flex flex-col overflow-hidden rounded-xl border border-border bg-card transition-colors hover:border-foreground/20">
+    <div data-testid={`launcher-app-${app.id}`} className={cn('group relative flex flex-col overflow-hidden rounded-xl border border-border bg-card transition-colors hover:border-foreground/20', row && 'max-sm:-mx-4 max-sm:rounded-none max-sm:border-x-0')}>
       <button
         type="button"
         onClick={() => openAppTab(app.id)}
@@ -131,9 +131,12 @@ export function MyApps() {
   const q = useSearch()
   const list = apps.filter((a) => matches(q, a.name, a.description)).sort((a, b) => a.name.localeCompare(b.name))
   const recent = recentIds.map((id) => apps.find((a) => a.id === id)).filter((a): a is AppMeta => !!a).slice(0, 4)
+  // PA Studio below 640 px (a paired phone's start page): full screen, the app tiles edge to edge (docs/plan/personal-phone-fullscreen.md)
+  const full = usePlatform((s) => s.product?.kind === 'personal')
   return (
-    <div data-testid="page-my-apps">
+    <div data-testid="page-my-apps" className={cn(full && 'max-sm:h-full')}>
       <PageHeader icon={LayoutGrid} title="My apps" subtitle={`${apps.length} ${apps.length === 1 ? 'app' : 'apps'} you can use`} />
+      <Screen pad>
       <AddToHome />
       {!q.trim() && <PinnedTiles />}
       {apps.length === 0 ? (
@@ -164,13 +167,14 @@ export function MyApps() {
             {list.length === 0 ? (
               <Empty icon={LayoutGrid} title="No matching apps" description={`Nothing matches "${q}".`} />
             ) : (
-              <div className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-4" data-testid="launcher-grid">
-                {list.map((a) => <AppTile key={a.id} app={a} />)}
+              <div className={cn('grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-4', full && 'max-sm:gap-0 max-sm:[&>*+*]:-mt-px')} data-testid="launcher-grid">
+                {list.map((a) => <AppTile key={a.id} app={a} row={full} />)}
               </div>
             )}
           </section>
         </>
       )}
+      </Screen>
     </div>
   )
 }
