@@ -231,3 +231,30 @@ function gwb_unsubscribe(GwDb $db, array $config, array $req, int $now): array
     $db->run('UPDATE news_subscribers SET unsubscribed_at = ? WHERE token_hash = ? AND unsubscribed_at IS NULL', [$now, hash('sha256', $token)]);
     return gwn_page(200, 'Unsubscribed', '<div class="card"><h1>You are off the list</h1><p>' . gs_h((string) $r['email']) . ' gets no more newsletters.</p></div>');
 }
+
+/**
+ * cron: one reminder to everyone booked, in the hour before their session starts (once each; booked in the last ten
+ * minutes means the confirmation is fresh enough). The sends are kept in news_sends as 'remind-<slot>'.
+ */
+function gwb_send_reminders(GwDb $db, array $config, int $now): int
+{
+    $sent = 0;
+    $max = (int) ($config['webinar_remind_per_run'] ?? 40);
+    foreach (gwb_slots($config) as $id => $slot) {
+        $start = gwb_ms($slot['start']);
+        $from = $start - 3600000;
+        if ($now < $from || $now >= $start) continue;
+        $key = 'remind-' . $id;
+        $rows = $db->all('SELECT b.name, b.email FROM web_bookings b WHERE b.slot = ? AND b.created_at < ? AND NOT EXISTS (SELECT 1 FROM news_sends s WHERE s.issue = ? AND s.email = b.email) ORDER BY b.created_at', [$id, $now - (int) ($config['webinar_remind_min_age'] ?? 600000), $key]);
+        foreach ($rows as $r) {
+            if ($sent >= $max) return $sent;
+            $db->run('INSERT INTO news_sends (issue, email, sent_at) VALUES (?, ?, ?)', [$key, $r['email'], $now]);
+            $first = preg_split('/\s+/', trim((string) $r['name']))[0];
+            $mins = max(1, (int) round(($start - $now) / 60000));
+            $text = "Hello $first,\n\nthe PA Studio live webinar starts in about $mins minutes.\n\nSession: {$slot['label']}\nWhen: {$slot['when']}\nJoin on Google Meet: {$slot['meet']}\n\n"
+                . "The meeting opens a few minutes before the start; if Meet asks you to wait, you will be let in.\nStay to the end: there is a surprise gift for everyone who joins live.\n\nSee you soon,\nKamesh, Pothipath\n";
+            if (gs_send_mail($config, (string) $r['email'], 'Starting soon: PA Studio live webinar (' . $slot['label'] . ')', $text)) $sent++;
+        }
+    }
+    return $sent;
+}

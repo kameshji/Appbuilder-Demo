@@ -115,6 +115,9 @@ render('docs.template.html', path.join(dist, 'docs', 'index.html'), '../', 'docs
 render('security.template.html', path.join(dist, 'security', 'index.html'), '../', 'security')
 render('support.template.html', path.join(dist, 'support', 'index.html'), '../', 'support')
 for (const p of ['privacy', 'terms', 'refunds', 'thanks']) render(`${p}.template.html`, path.join(dist, p, 'index.html'), '../', p)
+// the webinar gift (6 Dec 2026): not in the sitemap or the menus; the link is given at the end of a live session
+render('gift.template.html', path.join(dist, 'gift', 'index.html'), '../', 'gift')
+fs.copyFileSync(path.join(here, '..', 'docs', 'samples', 'pa-studio-sample-apps.zip'), path.join(dist, 'gift', 'pa-studio-sample-apps.zip'))
 const articlePages = writeArticles({ dist, list: readArticles(path.join(here, 'articles')), shared, url: values.url, short: cfg.short })
 fs.writeFileSync(path.join(dist, 'robots.txt'), `User-agent: *\nAllow: /\nSitemap: ${values.url}/sitemap.xml\n`)
 fs.writeFileSync(path.join(dist, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${values.url}/</loc></url><url><loc>${values.url}/docs/</loc></url><url><loc>${values.url}/security/</loc></url><url><loc>${values.url}/support/</loc></url><url><loc>${values.url}/privacy/</loc></url><url><loc>${values.url}/terms/</loc></url><url><loc>${values.url}/refunds/</loc></url><url><loc>${values.url}/articles/</loc></url>${articlePages.map((p) => `<url><loc>${values.url}/${p}</loc></url>`).join('')}</urlset>\n`)

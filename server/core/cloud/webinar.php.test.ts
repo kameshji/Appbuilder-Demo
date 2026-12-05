@@ -88,4 +88,19 @@ describe.skipIf(!havePhp)('webinar booking (PHP)', () => {
     expect(await done.text()).toContain('You are off the list')
     expect(await (await fetch(gw.base + '/newsletter/unsubscribe?t=' + t)).text()).toContain('You are off the list')
   })
+
+  it('cron reminds each booker once in the hour before the session, and not earlier', async () => {
+    const at = (ms: number) => new Date(ms).toISOString()
+    const soon = (startMs: number) => `'webinar_slots' => ['en' => ['label' => 'English', 'when' => 'Sunday, 2 pm', 'start' => '${at(startMs)}', 'end' => '${at(startMs + 3600000)}', 'meet' => 'https://meet.google.com/aaa-bbbb-ccc']]`
+    const extra = (startMs: number) => [soon(startMs), `'webinar_remind_min_age' => 0`]
+    expect(gw.cron(extra(Date.now() + 2 * 3600000))).toContain('"reminders":0')
+    const n = mails().length
+    expect(gw.cron(extra(Date.now() + 30 * 60000))).toContain('"reminders":1')
+    expect(gw.cron(extra(Date.now() + 29 * 60000))).toContain('"reminders":0')
+    const sent = mails().slice(n)
+    expect(sent).toHaveLength(1)
+    expect(sent[0]).toMatch(/^To: asha@example\.com/)
+    expect(sent[0]).toContain('Subject: Starting soon: PA Studio live webinar (English)')
+    expect(sent[0]).toContain('Join on Google Meet: https://meet.google.com/aaa-bbbb-ccc')
+  })
 })
