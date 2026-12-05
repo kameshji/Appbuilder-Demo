@@ -50,6 +50,7 @@ export const SYS = {
   jobRuns: 'sys_job_runs',
   eventRuns: 'sys_event_runs',
   flowRuns: 'sys_flow_runs',
+  assistantFeedback: 'sys_assistant_feedback',
   approvalRequests: 'sys_approval_requests',
   approvalStages: 'sys_approval_stages',
   approvalAssignments: 'sys_approval_assignments',
@@ -324,6 +325,17 @@ export const SYSTEM_TABLES: SystemTableSpec[] = [
     id: SYS.flowRuns, name: 'FlowRuns', displayName: 'Flow runs', group: 'logging', kind: 'projection', policy: 'adminOrOwn', source: SYS.flowRuns, primaryColumn: 'Flow', extensible: false,
     description: 'Runs of flows (administrators: all; others: runs of the flows they own). A view over the flow run history (P1).',
     columns: [col('Flow', 'Flow', 'text'), col('TriggerKind', 'Trigger', 'text'), col('Status', 'Status', 'choice', { choices: ['queued', 'running', 'waiting', 'succeeded', 'failed', 'cancelled', 'timedOut'] }), col('StartedOn', 'Started', 'datetime'), col('FinishedOn', 'Finished', 'datetime'), col('DurationMs', 'Duration (ms)', 'number'), col('Error', 'Error', 'multiline'), ...regardingCols(false)],
+  },
+
+  {
+    // PA Studio: what the person said about the assistant's answers (a view over ab_assistant_feedback; written by the
+    // assistant only, server/core/assistant/feedback.ts). Empty in the suite, which has no assistant
+    id: SYS.assistantFeedback, name: 'AssistantFeedback', displayName: 'Assistant feedback', group: 'logging', kind: 'projection', policy: 'admin', source: SYS.assistantFeedback, primaryColumn: 'Kind', extensible: false,
+    description: 'Likes and dislikes of the answers of the assistant, with what was expected and what came instead (administrators only).',
+    columns: [
+      col('Kind', 'Kind', 'choice', { choices: ['like', 'dislike'] }), col('Chat', 'Chat', 'text'), col('ChatTitle', 'Chat title', 'text'), col('MessageNumber', 'Message number', 'number'),
+      col('Message', 'Message', 'multiline'), col('Expected', 'What was expected', 'multiline'), col('Got', 'What came instead', 'multiline'),
+    ],
   },
 
   /* ---------------------------------------------------------------- approvals (P1-C; views over ab_approval_*, written by the approvals service only) */

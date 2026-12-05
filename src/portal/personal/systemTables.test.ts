@@ -14,7 +14,7 @@ describe('system tables in PA Studio (one person)', () => {
     expect(onePersonTables(system, true).map((t) => t.name)).toEqual([
       'Activities', 'Comments', 'Tags', 'TagLinks', 'Notifications',
       'Documents', 'DocumentVersions', 'AttachmentLinks',
-      'JobRuns', 'EventRuns', 'FlowRuns',
+      'JobRuns', 'EventRuns', 'FlowRuns', 'AssistantFeedback',
       'Currencies', 'UnitsOfMeasure', 'Countries', 'States', 'Calendars', 'Holidays', 'NumberSequences', 'Settings',
     ])
   })

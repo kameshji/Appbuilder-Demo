@@ -114,6 +114,21 @@ export function shapeRequest(tier: RelayTier, req: { messages: ChatMessage[]; to
 }
 
 /**
+ * What the person reads when PA Studio AI fails: no address, host, key or model name (the page shows the service only
+ * as "PA Studio AI"). The status and the time-out stay for the run loop.
+ */
+export function plain(e: unknown): ProviderError {
+  if (!(e instanceof ProviderError)) return new ProviderError('PA Studio AI did not answer. Try again in a moment.')
+  if (/^No key for PA Studio/.test(e.message)) return e
+  const say = e.timeout ? 'PA Studio AI did not answer in time. Try again in a moment.'
+    : e.status === 401 || e.status === 403 ? 'PA Studio AI is not set up on this device.'
+      : e.status === 429 ? 'PA Studio AI is busy. Try again in a moment.'
+        : e.status === 0 ? 'PA Studio AI cannot be reached. Check the internet connection.'
+          : 'PA Studio AI could not answer this time. Try again in a moment.'
+  return new ProviderError(say, e.status, e.timeout)
+}
+
+/**
  * The relay as the assistant's provider. `model` is 'priority' or 'normal' (RELAY_MODELS); it picks the secret, and the
  * relay gets RELAY_ALIAS. Without a priority secret, priority calls use the normal one (free models).
  */
@@ -129,13 +144,21 @@ export function createRelayProvider(o: { baseUrl?: string; keys: { normal: strin
     async chat(req): Promise<ChatResult> {
       const tier = tierOf(req.model)
       const p = (tier === 'priority' ? priority : normal) ?? noKey()
-      return p.chat({ model: RELAY_ALIAS, ...shapeRequest(tier, req) })
+      try {
+        return await p.chat({ model: RELAY_ALIAS, ...shapeRequest(tier, req) })
+      } catch (e) {
+        throw plain(e)
+      }
     },
     async embed() {
       throw new ProviderError('Search by meaning is not available through PA Studio\'s AI service.')
     },
     async listModels() {
-      await (normal ?? noKey()).listModels()
+      try {
+        await (normal ?? noKey()).listModels()
+      } catch (e) {
+        throw plain(e)
+      }
       return ['normal', ...(o.keys.priority ? ['priority'] : [])]
     },
   }
