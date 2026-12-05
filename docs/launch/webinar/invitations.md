@@ -124,8 +124,8 @@ Join me live and watch a plain stock sheet become a working app on your phone, *
 We won't tell you what it is. Stay till the end and it's yours, ready to use the same day. 😉
 
 🗓 Sunday, 6 December   ⏰ 2:00 pm IST   💻 Online, free
-👉 Save your seat: [LINK]
-🗣 Prefer Hinglish? Join the 4:00 pm session: [LINK]
+👉 Save your seat: https://cloud.pothipath.com/webinar?slot=en
+🗣 Prefer Hinglish? Join the 4:00 pm session: https://cloud.pothipath.com/webinar?slot=hi
 
 Know someone who still runs their business from a notebook? Forward this to them 🙏
 ```
@@ -156,8 +156,8 @@ Live join kijiye aur dekhiye: ek simple stock sheet aapke phone ka app kaise ban
 Kya hai, abhi nahi batayenge. End tak rukiye, gift aapka, aur usi din se kaam aayega. 😉
 
 🗓 Sunday, 6 December   ⏰ 4:00 pm IST   💻 Online, free
-👉 Apni seat pakki kijiye: [LINK]
-🗣 English mein chahiye? 2:00 pm wala session join kijiye: [LINK]
+👉 Apni seat pakki kijiye: https://cloud.pothipath.com/webinar?slot=hi
+🗣 English mein chahiye? 2:00 pm wala session join kijiye: https://cloud.pothipath.com/webinar?slot=en
 
 Koi jaanne wala abhi bhi register se business chala raha hai? Unhe yeh zaroor forward kijiye 🙏
 ```

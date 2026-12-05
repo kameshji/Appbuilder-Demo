@@ -132,6 +132,11 @@ final class GwDb
             'CREATE TABLE IF NOT EXISTS lic_kelviq_events (id VARCHAR(64) NOT NULL PRIMARY KEY, type VARCHAR(40) NOT NULL, result VARCHAR(24) NOT NULL, received_at BIGINT NOT NULL)' . $end,
             'CREATE TABLE IF NOT EXISTS lic_rzp_orders (order_id VARCHAR(64) NOT NULL PRIMARY KEY, receipt VARCHAR(40) NOT NULL, email VARCHAR(254) NOT NULL, name VARCHAR(120) NOT NULL, edition VARCHAR(16) NOT NULL, amount INT NOT NULL, currency VARCHAR(8) NOT NULL, created_at BIGINT NOT NULL, payment_id VARCHAR(64) NULL, paid_at BIGINT NULL)' . $end,
             'CREATE INDEX lic_rzp_orders_payment ON lic_rzp_orders (payment_id)',
+            // webinar bookings and the newsletter list (webinar.php)
+            'CREATE TABLE IF NOT EXISTS web_bookings (id VARCHAR(24) NOT NULL PRIMARY KEY, slot VARCHAR(16) NOT NULL, name VARCHAR(120) NOT NULL, email VARCHAR(254) NOT NULL, phone VARCHAR(20) NOT NULL, newsletter INT NOT NULL, created_at BIGINT NOT NULL)' . $end,
+            'CREATE INDEX web_bookings_email ON web_bookings (email, slot)',
+            'CREATE TABLE IF NOT EXISTS news_subscribers (email VARCHAR(254) NOT NULL PRIMARY KEY, name VARCHAR(120) NOT NULL, source VARCHAR(20) NOT NULL, created_at BIGINT NOT NULL, token_hash VARCHAR(64) NOT NULL, unsubscribed_at BIGINT NULL)' . $end,
+            'CREATE INDEX news_subscribers_token ON news_subscribers (token_hash)',
             'CREATE TABLE IF NOT EXISTS lic_audit (id VARCHAR(24) NOT NULL PRIMARY KEY, at BIGINT NOT NULL, admin VARCHAR(40) NOT NULL, command VARCHAR(20) NOT NULL, licence_id VARCHAR(40) NULL, details TEXT NULL)' . $end,
             'CREATE TABLE IF NOT EXISTS lic_owner_tokens (id VARCHAR(20) NOT NULL PRIMARY KEY, token_hash VARCHAR(64) NOT NULL, label VARCHAR(60) NOT NULL, created_at BIGINT NOT NULL, last_used_at BIGINT NULL, revoked_at BIGINT NULL)' . $end,
             'CREATE INDEX lic_owner_tokens_hash ON lic_owner_tokens (token_hash)',
