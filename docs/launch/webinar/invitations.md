@@ -93,13 +93,15 @@ own computer, your data stays with you. Save a seat: [LINK]
 [DATE] ko [TIME] baje free live session: stock ki Excel sheet se phone ka app, 15 minute mein. Aapke apne
 computer par chalta hai, data aapke paas hi rehta hai. Seat yahan: [LINK]
 
-**WhatsApp, long post with a gift (English)**
+**WhatsApp, long post with a gift: Sunday 6 Dec 2026 (English at 2 pm IST, Hinglish at 4 pm IST)**
 
-The gift is the two sample apps (rental properties, subscription deliveries). Send this only once both are
-finished and can be handed over; the owner decides how they are given (a download link after the session).
+The gift is the two sample apps (rental properties, subscription deliveries). They must be ready to hand over
+(a download link after the session) before the gift is promised.
+
+English, for the 2 pm session:
 
 ```
-🎁 *Free live webinar, and a gift for everyone who joins*
+🎁 *Free live webinar this Sunday, and a gift for everyone who joins*
 
 Still running your shop, rentals or deliveries on Excel sheets, notebooks and WhatsApp messages? 📒
 
@@ -116,48 +118,54 @@ Join me live and watch a plain stock sheet become a working app on your phone, *
 ▫️ An alert that tells you when stock runs low
 ▫️ Your own questions, answered live
 
+*All you need:* an open mind, and the willingness to take things into your own hands. 💪
+
 🎁 *Your gift for joining live*
 Two ready-made apps, yours to keep:
 🏠 *Rental Properties Manager*: tenants, rent and payments
 🥛 *Subscription Manager*: milk, newspaper and daily deliveries, with monthly bills
 Open them in PA Studio the same day and start using them.
 
-🗓 [DATE]   ⏰ [TIME] IST   💻 Online, free
+🗓 Sunday, 6 December   ⏰ 2:00 pm IST   💻 Online, free
 👉 Save your seat: [LINK]
+🗣 Prefer Hinglish? Join the 4:00 pm session: [LINK]
 
 Know someone who still runs their business from a notebook? Forward this to them 🙏
 ```
 
-**WhatsApp, long post with a gift (Hindi, Roman script)**
+Hinglish, for the 4 pm session:
 
 ```
-🎁 *Free live webinar, aur judne wale har vyakti ke liye ek tohfa*
+🎁 *Is Sunday free live webinar, aur join karne wale har ek ke liye ek gift*
 
-Kya aap abhi bhi dukaan, kiraye ya delivery ka hisaab Excel, register aur WhatsApp par rakhte hain? 📒
+Kya aap abhi bhi apni shop, rent ya delivery ka hisaab Excel, register aur WhatsApp par rakhte hain? 📒
 
-Live judiye aur dekhiye: ek saadhi stock sheet aapke phone ka app kaise banti hai, *15 minute mein, bina coding.* 📱
+Live join kijiye aur dekhiye: ek simple stock sheet aapke phone ka app kaise banti hai, *sirf 15 minute mein, bina coding.* 📱
 
 *PA Studio*: aapka apna app builder, aapke apne computer par.
 ✅ Data aapke paas rehta hai, kisi aur ke cloud mein nahi
-✅ Har user ka mahina-dar-mahina bill nahi
-✅ App aapke Android phone par: counter par, godaam mein, raste mein
+✅ Har user ka monthly bill nahi
+✅ App aapke Android phone par: counter par, godown mein, raste mein
 
 *45 minute mein aap dekhenge:*
-▫️ Ek asli app, shuru se aakhir tak, live banta hua
-▫️ Phone par stock ki ginti
-▫️ Stock kam hone par apne aap alert
-▫️ Aapke sawaalon ke jawaab, live
+▫️ Ek real app, start se end tak, live banta hua
+▫️ Phone par stock ki counting
+▫️ Stock kam hote hi automatic alert
+▫️ Aapke questions ke answers, live
 
-🎁 *Live judne par aapka tohfa*
-Do taiyaar apps, hamesha ke liye aapke:
-🏠 *Rental Properties Manager*: kirayedaar, kiraya aur payment
-🥛 *Subscription Manager*: doodh, akhbaar aur roz ki delivery, mahine ke bill ke saath
+*Bas chahiye:* ek khula mann, aur cheezein apne haath mein lene ki himmat. 💪
+
+🎁 *Live join karne par aapka gift*
+Do ready-made apps, hamesha ke liye aapke:
+🏠 *Rental Properties Manager*: tenants, rent aur payments
+🥛 *Subscription Manager*: doodh, akhbaar aur daily delivery, monthly bill ke saath
 Usi din PA Studio mein kholiye aur kaam shuru kijiye.
 
-🗓 [DATE]   ⏰ [TIME] IST   💻 Online, free
+🗓 Sunday, 6 December   ⏰ 4:00 pm IST   💻 Online, free
 👉 Apni seat pakki kijiye: [LINK]
+🗣 English mein chahiye? 2:00 pm wala session join kijiye: [LINK]
 
-Koi jaanne wala abhi bhi register se dhandha chala raha hai? Unhe yeh zaroor bhejiye 🙏
+Koi jaanne wala abhi bhi register se business chala raha hai? Unhe yeh zaroor forward kijiye 🙏
 ```
 
 ## 6. After the session: to those who came
