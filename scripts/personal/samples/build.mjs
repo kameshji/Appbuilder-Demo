@@ -5,7 +5,8 @@
  *
  *   node scripts/personal/samples/build.mjs rentals|subscriptions [--only tables|data|app|flows|dashboard] [--skip <Table>]
  *
- * `--skip <Table>` leaves one table out (the tutorial makes that one on screen, through the UI); run again without it
+ * `--only clean` removes the starter sample (Contacts, Orders and the Contacts app) so a tutorial starts from an empty
+ * workspace. `--skip <Table>` leaves one table out (the tutorial makes that one on screen, through the UI); run again without it
  * afterwards and the steps that already happened are kept. Writes OUT/<key>.json with the ids.
  */
 import fs from 'node:fs'
@@ -16,7 +17,7 @@ const args = process.argv.slice(2)
 const which = args[0]
 const only = args.includes('--only') ? args[args.indexOf('--only') + 1].split(',') : null
 const skip = args.includes('--skip') ? args[args.indexOf('--skip') + 1] : null
-const step = (s) => !only || only.includes(s)
+const step = (s) => (!only && s !== 'clean') || (only && only.includes(s))
 const { META } = await import(`./${which}.mjs`)
 const { browser, must, api } = await connect()
 const idsFile = path.join(OUT, `${META.key}.json`)
@@ -24,6 +25,12 @@ const ids = fs.existsSync(idsFile) ? JSON.parse(fs.readFileSync(idsFile, 'utf8')
 const save = () => fs.writeFileSync(idsFile, JSON.stringify(ids, null, 2))
 
 try {
+  if (step('clean')) {
+    const w = await must('GET', '/workspace')
+    for (const a of w.apps ?? []) if (a.name === 'Contacts app') await must('DELETE', `/apps/${a.id}`)
+    for (const n of ['Orders', 'Contacts']) { const t = (w.tables ?? []).find((x) => x.name === n); if (t) await must('DELETE', `/tables/${t.id}`) }
+    console.log('starter sample removed')
+  }
   const ws = await must('GET', '/workspace')
   const have = new Map((ws.tables ?? []).map((t) => [t.name, t]))
   if (step('tables')) {

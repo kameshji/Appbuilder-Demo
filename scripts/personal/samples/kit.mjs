@@ -23,8 +23,8 @@ export const TONE = {
   blue: ['RGBA(67, 56, 202, 1)', 'RGBA(238, 242, 255, 1)'],
   grey: ['RGBA(82, 82, 91, 1)', 'RGBA(244, 244, 245, 1)'],
 }
-export const W = 1366
-export const H = 768
+export const W = 1600
+export const H = 900
 export const RAIL = 232
 export const TOP = 64
 
@@ -50,9 +50,10 @@ export function chip(name, x, y, w, valueFx, cases, p = {}) {
  * The left rail and the top bar of one screen. `nav` = [{ screen, label, icon }]; `active` is this screen's name.
  * Each screen carries its own copy (UI component names are unique across the app, so they get the screen's prefix).
  */
+export const group = (name, x, y, w, h, kids, p = {}) => node(name, 'Container', { ...geo(x, y, w, h), Fill: C.none, BorderWidth: '=0', Radius: '=0', Shadow: '=false', ...p }, kids)
+
 export function chrome(pfx, app, nav, active, title, subtitle) {
-  const kids = [
-    rect(`${pfx}Rail`, 0, 0, RAIL, H, { Radius: '=0', BorderWidth: '=0' }),
+  const rail = [
     rect(`${pfx}RailLine`, RAIL - 1, 0, 1, H, { Radius: '=0', BorderWidth: '=0', Fill: C.line }),
     rect(`${pfx}Mark`, 20, 16, 32, 32, { Fill: C.brand, BorderWidth: '=0', Radius: '=8' }),
     icon(`${pfx}MarkIcon`, 27, 23, 18, app.icon, { Color: C.white }),
@@ -61,28 +62,28 @@ export function chrome(pfx, app, nav, active, title, subtitle) {
   nav.forEach((it, i) => {
     const y = 80 + i * 44
     const on = it.screen === active
-    kids.push(rect(`${pfx}Nav${i}Bg`, 12, y, RAIL - 24, 38, { Fill: on ? C.brandSoft : C.none, BorderWidth: '=0', Radius: '=8' }))
-    kids.push(icon(`${pfx}Nav${i}Icon`, 24, y + 10, 18, it.icon, { Color: on ? C.brand : C.muted }))
-    kids.push(label(`${pfx}Nav${i}Text`, 54, y + 4, RAIL - 80, 30, `=${q(it.label)}`, { Size: '=14', Color: on ? C.brand : C.ink, FontWeight: on ? '=FontWeight.Semibold' : '=FontWeight.Normal' }))
-    kids.push(button(`${pfx}Nav${i}`, 12, y, RAIL - 24, 38, '', on ? 'false' : `Navigate(${it.screen})`, { Style: '=ButtonStyle.Ghost', Fill: C.none, Tooltip: `=${q(it.label)}` }))
+    rail.push(rect(`${pfx}Nav${i}Bg`, 12, y, RAIL - 24, 38, { Fill: on ? C.brandSoft : C.none, BorderWidth: '=0', Radius: '=8' }))
+    rail.push(icon(`${pfx}Nav${i}Icon`, 24, y + 10, 18, it.icon, { Color: on ? C.brand : C.muted }))
+    rail.push(label(`${pfx}Nav${i}Text`, 54, y + 4, RAIL - 80, 30, `=${q(it.label)}`, { Size: '=14', Color: on ? C.brand : C.ink, FontWeight: on ? '=FontWeight.Semibold' : '=FontWeight.Normal' }))
+    rail.push(button(`${pfx}Nav${i}`, 12, y, RAIL - 24, 38, '', on ? 'false' : `Navigate(${it.screen})`, { Style: '=ButtonStyle.Ghost', Fill: C.none, Tooltip: `=${q(it.label)}` }))
   })
-  kids.push(label(`${pfx}Foot`, 20, H - 44, RAIL - 40, 28, `=${q(app.foot)}`, { Size: '=12', Color: C.faint }))
-  kids.push(rect(`${pfx}Top`, RAIL, 0, W - RAIL, TOP, { Radius: '=0', BorderWidth: '=0' }))
-  kids.push(rect(`${pfx}TopLine`, RAIL, TOP - 1, W - RAIL, 1, { Radius: '=0', BorderWidth: '=0', Fill: C.line }))
-  kids.push(label(`${pfx}Title`, RAIL + 28, 10, 520, 26, `=${q(title)}`, { Size: '=20', FontWeight: '=FontWeight.Semibold' }))
-  kids.push(label(`${pfx}Sub`, RAIL + 28, 34, 620, 22, subtitle, { Size: '=13', Color: C.muted }))
-  return kids
+  rail.push(label(`${pfx}Foot`, 20, H - 44, RAIL - 40, 28, `=${q(app.foot)}`, { Size: '=12', Color: C.faint }))
+  const top = [
+    rect(`${pfx}TopLine`, 0, TOP - 1, W - RAIL, 1, { Radius: '=0', BorderWidth: '=0', Fill: C.line }),
+    label(`${pfx}Title`, 28, 10, 520, 26, `=${q(title)}`, { Size: '=20', FontWeight: '=FontWeight.Semibold' }),
+    label(`${pfx}Sub`, 28, 34, 620, 22, subtitle, { Size: '=13', Color: C.muted }),
+  ]
+  return [group(`${pfx}Rail`, 0, 0, RAIL, H, rail, { Fill: C.white }), group(`${pfx}TopBar`, RAIL, 0, W - RAIL, TOP, top, { Fill: C.white })]
 }
 
 /** A stat card: small grey label with an icon, a large value, a muted note under it. */
 export function stat(name, x, y, w, h, title, ic, valueFx, noteFx) {
-  return [
-    rect(`${name}Card`, x, y, w, h),
-    icon(`${name}Icon`, x + 18, y + 18, 18, ic),
-    label(`${name}Label`, x + 44, y + 14, w - 60, 24, `=${q(title)}`, { Size: '=13', Color: C.muted }),
-    label(`${name}Value`, x + 18, y + 42, w - 36, 38, valueFx, { Size: '=28', FontWeight: '=FontWeight.Semibold' }),
-    label(`${name}Note`, x + 18, y + h - 34, w - 36, 22, noteFx, { Size: '=12', Color: C.muted }),
-  ]
+  return [group(`${name}Card`, x, y, w, h, [
+    icon(`${name}Icon`, 18, 18, 18, ic),
+    label(`${name}Label`, 44, 14, w - 60, 24, `=${q(title)}`, { Size: '=13', Color: C.muted }),
+    label(`${name}Value`, 18, 42, w - 36, 38, valueFx, { Size: '=28', FontWeight: '=FontWeight.Semibold' }),
+    label(`${name}Note`, 18, h - 34, w - 36, 22, noteFx, { Size: '=12', Color: C.muted }),
+  ], { Fill: C.white, BorderColor: C.line, BorderWidth: '=1', Radius: '=12' })]
 }
 
 export const money = (fx) => `"₹ " & Text(${fx}, "#,##0")`

@@ -25,8 +25,8 @@ export const TABLES = [
     choice('Schedule', 'Schedule', ['Daily', 'Weekdays', 'Alternate days', 'Sundays']), col('Starts', 'Starts', 'date'),
     choice('Status', 'Status', ['Active', 'Paused', 'Stopped'])] },
   { name: 'Pauses', displayName: 'Pauses', description: 'Holidays: no delivery from one date to another.', columns: [
-    look('Subscription', 'Subscription', 'Subscriptions'), look('Customer', 'Customer', 'Customers'),
-    col('From', 'FromDate', 'date'), col('To', 'ToDate', 'date'), col('Reason', 'Reason', 'text')] },
+    col('Reason', 'Reason', 'text'), look('Subscription', 'Subscription', 'Subscriptions'), look('Customer', 'Customer', 'Customers'),
+    col('From date', 'FromDate', 'date'), col('To date', 'ToDate', 'date')] },
   { name: 'Deliveries', displayName: 'Deliveries', description: 'One row per subscription per delivery day.', columns: [
     col('Date', 'Date', 'date'), look('Customer', 'Customer', 'Customers'), look('Product', 'Product', 'Products'),
     look('Subscription', 'Subscription', 'Subscriptions'), look('Route', 'Route', 'Routes'), col('Stop no', 'StopNo', 'number'),
@@ -303,7 +303,7 @@ export function appDef() {
   return {
     formatVersion: 2, name: APP.name, width: W, height: H, scaleMode: 'responsive', theme: { mode: 'light' },
     dataSources: TABLES.map((t) => t.name),
-    appProps: { OnStart: '=Set(varRoute, Blank()); Set(varCust, Blank()); Set(varSub, Blank()); Set(varBill, Blank()); Set(varPauseOpen, false); Set(varPayOpen, false); Set(varBillMonth, EDate(Date(Year(Today()), Month(Today()), 1), -1))' },
+    appProps: { OnStart: '=ClearCollect(colProducts, Products); ClearCollect(colCounts, DropColumns(AddColumns(GroupBy(Filter(Subscriptions, Status = "Active"), "Product", "Rows"), "Active", CountRows(Rows)), "Rows")); ClearCollect(colByProduct, ForAll(colCounts, With({pid: ThisRecord.Product, n: ThisRecord.Active}, {Name: LookUp(colProducts, id = pid).Product, Active: n}))); Set(varRoute, LookUp(Routes, Route = "R1 Lake side")); Set(varCust, First(Sort(Customers, Name, SortOrder.Ascending))); Set(varPauseOpen, false); Set(varPayOpen, false); Set(varBillMonth, EDate(Date(Year(Today()), Month(Today()), 1), -1))' },
     screens: [today(), customers(), products(), billing(), routes()],
   }
 }

@@ -304,7 +304,7 @@ export function appDef() {
   return {
     formatVersion: 2, name: APP.name, width: W, height: H, scaleMode: 'responsive', theme: { mode: 'light' },
     dataSources: TABLES.map((t) => t.name),
-    appProps: { OnStart: '=Set(varProperty, Blank()); Set(varLease, Blank()); Set(varPay, Blank()); Set(varPayOpen, false); Set(varNewOpen, false)' },
+    appProps: { OnStart: `=ClearCollect(colRentMonths, Sort(AddColumns(DropColumns(AddColumns(GroupBy(Filter(Rent, Month >= EDate(${thisMonth}, -5)), "Month", "Rows"), "Due", Sum(Rows, AmountDue), "Collected", Sum(Rows, AmountPaid)), "Rows"), "Label", Text(Month, "mmm")), Month, SortOrder.Ascending)); Set(varProperty, First(Properties)); Set(varLease, First(Sort(Filter(Leases, Status <> "Ended"), Ends, SortOrder.Ascending))); Set(varPayOpen, false); Set(varNewOpen, false)` },
     screens: [overview(), properties(), tenants(), rent(), repairs()],
   }
 }
