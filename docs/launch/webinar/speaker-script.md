@@ -12,6 +12,10 @@ The same text is in the notes of each slide of [pa-studio-webinar.pptx](pa-studi
 
 Most small businesses I meet run on one spreadsheet that grew. It works, until three things happen. Two people change it on the same day and one change is lost. You are in the storeroom and the sheet is on the laptop in the office. Stock runs low and nothing tells you. Ask in the chat: what do you run on a spreadsheet today?
 
+## Cartoon slides (after slide 2)
+
+Three voiced cartoons follow slide 2, each on its own slide; they start by themselves (problem 1, problem 2, then the solution, about 1:25 in all). Stay quiet while they play. After problem 2 ask: "Has this happened to you?" The English deck has English voices; use `pa-studio-webinar-hinglish.pptx` at 4 pm for the Hinglish voices. From here on, slide numbers in this script are three lower than in the deck.
+
 ## 3. The app builder you own
 
 PA Studio in one line: it is the app builder you own. You make the apps and automations your work needs, on your own computer, with your phone along, for one payment. Look at the small line under it: "Your data is stored on this device." That line is in the program all the time. It is the whole idea.
