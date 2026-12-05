@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <title>PA Studio webinar: outro</title>
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+    <link rel="stylesheet" href="shared.css" />
+    <style>
+      .scene { position: absolute; inset: 0 }
+      #ty { position: absolute; left: 160px; top: 368px; width: 1600px; text-align: center; font-size: 168px; line-height: 1; font-weight: 420; letter-spacing: -.02em }
+      #ty-sub { position: absolute; left: 160px; top: 600px; width: 1600px; text-align: center; font-size: 52px; font-style: italic; color: #3A415A }
+      .w { display: inline-block; white-space: pre }
+
+      #kick { position: absolute; left: 240px; top: 150px; font-size: 42px; font-weight: 650; letter-spacing: .14em; color: #C8791B }
+      .link { position: absolute; left: 240px; width: 1480px; display: flex; gap: 40px; align-items: flex-start }
+      .link .num { width: 70px; flex: none; font-size: 96px; line-height: 1; color: #C8791B; font-weight: 400; text-align: right }
+      .link .lbl { font-size: 42px; font-weight: 500; color: #3A415A; line-height: 1.2 }
+      .link .url { margin-top: 10px; font-size: 60px; font-weight: 640; letter-spacing: -.005em; color: #141A2E; line-height: 1.1;
+        font-feature-settings: 'zero' 1, 'cv05' 1, 'cv08' 1; white-space: nowrap }
+      .link .url span { color: #9A5A12 }
+      .sep { position: absolute; left: 350px; width: 1370px; height: 2px; background: #E3D9C6; transform-origin: 0 50% }
+
+      #end-logo { position: absolute; left: 875px; top: 250px; width: 170px; height: 170px }
+      #end-name { position: absolute; left: 160px; top: 490px; width: 1600px; text-align: center; font-size: 96px; line-height: 1.1; font-weight: 440; letter-spacing: -.015em }
+      #end-tag { position: absolute; left: 160px; top: 620px; width: 1600px; text-align: center; font-size: 60px; font-style: italic; color: #9A5A12 }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="main" data-start="0" data-duration="21" data-width="1920" data-height="1080">
+      <div class="ground" data-layout-ignore></div>
+
+      <section id="s-thanks" class="clip scene" data-start="0" data-duration="4.2" data-track-index="1">
+        <div id="ty" class="serif">Thank you</div>
+        <div id="ty-sub" class="serif">for joining the PA Studio live webinar.</div>
+      </section>
+
+      <section id="s-links" class="clip scene" data-start="4.2" data-duration="11.6" data-track-index="1">
+        <div id="kick">WHERE TO GO NEXT</div>
+        <div class="link" id="l1" style="top: 250px"><div class="num serif">1</div><div><div class="lbl">PA Studio</div><div class="url">pastudio.pothipath.com</div></div></div>
+        <div class="sep" id="sep1" style="top: 454px"></div>
+        <div class="link" id="l2" style="top: 494px"><div class="num serif">2</div><div><div class="lbl">Free sign-up</div><div class="url">cloud.pothipath.com<span>/signup</span></div></div></div>
+        <div class="sep" id="sep2" style="top: 698px"></div>
+        <div class="link" id="l3" style="top: 738px"><div class="num serif">3</div><div><div class="lbl">Join the WhatsApp community</div><div class="url">chat.whatsapp.com<span>/Hiz9ORa0RkFHurHuV6jX5M</span></div></div></div>
+      </section>
+
+      <section id="s-end" class="clip scene" data-start="15.8" data-duration="5.2" data-track-index="1">
+        <img id="end-logo" class="tile" src="assets/logo-512.png" alt="Pothipath" />
+        <div id="end-name" class="serif">Pothipath Studio</div>
+        <div id="end-tag" class="serif">Ideas, made to last.</div>
+      </section>
+    </div>
+
+    <script>
+      document.querySelectorAll('#ty, #ty-sub, #end-name, #end-tag').forEach((el) => {
+        el.innerHTML = el.textContent.trim().split(/\s+/).map((w) => `<span class="w">${w} </span>`).join('')
+      })
+      const tl = gsap.timeline({ paused: true })
+      const IN = 'power3.out', OUT = 'power2.in'
+      const words = (sel, t, s = 0.08, d = 0.5) => tl.fromTo(sel, { opacity: 0, filter: 'blur(8px)' }, { opacity: 1, filter: 'blur(0px)', duration: d, ease: IN, stagger: s }, t)
+      const out = (sel, t, d = 0.3) => tl.fromTo(sel, { opacity: 1, filter: 'blur(0px)' }, { opacity: 0, filter: 'blur(10px)', duration: d, ease: OUT, immediateRender: false }, t)
+
+      // thank you (0 - 4.2)
+      words('#ty .w', 0.3, 0.12, 0.7)
+      words('#ty-sub .w', 1.2, 0.06)
+      out('#s-thanks > *', 3.85)
+
+      // the three links (4.2 - 15.8), one after the other, then all three held together
+      tl.fromTo('#kick', { opacity: 0 }, { opacity: 1, duration: 0.5 }, 4.35)
+      ;['#l1', '#l2', '#l3'].forEach((s, i) => {
+        tl.fromTo(s, { opacity: 0, x: -24, filter: 'blur(6px)' }, { opacity: 1, x: 0, filter: 'blur(0px)', duration: 0.6, ease: IN }, 4.6 + i * 1.6)
+      })
+      tl.fromTo('.sep', { scaleX: 0 }, { scaleX: 1, duration: 0.8, ease: 'power3.inOut', stagger: 1.6 }, 5.6)
+      out('#s-links > *', 15.4, 0.35)
+
+      // end card (15.8 - 21)
+      tl.fromTo('#end-logo', { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.8, ease: IN }, 15.9)
+      words('#end-name .w', 16.3, 0.1, 0.6)
+      words('#end-tag .w', 17.0, 0.1, 0.6)
+      tl.to({}, { duration: 0.01 }, 20.9)
+
+      window.__timelines = window.__timelines || {}
+      window.__timelines['main'] = tl
+    </script>
+  </body>
+</html>

@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <title>PA Studio webinar: countdown (5:00)</title>
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+    <link rel="stylesheet" href="shared.css" />
+    <style>
+      .blob { position: absolute; border-radius: 50% }
+      #blob1 { left: -260px; top: -320px; width: 1100px; height: 1100px; background: radial-gradient(closest-side, rgba(241,178,74,.16), rgba(241,178,74,0)) }
+      #blob2 { left: 1080px; top: 380px; width: 1200px; height: 1200px; background: radial-gradient(closest-side, rgba(227,217,198,.75), rgba(227,217,198,0)) }
+
+      #logo { position: absolute; left: 896px; top: 88px; width: 128px; height: 128px }
+      #head { position: absolute; left: 160px; top: 262px; width: 1600px; text-align: center; font-size: 58px; line-height: 1.1; font-weight: 450; letter-spacing: -.01em }
+      #head span { color: #3A415A; font-style: italic }
+
+      /* the clock: four fixed-width slots so nothing shifts as digits change */
+      #clock { position: absolute; left: 0; top: 348px; width: 1920px; height: 290px; display: flex; justify-content: center; font-size: 250px; font-weight: 420; color: #141A2E }
+      .slot { position: relative; width: 158px; height: 290px; overflow: hidden }
+      .strip { position: absolute; left: 0; top: 0; width: 158px }
+      .strip b { display: block; height: 290px; line-height: 290px; text-align: center; font-weight: 420 }
+      .colon { width: 84px; height: 290px; line-height: 270px; text-align: center; color: #C8791B }
+
+      #rule { position: absolute; left: 900px; top: 664px; width: 120px; height: 3px; background: #E3D9C6 }
+      #quote { position: absolute; left: 260px; top: 704px; width: 1400px; text-align: center; font-size: 52px; line-height: 1.22; font-style: italic; font-weight: 400; color: #3A415A }
+      .note { position: absolute; left: 160px; top: 880px; width: 1600px; text-align: center; font-size: 44px; font-weight: 500; color: #9A5A12; opacity: 0 }
+      #track { position: absolute; left: 610px; top: 996px; width: 700px; height: 4px; border-radius: 2px; background: #E3D9C6; overflow: hidden }
+      #fill { position: absolute; inset: 0; background: #C8791B; transform-origin: 0 50% }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="main" data-start="0" data-duration="300" data-width="1920" data-height="1080">
+      <div class="ground" data-layout-ignore></div>
+      <div id="blob1" class="blob" data-layout-ignore></div>
+      <div id="blob2" class="blob" data-layout-ignore></div>
+
+      <img id="logo" class="tile" src="assets/logo-512.png" alt="Pothipath" />
+      <div id="head" class="serif">PA Studio live webinar &mdash; <span>starting in</span></div>
+
+      <div id="clock" class="serif" aria-label="minutes and seconds left">
+        <div class="slot"><div class="strip" id="s-m"><b>5</b><b>4</b><b>3</b><b>2</b><b>1</b><b>0</b></div></div>
+        <div class="colon">:</div>
+        <div class="slot"><div class="strip" id="s-t"><b>0</b><b>5</b><b>4</b><b>3</b><b>2</b><b>1</b><b>0</b></div></div>
+        <div class="slot"><div class="strip" id="s-o"><b>0</b><b>9</b><b>8</b><b>7</b><b>6</b><b>5</b><b>4</b><b>3</b><b>2</b><b>1</b><b>0</b></div></div>
+      </div>
+
+      <div id="rule"></div>
+      <div id="quote" class="serif">All you need: an open mind, and the willingness to take things into your own hands.</div>
+
+      <div class="note" id="n0">Questions? Put them in the chat.</div>
+      <div class="note" id="n1">Stay to the end for a surprise gift.</div>
+      <div class="note" id="n2">English 2 pm &middot; Hinglish 4 pm IST</div>
+
+      <div id="track"><div id="fill"></div></div>
+    </div>
+
+    <script>
+      const TOTAL = 300, FPS = 30, H = 290
+      const tl = gsap.timeline({ paused: true })
+
+      /* the clock. The shown value is 300 - floor(frame * 10 / 299): 5:00 on the first frame, 0:00 on the last second,
+         301 values spread evenly over the 9000 frames (one tick every 0.997 s). Each change rolls the digit that changed. */
+      const ROLL = 0.45
+      const idx = {
+        m: (d) => 5 - d,
+        t: (d, from) => (d === 0 ? (from ? 0 : 6) : 6 - d),
+        o: (d, from) => (d === 0 ? (from ? 0 : 10) : 10 - d),
+      }
+      const parts = (v) => ({ m: Math.floor(v / 60), t: Math.floor((v % 60) / 10), o: v % 10 })
+      for (let k = 1; k <= TOTAL; k++) {
+        const t = Math.ceil((k * 299) / 10) / FPS
+        const a = parts(TOTAL - (k - 1)), b = parts(TOTAL - k)
+        for (const s of ['m', 't', 'o']) {
+          if (a[s] === b[s]) continue
+          const fromI = idx[s](a[s], true), toI = idx[s](b[s], false)
+          tl.fromTo('#s-' + s, { y: -fromI * H }, { y: -toI * H, duration: ROLL, ease: 'power3.inOut', immediateRender: false }, t)
+        }
+      }
+
+      /* the small lines take turns, eight seconds each */
+      const NOTE = 8
+      for (let i = 0; i * NOTE < TOTAL; i++) {
+        const el = '#n' + (i % 3), t = i * NOTE
+        tl.fromTo(el, { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.8, ease: 'power3.out', immediateRender: false }, t + 0.3)
+        if (t + NOTE < TOTAL) tl.fromTo(el, { opacity: 1, y: 0 }, { opacity: 0, y: -10, duration: 0.5, ease: 'power2.in', immediateRender: false }, t + NOTE - 0.5)
+      }
+
+      /* ambient: two soft washes drift, the hairline empties as the time runs out */
+      const P1 = [[0, 0], [220, 140], [60, 260], [300, 60], [120, 200], [0, 0]]
+      const P2 = [[0, 0], [-240, -160], [-80, -300], [-320, -80], [-140, -220], [0, 0]]
+      for (let i = 1; i < P1.length; i++) {
+        tl.fromTo('#blob1', { x: P1[i - 1][0], y: P1[i - 1][1] }, { x: P1[i][0], y: P1[i][1], duration: 60, ease: 'sine.inOut', immediateRender: i === 1 }, (i - 1) * 60)
+        tl.fromTo('#blob2', { x: P2[i - 1][0], y: P2[i - 1][1] }, { x: P2[i][0], y: P2[i][1], duration: 60, ease: 'sine.inOut', immediateRender: i === 1 }, (i - 1) * 60)
+      }
+      tl.fromTo('#fill', { scaleX: 1 }, { scaleX: 0, duration: TOTAL, ease: 'none' }, 0)
+
+      window.__timelines = window.__timelines || {}
+      window.__timelines['main'] = tl
+    </script>
+  </body>
+</html>
