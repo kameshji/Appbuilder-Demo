@@ -1,0 +1,4244 @@
+kind: appbuilder/app
+packageVersion: 1
+exportedOn: '2026-12-05T08:21:40.028Z'
+app:
+  id: app_ca5b7d6c5b9f
+  name: Rentals
+  definition:
+    name: Rentals
+    theme:
+      mode: light
+    width: 1600
+    height: 900
+    screens:
+      - id: s1scqgn5
+        name: Overview
+        type: Screen
+        props:
+          Fill: =RGBA(247, 247, 248, 1)
+          OnVisible: =ClearCollect(colRentMonths, Sort(AddColumns(DropColumns(AddColumns(GroupBy(Filter(Rent, Month >= EDate(Date(Year(Today()), Month(Today()), 1), -5), Month <= Date(Year(Today()), Month(Today()), 1)), "Month", "Rows"), "Due", Sum(Rows, AmountDue), "Collected", Sum(Rows, AmountPaid)), "Rows"), "Label", Text(Month, "mmm")), Month, SortOrder.Ascending))
+        children:
+          - id: stdf98d
+            name: OvRail
+            type: Container
+            props:
+              X: =0
+              'Y': =0
+              Fill: =RGBA(255, 255, 255, 1)
+              Width: =232
+              Height: =900
+              Radius: =0
+              Shadow: =false
+              BorderWidth: =0
+            children:
+              - id: s18a96e
+                name: OvRailLine
+                type: Rectangle
+                props:
+                  X: =231
+                  'Y': =0
+                  Fill: =RGBA(228, 228, 231, 1)
+                  Width: =1
+                  Height: =900
+                  Radius: =0
+                  BorderColor: =RGBA(228, 228, 231, 1)
+                  BorderWidth: =0
+                children: []
+              - id: s2r4sce
+                name: OvMark
+                type: Rectangle
+                props:
+                  X: =20
+                  'Y': =16
+                  Fill: =RGBA(79, 70, 229, 1)
+                  Width: =32
+                  Height: =32
+                  Radius: =8
+                  BorderColor: =RGBA(228, 228, 231, 1)
+                  BorderWidth: =0
+                children: []
+              - id: s3p6fi7
+                name: OvMarkIcon
+                type: Icon
+                props:
+                  X: =27
+                  'Y': =23
+                  Icon: ="Building2"
+                  Size: =18
+                  Color: =RGBA(255, 255, 255, 1)
+                  Width: =18
+                  Height: =18
+                children: []
+              - id: s4acsa8
+                name: OvAppName
+                type: Label
+                props:
+                  X: =62
+                  'Y': =16
+                  Size: =16
+                  Text: ="Rentals"
+                  Color: =RGBA(24, 24, 27, 1)
+                  Width: =158
+                  Height: =32
+                  FontWeight: =FontWeight.Semibold
+                children: []
+              - id: s59sk0z
+                name: OvNav0Bg
+                type: Rectangle
+                props:
+                  X: =12
+                  'Y': =80
+                  Fill: =RGBA(238, 242, 255, 1)
+                  Width: =208
+                  Height: =38
+                  Radius: =8
+                  BorderColor: =RGBA(228, 228, 231, 1)
+                  BorderWidth: =0
+                children: []
+              - id: s6zlqo5
+                name: OvNav0Icon
+                type: Icon
+                props:
+                  X: =24
+                  'Y': =90
+                  Icon: ="LayoutDashboard"
+                  Size: =18
+                  Color: =RGBA(79, 70, 229, 1)
+                  Width: =18
+                  Height: =18
+                children: []
+              - id: s703ccf
+                name: OvNav0Text
+                type: Label
+                props:
+                  X: =54
+                  'Y': =84
+                  Size: =14
+                  Text: ="Overview"
+                  Color: =RGBA(79, 70, 229, 1)
+                  Width: =152
+                  Height: =30
+                  FontWeight: =FontWeight.Semibold
+                children: []
+              - id: s8fh2i6
+                name: OvNav0
+                type: Button
+                props:
+                  X: =12
+                  'Y': =80
+                  Fill: =Color.Transparent
+                  Text: =""
+                  Style: =ButtonStyle.Ghost
+                  Width: =208
+                  Height: =38
+                  Radius: =8
+                  Tooltip: ="Overview"
+                  OnSelect: =false
+                children: []
+              - id: s9eivsi
+                name: OvNav1Bg
+                type: Rectangle
+                props:
+                  X: =12
+                  'Y': =124
+                  Fill: =Color.Transparent
+                  Width: =208
+                  Height: =38
+                  Radius: =8
+                  BorderColor: =RGBA(228, 228, 231, 1)
+                  BorderWidth: =0
+                children: []
+              - id: sajcbyp
+                name: OvNav1Icon
+                type: Icon
+                props:
+                  X: =24
+                  'Y': =134
+                  Icon: ="Building2"
+                  Size: =18
+                  Color: =RGBA(113, 113, 122, 1)
+                  Width: =18
+                  Height: =18
+                children: []
+              - id: sb6vjhu
+                name: OvNav1Text
+                type: Label
+                props:
+                  X: =54
+                  'Y': =128
+                  Size: =14
+                  Text: ="Properties"
+                  Color: =RGBA(24, 24, 27, 1)
+                  Width: =152
+                  Height: =30
+                  FontWeight: =FontWeight.Normal
+                children: []
+              - id: sc4ncfw
+                name: OvNav1
+                type: Button
+                props:
+                  X: =12
+                  'Y': =124
+                  Fill: =Color.Transparent
+                  Text: =""
+                  Style: =ButtonStyle.Ghost
+                  Width: =208
+                  Height: =38
+                  Radius: =8
+                  Tooltip: ="Properties"
+                  OnSelect: =Navigate(PropertiesScreen)
+                children: []
+              - id: sdqbe6m
+                name: OvNav2Bg
+                type: Rectangle
+                props:
+                  X: =12
+                  'Y': =168
+                  Fill: =Color.Transparent
+                  Width: =208
+                  Height: =38
+                  Radius: =8
+                  BorderColor: =RGBA(228, 228, 231, 1)
+                  BorderWidth: =0
+                children: []
+              - id: seoaz7y
+                name: OvNav2Icon
+                type: Icon
+                props:
+                  X: =24
+                  'Y': =178
+                  Icon: ="Users"
+                  Size: =18
+                  Color: =RGBA(113, 113, 122, 1)
+                  Width: =18
+                  Height: =18
+                children: []
+              - id: sf0mfjl
+                name: OvNav2Text
+                type: Label
+                props:
+                  X: =54
+                  'Y': =172
+                  Size: =14
+                  Text: ="Tenants"
+                  Color: =RGBA(24, 24, 27, 1)
+                  Width: =152
+                  Height: =30
+                  FontWeight: =FontWeight.Normal
+                children: []
+              - id: sgxspt6
+                name: OvNav2
+                type: Button
+                props:
+                  X: =12
+                  'Y': =168
+                  Fill: =Color.Transparent
+                  Text: =""
+                  Style: =ButtonStyle.Ghost
+                  Width: =208
+                  Height: =38
+                  Radius: =8
+                  Tooltip: ="Tenants"
+                  OnSelect: =Navigate(TenantsScreen)
+                children: []
+              - id: shf7wys
+                name: OvNav3Bg
+                type: Rectangle
+                props:
+                  X: =12
+                  'Y': =212
+                  Fill: =Color.Transparent
+                  Width: =208
+                  Height: =38
+                  Radius: =8
+                  BorderColor: =RGBA(228, 228, 231, 1)
+                  BorderWidth: =0
+                children: []
+              - id: sir8xum
+                name: OvNav3Icon
+                type: Icon
+                props:
+                  X: =24
+                  'Y': =222
+                  Icon: ="IndianRupee"
+                  Size: =18
+                  Color: =RGBA(113, 113, 122, 1)
+                  Width: =18
+                  Height: =18
+                children: []
+              - id: sjclqpn
+                name: OvNav3Text
+                type: Label
+                props:
+                  X: =54
+                  'Y': =216
+                  Size: =14
+                  Text: ="Rent"
+                  Color: =RGBA(24, 24, 27, 1)
+                  Width: =152
+                  Height: =30
+                  FontWeight: =FontWeight.Normal
+                children: []
+              - id: skvn1of
+                name: OvNav3
+                type: Button
+                props:
+                  X: =12
+                  'Y': =212
+                  Fill: =Color.Transparent
+                  Text: =""
+                  Style: =ButtonStyle.Ghost
+                  Width: =208
+                  Height: =38
+                  Radius: =8
+                  Tooltip: ="Rent"
+                  OnSelect: =Navigate(RentScreen)
+                children: []
+              - id: slm1wp4
+                name: OvNav4Bg
+                type: Rectangle
+                props:
+                  X: =12
+                  'Y': =256
+                  Fill: =Color.Transparent
+                  Width: =208
+                  Height: =38
+                  Radius: =8
+                  BorderColor: =RGBA(228, 228, 231, 1)
+                  BorderWidth: =0
+                children: []
+              - id: smm08mw
+                name: OvNav4Icon
+                type: Icon
+                props:
+                  X: =24
+                  'Y': =266
+                  Icon: ="Wrench"
+                  Size: =18
+                  Color: =RGBA(113, 113, 122, 1)
+                  Width: =18
+                  Height: =18
+                children: []
+              - id: snnpn2w
+                name: OvNav4Text
+                type: Label
+                props:
+                  X: =54
+                  'Y': =260
+                  Size: =14
+                  Text: ="Repairs"
+                  Color: =RGBA(24, 24, 27, 1)
+                  Width: =152
+                  Height: =30
+                  FontWeight: =FontWeight.Normal
+                children: []
+              - id: so3fto7
+                name: OvNav4
+                type: Button
+                props:
+                  X: =12
+                  'Y': =256
+                  Fill: =Color.Transparent
+                  Text: =""
+                  Style: =ButtonStyle.Ghost
+                  Width: =208
+                  Height: =38
+                  Radius: =8
+                  Tooltip: ="Repairs"
+                  OnSelect: =Navigate(RepairsScreen)
+                children: []
+              - id: spi702m
+                name: OvFoot
+                type: Label
+                props:
+                  X: =20
+                  'Y': =856
+                  Size: =12
+                  Text: ="Sample data · made up"
+                  Color: =RGBA(161, 161, 170, 1)
+                  Width: =192
+                  Height: =28
+                children: []
+          - id: sukhu6j
+            name: OvTopBar
+            type: Container
+            props:
+              X: =232
+              'Y': =0
+              Fill: =RGBA(255, 255, 255, 1)
+              Width: =1368
+              Height: =64
+              Radius: =0
+              Shadow: =false
+              BorderWidth: =0
+            children:
+              - id: sq8rat4
+                name: OvTopLine
+                type: Rectangle
+                props:
+                  X: =0
+                  'Y': =63
+                  Fill: =RGBA(228, 228, 231, 1)
+                  Width: =1368
+                  Height: =1
+                  Radius: =0
+                  BorderColor: =RGBA(228, 228, 231, 1)
+                  BorderWidth: =0
+                children: []
+              - id: srqz6b7
+                name: OvTitle
+                type: Label
+                props:
+                  X: =28
+                  'Y': =10
+                  Size: =20
+                  Text: ="Overview"
+                  Color: =RGBA(24, 24, 27, 1)
+                  Width: =520
+                  Height: =26
+                  FontWeight: =FontWeight.Semibold
+                children: []
+              - id: ssw719i
+                name: OvSub
+                type: Label
+                props:
+                  X: =28
+                  'Y': =34
+                  Size: =13
+                  Text: ="Today, " & Text(Today(), "dddd d mmmm yyyy")
+                  Color: =RGBA(113, 113, 122, 1)
+                  Width: =620
+                  Height: =22
+                children: []
+          - id: szzx7tz
+            name: OvLetCard
+            type: Container
+            props:
+              X: =260
+              'Y': =88
+              Fill: =RGBA(255, 255, 255, 1)
+              Width: =316
+              Height: =118
+              Radius: =12
+              Shadow: =false
+              BorderColor: =RGBA(228, 228, 231, 1)
+              BorderWidth: =1
+            children:
+              - id: svvstzo
+                name: OvLetIcon
+                type: Icon
+                props:
+                  X: =18
+                  'Y': =18
+                  Icon: ="KeyRound"
+                  Size: =18
+                  Color: =RGBA(113, 113, 122, 1)
+                  Width: =18
+                  Height: =18
+                children: []
+              - id: swgca44
+                name: OvLetLabel
+                type: Label
+                props:
+                  X: =44
+                  'Y': =14
+                  Size: =13
+                  Text: ="Units let"
+                  Color: =RGBA(113, 113, 122, 1)
+                  Width: =256
+                  Height: =24
+                children: []
+              - id: sxjk5t3
+                name: OvLetValue
+                type: Label
+                props:
+                  X: =18
+                  'Y': =42
+                  Size: =28
+                  Text: =Text(CountRows(Filter(Units, Status = "Let"))) & " of " & Text(CountRows(Units))
+                  Color: =RGBA(24, 24, 27, 1)
+                  Width: =280
+                  Height: =38
+                  FontWeight: =FontWeight.Semibold
+                children: []
+              - id: sypqobh
+                name: OvLetNote
+                type: Label
+                props:
+                  X: =18
+                  'Y': =84
+                  Size: =12
+                  Text: ="Occupancy " & Text(100 * CountRows(Filter(Units, Status = "Let")) / CountRows(Units), "0") & "%"
+                  Color: =RGBA(113, 113, 122, 1)
+                  Width: =280
+                  Height: =22
+                children: []
+          - id: s142snm7
+            name: OvVacantCard
+            type: Container
+            props:
+              X: =592
+              'Y': =88
+              Fill: =RGBA(255, 255, 255, 1)
+              Width: =316
+              Height: =118
+              Radius: =12
+              Shadow: =false
+              BorderColor: =RGBA(228, 228, 231, 1)
+              BorderWidth: =1
+            children:
+              - id: s10fkzks
+                name: OvVacantIcon
+                type: Icon
+                props:
+                  X: =18
+                  'Y': =18
+                  Icon: ="DoorOpen"
+                  Size: =18
+                  Color: =RGBA(113, 113, 122, 1)
+                  Width: =18
+                  Height: =18
+                children: []
+              - id: s11kos71
+                name: OvVacantLabel
+                type: Label
+                props:
+                  X: =44
+                  'Y': =14
+                  Size: =13
+                  Text: ="Vacant"
+                  Color: =RGBA(113, 113, 122, 1)
+                  Width: =256
+                  Height: =24
+                children: []
+              - id: s12cx598
+                name: OvVacantValue
+                type: Label
+                props:
+                  X: =18
+                  'Y': =42
+                  Size: =28
+                  Text: =Text(CountRows(Filter(Units, Status = "Vacant")))
+                  Color: =RGBA(24, 24, 27, 1)
+                  Width: =280
+                  Height: =38
+                  FontWeight: =FontWeight.Semibold
+                children: []
+              - id: s13s9364
+                name: OvVacantNote
+                type: Label
+                props:
+                  X: =18
+                  'Y': =84
+                  Size: =12
+                  Text: =Text(CountRows(Filter(Units, Status = "Under repair"))) & " under repair"
+                  Color: =RGBA(113, 113, 122, 1)
+                  Width: =280
+                  Height: =22
+                children: []
+          - id: s19o9yli
+            name: OvCollectedCard
+            type: Container
+            props:
+              X: =924
+              'Y': =88
+              Fill: =RGBA(255, 255, 255, 1)
+              Width: =316
+              Height: =118
+              Radius: =12
+              Shadow: =false
+              BorderColor: =RGBA(228, 228, 231, 1)
+              BorderWidth: =1
+            children:
+              - id: s15ey7n3
+                name: OvCollectedIcon
+                type: Icon
+                props:
+                  X: =18
+                  'Y': =18
+                  Icon: ="Wallet"
+                  Size: =18
+                  Color: =RGBA(113, 113, 122, 1)
+                  Width: =18
+                  Height: =18
+                children: []
+              - id: s16q0tlu
+                name: OvCollectedLabel
+                type: Label
+                props:
+                  X: =44
+                  'Y': =14
+                  Size: =13
+                  Text: ="Collected this month"
+                  Color: =RGBA(113, 113, 122, 1)
+                  Width: =256
+                  Height: =24
+                children: []
+              - id: s17bc3ex
+                name: OvCollectedValue
+                type: Label
+                props:
+                  X: =18
+                  'Y': =42
+                  Size: =28
+                  Text: ="₹ " & Text(Sum(Filter(Rent, Month = Date(Year(Today()), Month(Today()), 1)), AmountPaid), "#,##0")
+                  Color: =RGBA(24, 24, 27, 1)
+                  Width: =280
+                  Height: =38
+                  FontWeight: =FontWeight.Semibold
+                children: []
+              - id: s18115ww
+                name: OvCollectedNote
+                type: Label
+                props:
+                  X: =18
+                  'Y': =84
+                  Size: =12
+                  Text: ="of " & "₹ " & Text(Sum(Filter(Rent, Month = Date(Year(Today()), Month(Today()), 1)), AmountDue), "#,##0") & " due"
+                  Color: =RGBA(113, 113, 122, 1)
+                  Width: =280
+                  Height: =22
+                children: []
+          - id: s1elcb3u
+            name: OvRepairsCard
+            type: Container
+            props:
+              X: =1256
+              'Y': =88
+              Fill: =RGBA(255, 255, 255, 1)
+              Width: =316
+              Height: =118
+              Radius: =12
+              Shadow: =false
+              BorderColor: =RGBA(228, 228, 231, 1)
+              BorderWidth: =1
+            children:
+              - id: s1as9zmj
+                name: OvRepairsIcon
+                type: Icon
+                props:
+                  X: =18
+                  'Y': =18
+                  Icon: ="Wrench"
+                  Size: =18
+                  Color: =RGBA(113, 113, 122, 1)
+                  Width: =18
+                  Height: =18
+                children: []
+              - id: s1b12ki3
+                name: OvRepairsLabel
+                type: Label
+                props:
+                  X: =44
+                  'Y': =14
+                  Size: =13
+                  Text: ="Open repairs"
+                  Color: =RGBA(113, 113, 122, 1)
+                  Width: =256
+                  Height: =24
+                children: []
+              - id: s1cxd8s6
+                name: OvRepairsValue
+                type: Label
+                props:
+                  X: =18
+                  'Y': =42
+                  Size: =28
+                  Text: =Text(CountRows(Filter(Repairs, Status <> "Done")))
+                  Color: =RGBA(24, 24, 27, 1)
+                  Width: =280
+                  Height: =38
+                  FontWeight: =FontWeight.Semibold
+                children: []
+              - id: s1dkm7em
+                name: OvRepairsNote
+                type: Label
+                props:
+                  X: =18
+                  'Y': =84
+                  Size: =12
+                  Text: =Text(CountRows(Filter(Repairs, Status <> "Done", Priority = "Urgent"))) & " urgent"
+                  Color: =RGBA(113, 113, 122, 1)
+                  Width: =280
+                  Height: =22
+                children: []
+          - id: s1fre1su
+            name: OvChartCard
+            type: Rectangle
+            props:
+              X: =260
+              'Y': =226
+              Fill: =RGBA(255, 255, 255, 1)
+              Width: =761
+              Height: =650
+              Radius: =12
+              BorderColor: =RGBA(228, 228, 231, 1)
+              BorderWidth: =1
+            children: []
+          - id: s1g5szwh
+            name: OvChartTitle
+            type: Label
+            props:
+              X: =280
+              'Y': =240
+              Size: =15
+              Text: ="Rent due and collected, last six months"
+              Color: =RGBA(24, 24, 27, 1)
+              Width: =721
+              Height: =24
+              FontWeight: =FontWeight.Semibold
+            children: []
+          - id: s1h7njdq
+            name: OvChart
+            type: Chart
+            props:
+              X: =272
+              'Y': =272
+              Type: =ChartType.Bar
+              Items: =colRentMonths
+              Width: =737
+              Height: =592
+              ShowGrid: =true
+              ShowLegend: =true
+              ValueFields: ="Due, Collected"
+              CategoryField: ="Label"
+            children: []
+          - id: s1io7nhl
+            name: OvDueCard
+            type: Rectangle
+            props:
+              X: =1037
+              'Y': =226
+              Fill: =RGBA(255, 255, 255, 1)
+              Width: =535
+              Height: =650
+              Radius: =12
+              BorderColor: =RGBA(228, 228, 231, 1)
+              BorderWidth: =1
+            children: []
+          - id: s1jdf2o1
+            name: OvDueTitle
+            type: Label
+            props:
+              X: =1057
+              'Y': =240
+              Size: =15
+              Text: ="Waiting for rent"
+              Color: =RGBA(24, 24, 27, 1)
+              Width: =495
+              Height: =24
+              FontWeight: =FontWeight.Semibold
+            children: []
+          - id: s1kdc8wy
+            name: OvDueCount
+            type: Label
+            props:
+              X: =1452
+              'Y': =240
+              Size: =13
+              Text: =Text(CountRows(Filter(Rent, Status <> "Paid", Month <= Date(Year(Today()), Month(Today()), 1)))) & " open"
+              Align: =Align.Right
+              Color: =RGBA(113, 113, 122, 1)
+              Width: =100
+              Height: =24
+            children: []
+          - id: s1r213iw
+            name: OvDueList
+            type: Gallery
+            props:
+              X: =1045
+              'Y': =274
+              Gap: =0
+              Items: =Sort(Filter(Rent, Status <> "Paid", Month <= Date(Year(Today()), Month(Today()), 1)), DueOn, SortOrder.Ascending)
+              Width: =519
+              Height: =594
+              Selectable: =false
+              ShowScrollbar: =false
+              TemplateHeight: =56
+            children:
+              - id: s1lcm808
+                name: OvDueAvatar
+                type: Avatar
+                props:
+                  X: =12
+                  'Y': =10
+                  Name: =ThisItem.Tenant.FullName
+                  Size: =36
+                  Width: =36
+                  Height: =36
+                children: []
+              - id: s1mzbnq7
+                name: OvDueName
+                type: Label
+                props:
+                  X: =58
+                  'Y': =6
+                  Size: =14
+                  Text: =ThisItem.Tenant.FullName
+                  Color: =RGBA(24, 24, 27, 1)
+                  Width: =305
+                  Height: =22
+                  FontWeight: =FontWeight.Semibold
+                children: []
+              - id: s1no79dj
+                name: OvDueWhere
+                type: Label
+                props:
+                  X: =58
+                  'Y': =28
+                  Size: =12
+                  Text: =ThisItem.Unit.Unit & " · due " & Text(ThisItem.DueOn, "d mmm")
+                  Color: =RGBA(113, 113, 122, 1)
+                  Width: =305
+                  Height: =20
+                children: []
+              - id: s1orw30w
+                name: OvDueAmount
+                type: Label
+                props:
+                  X: =367
+                  'Y': =6
+                  Size: =14
+                  Text: ="₹ " & Text(ThisItem.AmountDue - ThisItem.AmountPaid, "#,##0")
+                  Align: =Align.Right
+                  Color: =RGBA(24, 24, 27, 1)
+                  Width: =140
+                  Height: =22
+                  FontWeight: =FontWeight.Semibold
+                children: []
+              - id: s1pw1gxa
+                name: OvDueChip
+                type: Badge
+                props:
+                  X: =427
+                  'Y': =30
+                  Size: =11
+                  Text: =ThisItem.Status
+                  Color: =Switch(ThisItem.Status, "Paid", RGBA(220, 252, 231, 1), "Due", RGBA(238, 242, 255, 1), "Part paid", RGBA(254, 243, 199, 1), "Late", RGBA(254, 226, 226, 1), RGBA(244, 244, 245, 1))
+                  Width: =80
+                  Height: =20
+                  TextColor: =Switch(ThisItem.Status, "Paid", RGBA(21, 128, 61, 1), "Due", RGBA(67, 56, 202, 1), "Part paid", RGBA(180, 83, 9, 1), "Late", RGBA(185, 28, 28, 1), RGBA(82, 82, 91, 1))
+                children: []
+              - id: s1qpa4p3
+                name: OvDueLine
+                type: Rectangle
+                props:
+                  X: =12
+                  'Y': =55
+                  Fill: =RGBA(228, 228, 231, 1)
+                  Width: =495
+                  Height: =1
+                  Radius: =0
+                  BorderColor: =RGBA(228, 228, 231, 1)
+                  BorderWidth: =0
+                children: []
+      - id: s35iy3pl
+        name: PropertiesScreen
+        type: Screen
+        props:
+          Fill: =RGBA(247, 247, 248, 1)
+          OnVisible: =If(IsBlank(varProperty), Set(varProperty, First(Properties)))
+        children:
+          - id: s2lgw4of
+            name: PrRail
+            type: Container
+            props:
+              X: =0
+              'Y': =0
+              Fill: =RGBA(255, 255, 255, 1)
+              Width: =232
+              Height: =900
+              Radius: =0
+              Shadow: =false
+              BorderWidth: =0
+            children:
+              - id: s1tp5xkd
+                name: PrRailLine
+                type: Rectangle
+                props:
+                  X: =231
+                  'Y': =0
+                  Fill: =RGBA(228, 228, 231, 1)
+                  Width: =1
+                  Height: =900
+                  Radius: =0
+                  BorderColor: =RGBA(228, 228, 231, 1)
+                  BorderWidth: =0
+                children: []
+              - id: s1umbmrl
+                name: PrMark
+                type: Rectangle
+                props:
+                  X: =20
+                  'Y': =16
+                  Fill: =RGBA(79, 70, 229, 1)
+                  Width: =32
+                  Height: =32
+                  Radius: =8
+                  BorderColor: =RGBA(228, 228, 231, 1)
+                  BorderWidth: =0
+                children: []
+              - id: s1vy9fyj
+                name: PrMarkIcon
+                type: Icon
+                props:
+                  X: =27
+                  'Y': =23
+                  Icon: ="Building2"
+                  Size: =18
+                  Color: =RGBA(255, 255, 255, 1)
+                  Width: =18
+                  Height: =18
+                children: []
+              - id: s1wuil5c
+                name: PrAppName
+                type: Label
+                props:
+                  X: =62
+                  'Y': =16
+                  Size: =16
+                  Text: ="Rentals"
+                  Color: =RGBA(24, 24, 27, 1)
+                  Width: =158
+                  Height: =32
+                  FontWeight: =FontWeight.Semibold
+                children: []
+              - id: s1x26emy
+                name: PrNav0Bg
+                type: Rectangle
+                props:
+                  X: =12
+                  'Y': =80
+                  Fill: =Color.Transparent
+                  Width: =208
+                  Height: =38
+                  Radius: =8
+                  BorderColor: =RGBA(228, 228, 231, 1)
+                  BorderWidth: =0
+                children: []
+              - id: s1yoo9up
+                name: PrNav0Icon
+                type: Icon
+                props:
+                  X: =24
+                  'Y': =90
+                  Icon: ="LayoutDashboard"
+                  Size: =18
+                  Color: =RGBA(113, 113, 122, 1)
+                  Width: =18
+                  Height: =18
+                children: []
+              - id: s1z0m942
+                name: PrNav0Text
+                type: Label
+                props:
+                  X: =54
+                  'Y': =84
+                  Size: =14
+                  Text: ="Overview"
+                  Color: =RGBA(24, 24, 27, 1)
+                  Width: =152
+                  Height: =30
+                  FontWeight: =FontWeight.Normal
+                children: []
+              - id: s20a09vf
+                name: PrNav0
+                type: Button
+                props:
+                  X: =12
+                  'Y': =80
+                  Fill: =Color.Transparent
+                  Text: =""
+                  Style: =ButtonStyle.Ghost
+                  Width: =208
+                  Height: =38
+                  Radius: =8
+                  Tooltip: ="Overview"
+                  OnSelect: =Navigate(Overview)
+                children: []
+              - id: s215svpu
+                name: PrNav1Bg
+                type: Rectangle
+                props:
+                  X: =12
+                  'Y': =124
+                  Fill: =RGBA(238, 242, 255, 1)
+                  Width: =208
+                  Height: =38
+                  Radius: =8
+                  BorderColor: =RGBA(228, 228, 231, 1)
+                  BorderWidth: =0
+                children: []
+              - id: s223oyyh
+                name: PrNav1Icon
+                type: Icon
+                props:
+                  X: =24
+                  'Y': =134
+                  Icon: ="Building2"
+                  Size: =18
+                  Color: =RGBA(79, 70, 229, 1)
+                  Width: =18
+                  Height: =18
+                children: []
+              - id: s23rw90r
+                name: PrNav1Text
+                type: Label
+                props:
+                  X: =54
+                  'Y': =128
+                  Size: =14
+                  Text: ="Properties"
+                  Color: =RGBA(79, 70, 229, 1)
+                  Width: =152
+                  Height: =30
+                  FontWeight: =FontWeight.Semibold
+                children: []
+              - id: s24qb88d
+                name: PrNav1
+                type: Button
+                props:
+                  X: =12
+                  'Y': =124
+                  Fill: =Color.Transparent
+                  Text: =""
+                  Style: =ButtonStyle.Ghost
+                  Width: =208
+                  Height: =38
+                  Radius: =8
+                  Tooltip: ="Properties"
+                  OnSelect: =false
+                children: []
+              - id: s25fre4h
+                name: PrNav2Bg
+                type: Rectangle
+                props:
+                  X: =12
+                  'Y': =168
+                  Fill: =Color.Transparent
+                  Width: =208
+                  Height: =38
+                  Radius: =8
+                  BorderColor: =RGBA(228, 228, 231, 1)
+                  BorderWidth: =0
+                children: []
+              - id: s264ivq6
+                name: PrNav2Icon
+                type: Icon
+                props:
+                  X: =24
+                  'Y': =178
+                  Icon: ="Users"
+                  Size: =18
+                  Color: =RGBA(113, 113, 122, 1)
+                  Width: =18
+                  Height: =18
+                children: []
+              - id: s277cu1t
+                name: PrNav2Text
+                type: Label
+                props:
+                  X: =54
+                  'Y': =172
+                  Size: =14
+                  Text: ="Tenants"
+                  Color: =RGBA(24, 24, 27, 1)
+                  Width: =152
+                  Height: =30
+                  FontWeight: =FontWeight.Normal
+                children: []
+              - id: s28p4nfu
+                name: PrNav2
+                type: Button
+                props:
+                  X: =12
+                  'Y': =168
+                  Fill: =Color.Transparent
+                  Text: =""
+                  Style: =ButtonStyle.Ghost
+                  Width: =208
+                  Height: =38
+                  Radius: =8
+                  Tooltip: ="Tenants"
+                  OnSelect: =Navigate(TenantsScreen)
+                children: []
+              - id: s29sb1i8
+                name: PrNav3Bg
+                type: Rectangle
+                props:
+                  X: =12
+                  'Y': =212
+                  Fill: =Color.Transparent
+                  Width: =208
+                  Height: =38
+                  Radius: =8
+                  BorderColor: =RGBA(228, 228, 231, 1)
+                  BorderWidth: =0
+                children: []
+              - id: s2a6t6sd
+                name: PrNav3Icon
+                type: Icon
+                props:
+                  X: =24
+                  'Y': =222
+                  Icon: ="IndianRupee"
+                  Size: =18
+                  Color: =RGBA(113, 113, 122, 1)
+                  Width: =18
+                  Height: =18
+                children: []
+              - id: s2bouqt4
+                name: PrNav3Text
+                type: Label
+                props:
+                  X: =54
+                  'Y': =216
+                  Size: =14
+                  Text: ="Rent"
+                  Color: =RGBA(24, 24, 27, 1)
+                  Width: =152
+                  Height: =30
+                  FontWeight: =FontWeight.Normal
+                children: []
+              - id: s2ci1jju
+                name: PrNav3
+                type: Button
+                props:
+                  X: =12
+                  'Y': =212
+                  Fill: =Color.Transparent
+                  Text: =""
+                  Style: =ButtonStyle.Ghost
+                  Width: =208
+                  Height: =38
+                  Radius: =8
+                  Tooltip: ="Rent"
+                  OnSelect: =Navigate(RentScreen)
+                children: []
+              - id: s2dx21vb
+                name: PrNav4Bg
+                type: Rectangle
+                props:
+                  X: =12
+                  'Y': =256
+                  Fill: =Color.Transparent
+                  Width: =208
+                  Height: =38
+                  Radius: =8
+                  BorderColor: =RGBA(228, 228, 231, 1)
+                  BorderWidth: =0
+                children: []
+              - id: s2ec8pos
+                name: PrNav4Icon
+                type: Icon
+                props:
+                  X: =24
+                  'Y': =266
+                  Icon: ="Wrench"
+                  Size: =18
+                  Color: =RGBA(113, 113, 122, 1)
+                  Width: =18
+                  Height: =18
+                children: []
+              - id: s2f65hha
+                name: PrNav4Text
+                type: Label
+                props:
+                  X: =54
+                  'Y': =260
+                  Size: =14
+                  Text: ="Repairs"
+                  Color: =RGBA(24, 24, 27, 1)
+                  Width: =152
+                  Height: =30
+                  FontWeight: =FontWeight.Normal
+                children: []
+              - id: s2g97n4t
+                name: PrNav4
+                type: Button
+                props:
+                  X: =12
+                  'Y': =256
+                  Fill: =Color.Transparent
+                  Text: =""
+                  Style: =ButtonStyle.Ghost
+                  Width: =208
+                  Height: =38
+                  Radius: =8
+                  Tooltip: ="Repairs"
+                  OnSelect: =Navigate(RepairsScreen)
+                children: []
+              - id: s2hlom7y
+                name: PrFoot
+                type: Label
+                props:
+                  X: =20
+                  'Y': =856
+                  Size: =12
+                  Text: ="Sample data · made up"
+                  Color: =RGBA(161, 161, 170, 1)
+                  Width: =192
+                  Height: =28
+                children: []
+          - id: s2muzh8l
+            name: PrTopBar
+            type: Container
+            props:
+              X: =232
+              'Y': =0
+              Fill: =RGBA(255, 255, 255, 1)
+              Width: =1368
+              Height: =64
+              Radius: =0
+              Shadow: =false
+              BorderWidth: =0
+            children:
+              - id: s2irnith
+                name: PrTopLine
+                type: Rectangle
+                props:
+                  X: =0
+                  'Y': =63
+                  Fill: =RGBA(228, 228, 231, 1)
+                  Width: =1368
+                  Height: =1
+                  Radius: =0
+                  BorderColor: =RGBA(228, 228, 231, 1)
+                  BorderWidth: =0
+                children: []
+              - id: s2j8qs1x
+                name: PrTitle
+                type: Label
+                props:
+                  X: =28
+                  'Y': =10
+                  Size: =20
+                  Text: ="Properties"
+                  Color: =RGBA(24, 24, 27, 1)
+                  Width: =520
+                  Height: =26
+                  FontWeight: =FontWeight.Semibold
+                children: []
+              - id: s2k9087o
+                name: PrSub
+                type: Label
+                props:
+                  X: =28
+                  'Y': =34
+                  Size: =13
+                  Text: =Text(CountRows(Properties)) & " properties · " & Text(CountRows(Units)) & " units"
+                  Color: =RGBA(113, 113, 122, 1)
+                  Width: =620
+                  Height: =22
+                children: []
+          - id: s2vfxemx
+            name: PrList
+            type: Gallery
+            props:
+              X: =260
+              'Y': =88
+              Gap: =12
+              Items: =Properties
+              Width: =400
+              Height: =788
+              OnSelect: =Set(varProperty, PrList.Selected)
+              ShowScrollbar: =false
+              TemplateHeight: =112
+            children:
+              - id: s2n4rutn
+                name: PrCard
+                type: Rectangle
+                props:
+                  X: =0
+                  'Y': =0
+                  Fill: =RGBA(255, 255, 255, 1)
+                  Width: =400
+                  Height: =112
+                  Radius: =12
+                  BorderColor: =If(ThisItem.id = varProperty.id, RGBA(79, 70, 229, 1), RGBA(228, 228, 231, 1))
+                  BorderWidth: =If(ThisItem.id = varProperty.id, 2, 1)
+                children: []
+              - id: s2ot3la6
+                name: PrThumb
+                type: Rectangle
+                props:
+                  X: =16
+                  'Y': =16
+                  Fill: =RGBA(238, 242, 255, 1)
+                  Width: =44
+                  Height: =44
+                  Radius: =10
+                  BorderColor: =RGBA(228, 228, 231, 1)
+                  BorderWidth: =0
+                children: []
+              - id: s2p27v2v
+                name: PrThumbIcon
+                type: Icon
+                props:
+                  X: =28
+                  'Y': =28
+                  Icon: =Switch(ThisItem.Kind, "House", "House", "Shops", "Store", "Building2")
+                  Size: =20
+                  Color: =RGBA(79, 70, 229, 1)
+                  Width: =20
+                  Height: =20
+                children: []
+              - id: s2qliwg1
+                name: PrName
+                type: Label
+                props:
+                  X: =72
+                  'Y': =14
+                  Size: =15
+                  Text: =ThisItem.Name
+                  Color: =RGBA(24, 24, 27, 1)
+                  Width: =310
+                  Height: =24
+                  FontWeight: =FontWeight.Semibold
+                children: []
+              - id: s2rdojj6
+                name: PrAddr
+                type: Label
+                props:
+                  X: =72
+                  'Y': =38
+                  Size: =12
+                  Text: =ThisItem.Address
+                  Color: =RGBA(113, 113, 122, 1)
+                  Width: =310
+                  Height: =20
+                children: []
+              - id: s2sc1puo
+                name: PrOcc
+                type: Label
+                props:
+                  X: =16
+                  'Y': =72
+                  Size: =12
+                  Text: =Text(CountRows(Filter(Units, Property = ThisItem.id, Status = "Let"))) & " of " & Text(CountRows(Filter(Units, Property = ThisItem.id))) & " units let"
+                  Color: =RGBA(113, 113, 122, 1)
+                  Width: =220
+                  Height: =20
+                children: []
+              - id: s2tkw2ef
+                name: PrBar
+                type: Progress
+                props:
+                  X: =16
+                  'Y': =94
+                  Max: =100
+                  Color: =RGBA(79, 70, 229, 1)
+                  Value: =100 * CountRows(Filter(Units, Property = ThisItem.id, Status = "Let")) / CountRows(Filter(Units, Property = ThisItem.id))
+                  Width: =368
+                  Height: =6
+                  ShowLabel: =false
+                  TrackColor: =RGBA(238, 238, 240, 1)
+                children: []
+              - id: s2ub9ll4
+                name: PrKind
+                type: Badge
+                props:
+                  X: =264
+                  'Y': =16
+                  Size: =11
+                  Text: =ThisItem.Kind
+                  Color: =Switch(ThisItem.Kind, "Apartment block", RGBA(238, 242, 255, 1), "House", RGBA(220, 252, 231, 1), "Shops", RGBA(254, 243, 199, 1), RGBA(244, 244, 245, 1))
+                  Width: =120
+                  Height: =24
+                  TextColor: =Switch(ThisItem.Kind, "Apartment block", RGBA(67, 56, 202, 1), "House", RGBA(21, 128, 61, 1), "Shops", RGBA(180, 83, 9, 1), RGBA(82, 82, 91, 1))
+                children: []
+          - id: s2w8izwx
+            name: PrPanel
+            type: Rectangle
+            props:
+              X: =680
+              'Y': =88
+              Fill: =RGBA(255, 255, 255, 1)
+              Width: =892
+              Height: =788
+              Radius: =12
+              BorderColor: =RGBA(228, 228, 231, 1)
+              BorderWidth: =1
+            children: []
+          - id: s2xb90kx
+            name: PrPanelTitle
+            type: Label
+            props:
+              X: =700
+              'Y': =104
+              Size: =18
+              Text: =Coalesce(varProperty.Name, "Choose a property")
+              Color: =RGBA(24, 24, 27, 1)
+              Width: =692
+              Height: =28
+              FontWeight: =FontWeight.Semibold
+            children: []
+          - id: s2yunvr7
+            name: PrPanelSub
+            type: Label
+            props:
+              X: =700
+              'Y': =132
+              Size: =13
+              Text: =If(IsBlank(varProperty), "Its units show here.", varProperty.Kind & " · built " & Text(varProperty.YearBuilt) & " · " & varProperty.City)
+              Color: =RGBA(113, 113, 122, 1)
+              Width: =852
+              Height: =20
+            children: []
+          - id: s342mp56
+            name: PrUnits
+            type: Gallery
+            props:
+              X: =700
+              'Y': =168
+              Gap: =12
+              Items: =Filter(Units, Property = Coalesce(varProperty.id, "-"))
+              Width: =852
+              Height: =692
+              Layout: ="Grid"
+              Columns: =3
+              EmptyText: ="No units"
+              Selectable: =false
+              ShowScrollbar: =false
+              TemplateWidth: =276
+              TemplateHeight: =128
+            children:
+              - id: s2zo1z2u
+                name: PrUnitCard
+                type: Rectangle
+                props:
+                  X: =0
+                  'Y': =0
+                  Fill: =Switch(ThisItem.Status, "Let", RGBA(255,255,255,1), "Vacant", RGBA(250,250,250,1), RGBA(255,251,235,1))
+                  Width: =276
+                  Height: =128
+                  Radius: =12
+                  BorderColor: =RGBA(228, 228, 231, 1)
+                  BorderWidth: =1
+                children: []
+              - id: s30f619b
+                name: PrUnitCode
+                type: Label
+                props:
+                  X: =16
+                  'Y': =12
+                  Size: =17
+                  Text: =ThisItem.Unit
+                  Color: =RGBA(24, 24, 27, 1)
+                  Width: =244
+                  Height: =26
+                  FontWeight: =FontWeight.Semibold
+                children: []
+              - id: s31g3f5z
+                name: PrUnitSize
+                type: Label
+                props:
+                  X: =16
+                  'Y': =40
+                  Size: =12
+                  Text: =If(ThisItem.Bedrooms > 0, Text(ThisItem.Bedrooms) & " bed · ", "") & Text(ThisItem.AreaSqFt) & " sq ft"
+                  Color: =RGBA(113, 113, 122, 1)
+                  Width: =244
+                  Height: =20
+                children: []
+              - id: s32gzeu7
+                name: PrUnitRent
+                type: Label
+                props:
+                  X: =16
+                  'Y': =62
+                  Size: =14
+                  Text: ="₹ " & Text(ThisItem.MonthlyRent, "#,##0") & " / month"
+                  Color: =RGBA(24, 24, 27, 1)
+                  Width: =244
+                  Height: =24
+                children: []
+              - id: s33r6e8s
+                name: PrUnitStatus
+                type: Badge
+                props:
+                  X: =16
+                  'Y': =94
+                  Size: =11
+                  Text: =ThisItem.Status
+                  Color: =Switch(ThisItem.Status, "Let", RGBA(220, 252, 231, 1), "Vacant", RGBA(244, 244, 245, 1), "Under repair", RGBA(254, 243, 199, 1), RGBA(244, 244, 245, 1))
+                  Width: =104
+                  Height: =24
+                  TextColor: =Switch(ThisItem.Status, "Let", RGBA(21, 128, 61, 1), "Vacant", RGBA(82, 82, 91, 1), "Under repair", RGBA(180, 83, 9, 1), RGBA(82, 82, 91, 1))
+                children: []
+      - id: s4rsbrj7
+        name: TenantsScreen
+        type: Screen
+        props:
+          Fill: =RGBA(247, 247, 248, 1)
+          OnVisible: =If(IsBlank(varLease), Set(varLease, First(Sort(Filter(Leases, Status <> "Ended"), Ends, SortOrder.Ascending))))
+        children:
+          - id: s3y3dq51
+            name: TeRail
+            type: Container
+            props:
+              X: =0
+              'Y': =0
+              Fill: =RGBA(255, 255, 255, 1)
+              Width: =232
+              Height: =900
+              Radius: =0
+              Shadow: =false
+              BorderWidth: =0
+            children:
+              - id: s36fleat
+                name: TeRailLine
+                type: Rectangle
+                props:
+                  X: =231
+                  'Y': =0
+                  Fill: =RGBA(228, 228, 231, 1)
+                  Width: =1
+                  Height: =900
+                  Radius: =0
+                  BorderColor: =RGBA(228, 228, 231, 1)
+                  BorderWidth: =0
+                children: []
+              - id: s377n91p
+                name: TeMark
+                type: Rectangle
+                props:
+                  X: =20
+                  'Y': =16
+                  Fill: =RGBA(79, 70, 229, 1)
+                  Width: =32
+                  Height: =32
+                  Radius: =8
+                  BorderColor: =RGBA(228, 228, 231, 1)
+                  BorderWidth: =0
+                children: []
+              - id: s38ou21e
+                name: TeMarkIcon
+                type: Icon
+                props:
+                  X: =27
+                  'Y': =23
+                  Icon: ="Building2"
+                  Size: =18
+                  Color: =RGBA(255, 255, 255, 1)
+                  Width: =18
+                  Height: =18
+                children: []
+              - id: s394i2iq
+                name: TeAppName
+                type: Label
+                props:
+                  X: =62
+                  'Y': =16
+                  Size: =16
+                  Text: ="Rentals"
+                  Color: =RGBA(24, 24, 27, 1)
+                  Width: =158
+                  Height: =32
+                  FontWeight: =FontWeight.Semibold
+                children: []
+              - id: s3avpxjc
+                name: TeNav0Bg
+                type: Rectangle
+                props:
+                  X: =12
+                  'Y': =80
+                  Fill: =Color.Transparent
+                  Width: =208
+                  Height: =38
+                  Radius: =8
+                  BorderColor: =RGBA(228, 228, 231, 1)
+                  BorderWidth: =0
+                children: []
+              - id: s3b82vt8
+                name: TeNav0Icon
+                type: Icon
+                props:
+                  X: =24
+                  'Y': =90
+                  Icon: ="LayoutDashboard"
+                  Size: =18
+                  Color: =RGBA(113, 113, 122, 1)
+                  Width: =18
+                  Height: =18
+                children: []
+              - id: s3c3rqyo
+                name: TeNav0Text
+                type: Label
+                props:
+                  X: =54
+                  'Y': =84
+                  Size: =14
+                  Text: ="Overview"
+                  Color: =RGBA(24, 24, 27, 1)
+                  Width: =152
+                  Height: =30
+                  FontWeight: =FontWeight.Normal
+                children: []
+              - id: s3dspytn
+                name: TeNav0
+                type: Button
+                props:
+                  X: =12
+                  'Y': =80
+                  Fill: =Color.Transparent
+                  Text: =""
+                  Style: =ButtonStyle.Ghost
+                  Width: =208
+                  Height: =38
+                  Radius: =8
+                  Tooltip: ="Overview"
+                  OnSelect: =Navigate(Overview)
+                children: []
+              - id: s3ex1i6k
+                name: TeNav1Bg
+                type: Rectangle
+                props:
+                  X: =12
+                  'Y': =124
+                  Fill: =Color.Transparent
+                  Width: =208
+                  Height: =38
+                  Radius: =8
+                  BorderColor: =RGBA(228, 228, 231, 1)
+                  BorderWidth: =0
+                children: []
+              - id: s3fpubds
+                name: TeNav1Icon
+                type: Icon
+                props:
+                  X: =24
+                  'Y': =134
+                  Icon: ="Building2"
+                  Size: =18
+                  Color: =RGBA(113, 113, 122, 1)
+                  Width: =18
+                  Height: =18
+                children: []
+              - id: s3gp41di
+                name: TeNav1Text
+                type: Label
+                props:
+                  X: =54
+                  'Y': =128
+                  Size: =14
+                  Text: ="Properties"
+                  Color: =RGBA(24, 24, 27, 1)
+                  Width: =152
+                  Height: =30
+                  FontWeight: =FontWeight.Normal
+                children: []
+              - id: s3hzp12y
+                name: TeNav1
+                type: Button
+                props:
+                  X: =12
+                  'Y': =124
+                  Fill: =Color.Transparent
+                  Text: =""
+                  Style: =ButtonStyle.Ghost
+                  Width: =208
+                  Height: =38
+                  Radius: =8
+                  Tooltip: ="Properties"
+                  OnSelect: =Navigate(PropertiesScreen)
+                children: []
+              - id: s3ijxt9s
+                name: TeNav2Bg
+                type: Rectangle
+                props:
+                  X: =12
+                  'Y': =168
+                  Fill: =RGBA(238, 242, 255, 1)
+                  Width: =208
+                  Height: =38
+                  Radius: =8
+                  BorderColor: =RGBA(228, 228, 231, 1)
+                  BorderWidth: =0
+                children: []
+              - id: s3jz0v84
+                name: TeNav2Icon
+                type: Icon
+                props:
+                  X: =24
+                  'Y': =178
+                  Icon: ="Users"
+                  Size: =18
+                  Color: =RGBA(79, 70, 229, 1)
+                  Width: =18
+                  Height: =18
+                children: []
+              - id: s3kkmwrv
+                name: TeNav2Text
+                type: Label
+                props:
+                  X: =54
+                  'Y': =172
+                  Size: =14
+                  Text: ="Tenants"
+                  Color: =RGBA(79, 70, 229, 1)
+                  Width: =152
+                  Height: =30
+                  FontWeight: =FontWeight.Semibold
+                children: []
+              - id: s3ln10aw
+                name: TeNav2
+                type: Button
+                props:
+                  X: =12
+                  'Y': =168
+                  Fill: =Color.Transparent
+                  Text: =""
+                  Style: =ButtonStyle.Ghost
+                  Width: =208
+                  Height: =38
+                  Radius: =8
+                  Tooltip: ="Tenants"
+                  OnSelect: =false
+                children: []
+              - id: s3m6bmsb
+                name: TeNav3Bg
+                type: Rectangle
+                props:
+                  X: =12
+                  'Y': =212
+                  Fill: =Color.Transparent
+                  Width: =208
+                  Height: =38
+                  Radius: =8
+                  BorderColor: =RGBA(228, 228, 231, 1)
+                  BorderWidth: =0
+                children: []
+              - id: s3n1i8e6
+                name: TeNav3Icon
+                type: Icon
+                props:
+                  X: =24
+                  'Y': =222
+                  Icon: ="IndianRupee"
+                  Size: =18
+                  Color: =RGBA(113, 113, 122, 1)
+                  Width: =18
+                  Height: =18
+                children: []
+              - id: s3on72vb
+                name: TeNav3Text
+                type: Label
+                props:
+                  X: =54
+                  'Y': =216
+                  Size: =14
+                  Text: ="Rent"
+                  Color: =RGBA(24, 24, 27, 1)
+                  Width: =152
+                  Height: =30
+                  FontWeight: =FontWeight.Normal
+                children: []
+              - id: s3pioc15
+                name: TeNav3
+                type: Button
+                props:
+                  X: =12
+                  'Y': =212
+                  Fill: =Color.Transparent
+                  Text: =""
+                  Style: =ButtonStyle.Ghost
+                  Width: =208
+                  Height: =38
+                  Radius: =8
+                  Tooltip: ="Rent"
+                  OnSelect: =Navigate(RentScreen)
+                children: []
+              - id: s3qdnw64
+                name: TeNav4Bg
+                type: Rectangle
+                props:
+                  X: =12
+                  'Y': =256
+                  Fill: =Color.Transparent
+                  Width: =208
+                  Height: =38
+                  Radius: =8
+                  BorderColor: =RGBA(228, 228, 231, 1)
+                  BorderWidth: =0
+                children: []
+              - id: s3re5j5a
+                name: TeNav4Icon
+                type: Icon
+                props:
+                  X: =24
+                  'Y': =266
+                  Icon: ="Wrench"
+                  Size: =18
+                  Color: =RGBA(113, 113, 122, 1)
+                  Width: =18
+                  Height: =18
+                children: []
+              - id: s3s6wrnx
+                name: TeNav4Text
+                type: Label
+                props:
+                  X: =54
+                  'Y': =260
+                  Size: =14
+                  Text: ="Repairs"
+                  Color: =RGBA(24, 24, 27, 1)
+                  Width: =152
+                  Height: =30
+                  FontWeight: =FontWeight.Normal
+                children: []
+              - id: s3tgbmgn
+                name: TeNav4
+                type: Button
+                props:
+                  X: =12
+                  'Y': =256
+                  Fill: =Color.Transparent
+                  Text: =""
+                  Style: =ButtonStyle.Ghost
+                  Width: =208
+                  Height: =38
+                  Radius: =8
+                  Tooltip: ="Repairs"
+                  OnSelect: =Navigate(RepairsScreen)
+                children: []
+              - id: s3uiquj7
+                name: TeFoot
+                type: Label
+                props:
+                  X: =20
+                  'Y': =856
+                  Size: =12
+                  Text: ="Sample data · made up"
+                  Color: =RGBA(161, 161, 170, 1)
+                  Width: =192
+                  Height: =28
+                children: []
+          - id: s3z25apj
+            name: TeTopBar
+            type: Container
+            props:
+              X: =232
+              'Y': =0
+              Fill: =RGBA(255, 255, 255, 1)
+              Width: =1368
+              Height: =64
+              Radius: =0
+              Shadow: =false
+              BorderWidth: =0
+            children:
+              - id: s3vj63yh
+                name: TeTopLine
+                type: Rectangle
+                props:
+                  X: =0
+                  'Y': =63
+                  Fill: =RGBA(228, 228, 231, 1)
+                  Width: =1368
+                  Height: =1
+                  Radius: =0
+                  BorderColor: =RGBA(228, 228, 231, 1)
+                  BorderWidth: =0
+                children: []
+              - id: s3waun9y
+                name: TeTitle
+                type: Label
+                props:
+                  X: =28
+                  'Y': =10
+                  Size: =20
+                  Text: ="Tenants"
+                  Color: =RGBA(24, 24, 27, 1)
+                  Width: =520
+                  Height: =26
+                  FontWeight: =FontWeight.Semibold
+                children: []
+              - id: s3xyey21
+                name: TeSub
+                type: Label
+                props:
+                  X: =28
+                  'Y': =34
+                  Size: =13
+                  Text: =Text(CountRows(Filter(Leases, Status <> "Ended"))) & " people on a lease"
+                  Color: =RGBA(113, 113, 122, 1)
+                  Width: =620
+                  Height: =22
+                children: []
+          - id: s40707tt
+            name: TeFilter
+            type: SegmentedControl
+            props:
+              X: =260
+              'Y': =88
+              Items: =["On a lease", "Ends soon", "Notice given"]
+              Width: =470
+              Height: =38
+              Default: ="On a lease"
+            children: []
+          - id: s47t1q4m
+            name: TeList
+            type: Gallery
+            props:
+              X: =260
+              'Y': =140
+              Gap: =8
+              Items: =Switch(TeFilter.SelectedText, "Ends soon", Sort(Filter(Leases, Status = "Active", Ends <= DateAdd(Today(), 60, "Days")), Ends, SortOrder.Ascending), "Notice given", Sort(Filter(Leases, Status = "Notice given"), Ends, SortOrder.Ascending), Sort(Filter(Leases, Status <> "Ended"), Ends, SortOrder.Ascending))
+              Width: =470
+              Height: =736
+              OnSelect: =Set(varLease, TeList.Selected)
+              ShowScrollbar: =false
+              TemplateHeight: =76
+            children:
+              - id: s41vzw37
+                name: TeCard
+                type: Rectangle
+                props:
+                  X: =0
+                  'Y': =0
+                  Fill: =RGBA(255, 255, 255, 1)
+                  Width: =470
+                  Height: =76
+                  Radius: =12
+                  BorderColor: =If(ThisItem.id = varLease.id, RGBA(79, 70, 229, 1), RGBA(228, 228, 231, 1))
+                  BorderWidth: =If(ThisItem.id = varLease.id, 2, 1)
+                children: []
+              - id: s423v3cz
+                name: TeAvatar
+                type: Avatar
+                props:
+                  X: =16
+                  'Y': =18
+                  Name: =ThisItem.Tenant.FullName
+                  Size: =40
+                  Width: =40
+                  Height: =40
+                children: []
+              - id: s430ua3p
+                name: TeName
+                type: Label
+                props:
+                  X: =68
+                  'Y': =14
+                  Size: =15
+                  Text: =ThisItem.Tenant.FullName
+                  Color: =RGBA(24, 24, 27, 1)
+                  Width: =270
+                  Height: =24
+                  FontWeight: =FontWeight.Semibold
+                children: []
+              - id: s44e45xw
+                name: TeUnit
+                type: Label
+                props:
+                  X: =68
+                  'Y': =40
+                  Size: =12
+                  Text: =ThisItem.Unit.Unit & " · until " & Text(ThisItem.Ends, "d mmm yyyy")
+                  Color: =RGBA(113, 113, 122, 1)
+                  Width: =270
+                  Height: =20
+                children: []
+              - id: s45fw7s2
+                name: TeRent
+                type: Label
+                props:
+                  X: =334
+                  'Y': =14
+                  Size: =14
+                  Text: ="₹ " & Text(ThisItem.MonthlyRent, "#,##0")
+                  Align: =Align.Right
+                  Color: =RGBA(24, 24, 27, 1)
+                  Width: =120
+                  Height: =24
+                children: []
+              - id: s465f2bi
+                name: TeEnds
+                type: Badge
+                props:
+                  X: =334
+                  'Y': =42
+                  Size: =11
+                  Text: =If(ThisItem.Status = "Notice given", "Notice given", DateDiff(Today(), ThisItem.Ends) <= 60, "Ends soon", "Active")
+                  Color: =Switch(If(ThisItem.Status = "Notice given", "Notice given", DateDiff(Today(), ThisItem.Ends) <= 60, "Ends soon", "Active"), "Ends soon", RGBA(254, 243, 199, 1), "Notice given", RGBA(254, 226, 226, 1), "Active", RGBA(220, 252, 231, 1), RGBA(244, 244, 245, 1))
+                  Width: =120
+                  Height: =22
+                  TextColor: =Switch(If(ThisItem.Status = "Notice given", "Notice given", DateDiff(Today(), ThisItem.Ends) <= 60, "Ends soon", "Active"), "Ends soon", RGBA(180, 83, 9, 1), "Notice given", RGBA(185, 28, 28, 1), "Active", RGBA(21, 128, 61, 1), RGBA(82, 82, 91, 1))
+                children: []
+          - id: s4860rcq
+            name: TePanel
+            type: Rectangle
+            props:
+              X: =750
+              'Y': =88
+              Fill: =RGBA(255, 255, 255, 1)
+              Width: =822
+              Height: =788
+              Radius: =12
+              BorderColor: =RGBA(228, 228, 231, 1)
+              BorderWidth: =1
+            children: []
+          - id: s49z78ka
+            name: TeBigAvatar
+            type: Avatar
+            props:
+              X: =774
+              'Y': =112
+              Name: =Coalesce(LookUp(Tenants, id = varLease.Tenant).FullName, "?")
+              Size: =64
+              Width: =64
+              Height: =64
+            children: []
+          - id: s4axo5n6
+            name: TePName
+            type: Label
+            props:
+              X: =854
+              'Y': =114
+              Size: =20
+              Text: =Coalesce(LookUp(Tenants, id = varLease.Tenant).FullName, "Choose a tenant")
+              Color: =RGBA(24, 24, 27, 1)
+              Width: =692
+              Height: =30
+              FontWeight: =FontWeight.Semibold
+            children: []
+          - id: s4b8kve1
+            name: TePUnit
+            type: Label
+            props:
+              X: =854
+              'Y': =146
+              Size: =13
+              Text: =If(IsBlank(varLease), "", LookUp(Units, id = varLease.Unit).Unit & " · lease " & varLease.LeaseNo & " · " & LookUp(Tenants, id = varLease.Tenant).Phone)
+              Color: =RGBA(113, 113, 122, 1)
+              Width: =692
+              Height: =22
+            children: []
+          - id: s4c44k9a
+            name: TeFactL0
+            type: Label
+            props:
+              X: =774
+              'Y': =196
+              Size: =12
+              Text: ="Starts"
+              Color: =RGBA(113, 113, 122, 1)
+              Width: =186
+              Height: =20
+            children: []
+          - id: s4dr99ep
+            name: TeFactV0
+            type: Label
+            props:
+              X: =774
+              'Y': =216
+              Size: =16
+              Text: =If(IsBlank(varLease), "-", Text(varLease.Starts, "d mmm yyyy"))
+              Color: =RGBA(24, 24, 27, 1)
+              Width: =186
+              Height: =26
+              FontWeight: =FontWeight.Semibold
+            children: []
+          - id: s4e0k1vq
+            name: TeFactL1
+            type: Label
+            props:
+              X: =968
+              'Y': =196
+              Size: =12
+              Text: ="Ends"
+              Color: =RGBA(113, 113, 122, 1)
+              Width: =186
+              Height: =20
+            children: []
+          - id: s4fio2hx
+            name: TeFactV1
+            type: Label
+            props:
+              X: =968
+              'Y': =216
+              Size: =16
+              Text: =If(IsBlank(varLease), "-", Text(varLease.Ends, "d mmm yyyy"))
+              Color: =RGBA(24, 24, 27, 1)
+              Width: =186
+              Height: =26
+              FontWeight: =FontWeight.Semibold
+            children: []
+          - id: s4g0sw2x
+            name: TeFactL2
+            type: Label
+            props:
+              X: =1161
+              'Y': =196
+              Size: =12
+              Text: ="Rent"
+              Color: =RGBA(113, 113, 122, 1)
+              Width: =186
+              Height: =20
+            children: []
+          - id: s4h2role
+            name: TeFactV2
+            type: Label
+            props:
+              X: =1161
+              'Y': =216
+              Size: =16
+              Text: =If(IsBlank(varLease), "-", "₹ " & Text(varLease.MonthlyRent, "#,##0"))
+              Color: =RGBA(24, 24, 27, 1)
+              Width: =186
+              Height: =26
+              FontWeight: =FontWeight.Semibold
+            children: []
+          - id: s4itrkj0
+            name: TeFactL3
+            type: Label
+            props:
+              X: =1355
+              'Y': =196
+              Size: =12
+              Text: ="Deposit"
+              Color: =RGBA(113, 113, 122, 1)
+              Width: =186
+              Height: =20
+            children: []
+          - id: s4jp8671
+            name: TeFactV3
+            type: Label
+            props:
+              X: =1355
+              'Y': =216
+              Size: =16
+              Text: =If(IsBlank(varLease), "-", "₹ " & Text(varLease.Deposit, "#,##0"))
+              Color: =RGBA(24, 24, 27, 1)
+              Width: =186
+              Height: =26
+              FontWeight: =FontWeight.Semibold
+            children: []
+          - id: s4k2860b
+            name: TePLine
+            type: Rectangle
+            props:
+              X: =774
+              'Y': =260
+              Fill: =RGBA(228, 228, 231, 1)
+              Width: =774
+              Height: =1
+              Radius: =0
+              BorderColor: =RGBA(228, 228, 231, 1)
+              BorderWidth: =0
+            children: []
+          - id: s4l8g8tj
+            name: TeHistTitle
+            type: Label
+            props:
+              X: =774
+              'Y': =274
+              Size: =15
+              Text: ="Rent history"
+              Color: =RGBA(24, 24, 27, 1)
+              Width: =774
+              Height: =24
+              FontWeight: =FontWeight.Semibold
+            children: []
+          - id: s4qyswsf
+            name: TeHistory
+            type: Gallery
+            props:
+              X: =766
+              'Y': =304
+              Gap: =0
+              Items: =Sort(Filter(Rent, Lease = Coalesce(varLease.id, "-"), Month <= Date(Year(Today()), Month(Today()), 1)), Month, SortOrder.Descending)
+              Width: =790
+              Height: =556
+              Selectable: =false
+              ShowScrollbar: =false
+              TemplateHeight: =44
+            children:
+              - id: s4mpzx3j
+                name: TeHMonth
+                type: Label
+                props:
+                  X: =8
+                  'Y': =10
+                  Size: =14
+                  Text: =Text(ThisItem.Month, "mmmm yyyy")
+                  Color: =RGBA(24, 24, 27, 1)
+                  Width: =160
+                  Height: =24
+                children: []
+              - id: s4njrjj2
+                name: TeHPaid
+                type: Label
+                props:
+                  X: =180
+                  'Y': =10
+                  Size: =13
+                  Text: =If(ThisItem.AmountPaid > 0, "₹ " & Text(ThisItem.AmountPaid, "#,##0") & " on " & Text(ThisItem.PaidOn, "d mmm"), "Not paid yet")
+                  Color: =RGBA(113, 113, 122, 1)
+                  Width: =220
+                  Height: =24
+                children: []
+              - id: s4o9p3fr
+                name: TeHStatus
+                type: Badge
+                props:
+                  X: =682
+                  'Y': =10
+                  Size: =11
+                  Text: =ThisItem.Status
+                  Color: =Switch(ThisItem.Status, "Paid", RGBA(220, 252, 231, 1), "Due", RGBA(238, 242, 255, 1), "Part paid", RGBA(254, 243, 199, 1), "Late", RGBA(254, 226, 226, 1), RGBA(244, 244, 245, 1))
+                  Width: =96
+                  Height: =24
+                  TextColor: =Switch(ThisItem.Status, "Paid", RGBA(21, 128, 61, 1), "Due", RGBA(67, 56, 202, 1), "Part paid", RGBA(180, 83, 9, 1), "Late", RGBA(185, 28, 28, 1), RGBA(82, 82, 91, 1))
+                children: []
+              - id: s4p95gpg
+                name: TeHLine
+                type: Rectangle
+                props:
+                  X: =8
+                  'Y': =43
+                  Fill: =RGBA(228, 228, 231, 1)
+                  Width: =774
+                  Height: =1
+                  Radius: =0
+                  BorderColor: =RGBA(228, 228, 231, 1)
+                  BorderWidth: =0
+                children: []
+      - id: s6fvwvnv
+        name: RentScreen
+        type: Screen
+        props:
+          Fill: =RGBA(247, 247, 248, 1)
+          OnVisible: =Set(varPayOpen, false)
+        children:
+          - id: s5k65i9b
+            name: ReRail
+            type: Container
+            props:
+              X: =0
+              'Y': =0
+              Fill: =RGBA(255, 255, 255, 1)
+              Width: =232
+              Height: =900
+              Radius: =0
+              Shadow: =false
+              BorderWidth: =0
+            children:
+              - id: s4scakwm
+                name: ReRailLine
+                type: Rectangle
+                props:
+                  X: =231
+                  'Y': =0
+                  Fill: =RGBA(228, 228, 231, 1)
+                  Width: =1
+                  Height: =900
+                  Radius: =0
+                  BorderColor: =RGBA(228, 228, 231, 1)
+                  BorderWidth: =0
+                children: []
+              - id: s4tchdtn
+                name: ReMark
+                type: Rectangle
+                props:
+                  X: =20
+                  'Y': =16
+                  Fill: =RGBA(79, 70, 229, 1)
+                  Width: =32
+                  Height: =32
+                  Radius: =8
+                  BorderColor: =RGBA(228, 228, 231, 1)
+                  BorderWidth: =0
+                children: []
+              - id: s4uckys6
+                name: ReMarkIcon
+                type: Icon
+                props:
+                  X: =27
+                  'Y': =23
+                  Icon: ="Building2"
+                  Size: =18
+                  Color: =RGBA(255, 255, 255, 1)
+                  Width: =18
+                  Height: =18
+                children: []
+              - id: s4vrf7na
+                name: ReAppName
+                type: Label
+                props:
+                  X: =62
+                  'Y': =16
+                  Size: =16
+                  Text: ="Rentals"
+                  Color: =RGBA(24, 24, 27, 1)
+                  Width: =158
+                  Height: =32
+                  FontWeight: =FontWeight.Semibold
+                children: []
+              - id: s4w3kkxw
+                name: ReNav0Bg
+                type: Rectangle
+                props:
+                  X: =12
+                  'Y': =80
+                  Fill: =Color.Transparent
+                  Width: =208
+                  Height: =38
+                  Radius: =8
+                  BorderColor: =RGBA(228, 228, 231, 1)
+                  BorderWidth: =0
+                children: []
+              - id: s4xeal6x
+                name: ReNav0Icon
+                type: Icon
+                props:
+                  X: =24
+                  'Y': =90
+                  Icon: ="LayoutDashboard"
+                  Size: =18
+                  Color: =RGBA(113, 113, 122, 1)
+                  Width: =18
+                  Height: =18
+                children: []
+              - id: s4ya6zzu
+                name: ReNav0Text
+                type: Label
+                props:
+                  X: =54
+                  'Y': =84
+                  Size: =14
+                  Text: ="Overview"
+                  Color: =RGBA(24, 24, 27, 1)
+                  Width: =152
+                  Height: =30
+                  FontWeight: =FontWeight.Normal
+                children: []
+              - id: s4z5ilj9
+                name: ReNav0
+                type: Button
+                props:
+                  X: =12
+                  'Y': =80
+                  Fill: =Color.Transparent
+                  Text: =""
+                  Style: =ButtonStyle.Ghost
+                  Width: =208
+                  Height: =38
+                  Radius: =8
+                  Tooltip: ="Overview"
+                  OnSelect: =Navigate(Overview)
+                children: []
+              - id: s50t1qtt
+                name: ReNav1Bg
+                type: Rectangle
+                props:
+                  X: =12
+                  'Y': =124
+                  Fill: =Color.Transparent
+                  Width: =208
+                  Height: =38
+                  Radius: =8
+                  BorderColor: =RGBA(228, 228, 231, 1)
+                  BorderWidth: =0
+                children: []
+              - id: s51piggt
+                name: ReNav1Icon
+                type: Icon
+                props:
+                  X: =24
+                  'Y': =134
+                  Icon: ="Building2"
+                  Size: =18
+                  Color: =RGBA(113, 113, 122, 1)
+                  Width: =18
+                  Height: =18
+                children: []
+              - id: s52cueen
+                name: ReNav1Text
+                type: Label
+                props:
+                  X: =54
+                  'Y': =128
+                  Size: =14
+                  Text: ="Properties"
+                  Color: =RGBA(24, 24, 27, 1)
+                  Width: =152
+                  Height: =30
+                  FontWeight: =FontWeight.Normal
+                children: []
+              - id: s53trhqv
+                name: ReNav1
+                type: Button
+                props:
+                  X: =12
+                  'Y': =124
+                  Fill: =Color.Transparent
+                  Text: =""
+                  Style: =ButtonStyle.Ghost
+                  Width: =208
+                  Height: =38
+                  Radius: =8
+                  Tooltip: ="Properties"
+                  OnSelect: =Navigate(PropertiesScreen)
+                children: []
+              - id: s547afr6
+                name: ReNav2Bg
+                type: Rectangle
+                props:
+                  X: =12
+                  'Y': =168
+                  Fill: =Color.Transparent
+                  Width: =208
+                  Height: =38
+                  Radius: =8
+                  BorderColor: =RGBA(228, 228, 231, 1)
+                  BorderWidth: =0
+                children: []
+              - id: s55nw1mq
+                name: ReNav2Icon
+                type: Icon
+                props:
+                  X: =24
+                  'Y': =178
+                  Icon: ="Users"
+                  Size: =18
+                  Color: =RGBA(113, 113, 122, 1)
+                  Width: =18
+                  Height: =18
+                children: []
+              - id: s56m9gec
+                name: ReNav2Text
+                type: Label
+                props:
+                  X: =54
+                  'Y': =172
+                  Size: =14
+                  Text: ="Tenants"
+                  Color: =RGBA(24, 24, 27, 1)
+                  Width: =152
+                  Height: =30
+                  FontWeight: =FontWeight.Normal
+                children: []
+              - id: s57fdaua
+                name: ReNav2
+                type: Button
+                props:
+                  X: =12
+                  'Y': =168
+                  Fill: =Color.Transparent
+                  Text: =""
+                  Style: =ButtonStyle.Ghost
+                  Width: =208
+                  Height: =38
+                  Radius: =8
+                  Tooltip: ="Tenants"
+                  OnSelect: =Navigate(TenantsScreen)
+                children: []
+              - id: s58ft6hn
+                name: ReNav3Bg
+                type: Rectangle
+                props:
+                  X: =12
+                  'Y': =212
+                  Fill: =RGBA(238, 242, 255, 1)
+                  Width: =208
+                  Height: =38
+                  Radius: =8
+                  BorderColor: =RGBA(228, 228, 231, 1)
+                  BorderWidth: =0
+                children: []
+              - id: s59eyqie
+                name: ReNav3Icon
+                type: Icon
+                props:
+                  X: =24
+                  'Y': =222
+                  Icon: ="IndianRupee"
+                  Size: =18
+                  Color: =RGBA(79, 70, 229, 1)
+                  Width: =18
+                  Height: =18
+                children: []
+              - id: s5abtiov
+                name: ReNav3Text
+                type: Label
+                props:
+                  X: =54
+                  'Y': =216
+                  Size: =14
+                  Text: ="Rent"
+                  Color: =RGBA(79, 70, 229, 1)
+                  Width: =152
+                  Height: =30
+                  FontWeight: =FontWeight.Semibold
+                children: []
+              - id: s5b4b9te
+                name: ReNav3
+                type: Button
+                props:
+                  X: =12
+                  'Y': =212
+                  Fill: =Color.Transparent
+                  Text: =""
+                  Style: =ButtonStyle.Ghost
+                  Width: =208
+                  Height: =38
+                  Radius: =8
+                  Tooltip: ="Rent"
+                  OnSelect: =false
+                children: []
+              - id: s5chsjxf
+                name: ReNav4Bg
+                type: Rectangle
+                props:
+                  X: =12
+                  'Y': =256
+                  Fill: =Color.Transparent
+                  Width: =208
+                  Height: =38
+                  Radius: =8
+                  BorderColor: =RGBA(228, 228, 231, 1)
+                  BorderWidth: =0
+                children: []
+              - id: s5depn8g
+                name: ReNav4Icon
+                type: Icon
+                props:
+                  X: =24
+                  'Y': =266
+                  Icon: ="Wrench"
+                  Size: =18
+                  Color: =RGBA(113, 113, 122, 1)
+                  Width: =18
+                  Height: =18
+                children: []
+              - id: s5eep0p5
+                name: ReNav4Text
+                type: Label
+                props:
+                  X: =54
+                  'Y': =260
+                  Size: =14
+                  Text: ="Repairs"
+                  Color: =RGBA(24, 24, 27, 1)
+                  Width: =152
+                  Height: =30
+                  FontWeight: =FontWeight.Normal
+                children: []
+              - id: s5fa3i3p
+                name: ReNav4
+                type: Button
+                props:
+                  X: =12
+                  'Y': =256
+                  Fill: =Color.Transparent
+                  Text: =""
+                  Style: =ButtonStyle.Ghost
+                  Width: =208
+                  Height: =38
+                  Radius: =8
+                  Tooltip: ="Repairs"
+                  OnSelect: =Navigate(RepairsScreen)
+                children: []
+              - id: s5gum3kr
+                name: ReFoot
+                type: Label
+                props:
+                  X: =20
+                  'Y': =856
+                  Size: =12
+                  Text: ="Sample data · made up"
+                  Color: =RGBA(161, 161, 170, 1)
+                  Width: =192
+                  Height: =28
+                children: []
+          - id: s5lqzzqm
+            name: ReTopBar
+            type: Container
+            props:
+              X: =232
+              'Y': =0
+              Fill: =RGBA(255, 255, 255, 1)
+              Width: =1368
+              Height: =64
+              Radius: =0
+              Shadow: =false
+              BorderWidth: =0
+            children:
+              - id: s5h0gsn9
+                name: ReTopLine
+                type: Rectangle
+                props:
+                  X: =0
+                  'Y': =63
+                  Fill: =RGBA(228, 228, 231, 1)
+                  Width: =1368
+                  Height: =1
+                  Radius: =0
+                  BorderColor: =RGBA(228, 228, 231, 1)
+                  BorderWidth: =0
+                children: []
+              - id: s5i7kdq5
+                name: ReTitle
+                type: Label
+                props:
+                  X: =28
+                  'Y': =10
+                  Size: =20
+                  Text: ="Rent"
+                  Color: =RGBA(24, 24, 27, 1)
+                  Width: =520
+                  Height: =26
+                  FontWeight: =FontWeight.Semibold
+                children: []
+              - id: s5jorl0c
+                name: ReSub
+                type: Label
+                props:
+                  X: =28
+                  'Y': =34
+                  Size: =13
+                  Text: '="This month: " & "₹ " & Text(Sum(Filter(Rent, Month = Date(Year(Today()), Month(Today()), 1)), AmountPaid), "#,##0") & " collected of " & "₹ " & Text(Sum(Filter(Rent, Month = Date(Year(Today()), Month(Today()), 1)), AmountDue), "#,##0")'
+                  Color: =RGBA(113, 113, 122, 1)
+                  Width: =620
+                  Height: =22
+                children: []
+          - id: s5meupuq
+            name: ReFilter
+            type: SegmentedControl
+            props:
+              X: =260
+              'Y': =84
+              Items: =["Waiting", "Late", "Paid", "All"]
+              Width: =420
+              Height: =38
+              Default: ="Waiting"
+            children: []
+          - id: s5nxmv4l
+            name: ReTable
+            type: Rectangle
+            props:
+              X: =260
+              'Y': =138
+              Fill: =RGBA(255, 255, 255, 1)
+              Width: =1312
+              Height: =738
+              Radius: =12
+              BorderColor: =RGBA(228, 228, 231, 1)
+              BorderWidth: =1
+            children: []
+          - id: s5o20vmn
+            name: ReHead0
+            type: Label
+            props:
+              X: =280
+              'Y': =150
+              Size: =12
+              Text: ="Tenant"
+              Color: =RGBA(113, 113, 122, 1)
+              Width: =130
+              Height: =20
+              FontWeight: =FontWeight.Semibold
+            children: []
+          - id: s5ppv3gh
+            name: ReHead1
+            type: Label
+            props:
+              X: =560
+              'Y': =150
+              Size: =12
+              Text: ="Unit"
+              Color: =RGBA(113, 113, 122, 1)
+              Width: =130
+              Height: =20
+              FontWeight: =FontWeight.Semibold
+            children: []
+          - id: s5qa6di0
+            name: ReHead2
+            type: Label
+            props:
+              X: =680
+              'Y': =150
+              Size: =12
+              Text: ="Month"
+              Color: =RGBA(113, 113, 122, 1)
+              Width: =130
+              Height: =20
+              FontWeight: =FontWeight.Semibold
+            children: []
+          - id: s5rrvq57
+            name: ReHead3
+            type: Label
+            props:
+              X: =820
+              'Y': =150
+              Size: =12
+              Text: ="Due"
+              Color: =RGBA(113, 113, 122, 1)
+              Width: =130
+              Height: =20
+              FontWeight: =FontWeight.Semibold
+            children: []
+          - id: s5su9pao
+            name: ReHead4
+            type: Label
+            props:
+              X: =960
+              'Y': =150
+              Size: =12
+              Text: ="Paid"
+              Color: =RGBA(113, 113, 122, 1)
+              Width: =130
+              Height: =20
+              FontWeight: =FontWeight.Semibold
+            children: []
+          - id: s5tv6oik
+            name: ReHead5
+            type: Label
+            props:
+              X: =1110
+              'Y': =150
+              Size: =12
+              Text: ="Status"
+              Color: =RGBA(113, 113, 122, 1)
+              Width: =130
+              Height: =20
+              FontWeight: =FontWeight.Semibold
+            children: []
+          - id: s5u6c6hc
+            name: ReHeadLine
+            type: Rectangle
+            props:
+              X: =260
+              'Y': =180
+              Fill: =RGBA(228, 228, 231, 1)
+              Width: =1312
+              Height: =1
+              Radius: =0
+              BorderColor: =RGBA(228, 228, 231, 1)
+              BorderWidth: =0
+            children: []
+          - id: s64k4jpu
+            name: ReList
+            type: Gallery
+            props:
+              X: =260
+              'Y': =182
+              Gap: =0
+              Items: =Switch(ReFilter.SelectedText, "Late", Sort(Filter(Rent, Status = "Late"), DueOn, SortOrder.Descending), "Paid", Sort(Filter(Rent, Status = "Paid"), DueOn, SortOrder.Descending), "All", Sort(Filter(Rent, Month <= Date(Year(Today()), Month(Today()), 1)), DueOn, SortOrder.Descending), Sort(Filter(Rent, Status <> "Paid", Month <= Date(Year(Today()), Month(Today()), 1)), DueOn, SortOrder.Descending))
+              Width: =1312
+              Height: =690
+              Selectable: =false
+              ShowScrollbar: =true
+              TemplateHeight: =56
+            children:
+              - id: s5vbwxsz
+                name: ReAvatar
+                type: Avatar
+                props:
+                  X: =20
+                  'Y': =12
+                  Name: =ThisItem.Tenant.FullName
+                  Size: =32
+                  Width: =32
+                  Height: =32
+                children: []
+              - id: s5wytjre
+                name: ReName
+                type: Label
+                props:
+                  X: =62
+                  'Y': =16
+                  Size: =14
+                  Text: =ThisItem.Tenant.FullName
+                  Color: =RGBA(24, 24, 27, 1)
+                  Width: =230
+                  Height: =24
+                  FontWeight: =FontWeight.Semibold
+                children: []
+              - id: s5x4ojv2
+                name: ReUnit
+                type: Label
+                props:
+                  X: =300
+                  'Y': =16
+                  Size: =14
+                  Text: =ThisItem.Unit.Unit
+                  Color: =RGBA(24, 24, 27, 1)
+                  Width: =130
+                  Height: =24
+                children: []
+              - id: s5yqhbz5
+                name: ReMonth
+                type: Label
+                props:
+                  X: =420
+                  'Y': =16
+                  Size: =14
+                  Text: =Text(ThisItem.Month, "mmm yyyy")
+                  Color: =RGBA(24, 24, 27, 1)
+                  Width: =130
+                  Height: =24
+                children: []
+              - id: s5zgjonv
+                name: ReDue
+                type: Label
+                props:
+                  X: =560
+                  'Y': =16
+                  Size: =14
+                  Text: ="₹ " & Text(ThisItem.AmountDue, "#,##0")
+                  Color: =RGBA(24, 24, 27, 1)
+                  Width: =130
+                  Height: =24
+                children: []
+              - id: s60y2nve
+                name: RePaid
+                type: Label
+                props:
+                  X: =700
+                  'Y': =16
+                  Size: =14
+                  Text: =If(ThisItem.AmountPaid > 0, "₹ " & Text(ThisItem.AmountPaid, "#,##0"), "-")
+                  Color: =If(ThisItem.AmountPaid > 0, RGBA(24,24,27,1), RGBA(161,161,170,1))
+                  Width: =130
+                  Height: =24
+                children: []
+              - id: s612lyje
+                name: ReStatus
+                type: Badge
+                props:
+                  X: =850
+                  'Y': =16
+                  Size: =11
+                  Text: =ThisItem.Status
+                  Color: =Switch(ThisItem.Status, "Paid", RGBA(220, 252, 231, 1), "Due", RGBA(238, 242, 255, 1), "Part paid", RGBA(254, 243, 199, 1), "Late", RGBA(254, 226, 226, 1), RGBA(244, 244, 245, 1))
+                  Width: =92
+                  Height: =24
+                  TextColor: =Switch(ThisItem.Status, "Paid", RGBA(21, 128, 61, 1), "Due", RGBA(67, 56, 202, 1), "Part paid", RGBA(180, 83, 9, 1), "Late", RGBA(185, 28, 28, 1), RGBA(82, 82, 91, 1))
+                children: []
+              - id: s62422sw
+                name: RePay
+                type: Button
+                props:
+                  X: =1162
+                  'Y': =12
+                  Size: =13
+                  Text: ="Record payment"
+                  Style: =ButtonStyle.Outline
+                  Width: =124
+                  Height: =32
+                  Radius: =8
+                  Visible: =ThisItem.Status <> "Paid"
+                  OnSelect: =Set(varPay, ThisItem); Set(varPayOpen, true)
+                children: []
+              - id: s63twp4e
+                name: ReLine
+                type: Rectangle
+                props:
+                  X: =20
+                  'Y': =55
+                  Fill: =RGBA(228, 228, 231, 1)
+                  Width: =1272
+                  Height: =1
+                  Radius: =0
+                  BorderColor: =RGBA(228, 228, 231, 1)
+                  BorderWidth: =0
+                children: []
+          - id: s65qzpfz
+            name: ReScrim
+            type: Rectangle
+            props:
+              X: =0
+              'Y': =0
+              Fill: =RGBA(24, 24, 27, 0.28)
+              Width: =1600
+              Height: =900
+              Radius: =0
+              Visible: =varPayOpen
+              BorderColor: =RGBA(228, 228, 231, 1)
+              BorderWidth: =0
+            children: []
+          - id: s66l5mhe
+            name: ReSheet
+            type: Rectangle
+            props:
+              X: =1200
+              'Y': =0
+              Fill: =RGBA(255, 255, 255, 1)
+              Width: =400
+              Height: =900
+              Radius: =0
+              Visible: =varPayOpen
+              BorderColor: =RGBA(228, 228, 231, 1)
+              BorderWidth: =1
+            children: []
+          - id: s67ol74q
+            name: ReSheetTitle
+            type: Label
+            props:
+              X: =1228
+              'Y': =24
+              Size: =20
+              Text: ="Record payment"
+              Color: =RGBA(24, 24, 27, 1)
+              Width: =344
+              Height: =30
+              Visible: =varPayOpen
+              FontWeight: =FontWeight.Semibold
+            children: []
+          - id: s68v44kn
+            name: ReSheetWho
+            type: Label
+            props:
+              X: =1228
+              'Y': =58
+              Size: =13
+              Text: =varPay.Tenant.FullName & " · " & varPay.Unit.Unit & " · " & Text(varPay.Month, "mmmm")
+              Color: =RGBA(113, 113, 122, 1)
+              Width: =344
+              Height: =22
+              Visible: =varPayOpen
+            children: []
+          - id: s69p4mn0
+            name: ReAmtLabel
+            type: Label
+            props:
+              X: =1228
+              'Y': =104
+              Size: =13
+              Text: ="Amount received"
+              Color: =RGBA(24, 24, 27, 1)
+              Width: =344
+              Height: =20
+              Visible: =varPayOpen
+              FontWeight: =FontWeight.Semibold
+            children: []
+          - id: s6akwjtz
+            name: ReAmount
+            type: NumberInput
+            props:
+              X: =1228
+              'Y': =128
+              Width: =344
+              Height: =40
+              Default: =varPay.AmountDue - varPay.AmountPaid
+              Visible: =varPayOpen
+            children: []
+          - id: s6b6dozh
+            name: ReMethodLabel
+            type: Label
+            props:
+              X: =1228
+              'Y': =184
+              Size: =13
+              Text: ="Paid by"
+              Color: =RGBA(24, 24, 27, 1)
+              Width: =344
+              Height: =20
+              Visible: =varPayOpen
+              FontWeight: =FontWeight.Semibold
+            children: []
+          - id: s6cn2nrm
+            name: ReMethod
+            type: SegmentedControl
+            props:
+              X: =1228
+              'Y': =208
+              Items: =["UPI", "Cash", "Bank transfer", "Cheque"]
+              Width: =344
+              Height: =38
+              Default: ="UPI"
+              Visible: =varPayOpen
+            children: []
+          - id: s6dzby6j
+            name: ReSave
+            type: Button
+            props:
+              X: =1228
+              'Y': =824
+              Text: ="Save payment"
+              Style: =ButtonStyle.Primary
+              Width: =160
+              Height: =44
+              Radius: =8
+              Visible: =varPayOpen
+              OnSelect: '=Patch(Rent, varPay, {AmountPaid: varPay.AmountPaid + ReAmount.Value, PaidOn: Today(), Method: ReMethod.SelectedText, Status: If(varPay.AmountPaid + ReAmount.Value >= varPay.AmountDue, "Paid", "Part paid")}); Set(varPayOpen, false); Notify("Payment saved", NotificationType.Success)'
+            children: []
+          - id: s6eiz9mp
+            name: ReCancel
+            type: Button
+            props:
+              X: =1400
+              'Y': =824
+              Text: ="Cancel"
+              Style: =ButtonStyle.Ghost
+              Width: =120
+              Height: =44
+              Radius: =8
+              Visible: =varPayOpen
+              OnSelect: =Set(varPayOpen, false)
+            children: []
+      - id: s7rwfy9p
+        name: RepairsScreen
+        type: Screen
+        props:
+          Fill: =RGBA(247, 247, 248, 1)
+          OnVisible: =Set(varNewOpen, false)
+        children:
+          - id: s78511ky
+            name: RpRail
+            type: Container
+            props:
+              X: =0
+              'Y': =0
+              Fill: =RGBA(255, 255, 255, 1)
+              Width: =232
+              Height: =900
+              Radius: =0
+              Shadow: =false
+              BorderWidth: =0
+            children:
+              - id: s6gq9n4c
+                name: RpRailLine
+                type: Rectangle
+                props:
+                  X: =231
+                  'Y': =0
+                  Fill: =RGBA(228, 228, 231, 1)
+                  Width: =1
+                  Height: =900
+                  Radius: =0
+                  BorderColor: =RGBA(228, 228, 231, 1)
+                  BorderWidth: =0
+                children: []
+              - id: s6hgwc7a
+                name: RpMark
+                type: Rectangle
+                props:
+                  X: =20
+                  'Y': =16
+                  Fill: =RGBA(79, 70, 229, 1)
+                  Width: =32
+                  Height: =32
+                  Radius: =8
+                  BorderColor: =RGBA(228, 228, 231, 1)
+                  BorderWidth: =0
+                children: []
+              - id: s6i72bp1
+                name: RpMarkIcon
+                type: Icon
+                props:
+                  X: =27
+                  'Y': =23
+                  Icon: ="Building2"
+                  Size: =18
+                  Color: =RGBA(255, 255, 255, 1)
+                  Width: =18
+                  Height: =18
+                children: []
+              - id: s6j9oepu
+                name: RpAppName
+                type: Label
+                props:
+                  X: =62
+                  'Y': =16
+                  Size: =16
+                  Text: ="Rentals"
+                  Color: =RGBA(24, 24, 27, 1)
+                  Width: =158
+                  Height: =32
+                  FontWeight: =FontWeight.Semibold
+                children: []
+              - id: s6kpqh0z
+                name: RpNav0Bg
+                type: Rectangle
+                props:
+                  X: =12
+                  'Y': =80
+                  Fill: =Color.Transparent
+                  Width: =208
+                  Height: =38
+                  Radius: =8
+                  BorderColor: =RGBA(228, 228, 231, 1)
+                  BorderWidth: =0
+                children: []
+              - id: s6ly3q1a
+                name: RpNav0Icon
+                type: Icon
+                props:
+                  X: =24
+                  'Y': =90
+                  Icon: ="LayoutDashboard"
+                  Size: =18
+                  Color: =RGBA(113, 113, 122, 1)
+                  Width: =18
+                  Height: =18
+                children: []
+              - id: s6m00ym6
+                name: RpNav0Text
+                type: Label
+                props:
+                  X: =54
+                  'Y': =84
+                  Size: =14
+                  Text: ="Overview"
+                  Color: =RGBA(24, 24, 27, 1)
+                  Width: =152
+                  Height: =30
+                  FontWeight: =FontWeight.Normal
+                children: []
+              - id: s6nw9mjm
+                name: RpNav0
+                type: Button
+                props:
+                  X: =12
+                  'Y': =80
+                  Fill: =Color.Transparent
+                  Text: =""
+                  Style: =ButtonStyle.Ghost
+                  Width: =208
+                  Height: =38
+                  Radius: =8
+                  Tooltip: ="Overview"
+                  OnSelect: =Navigate(Overview)
+                children: []
+              - id: s6onta96
+                name: RpNav1Bg
+                type: Rectangle
+                props:
+                  X: =12
+                  'Y': =124
+                  Fill: =Color.Transparent
+                  Width: =208
+                  Height: =38
+                  Radius: =8
+                  BorderColor: =RGBA(228, 228, 231, 1)
+                  BorderWidth: =0
+                children: []
+              - id: s6pkv2pa
+                name: RpNav1Icon
+                type: Icon
+                props:
+                  X: =24
+                  'Y': =134
+                  Icon: ="Building2"
+                  Size: =18
+                  Color: =RGBA(113, 113, 122, 1)
+                  Width: =18
+                  Height: =18
+                children: []
+              - id: s6q5rzr9
+                name: RpNav1Text
+                type: Label
+                props:
+                  X: =54
+                  'Y': =128
+                  Size: =14
+                  Text: ="Properties"
+                  Color: =RGBA(24, 24, 27, 1)
+                  Width: =152
+                  Height: =30
+                  FontWeight: =FontWeight.Normal
+                children: []
+              - id: s6rr7h7l
+                name: RpNav1
+                type: Button
+                props:
+                  X: =12
+                  'Y': =124
+                  Fill: =Color.Transparent
+                  Text: =""
+                  Style: =ButtonStyle.Ghost
+                  Width: =208
+                  Height: =38
+                  Radius: =8
+                  Tooltip: ="Properties"
+                  OnSelect: =Navigate(PropertiesScreen)
+                children: []
+              - id: s6s5u1tt
+                name: RpNav2Bg
+                type: Rectangle
+                props:
+                  X: =12
+                  'Y': =168
+                  Fill: =Color.Transparent
+                  Width: =208
+                  Height: =38
+                  Radius: =8
+                  BorderColor: =RGBA(228, 228, 231, 1)
+                  BorderWidth: =0
+                children: []
+              - id: s6t4pjim
+                name: RpNav2Icon
+                type: Icon
+                props:
+                  X: =24
+                  'Y': =178
+                  Icon: ="Users"
+                  Size: =18
+                  Color: =RGBA(113, 113, 122, 1)
+                  Width: =18
+                  Height: =18
+                children: []
+              - id: s6uucu67
+                name: RpNav2Text
+                type: Label
+                props:
+                  X: =54
+                  'Y': =172
+                  Size: =14
+                  Text: ="Tenants"
+                  Color: =RGBA(24, 24, 27, 1)
+                  Width: =152
+                  Height: =30
+                  FontWeight: =FontWeight.Normal
+                children: []
+              - id: s6vjk418
+                name: RpNav2
+                type: Button
+                props:
+                  X: =12
+                  'Y': =168
+                  Fill: =Color.Transparent
+                  Text: =""
+                  Style: =ButtonStyle.Ghost
+                  Width: =208
+                  Height: =38
+                  Radius: =8
+                  Tooltip: ="Tenants"
+                  OnSelect: =Navigate(TenantsScreen)
+                children: []
+              - id: s6wkbpbe
+                name: RpNav3Bg
+                type: Rectangle
+                props:
+                  X: =12
+                  'Y': =212
+                  Fill: =Color.Transparent
+                  Width: =208
+                  Height: =38
+                  Radius: =8
+                  BorderColor: =RGBA(228, 228, 231, 1)
+                  BorderWidth: =0
+                children: []
+              - id: s6x2ii8w
+                name: RpNav3Icon
+                type: Icon
+                props:
+                  X: =24
+                  'Y': =222
+                  Icon: ="IndianRupee"
+                  Size: =18
+                  Color: =RGBA(113, 113, 122, 1)
+                  Width: =18
+                  Height: =18
+                children: []
+              - id: s6y2wf4b
+                name: RpNav3Text
+                type: Label
+                props:
+                  X: =54
+                  'Y': =216
+                  Size: =14
+                  Text: ="Rent"
+                  Color: =RGBA(24, 24, 27, 1)
+                  Width: =152
+                  Height: =30
+                  FontWeight: =FontWeight.Normal
+                children: []
+              - id: s6zdj01i
+                name: RpNav3
+                type: Button
+                props:
+                  X: =12
+                  'Y': =212
+                  Fill: =Color.Transparent
+                  Text: =""
+                  Style: =ButtonStyle.Ghost
+                  Width: =208
+                  Height: =38
+                  Radius: =8
+                  Tooltip: ="Rent"
+                  OnSelect: =Navigate(RentScreen)
+                children: []
+              - id: s704qy4n
+                name: RpNav4Bg
+                type: Rectangle
+                props:
+                  X: =12
+                  'Y': =256
+                  Fill: =RGBA(238, 242, 255, 1)
+                  Width: =208
+                  Height: =38
+                  Radius: =8
+                  BorderColor: =RGBA(228, 228, 231, 1)
+                  BorderWidth: =0
+                children: []
+              - id: s71epbga
+                name: RpNav4Icon
+                type: Icon
+                props:
+                  X: =24
+                  'Y': =266
+                  Icon: ="Wrench"
+                  Size: =18
+                  Color: =RGBA(79, 70, 229, 1)
+                  Width: =18
+                  Height: =18
+                children: []
+              - id: s72wxavn
+                name: RpNav4Text
+                type: Label
+                props:
+                  X: =54
+                  'Y': =260
+                  Size: =14
+                  Text: ="Repairs"
+                  Color: =RGBA(79, 70, 229, 1)
+                  Width: =152
+                  Height: =30
+                  FontWeight: =FontWeight.Semibold
+                children: []
+              - id: s73rua6r
+                name: RpNav4
+                type: Button
+                props:
+                  X: =12
+                  'Y': =256
+                  Fill: =Color.Transparent
+                  Text: =""
+                  Style: =ButtonStyle.Ghost
+                  Width: =208
+                  Height: =38
+                  Radius: =8
+                  Tooltip: ="Repairs"
+                  OnSelect: =false
+                children: []
+              - id: s74b8vl3
+                name: RpFoot
+                type: Label
+                props:
+                  X: =20
+                  'Y': =856
+                  Size: =12
+                  Text: ="Sample data · made up"
+                  Color: =RGBA(161, 161, 170, 1)
+                  Width: =192
+                  Height: =28
+                children: []
+          - id: s79abey5
+            name: RpTopBar
+            type: Container
+            props:
+              X: =232
+              'Y': =0
+              Fill: =RGBA(255, 255, 255, 1)
+              Width: =1368
+              Height: =64
+              Radius: =0
+              Shadow: =false
+              BorderWidth: =0
+            children:
+              - id: s75mno57
+                name: RpTopLine
+                type: Rectangle
+                props:
+                  X: =0
+                  'Y': =63
+                  Fill: =RGBA(228, 228, 231, 1)
+                  Width: =1368
+                  Height: =1
+                  Radius: =0
+                  BorderColor: =RGBA(228, 228, 231, 1)
+                  BorderWidth: =0
+                children: []
+              - id: s767mljb
+                name: RpTitle
+                type: Label
+                props:
+                  X: =28
+                  'Y': =10
+                  Size: =20
+                  Text: ="Repairs"
+                  Color: =RGBA(24, 24, 27, 1)
+                  Width: =520
+                  Height: =26
+                  FontWeight: =FontWeight.Semibold
+                children: []
+              - id: s77mvlqw
+                name: RpSub
+                type: Label
+                props:
+                  X: =28
+                  'Y': =34
+                  Size: =13
+                  Text: =Text(CountRows(Filter(Repairs, Status <> "Done"))) & " open · " & "₹ " & Text(Sum(Filter(Repairs, Status = "Done"), Cost), "#,##0") & " spent"
+                  Color: =RGBA(113, 113, 122, 1)
+                  Width: =620
+                  Height: =22
+                children: []
+          - id: s7a0k0we
+            name: RpNew
+            type: Button
+            props:
+              X: =1432
+              'Y': =14
+              Text: ="+ New repair"
+              Style: =ButtonStyle.Primary
+              Width: =140
+              Height: =36
+              Radius: =8
+              OnSelect: =Set(varNewOpen, true)
+            children: []
+          - id: s7b9xkcj
+            name: RpBoard
+            type: Kanban
+            props:
+              X: =260
+              'Y': =84
+              Items: =Sort(Repairs, ReportedOn, SortOrder.Descending)
+              Width: =1312
+              Height: =796
+              OnMove: '=Patch(Repairs, LookUp(Repairs, id = RpBoard.MovedItem.id), {Status: RpBoard.MovedTo})'
+              Columns: ="Open, In progress, Done"
+              TagField: ="Priority"
+              AllowMove: =true
+              GroupField: ="Status"
+              TitleField: ="Issue"
+              ColumnWidth: =330
+              FooterField: ="Vendor"
+              DescriptionField: ="Category"
+            children: []
+          - id: s7chj6eu
+            name: RpScrim
+            type: Rectangle
+            props:
+              X: =0
+              'Y': =0
+              Fill: =RGBA(24, 24, 27, 0.28)
+              Width: =1600
+              Height: =900
+              Radius: =0
+              Visible: =varNewOpen
+              BorderColor: =RGBA(228, 228, 231, 1)
+              BorderWidth: =0
+            children: []
+          - id: s7d2kipn
+            name: RpSheet
+            type: Rectangle
+            props:
+              X: =1180
+              'Y': =0
+              Fill: =RGBA(255, 255, 255, 1)
+              Width: =420
+              Height: =900
+              Radius: =0
+              Visible: =varNewOpen
+              BorderColor: =RGBA(228, 228, 231, 1)
+              BorderWidth: =1
+            children: []
+          - id: s7ec55a8
+            name: RpSheetTitle
+            type: Label
+            props:
+              X: =1208
+              'Y': =24
+              Size: =20
+              Text: ="New repair"
+              Color: =RGBA(24, 24, 27, 1)
+              Width: =364
+              Height: =30
+              Visible: =varNewOpen
+              FontWeight: =FontWeight.Semibold
+            children: []
+          - id: s7femlt6
+            name: RpPropLabel
+            type: Label
+            props:
+              X: =1208
+              'Y': =80
+              Size: =13
+              Text: ="Property"
+              Color: =RGBA(24, 24, 27, 1)
+              Width: =364
+              Height: =20
+              Visible: =varNewOpen
+              FontWeight: =FontWeight.Semibold
+            children: []
+          - id: s7grmrbn
+            name: RpProp
+            type: Dropdown
+            props:
+              X: =1208
+              'Y': =104
+              Items: =AddColumns(Sort(Properties, Name, SortOrder.Ascending), "Value", Name)
+              Width: =364
+              Height: =40
+              Visible: =varNewOpen
+              Placeholder: ="Choose a building"
+            children: []
+          - id: s7h60pcw
+            name: RpUnitLabel
+            type: Label
+            props:
+              X: =1208
+              'Y': =160
+              Size: =13
+              Text: ="Unit"
+              Color: =RGBA(24, 24, 27, 1)
+              Width: =364
+              Height: =20
+              Visible: =varNewOpen
+              FontWeight: =FontWeight.Semibold
+            children: []
+          - id: s7i4k88l
+            name: RpUnit
+            type: Dropdown
+            props:
+              X: =1208
+              'Y': =184
+              Items: =AddColumns(Sort(Filter(Units, Property = RpProp.Selected.id), Unit, SortOrder.Ascending), "Value", Unit)
+              Width: =364
+              Height: =40
+              Visible: =varNewOpen
+              Placeholder: ="Choose a unit"
+            children: []
+          - id: s7jwojhk
+            name: RpIssueLabel
+            type: Label
+            props:
+              X: =1208
+              'Y': =240
+              Size: =13
+              Text: ="What is wrong"
+              Color: =RGBA(24, 24, 27, 1)
+              Width: =364
+              Height: =20
+              Visible: =varNewOpen
+              FontWeight: =FontWeight.Semibold
+            children: []
+          - id: s7kbnahy
+            name: RpIssue
+            type: TextInput
+            props:
+              X: =1208
+              'Y': =264
+              Width: =364
+              Height: =40
+              Default: =""
+              Visible: =varNewOpen
+              Placeholder: ="e.g. Kitchen tap leaking"
+            children: []
+          - id: s7lxachk
+            name: RpCatLabel
+            type: Label
+            props:
+              X: =1208
+              'Y': =320
+              Size: =13
+              Text: ="Category"
+              Color: =RGBA(24, 24, 27, 1)
+              Width: =364
+              Height: =20
+              Visible: =varNewOpen
+              FontWeight: =FontWeight.Semibold
+            children: []
+          - id: s7m2fso7
+            name: RpCat
+            type: Dropdown
+            props:
+              X: =1208
+              'Y': =344
+              Items: =["Plumbing", "Electrical", "Paint", "Appliance", "Other"]
+              Width: =364
+              Height: =40
+              Visible: =varNewOpen
+              Placeholder: ="Choose a category"
+            children: []
+          - id: s7n3en6g
+            name: RpPrioLabel
+            type: Label
+            props:
+              X: =1208
+              'Y': =400
+              Size: =13
+              Text: ="Priority"
+              Color: =RGBA(24, 24, 27, 1)
+              Width: =364
+              Height: =20
+              Visible: =varNewOpen
+              FontWeight: =FontWeight.Semibold
+            children: []
+          - id: s7odkdrc
+            name: RpPrio
+            type: SegmentedControl
+            props:
+              X: =1208
+              'Y': =424
+              Items: =["Low", "Normal", "Urgent"]
+              Width: =364
+              Height: =38
+              Default: ="Normal"
+              Visible: =varNewOpen
+            children: []
+          - id: s7p4dgor
+            name: RpSave
+            type: Button
+            props:
+              X: =1208
+              'Y': =824
+              Text: ="Add repair"
+              Style: =ButtonStyle.Primary
+              Width: =150
+              Height: =44
+              Radius: =8
+              Visible: =varNewOpen
+              OnSelect: '=Patch(Repairs, Defaults(Repairs), {Issue: RpIssue.Value, Unit: RpUnit.Selected.id, ReportedOn: Today(), Category: RpCat.SelectedText, Priority: RpPrio.SelectedText, Status: "Open"}); Set(varNewOpen, false); Reset(RpIssue); Notify("Repair added", NotificationType.Success)'
+            children: []
+          - id: s7qmnshn
+            name: RpCancel
+            type: Button
+            props:
+              X: =1370
+              'Y': =824
+              Text: ="Cancel"
+              Style: =ButtonStyle.Ghost
+              Width: =120
+              Height: =44
+              Radius: =8
+              Visible: =varNewOpen
+              OnSelect: =Set(varNewOpen, false)
+            children: []
+    appProps:
+      OnStart: =ClearCollect(colRentMonths, Sort(AddColumns(DropColumns(AddColumns(GroupBy(Filter(Rent, Month >= EDate(Date(Year(Today()), Month(Today()), 1), -5), Month <= Date(Year(Today()), Month(Today()), 1)), "Month", "Rows"), "Due", Sum(Rows, AmountDue), "Collected", Sum(Rows, AmountPaid)), "Rows"), "Label", Text(Month, "mmm")), Month, SortOrder.Ascending)); Set(varProperty, First(Properties)); Set(varLease, First(Sort(Filter(Leases, Status <> "Ended"), Ends, SortOrder.Ascending))); Set(varPay, First(Rent)); Set(varPayOpen, false); Set(varNewOpen, false)
+    scaleMode: responsive
+    dataSources:
+      - Properties
+      - Units
+      - Tenants
+      - Leases
+      - Rent
+      - Repairs
+    formatVersion: 2
+tables:
+  - schema:
+      id: tbl_95b5c7ecc8c7
+      name: Properties
+      columns:
+        - name: id
+          type: text
+          system: true
+          displayName: Id
+        - name: createdOn
+          type: datetime
+          system: true
+          displayName: Created on
+        - name: modifiedOn
+          type: datetime
+          system: true
+          displayName: Modified on
+        - name: createdBy
+          type: lookup
+          system: true
+          displayName: Created by
+          lookupTable: Users
+        - name: owner
+          type: lookup
+          system: true
+          displayName: Owner
+          lookupTable: Users
+        - name: Name
+          type: text
+          displayName: Name
+        - name: Address
+          type: text
+          displayName: Address
+        - name: City
+          type: text
+          displayName: City
+        - name: Kind
+          type: choice
+          choices:
+            - Apartment block
+            - House
+            - Shops
+          displayName: Kind
+        - name: YearBuilt
+          type: number
+          displayName: Year built
+      createdOn: '2026-12-05T08:20:36.109Z'
+      modifiedOn: '2026-12-05T08:20:36.251Z'
+      description: Buildings and houses you let.
+      displayName: Properties
+      recycleDays: 30
+      primaryColumn: Name
+    csv: |-
+      id,createdOn,modifiedOn,createdBy,owner,Name,Address,City,Kind,YearBuilt
+      01a2454a-73ce-7000-943f-6c326d65ef37,2026-12-05T08:20:36.942Z,2026-12-05T08:20:36.942Z,user_85e89bc4b7c3,user_85e89bc4b7c3,Kadamb Residency,"12 Kadamb Marg, Navnagar",Navnagar,Apartment block,2014
+      01a2454a-73da-7000-8a73-149cc94bb882,2026-12-05T08:20:36.954Z,2026-12-05T08:20:36.954Z,user_85e89bc4b7c3,user_85e89bc4b7c3,Lakeview Towers,"4 Jheel Road, Navnagar",Navnagar,Apartment block,2019
+      01a2454a-73e0-7000-b044-6d7be8cdf3ea,2026-12-05T08:20:36.960Z,2026-12-05T08:20:36.960Z,user_85e89bc4b7c3,user_85e89bc4b7c3,Gulmohar House,"27 Gulmohar Lane, Sitapur Vihar",Sitapur Vihar,House,2008
+      01a2454a-73e7-7000-bd0f-e2e4c239eb37,2026-12-05T08:20:36.967Z,2026-12-05T08:20:36.967Z,user_85e89bc4b7c3,user_85e89bc4b7c3,Neem Court,"9 Neem Chowk, Sitapur Vihar",Sitapur Vihar,Apartment block,2011
+      01a2454a-73ec-7000-84eb-1e38bf6ff0c0,2026-12-05T08:20:36.972Z,2026-12-05T08:20:36.972Z,user_85e89bc4b7c3,user_85e89bc4b7c3,Market Square Shops,"1 Bazaar Street, Navnagar",Navnagar,Shops,2016
+    events: []
+  - schema:
+      id: tbl_c934fe6cd1ec
+      name: Units
+      columns:
+        - name: id
+          type: text
+          system: true
+          displayName: Id
+        - name: createdOn
+          type: datetime
+          system: true
+          displayName: Created on
+        - name: modifiedOn
+          type: datetime
+          system: true
+          displayName: Modified on
+        - name: createdBy
+          type: lookup
+          system: true
+          displayName: Created by
+          lookupTable: Users
+        - name: owner
+          type: lookup
+          system: true
+          displayName: Owner
+          lookupTable: Users
+        - name: Unit
+          type: text
+          displayName: Unit
+        - name: Property
+          type: lookup
+          displayName: Property
+          lookupTable: Properties
+        - name: Floor
+          type: number
+          displayName: Floor
+        - name: Bedrooms
+          type: number
+          displayName: Bedrooms
+        - name: AreaSqFt
+          type: number
+          displayName: Area (sq ft)
+        - name: MonthlyRent
+          type: currency
+          displayName: Monthly rent
+        - name: Status
+          type: choice
+          choices:
+            - Let
+            - Vacant
+            - Under repair
+          displayName: Status
+      createdOn: '2026-12-05T08:20:36.261Z'
+      modifiedOn: '2026-12-05T08:20:36.380Z'
+      description: Flats, houses and shops that are let one by one.
+      displayName: Units
+      recycleDays: 30
+      primaryColumn: Unit
+    csv: |-
+      id,createdOn,modifiedOn,createdBy,owner,Unit,Property,Floor,Bedrooms,AreaSqFt,MonthlyRent,Status
+      01a2454a-73f1-7000-8fbc-7beec0ec43d5,2026-12-05T08:20:36.977Z,2026-12-05T08:20:36.977Z,user_85e89bc4b7c3,user_85e89bc4b7c3,A-101,01a2454a-73ce-7000-943f-6c326d65ef37,1,2,950,13500,Let
+      01a2454a-73fa-7000-8f8a-bb87c045930c,2026-12-05T08:20:36.986Z,2026-12-05T08:20:36.986Z,user_85e89bc4b7c3,user_85e89bc4b7c3,A-102,01a2454a-73ce-7000-943f-6c326d65ef37,1,2,980,13500,Let
+      01a2454a-73ff-7000-b0a1-13a583004059,2026-12-05T08:20:36.991Z,2026-12-05T08:20:36.991Z,user_85e89bc4b7c3,user_85e89bc4b7c3,A-103,01a2454a-73ce-7000-943f-6c326d65ef37,1,1,770,11000,Let
+      01a2454a-7406-7000-8094-8bdcf62de50f,2026-12-05T08:20:36.998Z,2026-12-05T08:20:36.998Z,user_85e89bc4b7c3,user_85e89bc4b7c3,B-201,01a2454a-73ce-7000-943f-6c326d65ef37,2,2,1020,14500,Let
+      01a2454a-740c-7000-bbd6-d517e678e5d6,2026-12-05T08:20:37.004Z,2026-12-05T08:20:37.004Z,user_85e89bc4b7c3,user_85e89bc4b7c3,B-202,01a2454a-73ce-7000-943f-6c326d65ef37,2,3,1240,17500,Vacant
+      01a2454a-7412-7000-a6f4-e4a24e446abf,2026-12-05T08:20:37.010Z,2026-12-05T08:20:37.010Z,user_85e89bc4b7c3,user_85e89bc4b7c3,B-203,01a2454a-73ce-7000-943f-6c326d65ef37,2,2,980,13500,Let
+      01a2454a-741a-7000-94b1-88fc4e086099,2026-12-05T08:20:37.018Z,2026-12-05T08:20:37.018Z,user_85e89bc4b7c3,user_85e89bc4b7c3,C-301,01a2454a-73ce-7000-943f-6c326d65ef37,3,3,1230,17000,Let
+      01a2454a-7420-7000-bc1f-01d0e8ffd04f,2026-12-05T08:20:37.024Z,2026-12-05T08:20:37.024Z,user_85e89bc4b7c3,user_85e89bc4b7c3,C-302,01a2454a-73ce-7000-943f-6c326d65ef37,3,1,730,10000,Let
+      01a2454a-7427-7000-a926-db4e241c7df4,2026-12-05T08:20:37.031Z,2026-12-05T08:20:37.031Z,user_85e89bc4b7c3,user_85e89bc4b7c3,C-303,01a2454a-73ce-7000-943f-6c326d65ef37,3,2,1000,14000,Under repair
+      01a2454a-742e-7000-ab23-504ed7b9d2ae,2026-12-05T08:20:37.038Z,2026-12-05T08:20:37.038Z,user_85e89bc4b7c3,user_85e89bc4b7c3,A-101,01a2454a-73da-7000-8a73-149cc94bb882,1,1,750,13500,Let
+      01a2454a-7434-7000-b1cb-191d3a9e3a5b,2026-12-05T08:20:37.044Z,2026-12-05T08:20:37.044Z,user_85e89bc4b7c3,user_85e89bc4b7c3,A-102,01a2454a-73da-7000-8a73-149cc94bb882,1,1,710,13000,Let
+      01a2454a-743b-7000-bd5d-0a9df40f6ac4,2026-12-05T08:20:37.051Z,2026-12-05T08:20:37.051Z,user_85e89bc4b7c3,user_85e89bc4b7c3,B-201,01a2454a-73da-7000-8a73-149cc94bb882,2,2,1030,17500,Vacant
+      01a2454a-7440-7000-9f76-c821d41de039,2026-12-05T08:20:37.056Z,2026-12-05T08:20:37.056Z,user_85e89bc4b7c3,user_85e89bc4b7c3,B-202,01a2454a-73da-7000-8a73-149cc94bb882,2,1,700,13000,Let
+      01a2454a-7447-7000-8fc6-ade113feef11,2026-12-05T08:20:37.063Z,2026-12-05T08:20:37.063Z,user_85e89bc4b7c3,user_85e89bc4b7c3,C-301,01a2454a-73da-7000-8a73-149cc94bb882,3,2,1000,17000,Let
+      01a2454a-744d-7000-af77-b353e98dbb15,2026-12-05T08:20:37.069Z,2026-12-05T08:20:37.069Z,user_85e89bc4b7c3,user_85e89bc4b7c3,C-302,01a2454a-73da-7000-8a73-149cc94bb882,3,2,1000,17000,Let
+      01a2454a-7455-7000-8395-146d27ab37a2,2026-12-05T08:20:37.077Z,2026-12-05T08:20:37.077Z,user_85e89bc4b7c3,user_85e89bc4b7c3,Whole house,01a2454a-73e0-7000-b044-6d7be8cdf3ea,0,3,1650,23000,Let
+      01a2454a-745c-7000-a01c-d2c9450fd75f,2026-12-05T08:20:37.084Z,2026-12-05T08:20:37.084Z,user_85e89bc4b7c3,user_85e89bc4b7c3,A-101,01a2454a-73e7-7000-bd0f-e2e4c239eb37,1,2,970,13500,Let
+      01a2454a-7461-7000-a982-7ffe2c95e583,2026-12-05T08:20:37.089Z,2026-12-05T08:20:37.089Z,user_85e89bc4b7c3,user_85e89bc4b7c3,A-102,01a2454a-73e7-7000-bd0f-e2e4c239eb37,1,3,1240,17500,Let
+      01a2454a-7467-7000-80c5-039de0483f11,2026-12-05T08:20:37.095Z,2026-12-05T08:20:37.095Z,user_85e89bc4b7c3,user_85e89bc4b7c3,B-201,01a2454a-73e7-7000-bd0f-e2e4c239eb37,2,2,1030,14500,Let
+      01a2454a-746e-7000-aa44-db7a557e706d,2026-12-05T08:20:37.102Z,2026-12-05T08:20:37.102Z,user_85e89bc4b7c3,user_85e89bc4b7c3,B-202,01a2454a-73e7-7000-bd0f-e2e4c239eb37,2,2,1010,14000,Vacant
+      01a2454a-7473-7000-88f6-eb8b203dd6bd,2026-12-05T08:20:37.107Z,2026-12-05T08:20:37.107Z,user_85e89bc4b7c3,user_85e89bc4b7c3,Shop 1,01a2454a-73ec-7000-84eb-1e38bf6ff0c0,0,0,220,16500,Let
+      01a2454a-747a-7000-aae7-70b3ddaa9789,2026-12-05T08:20:37.114Z,2026-12-05T08:20:37.114Z,user_85e89bc4b7c3,user_85e89bc4b7c3,Shop 2,01a2454a-73ec-7000-84eb-1e38bf6ff0c0,0,0,300,22500,Let
+      01a2454a-7480-7000-838c-85a6b35fb638,2026-12-05T08:20:37.120Z,2026-12-05T08:20:37.120Z,user_85e89bc4b7c3,user_85e89bc4b7c3,Shop 3,01a2454a-73ec-7000-84eb-1e38bf6ff0c0,0,0,270,20500,Let
+    events: []
+  - schema:
+      id: tbl_b35216522433
+      name: Tenants
+      columns:
+        - name: id
+          type: text
+          system: true
+          displayName: Id
+        - name: createdOn
+          type: datetime
+          system: true
+          displayName: Created on
+        - name: modifiedOn
+          type: datetime
+          system: true
+          displayName: Modified on
+        - name: createdBy
+          type: lookup
+          system: true
+          displayName: Created by
+          lookupTable: Users
+        - name: owner
+          type: lookup
+          system: true
+          displayName: Owner
+          lookupTable: Users
+        - name: FullName
+          type: text
+          displayName: Full name
+        - name: Phone
+          type: phone
+          displayName: Phone
+        - name: Email
+          type: email
+          displayName: E-mail
+        - name: Occupation
+          type: text
+          displayName: Occupation
+        - name: IdChecked
+          type: boolean
+          displayName: ID checked
+        - name: MovedIn
+          type: date
+          displayName: Moved in
+      createdOn: '2026-12-05T08:20:36.389Z'
+      modifiedOn: '2026-12-05T08:20:36.475Z'
+      description: People who rent a unit.
+      displayName: Tenants
+      recycleDays: 30
+      primaryColumn: FullName
+    csv: |-
+      id,createdOn,modifiedOn,createdBy,owner,FullName,Phone,Email,Occupation,IdChecked,MovedIn
+      01a2454a-7486-7000-a845-1c51eba093f0,2026-12-05T08:20:37.126Z,2026-12-05T08:20:37.126Z,user_85e89bc4b7c3,user_85e89bc4b7c3,Aarav Sharma,90000 10000,aarav.0@example.test,Teacher,true,2026-01-01
+      01a2454a-7499-7000-9fe6-424714ea883d,2026-12-05T08:20:37.145Z,2026-12-05T08:20:37.145Z,user_85e89bc4b7c3,user_85e89bc4b7c3,Diya Iyer,90000 10731,diya.1@example.test,Software engineer,true,2026-06-01
+      01a2454a-74a8-7000-a461-d2a0e0fa50b1,2026-12-05T08:20:37.160Z,2026-12-05T08:20:37.160Z,user_85e89bc4b7c3,user_85e89bc4b7c3,Kabir Khanna,90000 11462,kabir.2@example.test,Nurse,true,2025-11-01
+      01a2454a-74b8-7000-a36e-cc3654ff9a87,2026-12-05T08:20:37.176Z,2026-12-05T08:20:37.176Z,user_85e89bc4b7c3,user_85e89bc4b7c3,Ira Bose,90000 12193,ira.3@example.test,Accountant,false,2026-04-01
+      01a2454a-74c8-7000-b75b-525771af3bdd,2026-12-05T08:20:37.192Z,2026-12-05T08:20:37.192Z,user_85e89bc4b7c3,user_85e89bc4b7c3,Vivaan Rao,90000 12924,vivaan.4@example.test,Shop owner,true,2025-09-01
+      01a2454a-74d5-7000-8f1c-db38e34bfe80,2026-12-05T08:20:37.205Z,2026-12-05T08:20:37.205Z,user_85e89bc4b7c3,user_85e89bc4b7c3,Anaya Malik,90000 13655,anaya.5@example.test,Designer,true,2026-02-01
+      01a2454a-74e2-7000-a495-d098584f343b,2026-12-05T08:20:37.218Z,2026-12-05T08:20:37.218Z,user_85e89bc4b7c3,user_85e89bc4b7c3,Reyansh Desai,90000 14386,reyansh.6@example.test,Bank clerk,true,2025-07-01
+      01a2454a-74fb-7000-8cea-87764cd881a7,2026-12-05T08:20:37.243Z,2026-12-05T08:20:37.243Z,user_85e89bc4b7c3,user_85e89bc4b7c3,Myra Pillai,90000 15117,myra.7@example.test,Doctor,true,2025-12-01
+      01a2454a-7507-7000-bf21-5ccf926d49ae,2026-12-05T08:20:37.255Z,2026-12-05T08:20:37.255Z,user_85e89bc4b7c3,user_85e89bc4b7c3,Arjun Chawla,90000 15848,arjun.8@example.test,Student,true,2026-05-01
+      01a2454a-7515-7000-972d-accecfe5f526,2026-12-05T08:20:37.269Z,2026-12-05T08:20:37.269Z,user_85e89bc4b7c3,user_85e89bc4b7c3,Sara Menon,90000 16579,sara.9@example.test,Chef,true,2025-10-01
+      01a2454a-7522-7000-be55-b9699d0ebeb4,2026-12-05T08:20:37.282Z,2026-12-05T08:20:37.282Z,user_85e89bc4b7c3,user_85e89bc4b7c3,Ishaan Saxena,90000 17310,ishaan.10@example.test,Pharmacist,false,2026-03-01
+      01a2454a-752e-7000-b2db-20e520442686,2026-12-05T08:20:37.294Z,2026-12-05T08:20:37.294Z,user_85e89bc4b7c3,user_85e89bc4b7c3,Kiara Kulkarni,90000 18041,kiara.11@example.test,Architect,true,2025-08-01
+      01a2454a-753b-7000-8918-f344b9772a90,2026-12-05T08:20:37.307Z,2026-12-05T08:20:37.307Z,user_85e89bc4b7c3,user_85e89bc4b7c3,Dhruv Batra,90000 18772,dhruv.12@example.test,Teacher,true,2026-01-01
+      01a2454a-7548-7000-9a38-7b186ec4b007,2026-12-05T08:20:37.320Z,2026-12-05T08:20:37.320Z,user_85e89bc4b7c3,user_85e89bc4b7c3,Aadhya Nair,90000 19503,aadhya.13@example.test,Software engineer,true,2026-06-01
+      01a2454a-7555-7000-b0ff-9b10863b499f,2026-12-05T08:20:37.333Z,2026-12-05T08:20:37.333Z,user_85e89bc4b7c3,user_85e89bc4b7c3,Rohan Ghosh,90000 20234,rohan.14@example.test,Nurse,true,2025-11-01
+      01a2454a-7563-7000-9cad-7038ab5d43b1,2026-12-05T08:20:37.347Z,2026-12-05T08:20:37.347Z,user_85e89bc4b7c3,user_85e89bc4b7c3,Tara Shetty,90000 20965,tara.15@example.test,Accountant,true,2026-04-01
+      01a2454a-756f-7000-8724-a5c48131112e,2026-12-05T08:20:37.359Z,2026-12-05T08:20:37.359Z,user_85e89bc4b7c3,user_85e89bc4b7c3,Neat Stitch Tailors,90000 21696,neat.16@example.test,Business,true,2024-09-01
+      01a2454a-757c-7000-be8c-05136dcecec0,2026-12-05T08:20:37.372Z,2026-12-05T08:20:37.372Z,user_85e89bc4b7c3,user_85e89bc4b7c3,Green Leaf Chemist,90000 22427,green.17@example.test,Business,false,2024-02-01
+      01a2454a-758a-7000-a89b-72323003f09b,2026-12-05T08:20:37.386Z,2026-12-05T08:20:37.386Z,user_85e89bc4b7c3,user_85e89bc4b7c3,Corner Tea Stall,90000 23158,corner.18@example.test,Business,true,2024-07-01
+    events: []
+  - schema:
+      id: tbl_d4f35dca9ea1
+      name: Leases
+      columns:
+        - name: id
+          type: text
+          system: true
+          displayName: Id
+        - name: createdOn
+          type: datetime
+          system: true
+          displayName: Created on
+        - name: modifiedOn
+          type: datetime
+          system: true
+          displayName: Modified on
+        - name: createdBy
+          type: lookup
+          system: true
+          displayName: Created by
+          lookupTable: Users
+        - name: owner
+          type: lookup
+          system: true
+          displayName: Owner
+          lookupTable: Users
+        - name: LeaseNo
+          type: autonumber
+          prefix: L-
+          displayName: Lease no
+        - name: Unit
+          type: lookup
+          displayName: Unit
+          lookupTable: Units
+        - name: Tenant
+          type: lookup
+          displayName: Tenant
+          lookupTable: Tenants
+        - name: Starts
+          type: date
+          displayName: Starts
+        - name: Ends
+          type: date
+          displayName: Ends
+        - name: MonthlyRent
+          type: currency
+          displayName: Monthly rent
+        - name: Deposit
+          type: currency
+          displayName: Deposit
+        - name: DueDay
+          type: number
+          displayName: Due day
+        - name: Status
+          type: choice
+          choices:
+            - Active
+            - Notice given
+            - Ended
+          displayName: Status
+      createdOn: '2026-12-05T08:20:36.485Z'
+      modifiedOn: '2026-12-05T08:20:36.599Z'
+      description: Who rents which unit, from when to when, for how much.
+      displayName: Leases
+      recycleDays: 30
+      primaryColumn: LeaseNo
+    csv: |-
+      id,createdOn,modifiedOn,createdBy,owner,LeaseNo,Unit,Tenant,Starts,Ends,MonthlyRent,Deposit,DueDay,Status
+      01a2454a-748d-7000-aa67-c288217708da,2026-12-05T08:20:37.133Z,2026-12-05T08:20:37.133Z,user_85e89bc4b7c3,user_85e89bc4b7c3,L-0001,01a2454a-73f1-7000-8fbc-7beec0ec43d5,01a2454a-7486-7000-a845-1c51eba093f0,2026-01-01,2027-11-30,13500,27000,1,Active
+      01a2454a-74a0-7000-bae0-2201c7e3c914,2026-12-05T08:20:37.152Z,2026-12-05T08:20:37.152Z,user_85e89bc4b7c3,user_85e89bc4b7c3,L-0002,01a2454a-73fa-7000-8f8a-bb87c045930c,01a2454a-7499-7000-9fe6-424714ea883d,2026-06-01,2028-04-30,13500,27000,7,Active
+      01a2454a-74af-7000-93db-95f6bba3e5fd,2026-12-05T08:20:37.167Z,2026-12-05T08:20:37.167Z,user_85e89bc4b7c3,user_85e89bc4b7c3,L-0003,01a2454a-73ff-7000-b0a1-13a583004059,01a2454a-74a8-7000-a461-d2a0e0fa50b1,2025-11-01,2027-01-15,11000,22000,10,Active
+      01a2454a-74c1-7000-bd16-dddd50ad7fc5,2026-12-05T08:20:37.185Z,2026-12-05T08:20:37.185Z,user_85e89bc4b7c3,user_85e89bc4b7c3,L-0004,01a2454a-7406-7000-8094-8bdcf62de50f,01a2454a-74b8-7000-a36e-cc3654ff9a87,2026-04-01,2028-02-29,14500,29000,1,Active
+      01a2454a-74ce-7000-ae47-f7df994f5554,2026-12-05T08:20:37.198Z,2026-12-05T08:20:37.198Z,user_85e89bc4b7c3,user_85e89bc4b7c3,L-0005,01a2454a-7412-7000-a6f4-e4a24e446abf,01a2454a-74c8-7000-b75b-525771af3bdd,2025-09-01,2027-07-31,13500,27000,1,Active
+      01a2454a-74da-7000-a84e-d8934c29e662,2026-12-05T08:20:37.210Z,2026-12-05T08:20:37.210Z,user_85e89bc4b7c3,user_85e89bc4b7c3,L-0006,01a2454a-741a-7000-94b1-88fc4e086099,01a2454a-74d5-7000-8f1c-db38e34bfe80,2026-02-01,2027-12-31,17000,34000,10,Active
+      01a2454a-74ea-7000-95be-58c458e9e931,2026-12-05T08:20:37.226Z,2026-12-05T08:20:37.226Z,user_85e89bc4b7c3,user_85e89bc4b7c3,L-0007,01a2454a-7420-7000-bc1f-01d0e8ffd04f,01a2454a-74e2-7000-a495-d098584f343b,2025-07-01,2027-05-31,10000,20000,5,Active
+      01a2454a-7501-7000-9d0b-70f356ac98e2,2026-12-05T08:20:37.249Z,2026-12-05T08:20:37.249Z,user_85e89bc4b7c3,user_85e89bc4b7c3,L-0008,01a2454a-742e-7000-ab23-504ed7b9d2ae,01a2454a-74fb-7000-8cea-87764cd881a7,2025-12-01,2027-10-31,13500,27000,1,Active
+      01a2454a-750c-7000-a30c-4853a3e3b876,2026-12-05T08:20:37.260Z,2026-12-05T08:20:37.260Z,user_85e89bc4b7c3,user_85e89bc4b7c3,L-0009,01a2454a-7434-7000-b1cb-191d3a9e3a5b,01a2454a-7507-7000-bf21-5ccf926d49ae,2026-05-01,2028-03-31,13000,26000,1,Active
+      01a2454a-751a-7000-aeff-ec8c72dd0511,2026-12-05T08:20:37.274Z,2026-12-05T08:20:37.274Z,user_85e89bc4b7c3,user_85e89bc4b7c3,L-0010,01a2454a-7440-7000-9f76-c821d41de039,01a2454a-7515-7000-972d-accecfe5f526,2025-10-01,2027-02-03,13000,26000,5,Notice given
+      01a2454a-7527-7000-ae43-31edd44c5220,2026-12-05T08:20:37.287Z,2026-12-05T08:20:37.287Z,user_85e89bc4b7c3,user_85e89bc4b7c3,L-0011,01a2454a-7447-7000-8fc6-ade113feef11,01a2454a-7522-7000-be55-b9699d0ebeb4,2026-03-01,2028-01-31,17000,34000,7,Active
+      01a2454a-7534-7000-8f7b-50ba7c2bf498,2026-12-05T08:20:37.300Z,2026-12-05T08:20:37.300Z,user_85e89bc4b7c3,user_85e89bc4b7c3,L-0012,01a2454a-744d-7000-af77-b353e98dbb15,01a2454a-752e-7000-b2db-20e520442686,2025-08-01,2027-06-30,17000,34000,10,Active
+      01a2454a-7540-7000-aaf8-de6e977bccdf,2026-12-05T08:20:37.312Z,2026-12-05T08:20:37.312Z,user_85e89bc4b7c3,user_85e89bc4b7c3,L-0013,01a2454a-7455-7000-8395-146d27ab37a2,01a2454a-753b-7000-8918-f344b9772a90,2026-01-01,2027-11-30,23000,46000,1,Active
+      01a2454a-754c-7000-abe5-e96e40710c61,2026-12-05T08:20:37.324Z,2026-12-05T08:20:37.324Z,user_85e89bc4b7c3,user_85e89bc4b7c3,L-0014,01a2454a-745c-7000-a01c-d2c9450fd75f,01a2454a-7548-7000-9a38-7b186ec4b007,2026-06-01,2028-04-30,13500,27000,7,Active
+      01a2454a-755a-7000-94fd-5cdfbec526d1,2026-12-05T08:20:37.338Z,2026-12-05T08:20:37.338Z,user_85e89bc4b7c3,user_85e89bc4b7c3,L-0015,01a2454a-7461-7000-a982-7ffe2c95e583,01a2454a-7555-7000-b0ff-9b10863b499f,2025-11-01,2027-09-30,17500,35000,10,Active
+      01a2454a-7568-7000-83ca-0a89ecf2b881,2026-12-05T08:20:37.352Z,2026-12-05T08:20:37.352Z,user_85e89bc4b7c3,user_85e89bc4b7c3,L-0016,01a2454a-7467-7000-80c5-039de0483f11,01a2454a-7563-7000-9cad-7038ab5d43b1,2026-04-01,2028-02-29,14500,29000,10,Active
+      01a2454a-7575-7000-a166-a389d817a750,2026-12-05T08:20:37.365Z,2026-12-05T08:20:37.365Z,user_85e89bc4b7c3,user_85e89bc4b7c3,L-0017,01a2454a-7473-7000-88f6-eb8b203dd6bd,01a2454a-756f-7000-8724-a5c48131112e,2024-09-01,2029-08-31,16500,99000,10,Active
+      01a2454a-7583-7000-b535-b203ae040d59,2026-12-05T08:20:37.379Z,2026-12-05T08:20:37.379Z,user_85e89bc4b7c3,user_85e89bc4b7c3,L-0018,01a2454a-747a-7000-aae7-70b3ddaa9789,01a2454a-757c-7000-be8c-05136dcecec0,2024-02-01,2029-01-31,22500,135000,10,Active
+      01a2454a-758f-7000-84a2-30b670036853,2026-12-05T08:20:37.391Z,2026-12-05T08:20:37.391Z,user_85e89bc4b7c3,user_85e89bc4b7c3,L-0019,01a2454a-7480-7000-838c-85a6b35fb638,01a2454a-758a-7000-a89b-72323003f09b,2024-07-01,2029-06-30,20500,123000,10,Active
+    events: []
+  - schema:
+      id: tbl_f3dda7526633
+      name: Rent
+      columns:
+        - name: id
+          type: text
+          system: true
+          displayName: Id
+        - name: createdOn
+          type: datetime
+          system: true
+          displayName: Created on
+        - name: modifiedOn
+          type: datetime
+          system: true
+          displayName: Modified on
+        - name: createdBy
+          type: lookup
+          system: true
+          displayName: Created by
+          lookupTable: Users
+        - name: owner
+          type: lookup
+          system: true
+          displayName: Owner
+          lookupTable: Users
+        - name: Lease
+          type: lookup
+          displayName: Lease
+          lookupTable: Leases
+        - name: Tenant
+          type: lookup
+          displayName: Tenant
+          lookupTable: Tenants
+        - name: Unit
+          type: lookup
+          displayName: Unit
+          lookupTable: Units
+        - name: Month
+          type: date
+          displayName: Month
+        - name: DueOn
+          type: date
+          displayName: Due on
+        - name: AmountDue
+          type: currency
+          displayName: Amount due
+        - name: AmountPaid
+          type: currency
+          displayName: Amount paid
+        - name: PaidOn
+          type: date
+          displayName: Paid on
+        - name: Method
+          type: choice
+          choices:
+            - UPI
+            - Cash
+            - Bank transfer
+            - Cheque
+          displayName: Method
+        - name: Status
+          type: choice
+          choices:
+            - Due
+            - Paid
+            - Part paid
+            - Late
+          displayName: Status
+      createdOn: '2026-12-05T08:20:36.608Z'
+      modifiedOn: '2026-12-05T08:20:36.759Z'
+      description: 'One row per lease per month: what is due and what was paid.'
+      displayName: Rent
+      recycleDays: 30
+      primaryColumn: Lease
+    csv: |-
+      id,createdOn,modifiedOn,createdBy,owner,Lease,Tenant,Unit,Month,DueOn,AmountDue,AmountPaid,PaidOn,Method,Status
+      01a2454a-7597-7000-834e-83f8aa3f669a,2026-12-05T08:20:37.399Z,2026-12-05T08:20:37.399Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-748d-7000-aa67-c288217708da,01a2454a-7486-7000-a845-1c51eba093f0,01a2454a-73f1-7000-8fbc-7beec0ec43d5,2026-07-01,2026-07-01,13500,13500,2026-07-01,Bank transfer,Paid
+      01a2454a-75a0-7000-967e-6a88ac0d9a77,2026-12-05T08:20:37.408Z,2026-12-05T08:20:37.408Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-74a0-7000-bae0-2201c7e3c914,01a2454a-7499-7000-9fe6-424714ea883d,01a2454a-73fa-7000-8f8a-bb87c045930c,2026-07-01,2026-07-07,13500,13500,2026-07-04,Bank transfer,Paid
+      01a2454a-75ae-7000-8eb8-04dd1b3dacc0,2026-12-05T08:20:37.422Z,2026-12-05T08:20:37.422Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-74af-7000-93db-95f6bba3e5fd,01a2454a-74a8-7000-a461-d2a0e0fa50b1,01a2454a-73ff-7000-b0a1-13a583004059,2026-07-01,2026-07-10,11000,11000,2026-07-10,UPI,Paid
+      01a2454a-75b6-7000-a949-150d74def75b,2026-12-05T08:20:37.430Z,2026-12-05T08:20:37.430Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-74c1-7000-bd16-dddd50ad7fc5,01a2454a-74b8-7000-a36e-cc3654ff9a87,01a2454a-7406-7000-8094-8bdcf62de50f,2026-07-01,2026-07-01,14500,14500,2026-07-01,Bank transfer,Paid
+      01a2454a-75be-7000-b34e-c52526fba955,2026-12-05T08:20:37.438Z,2026-12-05T08:20:37.438Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-74ce-7000-ae47-f7df994f5554,01a2454a-74c8-7000-b75b-525771af3bdd,01a2454a-7412-7000-a6f4-e4a24e446abf,2026-07-01,2026-07-01,13500,13500,2026-07-01,Cash,Paid
+      01a2454a-75c7-7000-a1f3-1f16b16974dc,2026-12-05T08:20:37.447Z,2026-12-05T08:20:37.447Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-74da-7000-a84e-d8934c29e662,01a2454a-74d5-7000-8f1c-db38e34bfe80,01a2454a-741a-7000-94b1-88fc4e086099,2026-07-01,2026-07-10,17000,17000,2026-07-08,Cash,Paid
+      01a2454a-75cf-7000-b1ad-270b69545372,2026-12-05T08:20:37.455Z,2026-12-05T08:20:37.455Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-74ea-7000-95be-58c458e9e931,01a2454a-74e2-7000-a495-d098584f343b,01a2454a-7420-7000-bc1f-01d0e8ffd04f,2026-07-01,2026-07-05,10000,10000,2026-07-04,UPI,Paid
+      01a2454a-75d7-7000-b66e-5cf118335002,2026-12-05T08:20:37.463Z,2026-12-05T08:20:37.463Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-7501-7000-9d0b-70f356ac98e2,01a2454a-74fb-7000-8cea-87764cd881a7,01a2454a-742e-7000-ab23-504ed7b9d2ae,2026-07-01,2026-07-01,13500,13500,2026-07-01,UPI,Paid
+      01a2454a-75df-7000-9964-fe7e27c4f8c3,2026-12-05T08:20:37.471Z,2026-12-05T08:20:37.471Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-750c-7000-a30c-4853a3e3b876,01a2454a-7507-7000-bf21-5ccf926d49ae,01a2454a-7434-7000-b1cb-191d3a9e3a5b,2026-07-01,2026-07-01,13000,13000,2026-07-01,UPI,Paid
+      01a2454a-75e7-7000-9179-956aca88d508,2026-12-05T08:20:37.479Z,2026-12-05T08:20:37.479Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-751a-7000-aeff-ec8c72dd0511,01a2454a-7515-7000-972d-accecfe5f526,01a2454a-7440-7000-9f76-c821d41de039,2026-07-01,2026-07-05,13000,13000,2026-07-05,UPI,Paid
+      01a2454a-75ef-7000-a2ab-fd538ac76904,2026-12-05T08:20:37.487Z,2026-12-05T08:20:37.487Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-7527-7000-ae43-31edd44c5220,01a2454a-7522-7000-be55-b9699d0ebeb4,01a2454a-7447-7000-8fc6-ade113feef11,2026-07-01,2026-07-07,17000,17000,2026-07-07,Cash,Paid
+      01a2454a-75f7-7000-95f8-45c012432b0e,2026-12-05T08:20:37.495Z,2026-12-05T08:20:37.495Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-7534-7000-8f7b-50ba7c2bf498,01a2454a-752e-7000-b2db-20e520442686,01a2454a-744d-7000-af77-b353e98dbb15,2026-07-01,2026-07-10,17000,17000,2026-07-09,UPI,Paid
+      01a2454a-7600-7000-a466-39db1c989289,2026-12-05T08:20:37.504Z,2026-12-05T08:20:37.504Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-7540-7000-aaf8-de6e977bccdf,01a2454a-753b-7000-8918-f344b9772a90,01a2454a-7455-7000-8395-146d27ab37a2,2026-07-01,2026-07-01,23000,23000,2026-07-01,Bank transfer,Paid
+      01a2454a-7607-7000-9cf8-81846c61735a,2026-12-05T08:20:37.511Z,2026-12-05T08:20:37.511Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-754c-7000-abe5-e96e40710c61,01a2454a-7548-7000-9a38-7b186ec4b007,01a2454a-745c-7000-a01c-d2c9450fd75f,2026-07-01,2026-07-07,13500,13500,2026-07-07,UPI,Paid
+      01a2454a-7611-7000-bdaa-401c87e2fd88,2026-12-05T08:20:37.521Z,2026-12-05T08:20:37.521Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-755a-7000-94fd-5cdfbec526d1,01a2454a-7555-7000-b0ff-9b10863b499f,01a2454a-7461-7000-a982-7ffe2c95e583,2026-07-01,2026-07-10,17500,17500,2026-07-07,Bank transfer,Paid
+      01a2454a-761c-7000-8510-afde773e2cf2,2026-12-05T08:20:37.532Z,2026-12-05T08:20:37.532Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-7568-7000-83ca-0a89ecf2b881,01a2454a-7563-7000-9cad-7038ab5d43b1,01a2454a-7467-7000-80c5-039de0483f11,2026-07-01,2026-07-10,14500,14500,2026-07-08,Cash,Paid
+      01a2454a-7625-7000-b91c-897c61fc8b17,2026-12-05T08:20:37.541Z,2026-12-05T08:20:37.541Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-7575-7000-a166-a389d817a750,01a2454a-756f-7000-8724-a5c48131112e,01a2454a-7473-7000-88f6-eb8b203dd6bd,2026-07-01,2026-07-10,16500,16500,2026-07-10,Cash,Paid
+      01a2454a-762e-7000-906f-071ed7c640c3,2026-12-05T08:20:37.550Z,2026-12-05T08:20:37.550Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-7583-7000-b535-b203ae040d59,01a2454a-757c-7000-be8c-05136dcecec0,01a2454a-747a-7000-aae7-70b3ddaa9789,2026-07-01,2026-07-10,22500,22500,2026-07-10,Cash,Paid
+      01a2454a-7639-7000-8bc2-bb122d723baf,2026-12-05T08:20:37.561Z,2026-12-05T08:20:37.561Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-758f-7000-84a2-30b670036853,01a2454a-758a-7000-a89b-72323003f09b,01a2454a-7480-7000-838c-85a6b35fb638,2026-07-01,2026-07-10,20500,20500,2026-07-10,Cheque,Paid
+      01a2454a-7642-7000-b1a5-04135c0efe2a,2026-12-05T08:20:37.570Z,2026-12-05T08:20:37.570Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-748d-7000-aa67-c288217708da,01a2454a-7486-7000-a845-1c51eba093f0,01a2454a-73f1-7000-8fbc-7beec0ec43d5,2026-08-01,2026-08-01,13500,13500,2026-08-01,UPI,Paid
+      01a2454a-764c-7000-85f0-0c54adb21f4b,2026-12-05T08:20:37.580Z,2026-12-05T08:20:37.580Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-74a0-7000-bae0-2201c7e3c914,01a2454a-7499-7000-9fe6-424714ea883d,01a2454a-73fa-7000-8f8a-bb87c045930c,2026-08-01,2026-08-07,13500,13500,2026-08-06,UPI,Paid
+      01a2454a-7654-7000-9179-3e21b206bd20,2026-12-05T08:20:37.588Z,2026-12-05T08:20:37.588Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-74af-7000-93db-95f6bba3e5fd,01a2454a-74a8-7000-a461-d2a0e0fa50b1,01a2454a-73ff-7000-b0a1-13a583004059,2026-08-01,2026-08-10,11000,11000,2026-08-10,UPI,Paid
+      01a2454a-765e-7000-b109-4586ee2bc5c5,2026-12-05T08:20:37.598Z,2026-12-05T08:20:37.598Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-74c1-7000-bd16-dddd50ad7fc5,01a2454a-74b8-7000-a36e-cc3654ff9a87,01a2454a-7406-7000-8094-8bdcf62de50f,2026-08-01,2026-08-01,14500,14500,2026-08-01,Cash,Paid
+      01a2454a-7667-7000-95e2-b773bb98b92a,2026-12-05T08:20:37.607Z,2026-12-05T08:20:37.607Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-74ce-7000-ae47-f7df994f5554,01a2454a-74c8-7000-b75b-525771af3bdd,01a2454a-7412-7000-a6f4-e4a24e446abf,2026-08-01,2026-08-01,13500,13500,2026-08-01,UPI,Paid
+      01a2454a-7672-7000-8019-976a8efc0a3e,2026-12-05T08:20:37.618Z,2026-12-05T08:20:37.618Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-74da-7000-a84e-d8934c29e662,01a2454a-74d5-7000-8f1c-db38e34bfe80,01a2454a-741a-7000-94b1-88fc4e086099,2026-08-01,2026-08-10,17000,17000,2026-08-07,Bank transfer,Paid
+      01a2454a-767c-7000-97c8-7cd55900e6d7,2026-12-05T08:20:37.628Z,2026-12-05T08:20:37.628Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-74ea-7000-95be-58c458e9e931,01a2454a-74e2-7000-a495-d098584f343b,01a2454a-7420-7000-bc1f-01d0e8ffd04f,2026-08-01,2026-08-05,10000,10000,2026-08-02,Cheque,Paid
+      01a2454a-7686-7000-8e6a-a0b6d3405cff,2026-12-05T08:20:37.638Z,2026-12-05T08:20:37.638Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-7501-7000-9d0b-70f356ac98e2,01a2454a-74fb-7000-8cea-87764cd881a7,01a2454a-742e-7000-ab23-504ed7b9d2ae,2026-08-01,2026-08-01,13500,13500,2026-08-01,UPI,Paid
+      01a2454a-7690-7000-b6f8-999255386dba,2026-12-05T08:20:37.648Z,2026-12-05T08:20:37.648Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-750c-7000-a30c-4853a3e3b876,01a2454a-7507-7000-bf21-5ccf926d49ae,01a2454a-7434-7000-b1cb-191d3a9e3a5b,2026-08-01,2026-08-01,13000,13000,2026-08-01,UPI,Paid
+      01a2454a-769a-7000-8d2d-f13197da5242,2026-12-05T08:20:37.658Z,2026-12-05T08:20:37.658Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-751a-7000-aeff-ec8c72dd0511,01a2454a-7515-7000-972d-accecfe5f526,01a2454a-7440-7000-9f76-c821d41de039,2026-08-01,2026-08-05,13000,13000,2026-08-05,UPI,Paid
+      01a2454a-76a4-7000-b439-a5957e05c51d,2026-12-05T08:20:37.668Z,2026-12-05T08:20:37.668Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-7527-7000-ae43-31edd44c5220,01a2454a-7522-7000-be55-b9699d0ebeb4,01a2454a-7447-7000-8fc6-ade113feef11,2026-08-01,2026-08-07,17000,17000,2026-08-05,UPI,Paid
+      01a2454a-76ad-7000-92e2-5a699076c082,2026-12-05T08:20:37.677Z,2026-12-05T08:20:37.677Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-7534-7000-8f7b-50ba7c2bf498,01a2454a-752e-7000-b2db-20e520442686,01a2454a-744d-7000-af77-b353e98dbb15,2026-08-01,2026-08-10,17000,17000,2026-08-09,Bank transfer,Paid
+      01a2454a-76b7-7000-9f94-60da4e40f99d,2026-12-05T08:20:37.687Z,2026-12-05T08:20:37.687Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-7540-7000-aaf8-de6e977bccdf,01a2454a-753b-7000-8918-f344b9772a90,01a2454a-7455-7000-8395-146d27ab37a2,2026-08-01,2026-08-01,23000,23000,2026-08-01,UPI,Paid
+      01a2454a-76c2-7000-8d6c-3f9fa765b6ae,2026-12-05T08:20:37.698Z,2026-12-05T08:20:37.698Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-754c-7000-abe5-e96e40710c61,01a2454a-7548-7000-9a38-7b186ec4b007,01a2454a-745c-7000-a01c-d2c9450fd75f,2026-08-01,2026-08-07,13500,13500,2026-08-06,Cheque,Paid
+      01a2454a-76cd-7000-ba79-6e729d53fe86,2026-12-05T08:20:37.709Z,2026-12-05T08:20:37.709Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-755a-7000-94fd-5cdfbec526d1,01a2454a-7555-7000-b0ff-9b10863b499f,01a2454a-7461-7000-a982-7ffe2c95e583,2026-08-01,2026-08-10,17500,17500,2026-08-07,UPI,Paid
+      01a2454a-76d8-7000-91eb-b47cd11a1bf7,2026-12-05T08:20:37.720Z,2026-12-05T08:20:37.720Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-7568-7000-83ca-0a89ecf2b881,01a2454a-7563-7000-9cad-7038ab5d43b1,01a2454a-7467-7000-80c5-039de0483f11,2026-08-01,2026-08-10,14500,14500,2026-08-07,UPI,Paid
+      01a2454a-76e2-7000-8fd1-8b2c83b6ddd4,2026-12-05T08:20:37.730Z,2026-12-05T08:20:37.730Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-7575-7000-a166-a389d817a750,01a2454a-756f-7000-8724-a5c48131112e,01a2454a-7473-7000-88f6-eb8b203dd6bd,2026-08-01,2026-08-10,16500,16500,2026-08-08,Bank transfer,Paid
+      01a2454a-76ee-7000-b907-217db07789f3,2026-12-05T08:20:37.742Z,2026-12-05T08:20:37.742Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-7583-7000-b535-b203ae040d59,01a2454a-757c-7000-be8c-05136dcecec0,01a2454a-747a-7000-aae7-70b3ddaa9789,2026-08-01,2026-08-10,22500,22500,2026-08-07,UPI,Paid
+      01a2454a-76ff-7000-bea2-4c51ce4b786b,2026-12-05T08:20:37.759Z,2026-12-05T08:20:37.759Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-758f-7000-84a2-30b670036853,01a2454a-758a-7000-a89b-72323003f09b,01a2454a-7480-7000-838c-85a6b35fb638,2026-08-01,2026-08-10,20500,20500,2026-08-07,UPI,Paid
+      01a2454a-770a-7000-a4ba-9bcda2f038a7,2026-12-05T08:20:37.770Z,2026-12-05T08:20:37.770Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-748d-7000-aa67-c288217708da,01a2454a-7486-7000-a845-1c51eba093f0,01a2454a-73f1-7000-8fbc-7beec0ec43d5,2026-09-01,2026-09-01,13500,13500,2026-09-01,UPI,Paid
+      01a2454a-7713-7000-a305-f086e82ba7d5,2026-12-05T08:20:37.779Z,2026-12-05T08:20:37.779Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-74a0-7000-bae0-2201c7e3c914,01a2454a-7499-7000-9fe6-424714ea883d,01a2454a-73fa-7000-8f8a-bb87c045930c,2026-09-01,2026-09-07,13500,13500,2026-09-04,UPI,Paid
+      01a2454a-771e-7000-9fe7-5bea00e2baf8,2026-12-05T08:20:37.790Z,2026-12-05T08:20:37.790Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-74af-7000-93db-95f6bba3e5fd,01a2454a-74a8-7000-a461-d2a0e0fa50b1,01a2454a-73ff-7000-b0a1-13a583004059,2026-09-01,2026-09-10,11000,11000,2026-09-07,Cheque,Paid
+      01a2454a-7727-7000-9b06-1640feb9b188,2026-12-05T08:20:37.799Z,2026-12-05T08:20:37.799Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-74c1-7000-bd16-dddd50ad7fc5,01a2454a-74b8-7000-a36e-cc3654ff9a87,01a2454a-7406-7000-8094-8bdcf62de50f,2026-09-01,2026-09-01,14500,14500,2026-09-01,Cheque,Paid
+      01a2454a-7731-7000-80a0-821f8a5bdfd6,2026-12-05T08:20:37.809Z,2026-12-05T08:20:37.809Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-74ce-7000-ae47-f7df994f5554,01a2454a-74c8-7000-b75b-525771af3bdd,01a2454a-7412-7000-a6f4-e4a24e446abf,2026-09-01,2026-09-01,13500,13500,2026-09-01,Cheque,Paid
+      01a2454a-773c-7000-8cfb-73f173a28d9d,2026-12-05T08:20:37.820Z,2026-12-05T08:20:37.820Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-74da-7000-a84e-d8934c29e662,01a2454a-74d5-7000-8f1c-db38e34bfe80,01a2454a-741a-7000-94b1-88fc4e086099,2026-09-01,2026-09-10,17000,17000,2026-09-09,UPI,Paid
+      01a2454a-7747-7000-89c1-6f6cb5e211c5,2026-12-05T08:20:37.831Z,2026-12-05T08:20:37.831Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-74ea-7000-95be-58c458e9e931,01a2454a-74e2-7000-a495-d098584f343b,01a2454a-7420-7000-bc1f-01d0e8ffd04f,2026-09-01,2026-09-05,10000,10000,2026-09-03,UPI,Paid
+      01a2454a-7750-7000-ad2d-f8f32baf6e24,2026-12-05T08:20:37.840Z,2026-12-05T08:20:37.840Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-7501-7000-9d0b-70f356ac98e2,01a2454a-74fb-7000-8cea-87764cd881a7,01a2454a-742e-7000-ab23-504ed7b9d2ae,2026-09-01,2026-09-01,13500,13500,2026-09-01,Bank transfer,Paid
+      01a2454a-775b-7000-86d2-c937ee19185c,2026-12-05T08:20:37.851Z,2026-12-05T08:20:37.851Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-750c-7000-a30c-4853a3e3b876,01a2454a-7507-7000-bf21-5ccf926d49ae,01a2454a-7434-7000-b1cb-191d3a9e3a5b,2026-09-01,2026-09-01,13000,13000,2026-09-01,UPI,Paid
+      01a2454a-7762-7000-85af-2c8baa05b057,2026-12-05T08:20:37.858Z,2026-12-05T08:20:37.858Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-751a-7000-aeff-ec8c72dd0511,01a2454a-7515-7000-972d-accecfe5f526,01a2454a-7440-7000-9f76-c821d41de039,2026-09-01,2026-09-05,13000,13000,2026-09-02,UPI,Paid
+      01a2454a-776d-7000-8ca1-264daa521c1c,2026-12-05T08:20:37.869Z,2026-12-05T08:20:37.869Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-7527-7000-ae43-31edd44c5220,01a2454a-7522-7000-be55-b9699d0ebeb4,01a2454a-7447-7000-8fc6-ade113feef11,2026-09-01,2026-09-07,17000,17000,2026-09-05,UPI,Paid
+      01a2454a-7775-7000-aae9-bafddb542a6b,2026-12-05T08:20:37.877Z,2026-12-05T08:20:37.877Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-7534-7000-8f7b-50ba7c2bf498,01a2454a-752e-7000-b2db-20e520442686,01a2454a-744d-7000-af77-b353e98dbb15,2026-09-01,2026-09-10,17000,17000,2026-09-09,UPI,Paid
+      01a2454a-777e-7000-baf0-76a490ab86db,2026-12-05T08:20:37.886Z,2026-12-05T08:20:37.886Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-7540-7000-aaf8-de6e977bccdf,01a2454a-753b-7000-8918-f344b9772a90,01a2454a-7455-7000-8395-146d27ab37a2,2026-09-01,2026-09-01,23000,23000,2026-09-01,Bank transfer,Paid
+      01a2454a-7785-7000-be3d-bb3a982b2964,2026-12-05T08:20:37.893Z,2026-12-05T08:20:37.893Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-754c-7000-abe5-e96e40710c61,01a2454a-7548-7000-9a38-7b186ec4b007,01a2454a-745c-7000-a01c-d2c9450fd75f,2026-09-01,2026-09-07,13500,13500,2026-09-04,Cheque,Paid
+      01a2454a-778e-7000-8bef-4059a65a8042,2026-12-05T08:20:37.902Z,2026-12-05T08:20:37.902Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-755a-7000-94fd-5cdfbec526d1,01a2454a-7555-7000-b0ff-9b10863b499f,01a2454a-7461-7000-a982-7ffe2c95e583,2026-09-01,2026-09-10,17500,17500,2026-09-07,Cheque,Paid
+      01a2454a-7796-7000-8242-22d523121af1,2026-12-05T08:20:37.910Z,2026-12-05T08:20:37.910Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-7568-7000-83ca-0a89ecf2b881,01a2454a-7563-7000-9cad-7038ab5d43b1,01a2454a-7467-7000-80c5-039de0483f11,2026-09-01,2026-09-10,14500,14500,2026-09-10,Cash,Paid
+      01a2454a-779f-7000-93f4-f516d1b6980d,2026-12-05T08:20:37.919Z,2026-12-05T08:20:37.919Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-7575-7000-a166-a389d817a750,01a2454a-756f-7000-8724-a5c48131112e,01a2454a-7473-7000-88f6-eb8b203dd6bd,2026-09-01,2026-09-10,16500,16500,2026-09-10,Cash,Paid
+      01a2454a-77a6-7000-8e94-35b2c6437973,2026-12-05T08:20:37.926Z,2026-12-05T08:20:37.926Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-7583-7000-b535-b203ae040d59,01a2454a-757c-7000-be8c-05136dcecec0,01a2454a-747a-7000-aae7-70b3ddaa9789,2026-09-01,2026-09-10,22500,22500,2026-09-10,UPI,Paid
+      01a2454a-77af-7000-a14d-971a092195ef,2026-12-05T08:20:37.935Z,2026-12-05T08:20:37.935Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-758f-7000-84a2-30b670036853,01a2454a-758a-7000-a89b-72323003f09b,01a2454a-7480-7000-838c-85a6b35fb638,2026-09-01,2026-09-10,20500,20500,2026-09-08,UPI,Paid
+      01a2454a-77b7-7000-bca1-09d6a7daf047,2026-12-05T08:20:37.943Z,2026-12-05T08:20:37.943Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-748d-7000-aa67-c288217708da,01a2454a-7486-7000-a845-1c51eba093f0,01a2454a-73f1-7000-8fbc-7beec0ec43d5,2026-10-01,2026-10-01,13500,13500,2026-10-01,UPI,Paid
+      01a2454a-77c0-7000-b07a-4e31f3b895bc,2026-12-05T08:20:37.952Z,2026-12-05T08:20:37.952Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-74a0-7000-bae0-2201c7e3c914,01a2454a-7499-7000-9fe6-424714ea883d,01a2454a-73fa-7000-8f8a-bb87c045930c,2026-10-01,2026-10-07,13500,13500,2026-10-05,UPI,Paid
+      01a2454a-77c9-7000-becc-b3f1ec09b6bd,2026-12-05T08:20:37.961Z,2026-12-05T08:20:37.961Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-74af-7000-93db-95f6bba3e5fd,01a2454a-74a8-7000-a461-d2a0e0fa50b1,01a2454a-73ff-7000-b0a1-13a583004059,2026-10-01,2026-10-10,11000,11000,2026-10-09,UPI,Paid
+      01a2454a-77d2-7000-b45d-1e3e3c168afb,2026-12-05T08:20:37.970Z,2026-12-05T08:20:37.970Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-74c1-7000-bd16-dddd50ad7fc5,01a2454a-74b8-7000-a36e-cc3654ff9a87,01a2454a-7406-7000-8094-8bdcf62de50f,2026-10-01,2026-10-01,14500,14500,2026-10-01,Cash,Paid
+      01a2454a-77da-7000-b9ab-84973624c22e,2026-12-05T08:20:37.978Z,2026-12-05T08:20:37.978Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-74ce-7000-ae47-f7df994f5554,01a2454a-74c8-7000-b75b-525771af3bdd,01a2454a-7412-7000-a6f4-e4a24e446abf,2026-10-01,2026-10-01,13500,13500,2026-10-01,UPI,Paid
+      01a2454a-77e5-7000-a4f7-37703d394275,2026-12-05T08:20:37.989Z,2026-12-05T08:20:37.989Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-74da-7000-a84e-d8934c29e662,01a2454a-74d5-7000-8f1c-db38e34bfe80,01a2454a-741a-7000-94b1-88fc4e086099,2026-10-01,2026-10-10,17000,17000,2026-10-10,UPI,Paid
+      01a2454a-77ee-7000-8696-234065dbc7dc,2026-12-05T08:20:37.998Z,2026-12-05T08:20:37.998Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-74ea-7000-95be-58c458e9e931,01a2454a-74e2-7000-a495-d098584f343b,01a2454a-7420-7000-bc1f-01d0e8ffd04f,2026-10-01,2026-10-05,10000,10000,2026-10-05,Bank transfer,Paid
+      01a2454a-77f7-7000-a05f-f303d5b9e1d4,2026-12-05T08:20:38.007Z,2026-12-05T08:20:38.007Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-7501-7000-9d0b-70f356ac98e2,01a2454a-74fb-7000-8cea-87764cd881a7,01a2454a-742e-7000-ab23-504ed7b9d2ae,2026-10-01,2026-10-01,13500,6750,2026-10-03,Cash,Part paid
+      01a2454a-7801-7000-8060-60c8f31e865a,2026-12-05T08:20:38.017Z,2026-12-05T08:20:38.017Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-750c-7000-a30c-4853a3e3b876,01a2454a-7507-7000-bf21-5ccf926d49ae,01a2454a-7434-7000-b1cb-191d3a9e3a5b,2026-10-01,2026-10-01,13000,13000,2026-10-01,UPI,Paid
+      01a2454a-780c-7000-a22c-04a292fb66c9,2026-12-05T08:20:38.028Z,2026-12-05T08:20:38.028Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-751a-7000-aeff-ec8c72dd0511,01a2454a-7515-7000-972d-accecfe5f526,01a2454a-7440-7000-9f76-c821d41de039,2026-10-01,2026-10-05,13000,13000,2026-10-02,Cheque,Paid
+      01a2454a-7816-7000-bc10-52abf38ae81d,2026-12-05T08:20:38.038Z,2026-12-05T08:20:38.038Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-7527-7000-ae43-31edd44c5220,01a2454a-7522-7000-be55-b9699d0ebeb4,01a2454a-7447-7000-8fc6-ade113feef11,2026-10-01,2026-10-07,17000,17000,2026-10-07,UPI,Paid
+      01a2454a-781e-7000-810a-5523f724e163,2026-12-05T08:20:38.046Z,2026-12-05T08:20:38.046Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-7534-7000-8f7b-50ba7c2bf498,01a2454a-752e-7000-b2db-20e520442686,01a2454a-744d-7000-af77-b353e98dbb15,2026-10-01,2026-10-10,17000,17000,2026-10-09,Bank transfer,Paid
+      01a2454a-7827-7000-9a36-44e3a3cdd1b8,2026-12-05T08:20:38.055Z,2026-12-05T08:20:38.055Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-7540-7000-aaf8-de6e977bccdf,01a2454a-753b-7000-8918-f344b9772a90,01a2454a-7455-7000-8395-146d27ab37a2,2026-10-01,2026-10-01,23000,23000,2026-10-01,Bank transfer,Paid
+      01a2454a-7830-7000-a6eb-ea7c885523be,2026-12-05T08:20:38.064Z,2026-12-05T08:20:38.064Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-754c-7000-abe5-e96e40710c61,01a2454a-7548-7000-9a38-7b186ec4b007,01a2454a-745c-7000-a01c-d2c9450fd75f,2026-10-01,2026-10-07,13500,13500,2026-10-04,Bank transfer,Paid
+      01a2454a-7838-7000-9b98-c2c097ec45bc,2026-12-05T08:20:38.072Z,2026-12-05T08:20:38.072Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-755a-7000-94fd-5cdfbec526d1,01a2454a-7555-7000-b0ff-9b10863b499f,01a2454a-7461-7000-a982-7ffe2c95e583,2026-10-01,2026-10-10,17500,17500,2026-10-07,Bank transfer,Paid
+      01a2454a-7840-7000-9351-613fe1ca61d5,2026-12-05T08:20:38.080Z,2026-12-05T08:20:38.080Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-7568-7000-83ca-0a89ecf2b881,01a2454a-7563-7000-9cad-7038ab5d43b1,01a2454a-7467-7000-80c5-039de0483f11,2026-10-01,2026-10-10,14500,14500,2026-10-10,Bank transfer,Paid
+      01a2454a-7848-7000-87c2-f547abb49570,2026-12-05T08:20:38.088Z,2026-12-05T08:20:38.088Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-7575-7000-a166-a389d817a750,01a2454a-756f-7000-8724-a5c48131112e,01a2454a-7473-7000-88f6-eb8b203dd6bd,2026-10-01,2026-10-10,16500,16500,2026-10-10,UPI,Paid
+      01a2454a-7851-7000-8a10-966b409b6baa,2026-12-05T08:20:38.097Z,2026-12-05T08:20:38.097Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-7583-7000-b535-b203ae040d59,01a2454a-757c-7000-be8c-05136dcecec0,01a2454a-747a-7000-aae7-70b3ddaa9789,2026-10-01,2026-10-10,22500,22500,2026-10-08,Bank transfer,Paid
+      01a2454a-7859-7000-aaa2-3fadbd12891a,2026-12-05T08:20:38.105Z,2026-12-05T08:20:38.105Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-758f-7000-84a2-30b670036853,01a2454a-758a-7000-a89b-72323003f09b,01a2454a-7480-7000-838c-85a6b35fb638,2026-10-01,2026-10-10,20500,20500,2026-10-08,Cheque,Paid
+      01a2454a-7868-7000-8cfe-a9b88fdc9542,2026-12-05T08:20:38.120Z,2026-12-05T08:20:38.120Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-748d-7000-aa67-c288217708da,01a2454a-7486-7000-a845-1c51eba093f0,01a2454a-73f1-7000-8fbc-7beec0ec43d5,2026-11-01,2026-11-01,13500,13500,2026-11-01,UPI,Paid
+      01a2454a-7870-7000-98aa-665f58fccf6a,2026-12-05T08:20:38.128Z,2026-12-05T08:20:38.128Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-74a0-7000-bae0-2201c7e3c914,01a2454a-7499-7000-9fe6-424714ea883d,01a2454a-73fa-7000-8f8a-bb87c045930c,2026-11-01,2026-11-07,13500,13500,2026-11-05,UPI,Paid
+      01a2454a-7878-7000-8469-4755c51ab059,2026-12-05T08:20:38.136Z,2026-12-05T08:20:38.136Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-74af-7000-93db-95f6bba3e5fd,01a2454a-74a8-7000-a461-d2a0e0fa50b1,01a2454a-73ff-7000-b0a1-13a583004059,2026-11-01,2026-11-10,11000,11000,2026-11-09,Cheque,Paid
+      01a2454a-7881-7000-adfe-c7bf067878ee,2026-12-05T08:20:38.145Z,2026-12-05T08:20:38.145Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-74c1-7000-bd16-dddd50ad7fc5,01a2454a-74b8-7000-a36e-cc3654ff9a87,01a2454a-7406-7000-8094-8bdcf62de50f,2026-11-01,2026-11-01,14500,14500,2026-11-01,UPI,Paid
+      01a2454a-7889-7000-a78d-4f0006f8b2f4,2026-12-05T08:20:38.153Z,2026-12-05T08:20:38.153Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-74ce-7000-ae47-f7df994f5554,01a2454a-74c8-7000-b75b-525771af3bdd,01a2454a-7412-7000-a6f4-e4a24e446abf,2026-11-01,2026-11-01,13500,0,,,Late
+      01a2454a-7892-7000-b54c-e386c4f5a7c2,2026-12-05T08:20:38.162Z,2026-12-05T08:20:38.162Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-74da-7000-a84e-d8934c29e662,01a2454a-74d5-7000-8f1c-db38e34bfe80,01a2454a-741a-7000-94b1-88fc4e086099,2026-11-01,2026-11-10,17000,17000,2026-11-07,UPI,Paid
+      01a2454a-789c-7000-a284-4bbce7436547,2026-12-05T08:20:38.172Z,2026-12-05T08:20:38.172Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-74ea-7000-95be-58c458e9e931,01a2454a-74e2-7000-a495-d098584f343b,01a2454a-7420-7000-bc1f-01d0e8ffd04f,2026-11-01,2026-11-05,10000,10000,2026-11-03,Bank transfer,Paid
+      01a2454a-78a4-7000-a53c-11c8e73e81da,2026-12-05T08:20:38.180Z,2026-12-05T08:20:38.180Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-7501-7000-9d0b-70f356ac98e2,01a2454a-74fb-7000-8cea-87764cd881a7,01a2454a-742e-7000-ab23-504ed7b9d2ae,2026-11-01,2026-11-01,13500,13500,2026-11-01,UPI,Paid
+      01a2454a-78ac-7000-a642-a4b529c43b7d,2026-12-05T08:20:38.188Z,2026-12-05T08:20:38.188Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-750c-7000-a30c-4853a3e3b876,01a2454a-7507-7000-bf21-5ccf926d49ae,01a2454a-7434-7000-b1cb-191d3a9e3a5b,2026-11-01,2026-11-01,13000,13000,2026-11-01,Cheque,Paid
+      01a2454a-78b5-7000-b36e-7408a6b34a3e,2026-12-05T08:20:38.197Z,2026-12-05T08:20:38.197Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-751a-7000-aeff-ec8c72dd0511,01a2454a-7515-7000-972d-accecfe5f526,01a2454a-7440-7000-9f76-c821d41de039,2026-11-01,2026-11-05,13000,13000,2026-11-02,UPI,Paid
+      01a2454a-78bd-7000-8765-a41e20805425,2026-12-05T08:20:38.205Z,2026-12-05T08:20:38.205Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-7527-7000-ae43-31edd44c5220,01a2454a-7522-7000-be55-b9699d0ebeb4,01a2454a-7447-7000-8fc6-ade113feef11,2026-11-01,2026-11-07,17000,17000,2026-11-07,UPI,Paid
+      01a2454a-78c6-7000-8300-143f1d3b8b51,2026-12-05T08:20:38.214Z,2026-12-05T08:20:38.214Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-7534-7000-8f7b-50ba7c2bf498,01a2454a-752e-7000-b2db-20e520442686,01a2454a-744d-7000-af77-b353e98dbb15,2026-11-01,2026-11-10,17000,17000,2026-11-10,Bank transfer,Paid
+      01a2454a-78ce-7000-9ba0-2317af9d5c05,2026-12-05T08:20:38.222Z,2026-12-05T08:20:38.222Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-7540-7000-aaf8-de6e977bccdf,01a2454a-753b-7000-8918-f344b9772a90,01a2454a-7455-7000-8395-146d27ab37a2,2026-11-01,2026-11-01,23000,0,,,Late
+      01a2454a-78d7-7000-b632-7c991b567c68,2026-12-05T08:20:38.231Z,2026-12-05T08:20:38.231Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-754c-7000-abe5-e96e40710c61,01a2454a-7548-7000-9a38-7b186ec4b007,01a2454a-745c-7000-a01c-d2c9450fd75f,2026-11-01,2026-11-07,13500,13500,2026-11-07,UPI,Paid
+      01a2454a-78e0-7000-b346-83d2dde273e1,2026-12-05T08:20:38.240Z,2026-12-05T08:20:38.240Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-755a-7000-94fd-5cdfbec526d1,01a2454a-7555-7000-b0ff-9b10863b499f,01a2454a-7461-7000-a982-7ffe2c95e583,2026-11-01,2026-11-10,17500,17500,2026-11-07,UPI,Paid
+      01a2454a-78e8-7000-923f-ca2bb8800ed9,2026-12-05T08:20:38.248Z,2026-12-05T08:20:38.248Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-7568-7000-83ca-0a89ecf2b881,01a2454a-7563-7000-9cad-7038ab5d43b1,01a2454a-7467-7000-80c5-039de0483f11,2026-11-01,2026-11-10,14500,14500,2026-11-07,Cash,Paid
+      01a2454a-78f1-7000-ae5a-a10f4e731c32,2026-12-05T08:20:38.257Z,2026-12-05T08:20:38.257Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-7575-7000-a166-a389d817a750,01a2454a-756f-7000-8724-a5c48131112e,01a2454a-7473-7000-88f6-eb8b203dd6bd,2026-11-01,2026-11-10,16500,16500,2026-11-10,UPI,Paid
+      01a2454a-78fb-7000-95c4-0b5e042148f5,2026-12-05T08:20:38.267Z,2026-12-05T08:20:38.267Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-7583-7000-b535-b203ae040d59,01a2454a-757c-7000-be8c-05136dcecec0,01a2454a-747a-7000-aae7-70b3ddaa9789,2026-11-01,2026-11-10,22500,22500,2026-11-07,UPI,Paid
+      01a2454a-7904-7000-8eff-aef4810b0d9a,2026-12-05T08:20:38.276Z,2026-12-05T08:20:38.276Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-758f-7000-84a2-30b670036853,01a2454a-758a-7000-a89b-72323003f09b,01a2454a-7480-7000-838c-85a6b35fb638,2026-11-01,2026-11-10,20500,20500,2026-11-08,UPI,Paid
+      01a2454a-790f-7000-84b4-29e2fa335696,2026-12-05T08:20:38.287Z,2026-12-05T08:20:38.287Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-748d-7000-aa67-c288217708da,01a2454a-7486-7000-a845-1c51eba093f0,01a2454a-73f1-7000-8fbc-7beec0ec43d5,2026-12-01,2026-12-01,13500,13500,2026-12-01,Cheque,Paid
+      01a2454a-7919-7000-9c7b-3903cf0acbdd,2026-12-05T08:20:38.297Z,2026-12-05T08:20:38.297Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-74a0-7000-bae0-2201c7e3c914,01a2454a-7499-7000-9fe6-424714ea883d,01a2454a-73fa-7000-8f8a-bb87c045930c,2026-12-01,2026-12-07,13500,0,,,Due
+      01a2454a-7923-7000-ae3b-fdcac5e33778,2026-12-05T08:20:38.307Z,2026-12-05T08:20:38.307Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-74af-7000-93db-95f6bba3e5fd,01a2454a-74a8-7000-a461-d2a0e0fa50b1,01a2454a-73ff-7000-b0a1-13a583004059,2026-12-01,2026-12-10,11000,0,,,Due
+      01a2454a-7930-7000-bb54-4076e3d23576,2026-12-05T08:20:38.320Z,2026-12-05T08:20:38.320Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-74c1-7000-bd16-dddd50ad7fc5,01a2454a-74b8-7000-a36e-cc3654ff9a87,01a2454a-7406-7000-8094-8bdcf62de50f,2026-12-01,2026-12-01,14500,14500,2026-12-01,UPI,Paid
+      01a2454a-7939-7000-a332-f2197cca7afd,2026-12-05T08:20:38.329Z,2026-12-05T08:20:38.329Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-74ce-7000-ae47-f7df994f5554,01a2454a-74c8-7000-b75b-525771af3bdd,01a2454a-7412-7000-a6f4-e4a24e446abf,2026-12-01,2026-12-01,13500,0,,,Late
+      01a2454a-7942-7000-ac40-c3f203066ba5,2026-12-05T08:20:38.338Z,2026-12-05T08:20:38.338Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-74da-7000-a84e-d8934c29e662,01a2454a-74d5-7000-8f1c-db38e34bfe80,01a2454a-741a-7000-94b1-88fc4e086099,2026-12-01,2026-12-10,17000,0,,,Due
+      01a2454a-794b-7000-a60b-7603b039db57,2026-12-05T08:20:38.347Z,2026-12-05T08:20:38.347Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-74ea-7000-95be-58c458e9e931,01a2454a-74e2-7000-a495-d098584f343b,01a2454a-7420-7000-bc1f-01d0e8ffd04f,2026-12-01,2026-12-05,10000,0,,,Due
+      01a2454a-7955-7000-816f-0d7de395469a,2026-12-05T08:20:38.357Z,2026-12-05T08:20:38.357Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-7501-7000-9d0b-70f356ac98e2,01a2454a-74fb-7000-8cea-87764cd881a7,01a2454a-742e-7000-ab23-504ed7b9d2ae,2026-12-01,2026-12-01,13500,13500,2026-12-01,UPI,Paid
+      01a2454a-795e-7000-85ef-a4d9841ce650,2026-12-05T08:20:38.366Z,2026-12-05T08:20:38.366Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-750c-7000-a30c-4853a3e3b876,01a2454a-7507-7000-bf21-5ccf926d49ae,01a2454a-7434-7000-b1cb-191d3a9e3a5b,2026-12-01,2026-12-01,13000,13000,2026-12-01,UPI,Paid
+      01a2454a-796e-7000-b925-ae88fbf9b2dd,2026-12-05T08:20:38.382Z,2026-12-05T08:20:38.382Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-751a-7000-aeff-ec8c72dd0511,01a2454a-7515-7000-972d-accecfe5f526,01a2454a-7440-7000-9f76-c821d41de039,2026-12-01,2026-12-05,13000,0,,,Due
+      01a2454a-7975-7000-bc8a-3c41ce8e7091,2026-12-05T08:20:38.389Z,2026-12-05T08:20:38.389Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-7527-7000-ae43-31edd44c5220,01a2454a-7522-7000-be55-b9699d0ebeb4,01a2454a-7447-7000-8fc6-ade113feef11,2026-12-01,2026-12-07,17000,0,,,Due
+      01a2454a-797d-7000-a1c2-e4c01e74b7bf,2026-12-05T08:20:38.397Z,2026-12-05T08:20:38.397Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-7534-7000-8f7b-50ba7c2bf498,01a2454a-752e-7000-b2db-20e520442686,01a2454a-744d-7000-af77-b353e98dbb15,2026-12-01,2026-12-10,17000,0,,,Due
+      01a2454a-7984-7000-9b20-053f0242263a,2026-12-05T08:20:38.404Z,2026-12-05T08:20:38.404Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-7540-7000-aaf8-de6e977bccdf,01a2454a-753b-7000-8918-f344b9772a90,01a2454a-7455-7000-8395-146d27ab37a2,2026-12-01,2026-12-01,23000,23000,2026-12-01,Bank transfer,Paid
+      01a2454a-798c-7000-83db-57de56dd04a9,2026-12-05T08:20:38.412Z,2026-12-05T08:20:38.412Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-754c-7000-abe5-e96e40710c61,01a2454a-7548-7000-9a38-7b186ec4b007,01a2454a-745c-7000-a01c-d2c9450fd75f,2026-12-01,2026-12-07,13500,0,,,Due
+      01a2454a-7994-7000-bb12-9532c556377e,2026-12-05T08:20:38.420Z,2026-12-05T08:20:38.420Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-755a-7000-94fd-5cdfbec526d1,01a2454a-7555-7000-b0ff-9b10863b499f,01a2454a-7461-7000-a982-7ffe2c95e583,2026-12-01,2026-12-10,17500,0,,,Due
+      01a2454a-799a-7000-847e-9dab498dba29,2026-12-05T08:20:38.426Z,2026-12-05T08:20:38.426Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-7568-7000-83ca-0a89ecf2b881,01a2454a-7563-7000-9cad-7038ab5d43b1,01a2454a-7467-7000-80c5-039de0483f11,2026-12-01,2026-12-10,14500,0,,,Due
+      01a2454a-79a3-7000-9160-9acba2728ce6,2026-12-05T08:20:38.435Z,2026-12-05T08:20:38.435Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-7575-7000-a166-a389d817a750,01a2454a-756f-7000-8724-a5c48131112e,01a2454a-7473-7000-88f6-eb8b203dd6bd,2026-12-01,2026-12-10,16500,0,,,Due
+      01a2454a-79aa-7000-912b-b5b23d0c0cbf,2026-12-05T08:20:38.442Z,2026-12-05T08:20:38.442Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-7583-7000-b535-b203ae040d59,01a2454a-757c-7000-be8c-05136dcecec0,01a2454a-747a-7000-aae7-70b3ddaa9789,2026-12-01,2026-12-10,22500,0,,,Due
+      01a2454a-79b3-7000-822f-8056376e25be,2026-12-05T08:20:38.451Z,2026-12-05T08:20:38.451Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-758f-7000-84a2-30b670036853,01a2454a-758a-7000-a89b-72323003f09b,01a2454a-7480-7000-838c-85a6b35fb638,2026-12-01,2026-12-10,20500,0,,,Due
+      01a2454a-79ba-7000-b2c4-93a52c8aa78f,2026-12-05T08:20:38.458Z,2026-12-05T08:20:38.458Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-748d-7000-aa67-c288217708da,01a2454a-7486-7000-a845-1c51eba093f0,01a2454a-73f1-7000-8fbc-7beec0ec43d5,2027-01-01,2027-01-01,13500,0,,,Due
+      01a2454a-79c3-7000-b342-15f63fe6665a,2026-12-05T08:20:38.467Z,2026-12-05T08:20:38.467Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-74a0-7000-bae0-2201c7e3c914,01a2454a-7499-7000-9fe6-424714ea883d,01a2454a-73fa-7000-8f8a-bb87c045930c,2027-01-01,2027-01-07,13500,0,,,Due
+      01a2454a-79ca-7000-819b-8e3a94176c26,2026-12-05T08:20:38.474Z,2026-12-05T08:20:38.474Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-74af-7000-93db-95f6bba3e5fd,01a2454a-74a8-7000-a461-d2a0e0fa50b1,01a2454a-73ff-7000-b0a1-13a583004059,2027-01-01,2027-01-10,11000,0,,,Due
+      01a2454a-79d2-7000-a689-a743f2428712,2026-12-05T08:20:38.482Z,2026-12-05T08:20:38.482Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-74c1-7000-bd16-dddd50ad7fc5,01a2454a-74b8-7000-a36e-cc3654ff9a87,01a2454a-7406-7000-8094-8bdcf62de50f,2027-01-01,2027-01-01,14500,0,,,Due
+      01a2454a-79d9-7000-8b4d-c864d0671072,2026-12-05T08:20:38.489Z,2026-12-05T08:20:38.489Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-74ce-7000-ae47-f7df994f5554,01a2454a-74c8-7000-b75b-525771af3bdd,01a2454a-7412-7000-a6f4-e4a24e446abf,2027-01-01,2027-01-01,13500,0,,,Due
+      01a2454a-79e2-7000-8a01-2bf4412af653,2026-12-05T08:20:38.498Z,2026-12-05T08:20:38.498Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-74da-7000-a84e-d8934c29e662,01a2454a-74d5-7000-8f1c-db38e34bfe80,01a2454a-741a-7000-94b1-88fc4e086099,2027-01-01,2027-01-10,17000,0,,,Due
+      01a2454a-79ea-7000-b027-135973c94d65,2026-12-05T08:20:38.506Z,2026-12-05T08:20:38.506Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-74ea-7000-95be-58c458e9e931,01a2454a-74e2-7000-a495-d098584f343b,01a2454a-7420-7000-bc1f-01d0e8ffd04f,2027-01-01,2027-01-05,10000,0,,,Due
+      01a2454a-79f2-7000-a8d0-af124e8b7a2c,2026-12-05T08:20:38.514Z,2026-12-05T08:20:38.514Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-7501-7000-9d0b-70f356ac98e2,01a2454a-74fb-7000-8cea-87764cd881a7,01a2454a-742e-7000-ab23-504ed7b9d2ae,2027-01-01,2027-01-01,13500,0,,,Due
+      01a2454a-79f8-7000-8077-29f89c835ba6,2026-12-05T08:20:38.520Z,2026-12-05T08:20:38.520Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-750c-7000-a30c-4853a3e3b876,01a2454a-7507-7000-bf21-5ccf926d49ae,01a2454a-7434-7000-b1cb-191d3a9e3a5b,2027-01-01,2027-01-01,13000,0,,,Due
+      01a2454a-7a00-7000-83db-9fc6c7f865ee,2026-12-05T08:20:38.528Z,2026-12-05T08:20:38.528Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-751a-7000-aeff-ec8c72dd0511,01a2454a-7515-7000-972d-accecfe5f526,01a2454a-7440-7000-9f76-c821d41de039,2027-01-01,2027-01-05,13000,0,,,Due
+      01a2454a-7a08-7000-beb6-a8efb73a8e0d,2026-12-05T08:20:38.536Z,2026-12-05T08:20:38.536Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-7527-7000-ae43-31edd44c5220,01a2454a-7522-7000-be55-b9699d0ebeb4,01a2454a-7447-7000-8fc6-ade113feef11,2027-01-01,2027-01-07,17000,0,,,Due
+      01a2454a-7a10-7000-87a2-75d89536666c,2026-12-05T08:20:38.544Z,2026-12-05T08:20:38.544Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-7534-7000-8f7b-50ba7c2bf498,01a2454a-752e-7000-b2db-20e520442686,01a2454a-744d-7000-af77-b353e98dbb15,2027-01-01,2027-01-10,17000,0,,,Due
+      01a2454a-7a18-7000-94b4-77a315fe25f5,2026-12-05T08:20:38.552Z,2026-12-05T08:20:38.552Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-7540-7000-aaf8-de6e977bccdf,01a2454a-753b-7000-8918-f344b9772a90,01a2454a-7455-7000-8395-146d27ab37a2,2027-01-01,2027-01-01,23000,0,,,Due
+      01a2454a-7a1f-7000-9ace-7890b89ba520,2026-12-05T08:20:38.559Z,2026-12-05T08:20:38.559Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-754c-7000-abe5-e96e40710c61,01a2454a-7548-7000-9a38-7b186ec4b007,01a2454a-745c-7000-a01c-d2c9450fd75f,2027-01-01,2027-01-07,13500,0,,,Due
+      01a2454a-7a28-7000-943c-6f696da32af2,2026-12-05T08:20:38.568Z,2026-12-05T08:20:38.568Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-755a-7000-94fd-5cdfbec526d1,01a2454a-7555-7000-b0ff-9b10863b499f,01a2454a-7461-7000-a982-7ffe2c95e583,2027-01-01,2027-01-10,17500,0,,,Due
+      01a2454a-7a2f-7000-8426-2ff490e711b9,2026-12-05T08:20:38.575Z,2026-12-05T08:20:38.575Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-7568-7000-83ca-0a89ecf2b881,01a2454a-7563-7000-9cad-7038ab5d43b1,01a2454a-7467-7000-80c5-039de0483f11,2027-01-01,2027-01-10,14500,0,,,Due
+      01a2454a-7a38-7000-a643-f7f96149c4ec,2026-12-05T08:20:38.584Z,2026-12-05T08:20:38.584Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-7575-7000-a166-a389d817a750,01a2454a-756f-7000-8724-a5c48131112e,01a2454a-7473-7000-88f6-eb8b203dd6bd,2027-01-01,2027-01-10,16500,0,,,Due
+      01a2454a-7a3f-7000-909e-0dca2b1ff083,2026-12-05T08:20:38.591Z,2026-12-05T08:20:38.591Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-7583-7000-b535-b203ae040d59,01a2454a-757c-7000-be8c-05136dcecec0,01a2454a-747a-7000-aae7-70b3ddaa9789,2027-01-01,2027-01-10,22500,0,,,Due
+      01a2454a-7a47-7000-b465-8c38123dcd29,2026-12-05T08:20:38.599Z,2026-12-05T08:20:38.599Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-758f-7000-84a2-30b670036853,01a2454a-758a-7000-a89b-72323003f09b,01a2454a-7480-7000-838c-85a6b35fb638,2027-01-01,2027-01-10,20500,0,,,Due
+      01a2454a-7a4f-7000-9645-6a88021cae55,2026-12-05T08:20:38.607Z,2026-12-05T08:20:38.607Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-748d-7000-aa67-c288217708da,01a2454a-7486-7000-a845-1c51eba093f0,01a2454a-73f1-7000-8fbc-7beec0ec43d5,2027-02-01,2027-02-01,13500,0,,,Due
+      01a2454a-7a57-7000-8267-6ddb103207ef,2026-12-05T08:20:38.615Z,2026-12-05T08:20:38.615Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-74a0-7000-bae0-2201c7e3c914,01a2454a-7499-7000-9fe6-424714ea883d,01a2454a-73fa-7000-8f8a-bb87c045930c,2027-02-01,2027-02-07,13500,0,,,Due
+      01a2454a-7a5f-7000-9d14-0ba7482c357c,2026-12-05T08:20:38.623Z,2026-12-05T08:20:38.623Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-74c1-7000-bd16-dddd50ad7fc5,01a2454a-74b8-7000-a36e-cc3654ff9a87,01a2454a-7406-7000-8094-8bdcf62de50f,2027-02-01,2027-02-01,14500,0,,,Due
+      01a2454a-7a69-7000-aeed-fb9edc7c52a7,2026-12-05T08:20:38.633Z,2026-12-05T08:20:38.633Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-74ce-7000-ae47-f7df994f5554,01a2454a-74c8-7000-b75b-525771af3bdd,01a2454a-7412-7000-a6f4-e4a24e446abf,2027-02-01,2027-02-01,13500,0,,,Due
+      01a2454a-7a71-7000-bd9c-9b054bd4654f,2026-12-05T08:20:38.641Z,2026-12-05T08:20:38.641Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-74da-7000-a84e-d8934c29e662,01a2454a-74d5-7000-8f1c-db38e34bfe80,01a2454a-741a-7000-94b1-88fc4e086099,2027-02-01,2027-02-10,17000,0,,,Due
+      01a2454a-7a7b-7000-aa13-5edcd1df22ad,2026-12-05T08:20:38.651Z,2026-12-05T08:20:38.651Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-74ea-7000-95be-58c458e9e931,01a2454a-74e2-7000-a495-d098584f343b,01a2454a-7420-7000-bc1f-01d0e8ffd04f,2027-02-01,2027-02-05,10000,0,,,Due
+      01a2454a-7a83-7000-bdae-b6d9c694296b,2026-12-05T08:20:38.659Z,2026-12-05T08:20:38.659Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-7501-7000-9d0b-70f356ac98e2,01a2454a-74fb-7000-8cea-87764cd881a7,01a2454a-742e-7000-ab23-504ed7b9d2ae,2027-02-01,2027-02-01,13500,0,,,Due
+      01a2454a-7a8c-7000-8101-35e97c41171a,2026-12-05T08:20:38.668Z,2026-12-05T08:20:38.668Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-750c-7000-a30c-4853a3e3b876,01a2454a-7507-7000-bf21-5ccf926d49ae,01a2454a-7434-7000-b1cb-191d3a9e3a5b,2027-02-01,2027-02-01,13000,0,,,Due
+      01a2454a-7a93-7000-837e-4062a39c3bf2,2026-12-05T08:20:38.675Z,2026-12-05T08:20:38.675Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-751a-7000-aeff-ec8c72dd0511,01a2454a-7515-7000-972d-accecfe5f526,01a2454a-7440-7000-9f76-c821d41de039,2027-02-01,2027-02-05,13000,0,,,Due
+      01a2454a-7a9b-7000-9831-1bd311a82a3e,2026-12-05T08:20:38.683Z,2026-12-05T08:20:38.683Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-7527-7000-ae43-31edd44c5220,01a2454a-7522-7000-be55-b9699d0ebeb4,01a2454a-7447-7000-8fc6-ade113feef11,2027-02-01,2027-02-07,17000,0,,,Due
+      01a2454a-7aa2-7000-b461-55b318017518,2026-12-05T08:20:38.690Z,2026-12-05T08:20:38.690Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-7534-7000-8f7b-50ba7c2bf498,01a2454a-752e-7000-b2db-20e520442686,01a2454a-744d-7000-af77-b353e98dbb15,2027-02-01,2027-02-10,17000,0,,,Due
+      01a2454a-7aaa-7000-8773-f9949c7fa133,2026-12-05T08:20:38.698Z,2026-12-05T08:20:38.698Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-7540-7000-aaf8-de6e977bccdf,01a2454a-753b-7000-8918-f344b9772a90,01a2454a-7455-7000-8395-146d27ab37a2,2027-02-01,2027-02-01,23000,0,,,Due
+      01a2454a-7ab1-7000-98e8-3bf4defcaf76,2026-12-05T08:20:38.705Z,2026-12-05T08:20:38.705Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-754c-7000-abe5-e96e40710c61,01a2454a-7548-7000-9a38-7b186ec4b007,01a2454a-745c-7000-a01c-d2c9450fd75f,2027-02-01,2027-02-07,13500,0,,,Due
+      01a2454a-7ab9-7000-b9a5-30163839a8cc,2026-12-05T08:20:38.713Z,2026-12-05T08:20:38.713Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-755a-7000-94fd-5cdfbec526d1,01a2454a-7555-7000-b0ff-9b10863b499f,01a2454a-7461-7000-a982-7ffe2c95e583,2027-02-01,2027-02-10,17500,0,,,Due
+      01a2454a-7ac1-7000-b7ef-249c9d51876a,2026-12-05T08:20:38.721Z,2026-12-05T08:20:38.721Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-7568-7000-83ca-0a89ecf2b881,01a2454a-7563-7000-9cad-7038ab5d43b1,01a2454a-7467-7000-80c5-039de0483f11,2027-02-01,2027-02-10,14500,0,,,Due
+      01a2454a-7ac9-7000-a714-5a35e80b0ec5,2026-12-05T08:20:38.729Z,2026-12-05T08:20:38.729Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-7575-7000-a166-a389d817a750,01a2454a-756f-7000-8724-a5c48131112e,01a2454a-7473-7000-88f6-eb8b203dd6bd,2027-02-01,2027-02-10,16500,0,,,Due
+      01a2454a-7ad0-7000-a8d0-b9e4a2280a32,2026-12-05T08:20:38.736Z,2026-12-05T08:20:38.736Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-7583-7000-b535-b203ae040d59,01a2454a-757c-7000-be8c-05136dcecec0,01a2454a-747a-7000-aae7-70b3ddaa9789,2027-02-01,2027-02-10,22500,0,,,Due
+      01a2454a-7ad8-7000-b260-1d915c80ee68,2026-12-05T08:20:38.744Z,2026-12-05T08:20:38.744Z,user_85e89bc4b7c3,user_85e89bc4b7c3,01a2454a-758f-7000-84a2-30b670036853,01a2454a-758a-7000-a89b-72323003f09b,01a2454a-7480-7000-838c-85a6b35fb638,2027-02-01,2027-02-10,20500,0,,,Due
+    events: []
+  - schema:
+      id: tbl_9dd4702ecb73
+      name: Repairs
+      columns:
+        - name: id
+          type: text
+          system: true
+          displayName: Id
+        - name: createdOn
+          type: datetime
+          system: true
+          displayName: Created on
+        - name: modifiedOn
+          type: datetime
+          system: true
+          displayName: Modified on
+        - name: createdBy
+          type: lookup
+          system: true
+          displayName: Created by
+          lookupTable: Users
+        - name: owner
+          type: lookup
+          system: true
+          displayName: Owner
+          lookupTable: Users
+        - name: Issue
+          type: text
+          displayName: Issue
+        - name: Unit
+          type: lookup
+          displayName: Unit
+          lookupTable: Units
+        - name: ReportedOn
+          type: date
+          displayName: Reported on
+        - name: Category
+          type: choice
+          choices:
+            - Plumbing
+            - Electrical
+            - Paint
+            - Appliance
+            - Other
+          displayName: Category
+        - name: Priority
+          type: choice
+          choices:
+            - Low
+            - Normal
+            - Urgent
+          displayName: Priority
+        - name: Vendor
+          type: text
+          displayName: Vendor
+        - name: Cost
+          type: currency
+          displayName: Cost
+        - name: Status
+          type: choice
+          choices:
+            - Open
+            - In progress
+            - Done
+          displayName: Status
+      createdOn: '2026-12-05T08:20:36.774Z'
+      modifiedOn: '2026-12-05T08:20:36.887Z'
+      description: Maintenance requests from tenants, until they are done.
+      displayName: Repairs
+      recycleDays: 30
+      primaryColumn: Issue
+    csv: |-
+      id,createdOn,modifiedOn,createdBy,owner,Issue,Unit,ReportedOn,Category,Priority,Vendor,Cost,Status
+      01a2454a-7ae1-7000-8a00-a58c0d455d11,2026-12-05T08:20:38.753Z,2026-12-05T08:20:38.753Z,user_85e89bc4b7c3,user_85e89bc4b7c3,Kitchen tap leaking,01a2454a-73f1-7000-8fbc-7beec0ec43d5,2026-11-06,Plumbing,Normal,Sahu Plumbing,850,Done
+      01a2454a-7ae7-7000-9cd4-be3f6ea4efa0,2026-12-05T08:20:38.759Z,2026-12-05T08:20:38.759Z,user_85e89bc4b7c3,user_85e89bc4b7c3,No power in bedroom sockets,01a2454a-741a-7000-94b1-88fc4e086099,2026-11-08,Electrical,Urgent,Bright Electricals,0,In progress
+      01a2454a-7aef-7000-a808-4ac713a8941d,2026-12-05T08:20:38.767Z,2026-12-05T08:20:38.767Z,user_85e89bc4b7c3,user_85e89bc4b7c3,Damp patch on living room wall,01a2454a-7447-7000-8fc6-ade113feef11,2026-11-10,Paint,Low,,0,Open
+      01a2454a-7af5-7000-8196-f64ef58e3a8f,2026-12-05T08:20:38.773Z,2026-12-05T08:20:38.773Z,user_85e89bc4b7c3,user_85e89bc4b7c3,Geyser not heating,01a2454a-7467-7000-80c5-039de0483f11,2026-11-12,Appliance,Urgent,,0,Open
+      01a2454a-7afd-7000-98b4-e01869dffa09,2026-12-05T08:20:38.781Z,2026-12-05T08:20:38.781Z,user_85e89bc4b7c3,user_85e89bc4b7c3,Bathroom drain blocked,01a2454a-73fa-7000-8f8a-bb87c045930c,2026-11-14,Plumbing,Normal,Sahu Plumbing,0,In progress
+      01a2454a-7b03-7000-8489-e993ab7b496d,2026-12-05T08:20:38.787Z,2026-12-05T08:20:38.787Z,user_85e89bc4b7c3,user_85e89bc4b7c3,Main door lock stiff,01a2454a-7420-7000-bc1f-01d0e8ffd04f,2026-11-16,Other,Low,Key Point,300,Done
+      01a2454a-7b0a-7000-8cb6-1d0ebedcfc55,2026-12-05T08:20:38.794Z,2026-12-05T08:20:38.794Z,user_85e89bc4b7c3,user_85e89bc4b7c3,Ceiling fan wobbles,01a2454a-744d-7000-af77-b353e98dbb15,2026-11-18,Electrical,Normal,Bright Electricals,450,Done
+      01a2454a-7b13-7000-8fad-d61212c2a2f3,2026-12-05T08:20:38.803Z,2026-12-05T08:20:38.803Z,user_85e89bc4b7c3,user_85e89bc4b7c3,Repaint after move-out,01a2454a-7427-7000-a926-db4e241c7df4,2026-11-20,Paint,Normal,Colour Craft,0,In progress
+      01a2454a-7b1a-7000-a31a-a7f072c03ea9,2026-12-05T08:20:38.810Z,2026-12-05T08:20:38.810Z,user_85e89bc4b7c3,user_85e89bc4b7c3,Water tank overflow,01a2454a-73ff-7000-b0a1-13a583004059,2026-11-22,Plumbing,Urgent,Sahu Plumbing,1200,Done
+      01a2454a-7b22-7000-b8c1-34a26b1a2cd5,2026-12-05T08:20:38.818Z,2026-12-05T08:20:38.818Z,user_85e89bc4b7c3,user_85e89bc4b7c3,AC remote missing,01a2454a-742e-7000-ab23-504ed7b9d2ae,2026-12-02,Appliance,Low,,0,Open
+      01a2454a-7b28-7000-a1df-aaf4ff80b8a8,2026-12-05T08:20:38.824Z,2026-12-05T08:20:38.824Z,user_85e89bc4b7c3,user_85e89bc4b7c3,Shutter jammed,01a2454a-7455-7000-8395-146d27ab37a2,2026-12-03,Other,Normal,,0,Open
+      01a2454a-7b2f-7000-a39f-5ea11c54c897,2026-12-05T08:20:38.831Z,2026-12-05T08:20:38.831Z,user_85e89bc4b7c3,user_85e89bc4b7c3,Balcony light flickers,01a2454a-747a-7000-aae7-70b3ddaa9789,2026-12-04,Electrical,Low,Bright Electricals,200,Done
+      01a2454a-7b36-7000-8b08-2573edad147f,2026-12-05T08:20:38.838Z,2026-12-05T08:20:38.838Z,user_85e89bc4b7c3,user_85e89bc4b7c3,Washing machine inlet leak,01a2454a-7406-7000-8094-8bdcf62de50f,2026-12-05,Plumbing,Normal,,0,Open
+      01a2454a-7b3c-7000-a249-58cb8d415eb9,2026-12-05T08:20:38.844Z,2026-12-05T08:20:38.844Z,user_85e89bc4b7c3,user_85e89bc4b7c3,Window glass cracked,01a2454a-7434-7000-b1cb-191d3a9e3a5b,2026-12-06,Other,Normal,Glass House,1600,Done
+    events: []
