@@ -104,6 +104,17 @@ export async function seed(insert, today = day(2026, 12, 5)) {
       await insert('Rent', row)
     }
   }
+  // SAMPLE_UNTIL=YYYY-MM-DD (the webinar copy): the months after December as rent still due, so "this month" has rows
+  // after the year turns even without the monthly automation
+  const until = process.env.SAMPLE_UNTIL ? new Date(`${process.env.SAMPLE_UNTIL}T00:00:00Z`) : null
+  for (let k = 1; until && day(2026, 12 + k, 1) <= until; k++) {
+    const month = day(2026, 12 + k, 1)
+    for (const l of leases) {
+      if (new Date(l.Ends) < month) continue
+      const due = new Date(Date.UTC(month.getUTCFullYear(), month.getUTCMonth(), l.DueDay))
+      await insert('Rent', { Lease: l.id, Tenant: l.tenant.id, Unit: l.unit.id, Month: iso(month), DueOn: iso(due), AmountDue: l.MonthlyRent, AmountPaid: 0, Status: 'Due' })
+    }
+  }
   const issues = [
     ['Kitchen tap leaking', 'Plumbing', 'Normal', 'Done', 'Sahu Plumbing', 850],
     ['No power in bedroom sockets', 'Electrical', 'Urgent', 'In progress', 'Bright Electricals', 0],
@@ -157,8 +168,8 @@ function overview() {
   const lx = X0 + cw + 16
   k.push(rect('OvDueCard', lx, y2, lw, ch))
   k.push(label('OvDueTitle', lx + 20, y2 + 14, lw - 40, 24, '="Waiting for rent"', { Size: '=15', FontWeight: '=FontWeight.Semibold' }))
-  k.push(label('OvDueCount', lx + lw - 120, y2 + 14, 100, 24, `=Text(CountRows(Filter(Rent, Status <> "Paid"))) & " open"`, { Size: '=13', Color: C.muted, Align: '=Align.Right' }))
-  k.push(node('OvDueList', 'Gallery', { ...geo(lx + 8, y2 + 48, lw - 16, ch - 56), Items: '=Sort(Filter(Rent, Status <> "Paid"), DueOn, SortOrder.Ascending)', TemplateHeight: '=56', Gap: '=0', ShowScrollbar: '=false', Selectable: '=false' }, [
+  k.push(label('OvDueCount', lx + lw - 120, y2 + 14, 100, 24, `=Text(CountRows(Filter(Rent, Status <> "Paid", Month <= ${thisMonth}))) & " open"`, { Size: '=13', Color: C.muted, Align: '=Align.Right' }))
+  k.push(node('OvDueList', 'Gallery', { ...geo(lx + 8, y2 + 48, lw - 16, ch - 56), Items: `=Sort(Filter(Rent, Status <> "Paid", Month <= ${thisMonth}), DueOn, SortOrder.Ascending)`, TemplateHeight: '=56', Gap: '=0', ShowScrollbar: '=false', Selectable: '=false' }, [
     node('OvDueAvatar', 'Avatar', { ...geo(12, 10, 36, 36), Name: '=ThisItem.Tenant.FullName', Size: '=36' }),
     label('OvDueName', 58, 6, lw - 230, 22, '=ThisItem.Tenant.FullName', { Size: '=14', FontWeight: '=FontWeight.Semibold' }),
     label('OvDueWhere', 58, 28, lw - 230, 20, `=ThisItem.Unit.Unit & " · due " & Text(ThisItem.DueOn, "d mmm")`, { Size: '=12', Color: C.muted }),
@@ -166,7 +177,7 @@ function overview() {
     chip('OvDueChip', lw - 108, 30, 80, 'ThisItem.Status', RENT_TONES, { Size: '=11', Height: '=20' }),
     rect('OvDueLine', 12, 55, lw - 40, 1, { Fill: C.line, BorderWidth: '=0', Radius: '=0' }),
   ]))
-  return screen('Overview', k, { OnVisible: `=ClearCollect(colRentMonths, Sort(AddColumns(DropColumns(AddColumns(GroupBy(Filter(Rent, Month >= EDate(${thisMonth}, -5)), "Month", "Rows"), "Due", Sum(Rows, AmountDue), "Collected", Sum(Rows, AmountPaid)), "Rows"), "Label", Text(Month, "mmm")), Month, SortOrder.Ascending))` })
+  return screen('Overview', k, { OnVisible: `=ClearCollect(colRentMonths, Sort(AddColumns(DropColumns(AddColumns(GroupBy(Filter(Rent, Month >= EDate(${thisMonth}, -5), Month <= ${thisMonth}), "Month", "Rows"), "Due", Sum(Rows, AmountDue), "Collected", Sum(Rows, AmountPaid)), "Rows"), "Label", Text(Month, "mmm")), Month, SortOrder.Ascending))` })
 }
 
 function properties() {
@@ -224,7 +235,7 @@ function tenants() {
   })
   k.push(rect('TePLine', rx + 24, y + 172, rw - 48, 1, { Fill: C.line, BorderWidth: '=0', Radius: '=0' }))
   k.push(label('TeHistTitle', rx + 24, y + 186, rw - 48, 24, '="Rent history"', { Size: '=15', FontWeight: '=FontWeight.Semibold' }))
-  k.push(node('TeHistory', 'Gallery', { ...geo(rx + 16, y + 216, rw - 32, h - 232), Items: '=Sort(Filter(Rent, Lease = Coalesce(varLease.id, "-")), Month, SortOrder.Descending)', TemplateHeight: '=44', Gap: '=0', ShowScrollbar: '=false', Selectable: '=false' }, [
+  k.push(node('TeHistory', 'Gallery', { ...geo(rx + 16, y + 216, rw - 32, h - 232), Items: `=Sort(Filter(Rent, Lease = Coalesce(varLease.id, "-"), Month <= ${thisMonth}), Month, SortOrder.Descending)`, TemplateHeight: '=44', Gap: '=0', ShowScrollbar: '=false', Selectable: '=false' }, [
     label('TeHMonth', 8, 10, 160, 24, '=Text(ThisItem.Month, "mmmm yyyy")', { Size: '=14' }),
     label('TeHPaid', 180, 10, 220, 24, `=If(ThisItem.AmountPaid > 0, ${money('ThisItem.AmountPaid')} & " on " & Text(ThisItem.PaidOn, "d mmm"), "Not paid yet")`, { Size: '=13', Color: C.muted }),
     chip('TeHStatus', rw - 140, 10, 96, 'ThisItem.Status', RENT_TONES, { Size: '=11' }),
@@ -238,7 +249,7 @@ function rent() {
   const y = TOP + 20
   k.push(node('ReFilter', 'SegmentedControl', { ...geo(X0, y, 420, 38), Items: '=["Waiting", "Late", "Paid", "All"]', Default: '="Waiting"' }))
   const so = 'DueOn, SortOrder.Descending'
-  const items = `=Switch(ReFilter.SelectedText, "Late", Sort(Filter(Rent, Status = "Late"), ${so}), "Paid", Sort(Filter(Rent, Status = "Paid"), ${so}), "All", Sort(Rent, ${so}), Sort(Filter(Rent, Status <> "Paid"), ${so}))`
+  const items = `=Switch(ReFilter.SelectedText, "Late", Sort(Filter(Rent, Status = "Late"), ${so}), "Paid", Sort(Filter(Rent, Status = "Paid"), ${so}), "All", Sort(Filter(Rent, Month <= ${thisMonth}), ${so}), Sort(Filter(Rent, Status <> "Paid", Month <= ${thisMonth}), ${so}))`
   const gy = y + 54, gh = H - gy - 24
   // the column heads
   const cols = [['Tenant', 0], ['Unit', 280], ['Month', 400], ['Due', 540], ['Paid', 680], ['Status', 830]]
@@ -306,7 +317,7 @@ export function appDef() {
   return {
     formatVersion: 2, name: APP.name, width: W, height: H, scaleMode: 'responsive', theme: { mode: 'light' },
     dataSources: TABLES.map((t) => t.name),
-    appProps: { OnStart: `=ClearCollect(colRentMonths, Sort(AddColumns(DropColumns(AddColumns(GroupBy(Filter(Rent, Month >= EDate(${thisMonth}, -5)), "Month", "Rows"), "Due", Sum(Rows, AmountDue), "Collected", Sum(Rows, AmountPaid)), "Rows"), "Label", Text(Month, "mmm")), Month, SortOrder.Ascending)); Set(varProperty, First(Properties)); Set(varLease, First(Sort(Filter(Leases, Status <> "Ended"), Ends, SortOrder.Ascending))); Set(varPay, First(Rent)); Set(varPayOpen, false); Set(varNewOpen, false)` },
+    appProps: { OnStart: `=ClearCollect(colRentMonths, Sort(AddColumns(DropColumns(AddColumns(GroupBy(Filter(Rent, Month >= EDate(${thisMonth}, -5), Month <= ${thisMonth}), "Month", "Rows"), "Due", Sum(Rows, AmountDue), "Collected", Sum(Rows, AmountPaid)), "Rows"), "Label", Text(Month, "mmm")), Month, SortOrder.Ascending)); Set(varProperty, First(Properties)); Set(varLease, First(Sort(Filter(Leases, Status <> "Ended"), Ends, SortOrder.Ascending))); Set(varPay, First(Rent)); Set(varPayOpen, false); Set(varNewOpen, false)` },
     screens: [overview(), properties(), tenants(), rent(), repairs()],
   }
 }

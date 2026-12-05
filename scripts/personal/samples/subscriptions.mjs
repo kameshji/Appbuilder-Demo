@@ -113,6 +113,15 @@ export async function seed(insert, today = day(2026, 12, 5)) {
       if (done && d.getUTCMonth() === 10) billed.set(s.c, (billed.get(s.c) ?? 0) + amount)
     }
   }
+  // SAMPLE_UNTIL=YYYY-MM-DD (the webinar copy): the rounds still to come, planned and not yet delivered, so Today has
+  // a route sheet on any day up to then even without the morning automation
+  const until = process.env.SAMPLE_UNTIL ? new Date(`${process.env.SAMPLE_UNTIL}T00:00:00Z`) : null
+  for (let d = new Date(today.getTime() + 864e5); until && d <= until; d = new Date(d.getTime() + 864e5)) {
+    for (const s of subs) {
+      if (!onDay(s.Schedule, d) || paused(s, d) || s.c.Status !== 'Active') continue
+      await insert('Deliveries', { Date: iso(d), Customer: s.c.id, Product: s.p.id, Subscription: s.id, Route: s.c.route.id, StopNo: s.c.StopNo, Quantity: s.Quantity, Amount: s.Quantity * s.p.Price, Delivered: false })
+    }
+  }
   // November bills, some paid
   for (const [i, c] of customers.entries()) {
     const amount = billed.get(c) ?? 0
@@ -350,8 +359,8 @@ export const FLOWS = [
 export const DASHBOARD = { name: 'Daily Rounds at a glance', def: { version: 1, title: 'Daily Rounds at a glance', range: 'all', tiles: [
   { id: 't1', title: 'Delivered value', kind: 'kpi', layout: { x: 0, y: 0, w: 3, h: 2 }, query: { table: 'Deliveries', filter: { col: 'Delivered', op: 'eq', value: true }, measures: [{ id: 'v', fn: 'sum', col: 'Amount' }] }, visual: { kpi: { measure: 'v' } } },
   { id: 't2', title: 'Bills open', kind: 'kpi', layout: { x: 3, y: 0, w: 3, h: 2 }, query: { table: 'Bills', measures: [{ id: 'n', fn: 'count' }] }, visual: { kpi: { measure: 'n' } } },
-  { id: 't3', title: 'Deliveries by route', kind: 'donut', layout: { x: 6, y: 0, w: 6, h: 4 }, query: { table: 'Deliveries', groupBy: ['Route'], measures: [{ id: 'n', fn: 'count' }] }, visual: { category: 'Route', series: [{ key: 'n' }] } },
-  { id: 't4', title: 'Value delivered by day', kind: 'area', layout: { x: 0, y: 2, w: 6, h: 4 }, query: { table: 'Deliveries', bucket: { col: 'Date', unit: 'day' }, measures: [{ id: 'v', fn: 'sum', col: 'Amount' }] }, visual: { category: '__bucket', series: [{ key: 'v' }] } },
+  { id: 't3', title: 'Subscriptions by schedule', kind: 'donut', layout: { x: 6, y: 0, w: 6, h: 4 }, query: { table: 'Subscriptions', groupBy: ['Schedule'], measures: [{ id: 'n', fn: 'count' }] }, visual: { category: 'Schedule', series: [{ key: 'n' }] } },
+  { id: 't4', title: 'Value delivered by day', kind: 'area', layout: { x: 0, y: 2, w: 6, h: 4 }, query: { table: 'Deliveries', filter: { col: 'Delivered', op: 'eq', value: true }, bucket: { col: 'Date', unit: 'day' }, measures: [{ id: 'v', fn: 'sum', col: 'Amount' }] }, visual: { category: '__bucket', series: [{ key: 'v' }] } },
 ] } }
 
 export const META = { key: 'subscriptions', name: APP.name, tables: TABLES, seed, appDef, flows: FLOWS, dashboard: DASHBOARD }
