@@ -26,6 +26,14 @@ is by hand: copy it from the plan below, about a minute a day.
 
 ## Discord server for paid users (set up in your Chrome)
 
+Done on 5 Dec 2026: server "PA Studio Makers", roles Super Hero (gold) and Hero (orange), shown separately. Start here
+(welcome, rules, announcements) is read-only for everyone; Makers (daily-tip, help, show-your-app, ideas-and-requests,
+live-sessions, voice Office hours) is private to the two roles. Welcome and rules are posted. Permanent invite (no
+role attached; give the role by hand): https://discord.gg/DuUWGS9TRm
+
+Plan it follows:
+
+
 - Categories and channels:
   - START HERE: `#welcome` (read-only), `#rules` (read-only), `#announcements` (read-only)
   - MAKERS: `#daily-tip`, `#help`, `#show-your-app`, `#ideas-and-requests`
