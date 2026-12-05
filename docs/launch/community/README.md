@@ -5,7 +5,7 @@ Three channels, each with one job:
 | Channel | Who | How often | Job |
 |---|---|---|---|
 | WhatsApp community "Pothipath: PA Studio" | everyone (free and paid, webinar guests) | daily, one post | reminders, one tip a day, announcements |
-| Discord server "PA Studio Makers" | paid users (Hero, Super Hero) | daily, one post plus answers | help, show-and-tell, early news |
+| Discord server "Pothipath Studio" | paid users of PA Studio, AI Library, LifeOS | daily, one post plus answers | help, show-and-tell, early news |
 | Newsletter (hello@pothipath.com list) | subscribers who confirmed | every two weeks, Sunday 10:00 IST | one idea, one thing to try, what is new |
 
 The webinar booking page (https://cloud.pothipath.com/webinar) and its confirmation e-mail already carry the WhatsApp
@@ -26,10 +26,14 @@ is by hand: copy it from the plan below, about a minute a day.
 
 ## Discord server for paid users (set up in your Chrome)
 
-Done on 5 Dec 2026: server "PA Studio Makers", roles Super Hero (gold) and Hero (orange), shown separately. Start here
-(welcome, rules, announcements) is read-only for everyone; Makers (daily-tip, help, show-your-app, ideas-and-requests,
-live-sessions, voice Office hours) is private to the two roles. Welcome and rules are posted. Permanent invite (no
-role attached; give the role by hand): https://discord.gg/DuUWGS9TRm
+Done on 5 Dec 2026, reshaped the same day: the server is "Pothipath Studio" (the company; PA Studio is one of its
+offerings), with the Pothipath logo as its icon. Roles: Super Hero and Hero (PA Studio), AI Library, LifeOS.
+- Start here (welcome, rules, announcements): read-only for everyone. Welcome and rules are posted.
+- PA Studio (daily-tip, help, show-your-app, ideas-and-requests, live-sessions, voice Office hours): Super Hero and Hero.
+- AI Library (ai-news, ai-prompts-and-tips, ai-help): AI Library role.
+- LifeOS (lifeos-news, lifeos-help, lifeos-ideas): LifeOS role.
+
+Permanent invite (no role attached; give the role by hand after a purchase): https://discord.gg/DuUWGS9TRm
 
 Plan it follows:
 

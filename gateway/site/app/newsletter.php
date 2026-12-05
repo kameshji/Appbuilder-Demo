@@ -30,9 +30,9 @@ function gwn_route(GwDb $db, array $config, array $req, int $now): ?array
     // "/newsletter/" too: the CDN kept a redirect there from when a folder had that name (5 Dec 2026)
     if ($path !== '/newsletter' && $path !== '/newsletter/') return null;
     if ($m === 'GET') return gwn_form();
-    if ($m !== 'POST') return gwb_page(405, 'Not here', '<p>This page cannot be used like that.</p>');
+    if ($m !== 'POST') return gwn_page(405, 'Not here', '<p>This page cannot be used like that.</p>');
     parse_str($req['body'], $f);
-    $sent = gwb_page(200, 'Check your e-mail', '<div class="card"><h1>Check your e-mail</h1><p>A link to confirm is on its way. Nothing there after a few minutes? Look in the spam folder.</p></div>');
+    $sent = gwn_page(200, 'Check your e-mail', '<div class="card"><h1>Check your e-mail</h1><p>A link to confirm is on its way. Nothing there after a few minutes? Look in the spam folder.</p></div>');
     if (($f['website'] ?? '') !== '') return $sent; // a robot
     $name = trim(preg_replace('/[\x00-\x1F\x7F]+/u', ' ', (string) ($f['name'] ?? '')) ?? '');
     $email = gs_email((string) ($f['email'] ?? ''));
@@ -56,7 +56,7 @@ function gwn_confirm_token(array $config, string $email, string $name): string
 function gwn_form(array $f = [], string $note = ''): array
 {
     $v = static fn (string $k) => gs_h((string) ($f[$k] ?? ''));
-    return gwb_page(200, 'The Pothipath newsletter', '<form method="post" action="/newsletter" class="card" novalidate>' . ($note ? '<p class="note" role="alert">' . gs_h($note) . '</p>' : '')
+    return gwn_page(200, 'The Pothipath newsletter', '<form method="post" action="/newsletter" class="card" novalidate>' . ($note ? '<p class="note" role="alert">' . gs_h($note) . '</p>' : '')
         . '<h1>The Pothipath newsletter</h1><p>Every two weeks: what AI can do for a small business, and new things in PA Studio. Short, and no selling of your address.</p>'
         . '<label class="f" for="name">Your name</label><input class="t" id="name" name="name" required maxlength="120" autocomplete="name" value="' . $v('name') . '">'
         . '<label class="f" for="email">E-mail address</label><input class="t" id="email" name="email" type="email" required maxlength="254" autocomplete="email" value="' . $v('email') . '">'
@@ -74,15 +74,15 @@ function gwn_confirm(GwDb $db, array $config, array $req, int $now): array
     $email = count($parts) === 2 ? gs_email($parts[0]) : null;
     $name = $parts[1] ?? '';
     $ok = $email !== null && $name !== '' && ($config['licence_signing_seed'] ?? '') !== '' && hash_equals(gwn_confirm_token($config, $email, $name), (string) ($src['t'] ?? ''));
-    if (!$ok) return gwb_page(404, 'Link not found', '<div class="card"><h1>This link does not work</h1><p>Please <a href="/newsletter">subscribe again</a>.</p></div>');
+    if (!$ok) return gwn_page(404, 'Link not found', '<div class="card"><h1>This link does not work</h1><p>Please <a href="/newsletter">subscribe again</a>.</p></div>');
     if ($req['method'] === 'GET') {
-        return gwb_page(200, 'Confirm', '<div class="card"><h1>One click to finish</h1><p>' . gs_h($email) . ' will get the Pothipath newsletter every two weeks.</p>'
+        return gwn_page(200, 'Confirm', '<div class="card"><h1>One click to finish</h1><p>' . gs_h($email) . ' will get the Pothipath newsletter every two weeks.</p>'
             . '<form method="post" action="/newsletter/confirm"><input type="hidden" name="e" value="' . gs_h((string) $src['e']) . '"><input type="hidden" name="t" value="' . gs_h((string) $src['t']) . '"><button type="submit">Yes, subscribe me</button></form></div>');
     }
     $hash = hash('sha256', gwb_unsub_token($config, $email));
     if ($db->one('SELECT email FROM news_subscribers WHERE email = ?', [$email])) $db->run('UPDATE news_subscribers SET name = ?, token_hash = ?, unsubscribed_at = NULL WHERE email = ?', [$name, $hash, $email]);
     else $db->run('INSERT INTO news_subscribers (email, name, source, created_at, token_hash, unsubscribed_at) VALUES (?, ?, ?, ?, ?, NULL)', [$email, $name, 'site', $now, $hash]);
-    return gwb_page(200, 'Subscribed', '<div class="card"><h1>You are on the list</h1><p>The next issue comes to ' . gs_h($email) . '. Every issue has a link to stop it.</p></div>');
+    return gwn_page(200, 'Subscribed', '<div class="card"><h1>You are on the list</h1><p>The next issue comes to ' . gs_h($email) . '. Every issue has a link to stop it.</p></div>');
 }
 
 /** the issues in the folder, oldest due first: [file, subject, due (ms), body] */
@@ -126,4 +126,10 @@ function gwn_send_due(GwDb $db, array $config, int $now, ?string $dir = null): i
         }
     }
     return $sent;
+}
+
+/** the newsletter's pages: the webinar pages' look, with their own name in the header */
+function gwn_page(int $status, string $title, string $body): array
+{
+    return gwb_page($status, $title, $body, false, 'Pothipath newsletter');
 }

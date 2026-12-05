@@ -59,13 +59,22 @@ function gwb_phone(string $raw): ?string
     return null;
 }
 
-function gwb_page(int $status, string $title, string $body, bool $wide = false): array
+/** the Pothipath logo mark (as on pothipath.com), inside the page: the gateway serves no files of its own */
+function gwb_logo(): string
+{
+    static $uri = null;
+    return $uri ??= 'data:image/webp;base64,' . base64_encode((string) file_get_contents(__DIR__ . '/logo-mark.webp'));
+}
+
+function gwb_page(int $status, string $title, string $body, bool $wide = false, string $tag = 'PA Studio live webinar'): array
 {
     $css = ':root{--paper:#FCFAF5;--parchment:#F6F1E7;--sepia:#E3D9C6;--ink:#141A2E;--ink-soft:#3A415A;--saffron:#C8791B;--ochre:#9A5A12;--soft:#F1B24A;--card:#FFFDF9}'
         . '*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}body{margin:0;background:var(--paper);color:var(--ink);font:17px/1.6 Inter,"Helvetica Neue",Arial,system-ui,sans-serif}'
         . 'a{color:var(--ochre)}a:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid var(--soft);outline-offset:2px}'
         . '.top{border-bottom:1px solid var(--sepia);background:var(--paper)}.top div{max-width:1120px;margin:0 auto;padding:1rem 1.25rem;display:flex;justify-content:space-between;align-items:center}'
-        . '.brand{font-family:Fraunces,Georgia,"Times New Roman",serif;font-size:1.35rem;font-weight:600;color:var(--ink);text-decoration:none;letter-spacing:-.01em}.brand span{color:var(--saffron)}.top small{color:var(--ink-soft)}'
+        . '.brand{display:inline-flex;align-items:center;gap:.6rem;color:var(--ink);text-decoration:none}.brand img{display:block;height:46px;width:auto}'
+        . '.brand b{display:flex;flex-direction:column;line-height:1;font-family:Fraunces,Georgia,"Times New Roman",serif;font-size:1.45rem;font-weight:600;letter-spacing:-.01em}'
+        . '.brand b span{font-family:Inter,Arial,sans-serif;font-size:.6rem;font-weight:600;letter-spacing:.34em;text-transform:uppercase;color:var(--ink-soft);margin-top:.3rem}.top small{color:var(--ink-soft);text-align:right}'
         . '.wrap{max-width:' . ($wide ? '1120px' : '640px') . ';margin:0 auto;padding:3rem 1.25rem 4rem}'
         . '.grid{display:grid;gap:3rem;align-items:start}@media(min-width:900px){.grid{grid-template-columns:1.1fr .9fr}}'
         . 'h1,h2{font-family:Fraunces,Georgia,"Times New Roman",serif;font-weight:600;letter-spacing:-.02em;line-height:1.12;margin:0 0 1rem}h1{font-size:clamp(2.1rem,1.4rem + 3vw,3.4rem)}h2{font-size:1.5rem}'
@@ -86,10 +95,10 @@ function gwb_page(int $status, string $title, string $body, bool $wide = false):
         . '.done{font-size:1.05rem}.done .meet{font-size:1.1rem;font-weight:600;word-break:break-all}footer{border-top:1px solid var(--sepia);color:var(--ink-soft);font-size:.86rem}footer div{max-width:1120px;margin:0 auto;padding:1.4rem 1.25rem}';
     $html = '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
         . '<title>' . gs_h($title) . ' · Pothipath</title><meta name="description" content="A free live webinar on PA Studio by Pothipath: watch a real app being built, then ask anything.">'
-        . '<style>' . $css . '</style></head><body><header class="top"><div><a class="brand" href="https://pothipath.com/">Pothipath<span>.</span></a><small>PA Studio live webinar</small></div></header>'
+        . '<style>' . $css . '</style></head><body><header class="top"><div><a class="brand" href="https://pothipath.com/" aria-label="Pothipath Studio"><img src="' . gwb_logo() . '" alt="" width="29" height="46"><b>pothipath<span>Studio</span></b></a><small>' . gs_h($tag) . '</small></div></header>'
         . '<main class="wrap">' . $body . '</main><footer><div>Pothipath Studio · <a href="https://pastudio.pothipath.com/">PA Studio</a> · <a href="https://pothipath.com/">pothipath.com</a></div></footer></body></html>';
     return [$status, new GwRaw('text/html; charset=utf-8', $html, [
-        "Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+        "Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
         'Referrer-Policy: no-referrer', 'X-Frame-Options: DENY', 'Cache-Control: no-store',
     ])];
 }
@@ -213,12 +222,12 @@ function gwb_unsubscribe(GwDb $db, array $config, array $req, int $now): array
     if ($req['method'] === 'POST') parse_str($req['body'], $form);
     $token = (string) ($req['method'] === 'POST' ? ($form['t'] ?? '') : ($_GET['t'] ?? ''));
     $r = preg_match('/^[A-Za-z0-9_-]{43}$/', $token) ? $db->one('SELECT email, unsubscribed_at FROM news_subscribers WHERE token_hash = ?', [hash('sha256', $token)]) : null;
-    if (!$r) return gwb_page(404, 'Link not found', '<div class="card"><h1>This link is not known</h1><p>It may be from an older e-mail. Write to us and we take you off the list.</p></div>');
+    if (!$r) return gwn_page(404, 'Link not found', '<div class="card"><h1>This link is not known</h1><p>It may be from an older e-mail. Write to us and we take you off the list.</p></div>');
     if ($req['method'] === 'GET') {
-        if ($r['unsubscribed_at'] !== null) return gwb_page(200, 'Unsubscribed', '<div class="card"><h1>You are off the list</h1><p>' . gs_h((string) $r['email']) . ' gets no more newsletters.</p></div>');
-        return gwb_page(200, 'Unsubscribe', '<div class="card"><h1>Stop the newsletter?</h1><p>' . gs_h((string) $r['email']) . ' will get no more Pothipath newsletters.</p>'
+        if ($r['unsubscribed_at'] !== null) return gwn_page(200, 'Unsubscribed', '<div class="card"><h1>You are off the list</h1><p>' . gs_h((string) $r['email']) . ' gets no more newsletters.</p></div>');
+        return gwn_page(200, 'Unsubscribe', '<div class="card"><h1>Stop the newsletter?</h1><p>' . gs_h((string) $r['email']) . ' will get no more Pothipath newsletters.</p>'
             . '<form method="post" action="/newsletter/unsubscribe"><input type="hidden" name="t" value="' . gs_h($token) . '"><button type="submit">Unsubscribe</button></form></div>');
     }
     $db->run('UPDATE news_subscribers SET unsubscribed_at = ? WHERE token_hash = ? AND unsubscribed_at IS NULL', [$now, hash('sha256', $token)]);
-    return gwb_page(200, 'Unsubscribed', '<div class="card"><h1>You are off the list</h1><p>' . gs_h((string) $r['email']) . ' gets no more newsletters.</p></div>');
+    return gwn_page(200, 'Unsubscribed', '<div class="card"><h1>You are off the list</h1><p>' . gs_h((string) $r['email']) . ' gets no more newsletters.</p></div>');
 }
