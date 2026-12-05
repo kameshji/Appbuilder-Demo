@@ -241,6 +241,8 @@ export function receiptFor(tool: string, result: unknown): LinkTo | null {
     case 'add_clip': return { title: 'Clipboard', href: '#u-clipboard' }
     case 'create_row': case 'update_row': case 'delete_row': return { title: `Table${name('title') || name('table')}`, href: '#tables' }
     case 'send_message': return { title: `Message${name('to')}`, href: '#u-community' }
+    // a web page the person asked to see: opened in the in-app browser (the page knows http addresses are web pages)
+    case 'open_web_page': return typeof r.opened === 'string' && /^https?:\/\//.test(r.opened) ? { title: `Web page${name('host')}`, href: r.opened } : null
     default: return null
   }
 }

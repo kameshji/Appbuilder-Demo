@@ -28,7 +28,7 @@
  *     fields of a change before approving; the edited call is checked again (argsProblem, the preview) before it runs.
  */
 import type { AssistantSettings } from './settings.ts'
-import { roughTokens, type ChatMessage, type ChatResult, type ToolCall, type ToolSpec } from './provider.ts'
+import { THINKING_MAX, roughTokens, type ChatMessage, type ChatResult, type ToolCall, type ToolSpec } from './provider.ts'
 import { normalizeResult } from './toolcall.ts'
 import { ASK_TOOL, answerText, applyEdits, askAsText, checkAnswer, helpFor, parseAsk, receiptFor, type AskAnswer, type AskElement, type LinkTo } from '../../../src/platform/assistant-ui.ts'
 
@@ -57,7 +57,8 @@ export class AnswerProblem extends Error {}
 export type Tier = 'small' | 'large'
 export type LogEntry =
   | { kind: 'user'; text: string; at: string }
-  | { kind: 'assistant'; text: string; at: string; model: string; tier: Tier; help?: LinkTo }
+  /** thinking: what the model showed of its reasoning for this request (shown folded); never sent back to the model */
+  | { kind: 'assistant'; text: string; at: string; model: string; tier: Tier; help?: LinkTo; thinking?: string }
   | { kind: 'tool'; callId: string; name: string; title: string; class: ToolClass; args: string; decision: 'auto' | 'always' | 'approved' | 'rejected' | 'waiting'; outcome: 'ok' | 'error' | 'waiting' | 'rejected'; note: string; at: string; edited?: boolean; link?: LinkTo }
   | { kind: 'notice'; text: string; at: string }
   /** a question of the model (ask_person); answer is set once, by the person */
@@ -71,6 +72,8 @@ export interface RequestState {
   undecided?: string
   /** the request ended with what the person sees (a question shown as plain text): no further model call */
   done?: boolean
+  /** the model's thinking during this request, joined */
+  thinking?: string
 }
 export interface ChatState {
   v: 1
@@ -85,7 +88,25 @@ export interface ChatState {
   pending: { call: ToolCall; queue: ToolCall[]; preview?: string; consequence?: string; ask?: AskElement } | null
   /** the skill the person picked for the current request (its text is put in front of the request) */
   skill?: string
+  /** how much effort the person asked for, for the current request (withEffort) */
+  effort?: Effort
+  /** the person asked to search the web for the current request */
+  web?: boolean
 }
+/**
+ * Effort, chosen on the message box: low = the small model, short answers, few steps; balanced = the settings as they
+ * are; high = the large model from the start (when there is one), longer answers. The limits of the settings stay the
+ * ceiling: high never raises a step, token or cost limit.
+ */
+export type Effort = 'low' | 'balanced' | 'high'
+export const EFFORTS: Effort[] = ['low', 'balanced', 'high']
+export const LOW_MAX_STEPS = 4
+export function withEffort(s: AssistantSettings, effort: Effort | undefined): AssistantSettings {
+  if (effort === 'low') return { ...s, budgets: { ...s.budgets, maxSteps: Math.min(s.budgets.maxSteps, LOW_MAX_STEPS), answerTokens: Math.max(150, Math.floor(s.budgets.answerTokens / 2)) } }
+  if (effort === 'high') return { ...s, budgets: { ...s.budgets, answerTokens: Math.floor(s.budgets.answerTokens * 1.5) } }
+  return s
+}
+
 export const newChatState = (): ChatState => ({ v: 1, messages: [], log: [], tainted: false, request: null, pending: null })
 
 export interface AuditEntry {
@@ -198,9 +219,10 @@ const notice = (state: ChatState, deps: RunDeps, text: string): void => push(sta
 const shortArgs = (args: string, tool?: ToolDef): string => (!tool?.alwaysAsk && args.length > AUDIT_ARGS_MAX ? args.slice(0, AUDIT_ARGS_MAX) + '...' : args)
 
 /** a new message of the person: the start of a request */
-export function startRequest(state: ChatState, deps: RunDeps, text: string, o: { large?: boolean } = {}): void {
+export function startRequest(state: ChatState, deps: RunDeps, text: string, o: { large?: boolean; effort?: Effort } = {}): void {
   if (state.pending) throw new Error('A tool call is waiting for your answer first.')
-  const large = !!o.large && hasLarge(deps.settings)
+  // high effort starts on the large model; low effort stays on the small one unless it fails
+  const large = (!!o.large || o.effort === 'high') && hasLarge(deps.settings)
   state.request = { tokens: 0, cost: 0, steps: 0, tier: large ? 'large' : 'small', badArgs: 0, escalation: large ? 'asked' : '' }
   state.messages.push({ role: 'user', content: text })
   push(state, { kind: 'user', text, at: stamp(deps) })
@@ -247,8 +269,8 @@ async function execute(state: ChatState, deps: RunDeps, call: ToolCall, tool: To
   const note = outcome === 'error' ? String(result).slice(0, 300) : ''
   const at = stamp(deps)
   const waiting = state.log.find((e) => e.kind === 'tool' && e.callId === call.id)
-  // a change that ran: a receipt that links to where it is
-  const link = tool.class === 'write' && outcome === 'ok' ? receiptFor(tool.name, result) : null
+  // a change that ran, or a page opened in the browser: a chip to where it can be seen
+  const link = outcome === 'ok' ? receiptFor(tool.name, result) : null
   if (waiting && waiting.kind === 'tool') Object.assign(waiting, { decision, outcome, note, at, ...(link ? { link } : {}) })
   else push(state, { kind: 'tool', callId: call.id, name: tool.name, title: tool.title, class: tool.class, args: shortArgs(call.args, tool), decision, outcome, note, at, ...(link ? { link } : {}) })
   await deps.audit({ kind: 'tool', tool: tool.name, args: shortArgs(call.args, tool), decision, outcome, resultBytes: Buffer.byteLength(content, 'utf8') })
@@ -408,6 +430,7 @@ export async function advance(state: ChatState, deps: RunDeps): Promise<void> {
       notice(state, deps, said)
       return end()
     }
+    if (res.thinking) r.thinking = ((r.thinking ? r.thinking + '\n\n' : '') + res.thinking).slice(-THINKING_MAX)
     const cost = costOf(deps.settings, r.tier, res.tokensIn, res.tokensOut)
     r.tokens += res.tokensIn + res.tokensOut
     r.cost += cost
@@ -425,7 +448,7 @@ export async function advance(state: ChatState, deps: RunDeps): Promise<void> {
       const wrote = state.log.slice(at + 1).some((e) => e.kind === 'tool' && e.class === 'write')
       const explains = asked?.kind === 'user' && !wrote && (r.steps === 0 || HOW.test(asked.text))
       const help = explains && res.text.trim() && asked?.kind === 'user' ? helpFor(asked.text) : null
-      push(state, { kind: 'assistant', text, at: stamp(deps), model, tier: r.tier, ...(help ? { help } : {}) })
+      push(state, { kind: 'assistant', text, at: stamp(deps), model, tier: r.tier, ...(help ? { help } : {}), ...(r.thinking ? { thinking: r.thinking } : {}) })
       return end()
     }
     state.messages.push({ role: 'assistant', content: res.text, tool_calls: res.toolCalls.map((c) => ({ id: c.id, type: 'function', function: { name: c.name, arguments: c.args } })) })

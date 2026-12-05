@@ -3,7 +3,7 @@
  * start. Everything the assistant keeps is in the device database: settings, the person's own skills, chats, the list
  * of every model call and tool call, and the knowledge index.
  */
-export const ASSISTANT_TABLES = ['ab_assistant_settings', 'ab_assistant_skills', 'ab_assistant_chats', 'ab_assistant_audit', 'ab_assistant_chunks']
+export const ASSISTANT_TABLES = ['ab_assistant_settings', 'ab_assistant_skills', 'ab_assistant_chats', 'ab_assistant_audit', 'ab_assistant_chunks', 'ab_assistant_feedback']
 
 export function assistantEnvironmentDdl(schema: string): string[] {
   const s = `"${schema}"`
@@ -69,5 +69,22 @@ export function assistantEnvironmentDdl(schema: string): string[] {
     )`,
     `CREATE INDEX IF NOT EXISTS "ab_assistant_chunks_tsv" ON ${s}."ab_assistant_chunks" USING gin (tsv)`,
     `CREATE INDEX IF NOT EXISTS "ab_assistant_chunks_source" ON ${s}."ab_assistant_chunks" (kind, source_id)`,
+    // what the person said about an answer (feedback.ts): one like or dislike per message of a chat, with the two
+    // answers of the dislike form. Kept when the chat is deleted (chat_id stays as a plain reference); the system table
+    // Assistant feedback (sys_assistant_feedback) is a view over it
+    `CREATE TABLE IF NOT EXISTS ${s}."ab_assistant_feedback" (
+      id text PRIMARY KEY,
+      chat_id text NOT NULL,
+      chat_title text NOT NULL DEFAULT '',
+      message_index integer NOT NULL,
+      message_text text NOT NULL DEFAULT '',
+      kind text NOT NULL,
+      expected text NOT NULL DEFAULT '',
+      got text NOT NULL DEFAULT '',
+      user_id text NULL,
+      created_on timestamptz NOT NULL DEFAULT now(),
+      modified_on timestamptz NOT NULL DEFAULT now()
+    )`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS "ab_assistant_feedback_message" ON ${s}."ab_assistant_feedback" (chat_id, message_index)`,
   ]
 }

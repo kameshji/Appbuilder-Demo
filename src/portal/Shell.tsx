@@ -324,10 +324,10 @@ export function Shell({ route, mode, canSwitch, onModeChange, activeTab, hidden,
         {/* the page: one step quieter than the menu; cards sit on it with hairline borders */}
         <main className="relative min-w-0 flex-1 overflow-hidden bg-canvas">
           <div className={cn('absolute inset-0 overflow-auto', appTab && 'hidden')}>
-            {/* full-bleed pages (the data model designer's canvas, PA Studio's notes with their side panes) fill the area themselves */}
+            {/* full-bleed pages (the data model designer's canvas, PA Studio's notes with their side panes, its assistant with the message box at the bottom) fill the area themselves */}
             {/* PA Studio below 640 px: no padding and no max width; a page made of a Screen (kit.tsx) fills it, other
                 pages get 16 px sides from phone.css */}
-            {route.page === 'datamodel' || (personal && route.page === 'u' && 'id' in route && route.id === 'notes')
+            {route.page === 'datamodel' || (personal && route.page === 'u' && 'id' in route && (route.id === 'notes' || route.id === 'assistant'))
               ? <div className="h-full w-full">{children}</div>
               : personal
                 ? <div data-page-wrap="" className="mx-auto w-full max-w-[1500px] max-sm:h-full sm:px-4 sm:py-4 md:px-8 md:py-7">{children}</div>

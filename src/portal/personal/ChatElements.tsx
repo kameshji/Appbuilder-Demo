@@ -5,7 +5,8 @@
  * from free text; an element this page does not know is shown as plain text. Quiet surfaces, the app's own colours.
  */
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { AlertTriangle, BookOpen, Check, CheckCircle2, ClipboardList, ExternalLink, FileText, ListChecks, MessageSquare, Pencil, Table2, X } from 'lucide-react'
+import { AlertTriangle, BookOpen, Check, CheckCircle2, ClipboardList, ExternalLink, FileText, Globe, ListChecks, MessageSquare, Pencil, Table2, X } from 'lucide-react'
+import { go } from '@/router'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
@@ -293,13 +294,37 @@ function FormCard({ element, head, busy, onAnswer, onSkip }: { element: Extract<
 
 /* ------------------------------------------------------------------ receipt */
 
-/** after a change ran: a short "done" line that links to where it is */
+/**
+ * A web address the person asked to see: a tab of the in-app browser (desktop shell, P5) and the Browser page; in a
+ * plain browser (a paired phone) a new tab. Never this window: the app stays where it is.
+ */
+export async function openWebPage(url: string): Promise<void> {
+  if (!/^https?:\/\//i.test(url)) return
+  const shell = (window as unknown as { appbuilderDesktop?: { browser?: { call(name: string, arg?: unknown): Promise<{ ok: boolean }> } } }).appbuilderDesktop?.browser
+  if (shell) {
+    const r = await shell.call('newTab', { address: url }).catch(() => ({ ok: false }))
+    if (r.ok) {
+      go({ page: 'u', id: 'browser' })
+      return
+    }
+  }
+  window.open(url, '_blank', 'noopener,noreferrer')
+}
+
+/** after a change ran (or a page was opened): a short "done" line that links to where it is */
 export function Receipt({ title, edited, link }: { title: string; edited?: boolean; link: LinkTo }) {
+  const web = /^https?:\/\//i.test(link.href)
   return (
     <p className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground" data-testid="assistant-receipt">
       <CheckCircle2 className="size-3.5 shrink-0 text-primary" aria-hidden />
       <span>Done: {title}{edited ? ' (with your changes)' : ''}</span>
-      <LinkChip href={link.href} kind="internal">{link.title}</LinkChip>
+      {web ? (
+        <button type="button" onClick={() => void openWebPage(link.href)} title={`${link.href} (opens in the browser of this app)`}
+          className="mx-0.5 inline-flex max-w-full items-center gap-1 rounded-full border border-border bg-background px-2 py-0.5 text-xs text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          data-testid="assistant-web-link" data-href={link.href}>
+          <Globe className="size-3 shrink-0 text-muted-foreground" aria-hidden /><span className="truncate">{link.title}</span>
+        </button>
+      ) : <LinkChip href={link.href} kind="internal">{link.title}</LinkChip>}
     </p>
   )
 }

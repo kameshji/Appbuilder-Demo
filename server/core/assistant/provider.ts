@@ -14,7 +14,27 @@ export interface ChatMessage {
   tool_call_id?: string
 }
 export interface ToolSpec { name: string; description: string; parameters: Record<string, unknown> }
-export interface ChatResult { text: string; toolCalls: ToolCall[]; tokensIn: number; tokensOut: number }
+/** thinking: the model's own reasoning when it shows it (<think> blocks, or a reasoning field); never sent back to it */
+export interface ChatResult { text: string; toolCalls: ToolCall[]; tokensIn: number; tokensOut: number; thinking?: string }
+
+/** the reasoning a model writes in <think>...</think> (Qwen, DeepSeek and others on Ollama) taken out of its answer */
+export function splitThinking(raw: string): { text: string; thinking: string } {
+  const parts: string[] = []
+  let text = raw.replace(/<think(?:ing)?>([\s\S]*?)<\/think(?:ing)?>/gi, (_m, t: string) => { parts.push(t.trim()); return '' })
+  // an answer cut off while still thinking: everything after the open tag is thinking
+  const open = /<think(?:ing)?>/i.exec(text)
+  if (open) {
+    parts.push(text.slice(open.index + open[0].length).trim())
+    text = text.slice(0, open.index)
+  }
+  // some models leave out the opening tag and send only </think>
+  const close = /<\/think(?:ing)?>/i.exec(text)
+  if (close) {
+    parts.push(text.slice(0, close.index).trim())
+    text = text.slice(close.index + close[0].length)
+  }
+  return { text: text.trim(), thinking: parts.filter(Boolean).join('\n\n') }
+}
 export interface Provider {
   chat(req: { model: string; messages: ChatMessage[]; tools: ToolSpec[]; maxTokens: number }): Promise<ChatResult>
   embed(model: string, texts: string[]): Promise<number[][]>
@@ -62,6 +82,8 @@ export function wireSchema(schema: Record<string, unknown>): Record<string, unkn
 export type ToolMode = 'native' | 'text'
 
 export const CHAT_TIMEOUT_MS = 180_000
+/** the most of a model's thinking that is kept and shown */
+export const THINKING_MAX = 8000
 /** an answer larger than this is not read (a model answer is a few KB) */
 const MAX_ANSWER_BYTES = 8 * 1024 * 1024
 
@@ -127,7 +149,12 @@ export function createProvider(o: { baseUrl: string; key: string; fetchImpl?: ty
       }
       const msg = (data.choices as { message?: { content?: unknown; tool_calls?: unknown } }[] | undefined)?.[0]?.message
       if (!msg) throw new ProviderError('The provider sent an answer without a message.')
-      const text = typeof msg.content === 'string' ? msg.content : ''
+      const raw = typeof msg.content === 'string' ? msg.content : ''
+      const split = splitThinking(raw)
+      const text = split.text
+      // a reasoning field (OpenRouter: reasoning; DeepSeek and vLLM: reasoning_content)
+      const field = (msg as { reasoning?: unknown; reasoning_content?: unknown })
+      const thinking = [typeof field.reasoning_content === 'string' ? field.reasoning_content : typeof field.reasoning === 'string' ? field.reasoning : '', split.thinking].map((t) => t.trim()).filter(Boolean).join('\n\n')
       const toolCalls: ToolCall[] = []
       for (const [i, c] of (Array.isArray(msg.tool_calls) ? msg.tool_calls : []).entries()) {
         const fn = (c as { function?: { name?: unknown; arguments?: unknown } })?.function
@@ -140,7 +167,7 @@ export function createProvider(o: { baseUrl: string; key: string; fetchImpl?: ty
       const usage = data.usage as { prompt_tokens?: unknown; completion_tokens?: unknown } | undefined
       const count = (v: unknown, fallback: number) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : fallback)
       return {
-        text, toolCalls,
+        text, toolCalls, ...(thinking ? { thinking: thinking.slice(0, THINKING_MAX) } : {}),
         // a provider that does not count is counted roughly, so budgets still hold
         tokensIn: count(usage?.prompt_tokens, roughTokens(JSON.stringify(messages))),
         tokensOut: count(usage?.completion_tokens, roughTokens(text + toolCalls.map((t) => t.args).join(''))),

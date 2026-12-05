@@ -205,7 +205,7 @@ describe.skipIf(!PG_URL)('the suite has no assistant', () => {
   afterAll(async () => { await h?.close() }, 60_000)
   it('every assistant route answers 404', async () => {
     const routes = h.app.router.routes().filter((r) => r.pattern.startsWith('/assistant'))
-    expect(routes.length).toBe(16)
+    expect(routes.length).toBe(18)
     for (const r of routes) {
       const res = await h.admin.req(r.method, r.pattern.replace(':id', 'x'), r.method === 'GET' ? undefined : { text: 'x' })
       expect([res.status, code(res)], r.key).toEqual([404, 'not-found'])
@@ -573,6 +573,61 @@ describe.skipIf(!PG_URL)('the assistant in Appbuilder Personal (PostgreSQL, a sc
     expect((await h.admin.get('/assistant/audit?limit=3')).data.entries).toHaveLength(3)
   })
 
+  it('the redesign: the first exchange names the chat; thinking is kept apart; effort and web search; feedback is stored and shown in the system table', async () => {
+    // a reasoning model: its <think> block is not part of the answer, nor sent back to it
+    fake.script.push({ text: '<think>They want a weekly plan.</think>Here is your plan.' })
+    const chat = await newChat()
+    const r = await say(chat, 'hi, could you please plan my week around the GST filing?')
+    expect(r.data.title).toBe('Plan my week around the GST filing')
+    expect(of(r, 'assistant')).toEqual([expect.objectContaining({ text: 'Here is your plan.', thinking: 'They want a weekly plan.' })])
+    expect((await h.admin.get('/assistant/chats')).data.chats.find((c: { id: string }) => c.id === chat)).toMatchObject({ title: 'Plan my week around the GST filing' })
+    // the second message keeps the name; nothing of the thinking goes back to the model
+    fake.script.push({ text: 'Done.' })
+    expect((await say(chat, 'something else entirely')).data.title).toBe('Plan my week around the GST filing')
+    expect(JSON.stringify(chatRequests().at(-1)!.body.messages)).not.toContain('weekly plan.')
+    // effort: high starts on the large model with longer answers; low keeps the small one with short answers
+    fake.script.push({ text: 'Deep.' }, { text: 'Quick.' })
+    expect(of(await say(await newChat(), 'Think about it', { effort: 'high' }), 'assistant')[0]).toMatchObject({ tier: 'large' })
+    expect(chatRequests().at(-1)!.body).toMatchObject({ model: 'large-1', max_tokens: Math.floor(DEFAULTS.budgets.answerTokens * 1.5) })
+    expect(of(await say(await newChat(), 'Quick one', { effort: 'low' }), 'assistant')[0]).toMatchObject({ tier: 'small' })
+    expect(chatRequests().at(-1)!.body).toMatchObject({ model: 'small-1', max_tokens: Math.floor(DEFAULTS.budgets.answerTokens / 2) })
+    expect((await say(chat, 'x', { effort: 'max' })).status).toBe(422)
+    // web: the model is told to search, and has the web tools
+    fake.script.push({ text: 'Searched.' })
+    await say(await newChat(), 'GST news', { web: true })
+    const req = chatRequests().at(-1)!.body
+    expect(req.messages[0]!.content).toMatch(/asked you to search the web/)
+    expect(req.tools!.map((t) => t.function.name)).toEqual(expect.arrayContaining(['web_search', 'read_web_page', 'open_web_page']))
+    // a skill with its own tools keeps the web tools when the person also asked for the web
+    fake.script.push({ text: 'ok' })
+    await say(await newChat(), 'Shop and search', { skill: 'Note taker', web: true })
+    const both = chatRequests().at(-1)!.body
+    expect(both.tools!.map((t) => t.function.name)).toEqual(expect.arrayContaining(['write_note', 'web_search', 'read_web_page', 'open_web_page']))
+    expect(both.tools!.map((t) => t.function.name)).not.toContain('create_task')
+    expect(both.messages[0]!.content).toMatch(/asked you to search the web/)
+    // feedback: a like, then a dislike with what was expected and what came instead (it replaces the like)
+    const fb = (body: Record<string, unknown>) => h.admin.post(`/assistant/chats/${chat}/feedback`, body)
+    expect((await fb({ index: 1, kind: 'like' })).data).toEqual({ ok: true, feedback: { 1: 'like' } })
+    const dis = await fb({ index: 1, kind: 'dislike', expected: 'A day by day plan', got: 'One line' })
+    expect(dis.data.feedback).toEqual({ 1: 'dislike' })
+    expect((await h.admin.get(`/assistant/chats/${chat}`)).data.feedback).toEqual({ 1: 'dislike' })
+    const rows = await h.q<Record<string, unknown>>(`SELECT chat_id, chat_title, message_index, message_text, kind, expected, got, created_on FROM env_default.ab_assistant_feedback WHERE chat_id = $1`, [chat])
+    expect(rows).toEqual([expect.objectContaining({ chat_id: chat, chat_title: 'Plan my week around the GST filing', message_index: 1, message_text: 'Here is your plan.', kind: 'dislike', expected: 'A day by day plan', got: 'One line' })])
+    expect(rows[0]!.created_on).toBeInstanceOf(Date)
+    // the system table shows it, read-only
+    const view = await h.q<Record<string, unknown>>(`SELECT "Kind", "Chat", "ChatTitle", "MessageNumber", "Message", "Expected", "Got", "createdOn" FROM env_default.sys_assistant_feedback WHERE "Chat" = $1`, [chat])
+    expect(view).toEqual([expect.objectContaining({ Kind: 'dislike', ChatTitle: 'Plan my week around the GST filing', Message: 'Here is your plan.', Expected: 'A day by day plan', Got: 'One line' })])
+    expect(Number(view[0]!.MessageNumber)).toBe(1)
+    expect((await h.q<{ n: number }>(`SELECT count(*)::int AS n FROM env_default.ab_tables WHERE id = 'sys_assistant_feedback'`))[0]!.n).toBe(1)
+    // refused: the person's own message, a message that is not there, another chat; "none" takes it back
+    expect([(await fb({ index: 0, kind: 'like' })).status, (await fb({ index: 99, kind: 'like' })).status, (await h.admin.post('/assistant/chats/chat_nope/feedback', { index: 1, kind: 'like' })).status]).toEqual([422, 422, 404])
+    expect((await fb({ index: 1, kind: 'none' })).data.feedback).toEqual({})
+    // a deleted chat keeps its feedback (the owner reads it later)
+    await fb({ index: 1, kind: 'like' })
+    await h.admin.del(`/assistant/chats/${chat}`)
+    expect((await h.q<{ n: number }>(`SELECT count(*)::int AS n FROM env_default.ab_assistant_feedback WHERE chat_id = $1`, [chat]))[0]!.n).toBe(1)
+  })
+
   it('budgets and the larger model, end to end: the day limit stops before the provider is called; the person can ask for the large model', async () => {
     fake.script.push({ text: 'Big answer.' })
     const big = await say(await newChat(), 'Think hard', { large: true })
@@ -613,7 +668,9 @@ describe.skipIf(!PG_URL)('the default provider per licence (owner, 4 Dec 2026)',
   it('Hero starts on PA Studio AI; without its key a message calls nothing', async () => {
     expect(relayDefaultFor('hero')).toBe(true)
     const o = (await p.h.admin.get('/assistant')).data
-    expect(o.settings.provider).toEqual({ kind: 'relay', baseUrl: RELAY_URL, hasKey: false, hasPriorityKey: false })
+    // the address of PA Studio AI is never sent to the page
+    expect(o.settings.provider).toEqual({ kind: 'relay', baseUrl: '', hasKey: false, hasPriorityKey: false })
+    expect(JSON.stringify(o)).not.toContain(RELAY_URL)
     const chat = (await p.h.admin.post('/assistant/chats')).data.id as string
     const r = await p.h.admin.post(`/assistant/chats/${chat}/messages`, { text: 'Hello' })
     expect(r.data.log.filter((e: { kind: string }) => e.kind === 'notice').map((e: { text: string }) => e.text)).toEqual([expect.stringMatching(/No model is set/)])

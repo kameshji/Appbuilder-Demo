@@ -79,7 +79,7 @@ function model(v: unknown, def: ModelSetting): ModelSetting {
  * back to its default). toolNames and skillIds are those of the running version: entries for others are left out here
  * (and stay in storage).
  */
-export function effective(storedIn: unknown, known: { tools: { name: string; write: boolean; alwaysAsk?: boolean }[]; skills: string[] }, o: { relayDefault?: boolean } = {}): AssistantSettings {
+export function effective(storedIn: unknown, known: { tools: { name: string; write: boolean; alwaysAsk?: boolean }[]; skills: string[] }, o: { relayDefault?: boolean; relayEnv?: { normal: boolean; priority: boolean } } = {}): AssistantSettings {
   const p = migrate(storedIn)
   const prov = isObj(p.provider) ? p.provider : {}
   const m = isObj(p.models) ? p.models : {}
@@ -102,13 +102,14 @@ export function effective(storedIn: unknown, known: { tools: { name: string; wri
   const skillsIn = isObj(p.skills) ? p.skills : {}
   const skills: AssistantSettings['skills'] = {}
   for (const id of known.skills) skills[id] = { enabled: bool(isObj(skillsIn[id]) ? (skillsIn[id] as Json).enabled : undefined, true) }
-  const relayKey = typeof prov.keySealed === 'string' && prov.keySealed !== ''
+  // the relay's secrets: stored sealed, or given to this install in its environment (PA_RELAY_KEY, PA_RELAY_PRIORITY_KEY)
+  const relayKey = (typeof prov.keySealed === 'string' && prov.keySealed !== '') || (kind === 'relay' && !!o.relayEnv?.normal)
   const maxSteps = num(b.maxSteps, D.budgets.maxSteps, 1, 40)
   return {
     provider: {
       kind, baseUrl: str(prov.baseUrl, kind === 'ollama' ? OLLAMA_URL : kind === 'relay' ? RELAY_URL : '', 500),
-      hasKey: typeof prov.keySealed === 'string' && prov.keySealed !== '',
-      hasPriorityKey: kind === 'relay' && typeof prov.priorityKeySealed === 'string' && prov.priorityKeySealed !== '',
+      hasKey: (typeof prov.keySealed === 'string' && prov.keySealed !== '') || (kind === 'relay' && !!o.relayEnv?.normal),
+      hasPriorityKey: kind === 'relay' && ((typeof prov.priorityKeySealed === 'string' && prov.priorityKeySealed !== '') || !!o.relayEnv?.priority),
     },
     // the relay has fixed tiers: small = normal (free models), large = priority (Claude Haiku); prices are kept by the
     // relay. No normal secret yet: no model, so the run says what to do and calls nothing

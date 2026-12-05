@@ -67,9 +67,9 @@ export function QuickAssistant() {
   const load = useQuick((s) => s.load)
   useEffect(() => { load(userId || '') }, [load, userId])
 
-  // on the Assistant page at phone width the chat is on screen already and the button would cover its Send button
+  // on the Assistant page the chat is on screen already (full height at every width) and the button would cover its send button
   const onAssistant = route.page === 'u' && 'id' in route && route.id === 'assistant'
-  const shown = personal && !!userId && !NO_BUTTON.has(route.page) && !(onAssistant && !wide)
+  const shown = personal && !!userId && !NO_BUTTON.has(route.page) && !onAssistant
   const pickerOn = shown && wide && !onPhone
   // leaving for a designer or Settings closes the side chat
   useEffect(() => { if (!shown) setChatOpen(false) }, [shown, setChatOpen])

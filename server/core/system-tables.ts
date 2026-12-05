@@ -113,6 +113,17 @@ function viewSql(spec: SystemTableSpec, schema: string, envId: string, has: (t: 
         (EXTRACT(EPOCH FROM r.finished_on - r.started_on) * 1000)::bigint AS "DurationMs", (r.error->>'message') AS "Error",
         ${vc('r.regarding_table')} AS "regardingTable", ${vc('r.regarding_id')} AS "regardingId"
         FROM ${S('ab_flow_runs')} r WHERE r.mode = 'normal'`
+    case SYS.assistantFeedback:
+      // PA Studio's assistant (assistant/ddl.ts); an empty view where the table is not there yet
+      if (has(`${q(schema)}.ab_assistant_feedback`)) {
+        return `SELECT f.id AS "id", ${ts('f.created_on')} AS "createdOn", ${ts('f.modified_on')} AS "modifiedOn", f.user_id AS "createdBy", f.user_id AS "owner",
+          ${vc('f.kind')} AS "Kind", ${vc('f.chat_id')} AS "Chat", ${vc('f.chat_title')} AS "ChatTitle", f.message_index::bigint AS "MessageNumber",
+          f.message_text AS "Message", f.expected AS "Expected", f.got AS "Got"
+          FROM ${S('ab_assistant_feedback')} f`
+      }
+      return `SELECT NULL::text AS "id", NULL::timestamptz(3) AS "createdOn", NULL::timestamptz(3) AS "modifiedOn", NULL::text AS "createdBy", NULL::text AS "owner",
+        NULL::varchar(255) AS "Kind", NULL::varchar(255) AS "Chat", NULL::varchar(255) AS "ChatTitle", NULL::bigint AS "MessageNumber", NULL::text AS "Message", NULL::text AS "Expected", NULL::text AS "Got"
+        WHERE false`
     // P1-C approvals (approvals/ddl.ts): owner = the requester (requests) or the delegating person (delegations)
     case SYS.approvalRequests:
       return `SELECT r.id AS "id", ${ts('r.created_on')} AS "createdOn", ${ts('r.modified_on')} AS "modifiedOn", r.requested_by AS "createdBy", r.requested_by AS "owner",
@@ -211,7 +222,7 @@ export async function provisionSystemTables(db: SqlDb, schema: string, envId: st
     names.set(r.name.toLowerCase(), r.id)
   }
   const relations = new Set<string>()
-  for (const t of ['ab.signin_log']) if (await exists(db, t)) relations.add(t)
+  for (const t of ['ab.signin_log', `${q(schema)}.ab_assistant_feedback`]) if (await exists(db, t)) relations.add(t)
   const has = (t: string) => relations.has(t)
 
   for (const spec of SYSTEM_TABLES) {

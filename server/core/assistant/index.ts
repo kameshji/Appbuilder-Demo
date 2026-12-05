@@ -13,7 +13,11 @@
  *   POST   /api/v1/assistant/knowledge/rebuild    brings the knowledge index up to date now
  *   POST   /api/v1/assistant/knowledge/search     { query } -> what the assistant would find
  *   GET    /api/v1/assistant/chats                the chats; POST a new one; GET and DELETE /assistant/chats/:id
- *   POST   /api/v1/assistant/chats/:id/messages   { text, skill?, large? }: runs until the answer, or until a tool call waits
+ *   POST   /api/v1/assistant/chats/:id/messages   { text, skill?, large?, effort?, web? }: runs until the answer, or until a
+ *                                                  tool call waits. effort: low | balanced | high (run.ts withEffort);
+ *                                                  web: the person asked to search the web. The first exchange names the chat
+ *   POST   /api/v1/assistant/chats/:id/feedback   { index, kind: like | dislike | none, expected?, got? } (feedback.ts)
+ *   GET    /api/v1/assistant/local                this device (memory, graphics) and the local inference apps found (local.ts)
  *   POST   /api/v1/assistant/chats/:id/decision   { callId, decision: 'approve' | 'reject', confirm? } (confirm: the typed
  *                                                  word of a delete or a message, required to approve those)
  *   GET    /api/v1/assistant/audit?limit=         every model call and tool call, newest first
@@ -29,7 +33,10 @@ import { personalFor } from '../personal/edition.ts'
 import { applyChange, effective, sealedKey, type AssistantSettings } from './settings.ts'
 import { ProviderError, createProvider, type Provider } from './provider.ts'
 import { RELAY_SYSTEM, createRelayProvider, relayDefaultFor } from './relay.ts'
-import { AnswerProblem, BASE_SYSTEM, advance, answerAsk, decide, newChatState, startRequest, type AuditEntry, type ChatState, type RunDeps } from './run.ts'
+import { AnswerProblem, BASE_SYSTEM, EFFORTS, advance, answerAsk, decide, newChatState, startRequest, withEffort, type AuditEntry, type ChatState, type Effort, type RunDeps } from './run.ts'
+import { checkFeedback, feedbackOf, saveFeedback } from './feedback.ts'
+import { chatTitle, DEFAULT_TITLE } from './title.ts'
+import { checkDevice, findLocalServers } from './local.ts'
 import { KNOWN_TOOLS, TOOL_LIST, toolInfo, toolsFor } from './tools.ts'
 import { BUILTIN_SKILLS, allSkills, createSkill, deleteSkill, findSkill, skillText, skillsPrompt, updateSkill, type Skill } from './skills.ts'
 import { createKnowledge } from './rag.ts'
@@ -79,10 +86,13 @@ export function assistantRoutes(router: Router, services: CoreServices): void {
     }
   }
   const relayIsDefault = (): boolean => relayDefaultFor(personalFor(services).edition)
+  /** the relay's secrets given to this install in its environment (used when none is stored) */
+  const relayEnv = () => ({ normal: process.env.PA_RELAY_KEY ?? '', priority: process.env.PA_RELAY_PRIORITY_KEY ?? '' })
   const settingsOf = async (d: SqlDb): Promise<{ settings: AssistantSettings; raw: unknown }> => {
     const raw = await stored(d)
+    const env = relayEnv()
     // PA Studio AI is the default only for Hero and Super Hero; Free starts on this device (owner, 4 Dec 2026)
-    return { settings: effective(raw, KNOWN, { relayDefault: relayIsDefault() }), raw }
+    return { settings: effective(raw, KNOWN, { relayDefault: relayIsDefault(), relayEnv: { normal: !!env.normal, priority: !!env.priority } }), raw }
   }
   /** the provider with the person's key (unsealed here, used for this call only); null when nothing is set */
   function providerOf(s: AssistantSettings, raw: unknown): Provider | null {
@@ -96,7 +106,7 @@ export function assistantRoutes(router: Router, services: CoreServices): void {
       }
     }
     // PA Studio's AI service: normal calls with the normal secret, priority calls with the priority one (relay.ts)
-    if (s.provider.kind === 'relay') return createRelayProvider({ baseUrl: s.provider.baseUrl, keys: { normal: unseal(sealedKey(raw)), priority: unseal(sealedKey(raw, 'priorityKeySealed')) } })
+    if (s.provider.kind === 'relay') return createRelayProvider({ baseUrl: s.provider.baseUrl, keys: { normal: unseal(sealedKey(raw)) || relayEnv().normal, priority: unseal(sealedKey(raw, 'priorityKeySealed')) || relayEnv().priority } })
     return createProvider({ baseUrl: s.provider.baseUrl, key: unseal(sealedKey(raw)) })
   }
   const dayUsage = async (d: SqlDb): Promise<{ tokens: number; cost: number; calls: number }> => {
@@ -107,7 +117,9 @@ export function assistantRoutes(router: Router, services: CoreServices): void {
   async function overview(d: SqlDb) {
     const { settings } = await settingsOf(d)
     return {
-      settings, tools: toolInfo(settings), skills: await allSkills(d, settings), today: await dayUsage(d),
+      // PA Studio AI is one choice on the page: its address is not shown anywhere
+      settings: settings.provider.kind === 'relay' ? { ...settings, provider: { ...settings.provider, baseUrl: '' } } : settings,
+      tools: toolInfo(settings), skills: await allSkills(d, settings), today: await dayUsage(d),
       knowledge: await knowledge.status(d, settings),
     }
   }
@@ -126,7 +138,7 @@ export function assistantRoutes(router: Router, services: CoreServices): void {
   }
   const saveChat = (d: SqlDb, id: string, title: string, state: ChatState) => d.exec(`UPDATE ${C()} SET title = $2, state = $3, modified_on = now() WHERE id = $1`, [id, title, JSON.stringify(state)])
   /** a chat as the page gets it: what was said and done, and the tool call that waits */
-  function chatView(row: ChatRow, state: ChatState, title = row.title) {
+  function chatView(row: ChatRow, state: ChatState, title = row.title, feedback: Record<number, string> = {}) {
     const p = state.pending
     const tool = p ? TOOL_LIST.find((t) => t.name === p.call.name) : null
     return {
@@ -138,17 +150,24 @@ export function assistantRoutes(router: Router, services: CoreServices): void {
       pending: p ? { callId: p.call.id, name: p.call.name, title: tool?.title ?? p.call.name, args: p.call.args, more: p.queue.length, ...(p.preview ? { preview: p.preview } : {}), ...(p.consequence ? { consequence: p.consequence } : {}), ...(p.ask ? { ask: p.ask } : {}), ...(tool?.alwaysAsk ? { alwaysAsk: true } : {}), ...(tool?.confirmWord ? { confirmWord: tool.confirmWord } : {}) } : null,
       // the request goes on after the person's answer
       waiting: !!p,
+      // the like or dislike given to each answer, by its number in the log
+      feedback,
     }
   }
+  const view = async (d: SqlDb, row: ChatRow, state: ChatState, title = row.title) => chatView(row, state, title, await feedbackOf(d, schema(), row.id))
 
   /** everything a run needs, for this person and this chat */
+  const WEB_TOOLS = ['web_search', 'read_web_page', 'open_web_page']
   async function depsFor(d: SqlDb, ctx: Ctx, chatId: string, state: ChatState): Promise<RunDeps> {
-    const { settings, raw } = await settingsOf(d)
+    const { settings: base, raw } = await settingsOf(d)
+    // the effort the person chose for this request: shorter or longer answers, fewer steps (run.ts withEffort)
+    const settings = withEffort(base, state.effort)
     const provider = providerOf(settings, raw)
     const skills: Skill[] = await allSkills(d, settings)
     const picked = state.skill ? findSkill(skills, state.skill) : null
-    // a skill the person picked for the request that names its tools gets only those (an agent with its own tools)
-    const allowed = picked && picked.tools.length ? new Set(picked.tools) : null
+    // a skill the person picked for the request that names its tools gets only those (an agent with its own tools),
+    // and the web tools when the person also asked to search the web
+    const allowed = picked && picked.tools.length ? new Set([...picked.tools, ...(state.web ? WEB_TOOLS : [])]) : null
     const tools = toolsFor({ services, db: d, user: ctx.user!, settings, knowledge, provider, skills }).filter((t) => !allowed || allowed.has(t.name))
     const system = [
       // the relay gets the short rules: they go with every call
@@ -156,6 +175,7 @@ export function assistantRoutes(router: Router, services: CoreServices): void {
       `Today is ${new Date().toISOString().slice(0, 10)}. The person is ${ctx.user!.user.name || 'the owner of this workspace'}.`,
       tools.some((t) => t.name === 'use_skill') ? skillsPrompt(skills) : '',
       picked ? `The person chose this skill for the request. Follow it:\n${skillText(picked)}` : '',
+      state.web && tools.some((t) => t.name === 'web_search') ? 'The person asked you to search the web for this request: use web_search, then read_web_page where needed, and name the pages you used.' : '',
     ].filter(Boolean).join('\n\n')
     const audit = async (e: AuditEntry): Promise<void> => {
       await d.exec(
@@ -240,8 +260,9 @@ export function assistantRoutes(router: Router, services: CoreServices): void {
   }, { auth: 'user' })
 
   router.add('GET', '/assistant/chats/:id', async (ctx) => {
-    const { row, state } = await loadChat(db(), ctx.params.id)
-    return chatView(row, state)
+    const d = db()
+    const { row, state } = await loadChat(d, ctx.params.id)
+    return view(d, row, state)
   }, { auth: 'user' })
 
   router.add('DELETE', '/assistant/chats/:id', async (ctx) => {
@@ -257,22 +278,28 @@ export function assistantRoutes(router: Router, services: CoreServices): void {
     if (!text) throw new HttpError(422, 'invalid', 'Type a message.', 'text')
     if (text.length > MESSAGE_MAX) throw new HttpError(422, 'invalid', `A message has at most ${MESSAGE_MAX} characters.`, 'text')
     if (b.skill !== undefined && typeof b.skill !== 'string') throw new HttpError(422, 'invalid', 'skill is the name of a skill.', 'skill')
+    if (b.effort !== undefined && !EFFORTS.includes(b.effort as Effort)) throw new HttpError(422, 'invalid', 'effort is "low", "balanced" or "high".', 'effort')
     return withChat(d, ctx.params.id, async (row, state) => {
       if (state.pending) throw new HttpError(409, 'conflict', 'A tool call is waiting for your answer first.')
       state.skill = typeof b.skill === 'string' && b.skill.trim() ? b.skill.trim() : undefined
+      state.effort = b.effort as Effort | undefined
+      state.web = b.web === true ? true : undefined
       const deps = await depsFor(d, ctx, row.id, state)
       if (state.skill && !findSkill(await allSkills(d, deps.settings), state.skill)) throw new HttpError(422, 'invalid', 'This skill does not exist or is switched off.', 'skill')
-      const title = state.log.length ? row.title : text.replace(/\s+/g, ' ').slice(0, 60)
+      const first = !state.log.some((e) => e.kind === 'user')
       // the index follows what the person wrote since the last request
       const { settings, raw } = await settingsOf(d)
       await knowledge.refreshIfStale(d, ctx.user!, settings, providerOf(settings, raw))
-      startRequest(state, deps, text, { large: b.large === true })
+      startRequest(state, deps, text, { large: b.large === true, effort: state.effort })
+      // the first exchange names the chat (title.ts): a short title from the person's words or what was done
+      let title = row.title
       try {
         await advance(state, deps)
       } finally {
+        if (first || row.title === DEFAULT_TITLE) title = chatTitle(state.log)
         await saveChat(d, row.id, title, state)
       }
-      return chatView(row, state, title)
+      return view(d, row, state, title)
     })
   }, { auth: 'user' })
 
@@ -296,7 +323,7 @@ export function assistantRoutes(router: Router, services: CoreServices): void {
       } finally {
         await saveChat(d, row.id, row.title, state)
       }
-      return chatView(row, state)
+      return view(d, row, state)
     })
   }, { auth: 'user' })
 
@@ -316,9 +343,26 @@ export function assistantRoutes(router: Router, services: CoreServices): void {
       } finally {
         await saveChat(d, row.id, row.title, state)
       }
-      return chatView(row, state)
+      return view(d, row, state)
     })
   }, { auth: 'user' })
+
+  // a like or a dislike of an answer (a dislike with what was expected and what came instead); kind none takes it back
+  router.add('POST', '/assistant/chats/:id/feedback', async (ctx) => {
+    const d = db()
+    const b = body(ctx)
+    const { row, state } = await loadChat(d, ctx.params.id)
+    const f = checkFeedback(b, state.log)
+    await saveFeedback(d, schema(), { id: services.uid('afb'), chatId: row.id, chatTitle: row.title, userId: ctx.user!.user.id, ...f })
+    return { ok: true, feedback: await feedbackOf(d, schema(), row.id) }
+  }, { auth: 'user' })
+
+  // can this device run a model, and is a local inference app running (the page asks whether to connect it)
+  router.add('GET', '/assistant/local', async () => {
+    db()
+    const [device, servers] = await Promise.all([checkDevice(), findLocalServers()])
+    return { device, servers }
+  }, { auth: 'user', pass: 'full' })
 
   router.add('GET', '/assistant/audit', async (ctx) => {
     const limit = Math.min(AUDIT_PAGE_MAX, Math.max(1, Math.floor(Number(ctx.query.get('limit')) || 100)))
