@@ -1,6 +1,6 @@
 # YouTube upload list: sample apps
 
-The two PA Studio sample-app tutorials and their short clips, ready to upload to the pothipath channel. **Nothing has been uploaded.** The owner approves each video before it goes public. Upload each one as **Private** or **Unlisted** first, then switch it to Public after approval.
+The two PA Studio sample-app tutorials and their short clips, ready to upload to the pothipath channel. **All 16 are uploaded and public** (5 Dec 2026), in the playlist [PA Studio library](https://www.youtube.com/playlist?list=PLfCum1BsILuc) on the pothipath channel. Each description links to the docs at https://pastudio.pothipath.com/docs/#sample-apps, where the two tutorials are embedded.
 
 - The files are in the worktree's `.sandbox/tutorials/` folder. This folder is git-ignored, so the files live on this machine only. The 720p copies of the clips are in the repo under `docs/videos/sample-apps/`, but upload the full-quality files listed below.
 - Every video is 1920×1080 at 30 fps, with H.264 video and AAC audio. Each one has a voice-over (the male voice from the AB400 Power Platform videos), captions burned into the picture and quiet music. The music is a free catalog track, looped.
@@ -111,3 +111,24 @@ Tags: use the tutorial's tags, plus the tags in the table below.
 | `rounds/clips/rounds-automations.mp4` | 0:27 | Daily Rounds: automations and the dashboard \| PA Studio | The morning automation that makes the day's deliveries and skips pauses, a test run, and a dashboard. | automation, workflow, dashboard |
 
 Each clip's start time in its tutorial is in `<app>/clips/clips.json`.
+
+## Uploaded
+
+| Video | YouTube |
+|---|---|
+| rentals-tutorial | https://youtu.be/WUk4Ko2rwxw |
+| rounds-tutorial | https://youtu.be/Q3k_Tbikgv8 |
+| rentals-plan | https://youtu.be/5k15S5CMBR4 |
+| rentals-make-table | https://youtu.be/4To-Pc9xw6M |
+| rentals-data-model | https://youtu.be/Huf_mwckG-E |
+| rentals-studio | https://youtu.be/P_YpW4z6-Tk |
+| rentals-run-overview | https://youtu.be/0LoB55UifG0 |
+| rentals-run-rent-repairs | https://youtu.be/kilhi89WeTM |
+| rentals-automations | https://youtu.be/XrHj7n8S6TI |
+| rounds-plan | https://youtu.be/KFk9EaPX_8U |
+| rounds-make-table | https://youtu.be/pDRJwSBycrY |
+| rounds-data-model | https://youtu.be/bPEt6w8pYDE |
+| rounds-studio | https://youtu.be/6_Brq_Mmc4s |
+| rounds-run-today | https://youtu.be/hWUAeaxmrd0 |
+| rounds-run-billing | https://youtu.be/w0i74TraGU8 |
+| rounds-automations | https://youtu.be/uxJMHgbKzrc |

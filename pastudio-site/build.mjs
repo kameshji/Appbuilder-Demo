@@ -63,7 +63,7 @@ function shared(base, current) {
   return {
     head: [
       '<meta charset="utf-8">', '<meta name="viewport" content="width=device-width, initial-scale=1">',
-      `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; img-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src ${new URL(cfg.signupUrl).origin}; base-uri 'none'; form-action ${new URL(cfg.signupUrl).origin}">`,
+      `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; img-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; frame-src https://www.youtube-nocookie.com; connect-src ${new URL(cfg.signupUrl).origin}; base-uri 'none'; form-action ${new URL(cfg.signupUrl).origin}">`,
       '<meta name="referrer" content="no-referrer">', '<meta name="theme-color" content="#F7F6F2">',
       `<link rel="preload" href="${base}assets/fonts/Inter-var.woff2" as="font" type="font/woff2" crossorigin>`,
       `<link rel="stylesheet" href="${base}assets/${cssName}">`, `<script src="${base}assets/${jsName}" defer></script>`, `<link rel="icon" href="${base}assets/${ICONS['icon.svg']}" type="image/svg+xml">`, `<link rel="icon" href="${base}assets/${ICONS['favicon-32.png']}" sizes="32x32" type="image/png">`, `<link rel="apple-touch-icon" href="${base}assets/${ICONS['apple-touch-icon.png']}">`,
