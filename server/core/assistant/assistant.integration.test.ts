@@ -598,6 +598,13 @@ describe.skipIf(!PG_URL)('the assistant in Appbuilder Personal (PostgreSQL, a sc
     const req = chatRequests().at(-1)!.body
     expect(req.messages[0]!.content).toMatch(/asked you to search the web/)
     expect(req.tools!.map((t) => t.function.name)).toEqual(expect.arrayContaining(['web_search', 'read_web_page', 'open_web_page']))
+    // a skill with its own tools keeps the web tools when the person also asked for the web
+    fake.script.push({ text: 'ok' })
+    await say(await newChat(), 'Shop and search', { skill: 'Note taker', web: true })
+    const both = chatRequests().at(-1)!.body
+    expect(both.tools!.map((t) => t.function.name)).toEqual(expect.arrayContaining(['write_note', 'web_search', 'read_web_page', 'open_web_page']))
+    expect(both.tools!.map((t) => t.function.name)).not.toContain('create_task')
+    expect(both.messages[0]!.content).toMatch(/asked you to search the web/)
     // feedback: a like, then a dislike with what was expected and what came instead (it replaces the like)
     const fb = (body: Record<string, unknown>) => h.admin.post(`/assistant/chats/${chat}/feedback`, body)
     expect((await fb({ index: 1, kind: 'like' })).data).toEqual({ ok: true, feedback: { 1: 'like' } })

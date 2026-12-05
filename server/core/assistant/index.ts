@@ -157,6 +157,7 @@ export function assistantRoutes(router: Router, services: CoreServices): void {
   const view = async (d: SqlDb, row: ChatRow, state: ChatState, title = row.title) => chatView(row, state, title, await feedbackOf(d, schema(), row.id))
 
   /** everything a run needs, for this person and this chat */
+  const WEB_TOOLS = ['web_search', 'read_web_page', 'open_web_page']
   async function depsFor(d: SqlDb, ctx: Ctx, chatId: string, state: ChatState): Promise<RunDeps> {
     const { settings: base, raw } = await settingsOf(d)
     // the effort the person chose for this request: shorter or longer answers, fewer steps (run.ts withEffort)
@@ -164,8 +165,9 @@ export function assistantRoutes(router: Router, services: CoreServices): void {
     const provider = providerOf(settings, raw)
     const skills: Skill[] = await allSkills(d, settings)
     const picked = state.skill ? findSkill(skills, state.skill) : null
-    // a skill the person picked for the request that names its tools gets only those (an agent with its own tools)
-    const allowed = picked && picked.tools.length ? new Set(picked.tools) : null
+    // a skill the person picked for the request that names its tools gets only those (an agent with its own tools),
+    // and the web tools when the person also asked to search the web
+    const allowed = picked && picked.tools.length ? new Set([...picked.tools, ...(state.web ? WEB_TOOLS : [])]) : null
     const tools = toolsFor({ services, db: d, user: ctx.user!, settings, knowledge, provider, skills }).filter((t) => !allowed || allowed.has(t.name))
     const system = [
       // the relay gets the short rules: they go with every call
