@@ -95,13 +95,13 @@ computer par chalta hai, data aapke paas hi rehta hai. Seat yahan: [LINK]
 
 **WhatsApp, long post with a gift: Sunday 6 Dec 2026 (English at 2 pm IST, Hinglish at 4 pm IST)**
 
-The gift is the two sample apps (rental properties, subscription deliveries). They must be ready to hand over
-(a download link after the session) before the gift is promised.
+The gift is a surprise: the posts don't say what it is. Part of it is the two sample apps (rental properties,
+subscription deliveries), handed over with a download link after the session.
 
 English, for the 2 pm session:
 
 ```
-🎁 *Free live webinar this Sunday, and a gift for everyone who joins*
+🎁 *Free live webinar this Sunday, and a surprise gift for everyone who joins*
 
 Still running your shop, rentals or deliveries on Excel sheets, notebooks and WhatsApp messages? 📒
 
@@ -120,11 +120,8 @@ Join me live and watch a plain stock sheet become a working app on your phone, *
 
 *All you need:* an open mind, and the willingness to take things into your own hands. 💪
 
-🎁 *Your gift for joining live*
-Two ready-made apps, yours to keep:
-🏠 *Rental Properties Manager*: tenants, rent and payments
-🥛 *Subscription Manager*: milk, newspaper and daily deliveries, with monthly bills
-Open them in PA Studio the same day and start using them.
+🎁 *A surprise gift for everyone who joins live*
+We won't tell you what it is. Stay till the end and it's yours, ready to use the same day. 😉
 
 🗓 Sunday, 6 December   ⏰ 2:00 pm IST   💻 Online, free
 👉 Save your seat: [LINK]
@@ -136,7 +133,7 @@ Know someone who still runs their business from a notebook? Forward this to them
 Hinglish, for the 4 pm session:
 
 ```
-🎁 *Is Sunday free live webinar, aur join karne wale har ek ke liye ek gift*
+🎁 *Is Sunday free live webinar, aur join karne wale har ek ke liye ek surprise gift*
 
 Kya aap abhi bhi apni shop, rent ya delivery ka hisaab Excel, register aur WhatsApp par rakhte hain? 📒
 
@@ -155,11 +152,8 @@ Live join kijiye aur dekhiye: ek simple stock sheet aapke phone ka app kaise ban
 
 *Bas chahiye:* ek khula mann, aur cheezein apne haath mein lene ki himmat. 💪
 
-🎁 *Live join karne par aapka gift*
-Do ready-made apps, hamesha ke liye aapke:
-🏠 *Rental Properties Manager*: tenants, rent aur payments
-🥛 *Subscription Manager*: doodh, akhbaar aur daily delivery, monthly bill ke saath
-Usi din PA Studio mein kholiye aur kaam shuru kijiye.
+🎁 *Live join karne walon ke liye ek surprise gift*
+Kya hai, abhi nahi batayenge. End tak rukiye, gift aapka, aur usi din se kaam aayega. 😉
 
 🗓 Sunday, 6 December   ⏰ 4:00 pm IST   💻 Online, free
 👉 Apni seat pakki kijiye: [LINK]
