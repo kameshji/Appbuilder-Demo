@@ -6,16 +6,21 @@
  * localStorage (`pa.fab.pos.v1`, fractions of the usable area with the keyboard closed), and the listeners that move it
  * back inside when the area changes (resize, rotation, the keyboard, a composer, the side chat).
  *
+ * The pull shot: a press on the button's border ring (or just outside it) and a pull back draws an aim line with its
+ * bounces (an SVG laid over the page, written straight to the DOM); the further back, the harder; letting go launches it
+ * the other way with the same slide. A press in the middle is the drag, flick and tap above. The ring lights up under a
+ * mouse.
+ *
  * The position is `transform: translate3d()` on the seat (a fixed wrapper at 0, 0), written straight to its style: no
  * React state per frame. The button inside keeps its own transform for the Alt picker.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
 import {
-  STORAGE_KEY, clamp, defaultPosition, dragStarted, estimateVelocity, fromFraction, isTap, nudge, parseStored, serialize, shouldSlide, step,
-  toFraction, usableBounds, type Bounds, type Fraction, type Insets, type Point, type Sample, type SlideState,
+  STORAGE_KEY, STRIKER, aimPath, clamp, defaultPosition, dragStarted, estimateVelocity, fromFraction, isTap, nudge, parseStored, pullToShot, serialize,
+  shouldSlide, step, toFraction, usableBounds, zoneAt, type Bounds, type Fraction, type Insets, type Point, type Sample, type Shot, type SlideState,
 } from '@/phone/striker'
 
-type StrikerState = 'rest' | 'held' | 'drag' | 'slide'
+type StrikerState = 'rest' | 'held' | 'drag' | 'slide' | 'aim'
 
 export interface StrikerOptions {
   /** the seat is on screen (the hook does nothing while it is not) */
@@ -25,6 +30,8 @@ export interface StrikerOptions {
   reduced: boolean
   /** px taken off the right (the open side chat on a wide screen) */
   rightTaken: number
+  /** a tap on the border ring (no pull): what a tap on the button does */
+  onTap?: () => void
 }
 
 export interface Striker {
@@ -43,6 +50,41 @@ function safeInsets(): Insets {
   }
   const cs = getComputedStyle(probe)
   return { top: parseFloat(cs.paddingTop) || 0, right: parseFloat(cs.paddingRight) || 0, bottom: parseFloat(cs.paddingBottom) || 0, left: parseFloat(cs.paddingLeft) || 0 }
+}
+
+const SVG = 'http://www.w3.org/2000/svg'
+/** the aim line of a pull: the band from the button to the pointer, the path it will take, its bounces, where it stops */
+function drawAim(svg: SVGSVGElement | null, from: Point, pointer: Point, shot: Shot | null, b: Bounds | null): SVGSVGElement {
+  if (!svg) {
+    svg = document.createElementNS(SVG, 'svg')
+    svg.setAttribute('data-testid', 'assistant-fab-aim')
+    svg.setAttribute('aria-hidden', 'true')
+    svg.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:229;overflow:visible'
+    document.body.appendChild(svg)
+  }
+  const half = STRIKER.SIZE / 2
+  const c = { x: from.x + half, y: from.y + half }
+  const parts: string[] = [
+    `<line data-aim="band" x1="${c.x}" y1="${c.y}" x2="${pointer.x}" y2="${pointer.y}" stroke="var(--muted-foreground)" stroke-opacity="0.45" stroke-width="1.5" stroke-linecap="round" />`,
+  ]
+  if (shot && b) {
+    const a = aimPath(from, shot, b)
+    // the path up to its second bounce (a striker's line shows the first one), as a dotted line
+    const end = a.bounces.length > 1 ? a.bounces[1]! : a.points.length - 1
+    const pts = a.points.slice(0, end + 1).filter((_, i, l) => i % 2 === 0 || i === l.length - 1).map((q) => `${Math.round((q.x + half) * 10) / 10},${Math.round((q.y + half) * 10) / 10}`).join(' ')
+    parts.push(`<polyline data-aim="path" points="${pts}" fill="none" stroke="var(--foreground)" stroke-opacity="${0.25 + 0.3 * shot.power}" stroke-width="2" stroke-dasharray="1 7" stroke-linecap="round" stroke-linejoin="round" />`)
+    for (const i of a.bounces.slice(0, 2)) { const q = a.points[i]!; parts.push(`<circle data-aim="bounce" cx="${q.x + half}" cy="${q.y + half}" r="3.5" fill="var(--muted-foreground)" fill-opacity="0.6" />`) }
+    if (end === a.points.length - 1) parts.push(`<rect data-aim="rest" x="${a.rest.x}" y="${a.rest.y}" width="${STRIKER.SIZE}" height="${STRIKER.SIZE}" rx="${STRIKER.SIZE * 0.22}" fill="none" stroke="var(--muted-foreground)" stroke-opacity="0.5" stroke-width="1.5" stroke-dasharray="3 4" />`)
+    svg.setAttribute('data-power', String(Math.round(shot.power * 100) / 100))
+    svg.setAttribute('data-bounces', String(a.bounces.length))
+    svg.setAttribute('data-rest', `${Math.round(a.rest.x)},${Math.round(a.rest.y)}`)
+  } else {
+    svg.removeAttribute('data-power')
+    svg.removeAttribute('data-bounces')
+    svg.removeAttribute('data-rest')
+  }
+  svg.innerHTML = parts.join('')
+  return svg
 }
 
 function readStored(): Fraction | null {
@@ -151,7 +193,8 @@ export function useStriker(seat: RefObject<HTMLDivElement | null>, button: RefOb
   // the picker opened: no slide, no drag
   useEffect(() => {
     if (opts.disabled && state.current !== 'rest') rest()
-  }, [opts.disabled, rest])
+    if (opts.disabled) seat.current?.removeAttribute('data-ring-hover')
+  }, [opts.disabled, rest, seat])
 
   // the area: resize, rotation, the keyboard (visualViewport), and anything on the page that adds or takes a composer
   useEffect(() => {
@@ -182,11 +225,27 @@ export function useStriker(seat: RefObject<HTMLDivElement | null>, button: RefOb
   // the pointer and the keys
   useEffect(() => {
     const btn = button.current
-    if (!opts.active || !btn) return
+    const host = seat.current
+    if (!opts.active || !btn || !host) return
     let g: null | {
       id: number; type: string; sx: number; sy: number; st: number; gx: number; gy: number
       travel: number; dragging: boolean; caught: boolean; lifted: boolean; samples: Sample[]; timer: number
+      aim: boolean; el: Element
     } = null
+    let aimSvg: SVGSVGElement | null = null
+    const clearAim = () => { aimSvg?.remove(); aimSvg = null; window.removeEventListener('keydown', onAimKey, true) }
+    // Escape while aiming: no shot
+    const onAimKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || !g?.aim) return
+      e.preventDefault()
+      e.stopPropagation()
+      const was = g
+      g = null
+      if (was.el.hasPointerCapture?.(was.id)) was.el.releasePointerCapture(was.id)
+      swallowUntil.current = performance.now() + 400
+      clearAim()
+      setState('rest')
+    }
 
     const slide = (v: { vx: number; vy: number }) => {
       if (!pos.current) return
@@ -209,7 +268,25 @@ export function useStriker(seat: RefObject<HTMLDivElement | null>, button: RefOb
       const was = g
       g = null
       window.clearTimeout(was.timer)
-      if (btn.hasPointerCapture?.(e.pointerId)) btn.releasePointerCapture(e.pointerId)
+      if (was.el.hasPointerCapture?.(e.pointerId)) was.el.releasePointerCapture(e.pointerId)
+      if (was.aim) {
+        clearAim()
+        swallowUntil.current = performance.now() + 400
+        const shot = cancelled || o.current.disabled ? null : pullToShot(e.clientX - was.sx, e.clientY - was.sy)
+        if (!shot) {
+          setState('rest')
+          // pressed on the ring and let go without a pull: a tap
+          if (!cancelled && isTap(was.travel, e.timeStamp - was.st, was.type)) o.current.onTap?.()
+          return
+        }
+        if (o.current.reduced) {
+          // no slide: straight to where the line said it would stop
+          const b = bounds.current
+          if (b && pos.current) write(aimPath(pos.current, shot, b).rest)
+          rest()
+        } else slide(shot)
+        return
+      }
       if (cancelled) {
         // put down in place
         swallowUntil.current = performance.now() + 400
@@ -229,25 +306,48 @@ export function useStriker(seat: RefObject<HTMLDivElement | null>, button: RefOb
     }
     const onDown = (e: PointerEvent) => {
       if (!e.isPrimary || (e.pointerType === 'mouse' && e.button !== 0) || o.current.disabled || g) return
+      const type = e.pointerType || 'mouse'
+      const zone = zoneAt(e.clientX, e.clientY, btn.getBoundingClientRect(), type)
+      if (zone === 'none') return
       swallowUntil.current = 0
-      // a press catches a sliding button: it stops at once, and this press is a drag
+      // a press catches a sliding button: it stops at once, and this press is a drag (or, on the ring, an aim)
       const caught = state.current === 'slide'
       stopSlide()
       if (!pos.current) relayout(true)
       const p = pos.current ?? { x: 0, y: 0 }
+      const el = e.target instanceof Element && host.contains(e.target) ? e.target : btn
       g = {
-        id: e.pointerId, type: e.pointerType || 'mouse', sx: e.clientX, sy: e.clientY, st: e.timeStamp, gx: e.clientX - p.x, gy: e.clientY - p.y,
+        id: e.pointerId, type, sx: e.clientX, sy: e.clientY, st: e.timeStamp, gx: e.clientX - p.x, gy: e.clientY - p.y,
         travel: 0, dragging: false, caught, lifted: false, samples: [{ t: e.timeStamp, x: p.x, y: p.y }], timer: 0,
+        aim: zone === 'ring', el,
       }
-      try { btn.setPointerCapture(e.pointerId) } catch { /* the pointer is gone already */ }
+      try { el.setPointerCapture(e.pointerId) } catch { /* the pointer is gone already */ }
+      if (g.aim) {
+        e.preventDefault()
+        setState('aim')
+        host.removeAttribute('data-ring-hover')
+        window.addEventListener('keydown', onAimKey, true)
+        return
+      }
       if (caught) setState('held')
       // a long still press lifts it; letting go then puts it down and opens nothing
       const mine = g
       g.timer = window.setTimeout(() => { if (g === mine && !mine.dragging) { mine.lifted = true; setState('held') } }, 600)
     }
     const onMove = (e: PointerEvent) => {
-      if (!g || e.pointerId !== g.id) return
+      if (!g) {
+        // a mouse over the ring lights it up
+        if (e.pointerType === 'mouse' && !o.current.disabled) host.toggleAttribute('data-ring-hover', zoneAt(e.clientX, e.clientY, btn.getBoundingClientRect(), 'mouse') === 'ring')
+        return
+      }
+      if (e.pointerId !== g.id) return
       g.travel = Math.max(g.travel, Math.hypot(e.clientX - g.sx, e.clientY - g.sy))
+      if (g.aim) {
+        if (o.current.disabled) { clearAim(); return }
+        const shot = pullToShot(e.clientX - g.sx, e.clientY - g.sy)
+        if (pos.current) aimSvg = drawAim(aimSvg, pos.current, { x: e.clientX, y: e.clientY }, shot, bounds.current)
+        return
+      }
       if (!g.dragging) {
         if (!dragStarted(g.travel, g.type)) return
         g.dragging = true
@@ -283,25 +383,31 @@ export function useStriker(seat: RefObject<HTMLDivElement | null>, button: RefOb
       rest()
     }
     const onMenu = (e: Event) => { if (g || state.current !== 'rest') e.preventDefault() }
-    btn.addEventListener('pointerdown', onDown)
-    btn.addEventListener('pointermove', onMove)
-    btn.addEventListener('pointerup', onUp)
-    btn.addEventListener('pointercancel', onCancel)
+    const onOut = (e: PointerEvent) => { if (!(e.relatedTarget instanceof Node && host.contains(e.relatedTarget))) host.removeAttribute('data-ring-hover') }
+    // the seat hears the button and the ring around it
+    host.addEventListener('pointerdown', onDown)
+    host.addEventListener('pointermove', onMove)
+    host.addEventListener('pointerup', onUp)
+    host.addEventListener('pointercancel', onCancel)
+    host.addEventListener('pointerout', onOut)
+    host.addEventListener('contextmenu', onMenu)
     btn.addEventListener('click', onClick)
     btn.addEventListener('keydown', onKey)
-    btn.addEventListener('contextmenu', onMenu)
     return () => {
       if (g) window.clearTimeout(g.timer)
-      btn.removeEventListener('pointerdown', onDown)
-      btn.removeEventListener('pointermove', onMove)
-      btn.removeEventListener('pointerup', onUp)
-      btn.removeEventListener('pointercancel', onCancel)
+      clearAim()
+      host.removeAttribute('data-ring-hover')
+      host.removeEventListener('pointerdown', onDown)
+      host.removeEventListener('pointermove', onMove)
+      host.removeEventListener('pointerup', onUp)
+      host.removeEventListener('pointercancel', onCancel)
+      host.removeEventListener('pointerout', onOut)
+      host.removeEventListener('contextmenu', onMenu)
       btn.removeEventListener('click', onClick)
       btn.removeEventListener('keydown', onKey)
-      btn.removeEventListener('contextmenu', onMenu)
       stopSlide()
     }
-  }, [opts.active, button, relayout, rest, setState, stopSlide, write])
+  }, [opts.active, button, seat, relayout, rest, setState, stopSlide, write])
 
   useEffect(() => () => { stopSlide(); window.clearTimeout(transitionTimer.current) }, [stopSlide])
 

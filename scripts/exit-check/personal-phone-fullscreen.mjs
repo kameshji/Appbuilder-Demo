@@ -20,6 +20,9 @@
  *  B7. the keyboard: Home puts it back, ArrowLeft moves it 24 px, Enter opens the chat;
  *  B8. hidden on the Assistant page at 390 px;
  *  B9. 1360 px with the mouse: a click opens, a drag moves and opens nothing, the Alt-hold ring still opens.
+ *  C1. the pull shot: the border ring lights up under the mouse;  C2. a mouse pull shows the aim line, more pull is more force,
+ *      it shoots the other way and stops where the line said;  C3. a click on the ring opens, Escape puts a shot away;
+ *  C4. a finger takes the wider ring, a middle press still drags;  C5. reduced motion: straight to the line's end, no slide.
  *  Z1. no uncaught error in the page in the whole run.
  *
  * Writes .sandbox/phone-fullscreen/*.png and prints PASS/FAIL lines. Ports 5433 and 5174 are never used.
@@ -510,6 +513,160 @@ try {
     if (!ring || !shut) why.push(`Alt ring ${ring ? 'opened' : 'did NOT open'}, ${shut ? 'closed' : 'still open'} after letting go`)
     record('B9', !why.length, '1360 px with the mouse: a click opens the chat (the button keeps off the open chat), a 120 px drag moves it and opens nothing, holding Alt still opens the ring', why.join('; ') || `drag ${Math.round(f1.x)} -> ${Math.round(f2.x)}`)
   }
+  /* ================================================================ C: the pull shot from the border ring */
+  const ringState = () => page.evaluate(() => {
+    const s = document.querySelector('[data-testid="assistant-fab-seat"]')
+    const b = document.querySelector('[data-testid="assistant-fab"]')
+    const svg = document.querySelector('[data-testid="assistant-fab-aim"]')
+    return {
+      hover: s.hasAttribute('data-ring-hover'), state: s.getAttribute('data-state'), shadow: getComputedStyle(b).boxShadow, cursor: getComputedStyle(b).cursor,
+      aim: svg ? { power: Number(svg.getAttribute('data-power') ?? 'NaN'), bounces: Number(svg.getAttribute('data-bounces') ?? '0'), rest: svg.getAttribute('data-rest'), path: svg.querySelector('[data-aim="path"]')?.getAttribute('points')?.split(' ').length ?? 0, band: !!svg.querySelector('[data-aim="band"]') } : null,
+    }
+  })
+  const mouseC = (type, x, y, buttons = 0) => cdp.send('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' ? (buttons ? 'left' : 'none') : 'left', buttons, clickCount: type === 'mouseMoved' ? 0 : 1 })
+  await setView({ width: 1360, height: 900, isMobile: false, hasTouch: false, deviceScaleFactor: 1 })
+  await goTo('#u-tasks', T('tasks-list'))
+  await page.evaluate(() => document.querySelector('[data-testid="assistant-fab"]').focus())
+  await page.keyboard.press('Home')
+  await page.evaluate(() => document.activeElement?.blur())
+  await sleep(500)
+  {
+    const f = await fab()
+    await mouseC('mouseMoved', f.cx, f.cy)
+    await sleep(150)
+    const mid = await ringState()
+    await mouseC('mouseMoved', f.x - 4, f.cy)
+    await sleep(200)
+    const out = await ringState()
+    await shot('fab-1360-ring-hover')
+    await mouseC('mouseMoved', f.x + 3, f.cy)
+    await sleep(150)
+    const inner = await ringState()
+    await mouseC('mouseMoved', f.x - 200, f.cy - 200)
+    await sleep(150)
+    const away = await ringState()
+    const why = []
+    if (mid.hover) why.push('the middle lights the ring')
+    if (!out.hover || out.shadow === mid.shadow || out.cursor !== 'crosshair') why.push(`4 px outside: ${JSON.stringify({ hover: out.hover, cursor: out.cursor })}`)
+    if (!inner.hover) why.push('3 px inside the edge does not light the ring')
+    if (away.hover) why.push('the ring stays lit after the mouse left')
+    record('C1', !why.length, 'the border ring lights up under the mouse (just outside and just inside the edge), not in the middle, and goes out when the mouse leaves', why.join('; ') || `ring: ${out.shadow.slice(0, 60)}...`)
+  }
+  {
+    // pull to the right from the right edge: it goes left
+    const f0 = await fab()
+    const sx = f0.x + f0.w - 2
+    const sy = f0.cy
+    await mouseC('mouseMoved', sx, sy)
+    await mouseC('mousePressed', sx, sy, 1)
+    for (let i = 1; i <= 10; i++) { await sleep(20); await mouseC('mouseMoved', sx + 5 * i, sy, 1) }
+    await sleep(100)
+    const short = await ringState()
+    for (let i = 11; i <= 30; i++) { await sleep(20); await mouseC('mouseMoved', sx + 5 * i, sy + 0.4 * (i - 10), 1) }
+    await sleep(150)
+    const long = await ringState()
+    const still = await fab()
+    await shot('fab-1360-aim')
+    await sampleStart(2600)
+    await mouseC('mouseReleased', sx + 150, sy + 8)
+    await sleep(2500)
+    const s = (await samples()) ?? []
+    const f1 = await fab()
+    const gone = !(await page.evaluate(() => !!document.querySelector('[data-testid="assistant-fab-aim"]')))
+    const opened = await chatOpen()
+    const [rx, ry] = (long.aim?.rest ?? 'NaN,NaN').split(',').map(Number)
+    const why = []
+    if (short.state !== 'aim' || !short.aim?.band || !(short.aim.power > 0 && short.aim.power < 0.4)) why.push(`50 px pull: ${JSON.stringify(short)}`)
+    if (!long.aim || !(long.aim.power > short.aim?.power) || long.aim.path < 3) why.push(`150 px pull: ${JSON.stringify(long.aim)}`)
+    if (Math.abs(still.x - f0.x) > 0.5 || Math.abs(still.y - f0.y) > 0.5) why.push('the button moved while aiming')
+    if (!s.some((p) => p.s === 'slide') || !(Math.min(...s.map((p) => p.x)) < f0.x - 100)) why.push(`no slide to the left: ${JSON.stringify(s.slice(0, 3))}`)
+    if (!inside(f1) || f1.state !== 'rest' || Math.abs(f1.x - rx) > 3 || Math.abs(f1.y - ry) > 3) why.push(`rest ${Math.round(f1.x)},${Math.round(f1.y)}, the line said ${long.aim?.rest}`)
+    if (!gone) why.push('the aim line stayed')
+    if (opened) why.push('the chat OPENED')
+    record('C2', !why.length, 'the mouse pulls back from the ring: the aim line shows, a longer pull is more force, the button stays put; let go, it shoots the other way, bounces as the line showed and stops where it said; nothing opens', why.join('; ') || `power ${short.aim.power} -> ${long.aim.power}, ${long.aim.bounces} bounce(s); stopped at ${Math.round(f1.x)},${Math.round(f1.y)}, the line said ${long.aim.rest}`)
+  }
+  {
+    // a click on the ring (no pull) opens; Escape while aiming is no shot
+    let f = await fab()
+    await mouseC('mouseMoved', f.x - 4, f.cy)
+    await mouseC('mousePressed', f.x - 4, f.cy, 1)
+    await sleep(60)
+    await mouseC('mouseReleased', f.x - 4, f.cy)
+    const opened = await until(chatOpen, 4000)
+    await closeChat()
+    f = await fab()
+    await mouseC('mouseMoved', f.x - 4, f.cy)
+    await mouseC('mousePressed', f.x - 4, f.cy, 1)
+    for (let i = 1; i <= 10; i++) { await sleep(20); await mouseC('mouseMoved', f.x - 4 - 8 * i, f.cy, 1) }
+    const aiming = (await ringState()).aim
+    await page.keyboard.press('Escape')
+    await sleep(100)
+    const cancelled = await ringState()
+    await mouseC('mouseReleased', f.x - 84, f.cy)
+    await sleep(800)
+    const f2 = await fab()
+    const why = []
+    if (!opened) why.push('a click on the ring did not open the chat')
+    if (!aiming) why.push('no aim line while pulling')
+    if (cancelled.aim || cancelled.state !== 'rest') why.push(`after Escape: ${JSON.stringify(cancelled)}`)
+    if (Math.abs(f2.x - f.x) > 0.5 || (await chatOpen())) why.push(`after Escape and letting go: ${Math.round(f.x)} -> ${Math.round(f2.x)}`)
+    record('C3', !why.length, 'a click on the ring without a pull opens the chat like a click; Escape while aiming puts the shot away', why.join('; ') || 'ok')
+  }
+  await setView(PHONE)
+  await goTo('#u-tasks', T('tasks-list'))
+  await sleep(500)
+  {
+    // a finger: the ring is wider (12 px outside the edge still takes it); a press in the middle is still a drag
+    const f0 = await fab()
+    await touch('touchStart', f0.x - 12, f0.cy)
+    for (let i = 1; i <= 12; i++) { await sleep(25); await touch('touchMove', f0.x - 12 - 10 * i, f0.cy - 4 * i) }
+    await sleep(100)
+    const aim = (await ringState()).aim
+    await shot('fab-390-aim')
+    await sampleStart(2600)
+    await touch('touchEnd', 0, 0)
+    await sleep(2500)
+    const s = (await samples()) ?? []
+    const f1 = await fab()
+    const opened = await chatOpen()
+    // the middle: a drag as before
+    await swipe(f1.cx, f1.cy, -60, 0, 20, 30, 150)
+    await sleep(500)
+    const f2 = await fab()
+    const why = []
+    if (!aim) why.push('no aim line from 12 px outside the edge')
+    if (!s.some((p) => p.s === 'slide') || !inside(f1) || f1.state !== 'rest') why.push(`shot: ${JSON.stringify({ slid: s.some((p) => p.s === 'slide'), f1: { x: Math.round(f1.x), y: Math.round(f1.y), state: f1.state } })}`)
+    if (!(Math.max(...s.map((p) => p.x)) > f0.x + 20)) why.push('it did not go right (away from the pull)')
+    if (opened) why.push('the chat OPENED')
+    if (Math.abs(f2.x - (f1.x - 60)) > 3) why.push(`a middle drag of 60 px: ${Math.round(f1.x)} -> ${Math.round(f2.x)}`)
+    record('C4', !why.length, 'a finger takes the wider ring (12 px outside the edge), pulls left and up, and the button shoots right and down and rests inside; a press in the middle still drags', why.join('; ') || `power ${aim.power}, ${aim.bounces} bounce(s); rest ${Math.round(f1.x)},${Math.round(f1.y)}`)
+  }
+  {
+    await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }])
+    await sleep(400)
+    const f0 = await fab()
+    const dir = f0.x > 170 ? 1 : -1
+    const sx = dir > 0 ? f0.x + f0.w - 3 : f0.x + 3
+    await touch('touchStart', sx, f0.cy)
+    for (let i = 1; i <= 10; i++) { await sleep(25); await touch('touchMove', sx + dir * 10 * i, f0.cy) }
+    await sleep(100)
+    const aim = (await ringState()).aim
+    await sampleStart(700)
+    await touch('touchEnd', 0, 0)
+    await sleep(800)
+    const s = (await samples()) ?? []
+    const f1 = await fab()
+    const [rx, ry] = (aim?.rest ?? 'NaN,NaN').split(',').map(Number)
+    const xs = [...new Set(s.map((p) => p.x))]
+    await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'no-preference' }])
+    const why = []
+    if (!aim) why.push('no aim line')
+    if (s.some((p) => p.s === 'slide')) why.push('it slid')
+    if (xs.length > 2) why.push(`it moved through ${xs.length} places`)
+    if (Math.abs(f1.x - rx) > 1 || Math.abs(f1.y - ry) > 1) why.push(`rest ${Math.round(f1.x)},${Math.round(f1.y)}, the line said ${aim?.rest}`)
+    record('C5', !why.length, 'reduced motion: the pull shot does not slide or bounce; the button goes straight to where the line said it would stop', why.join('; ') || `to ${aim.rest}`)
+  }
+
   record('Z1', !pageErrors.length, 'no uncaught error in the page in the whole run', pageErrors.slice(0, 3).join(' | ') || 'none')
 } catch (e) {
   code = 1

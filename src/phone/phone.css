@@ -127,3 +127,13 @@ html [data-fab-seat] > button, html.touch [data-fab-seat] > button { touch-actio
   [data-fab-seat] > button > svg { transition: none; transform: none !important; }
 }
 [data-fab-seat][data-reduced] > button > svg { transition: none; transform: none !important; }
+/* the pull shot: the border ring around the button (a hit area, 8 px out for a mouse, 14 px for a finger); lit under a
+   mouse and while aiming with a quiet ring in the page's own colours */
+[data-fab-seat] > button { position: relative; z-index: 1; }
+[data-fab-seat] > [data-fab-ring] { position: absolute; inset: -8px; border-radius: 30%; pointer-events: auto; cursor: crosshair; touch-action: none; -webkit-touch-callout: none; user-select: none; }
+@media (pointer: coarse) { [data-fab-seat] > [data-fab-ring] { inset: -14px; } }
+html.touch [data-fab-seat] > [data-fab-ring] { inset: -14px; }
+[data-fab-seat][data-ring-hover] > button { cursor: crosshair; }
+[data-fab-seat]:is([data-ring-hover], [data-state=aim]) > button {
+  box-shadow: 0 0 0 2px var(--background), 0 0 0 4px color-mix(in oklab, var(--foreground) 32%, transparent), 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+}

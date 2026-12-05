@@ -211,3 +211,79 @@ export function serialize(f: Fraction): string {
 }
 
 export const STORAGE_KEY = 'pa.fab.pos.v1'
+
+/* ------------------------------------------------------------------ the pull shot (a slingshot from the border ring)
+ * Press on the button's border ring and pull back: an aim line shows where it will go, with its bounces; the further
+ * back, the harder the shot; letting go launches it the other way with the slide and bounce above. A press in the middle
+ * is the drag, flick and tap as before.
+ */
+export const PULL = {
+  /** the ring: this far inside the button's edge, and this far outside it (finger wider than mouse) */
+  RING_IN_MOUSE: 6,
+  RING_OUT_MOUSE: 8,
+  RING_IN_TOUCH: 10,
+  RING_OUT_TOUCH: 14,
+  /** a shorter pull is no shot (the press is a tap or nothing) */
+  MIN_PULL: 12,
+  /** a longer pull gives no more force */
+  MAX_PULL: 160,
+  /** the launch speed from the shortest to the longest pull, px/s */
+  MIN_SHOT: STRIKER.MIN_FLICK,
+  MAX_SHOT: STRIKER.MAX_SPEED,
+  /** the aim line is simulated in steps of this many ms */
+  AIM_STEP_MS: 16,
+} as const
+
+export type Zone = 'ring' | 'body' | 'none'
+
+/** where a press at (x, y) falls on a button with this box: its border ring, its middle, or outside both */
+export function zoneAt(x: number, y: number, box: { left: number; top: number; width: number; height: number }, pointerType: string): Zone {
+  const touch = pointerType !== 'mouse'
+  const inner = touch ? PULL.RING_IN_TOUCH : PULL.RING_IN_MOUSE
+  const outer = touch ? PULL.RING_OUT_TOUCH : PULL.RING_OUT_MOUSE
+  // signed distance to the box's edge: negative inside
+  const dx = Math.max(box.left - x, x - (box.left + box.width))
+  const dy = Math.max(box.top - y, y - (box.top + box.height))
+  const d = dx <= 0 && dy <= 0 ? Math.max(dx, dy) : Math.hypot(Math.max(dx, 0), Math.max(dy, 0))
+  if (d > outer) return 'none'
+  return d >= -inner ? 'ring' : 'body'
+}
+
+export interface Shot { vx: number; vy: number; /** 0..1: how hard (the share of the longest pull) */ power: number; /** the pull, capped */ pull: number }
+
+/**
+ * The shot of a pull: (dx, dy) is from where the ring was pressed to where the pointer is now. The button goes the other
+ * way; the speed grows evenly from MIN_SHOT at MIN_PULL to MAX_SHOT at MAX_PULL and stays there. null: too short.
+ */
+export function pullToShot(dx: number, dy: number): Shot | null {
+  const len = Math.hypot(dx, dy)
+  if (!(len >= PULL.MIN_PULL)) return null
+  const pull = Math.min(len, PULL.MAX_PULL)
+  const power = (pull - PULL.MIN_PULL) / (PULL.MAX_PULL - PULL.MIN_PULL)
+  const speed = PULL.MIN_SHOT + power * (PULL.MAX_SHOT - PULL.MIN_SHOT)
+  return { vx: (-dx / len) * speed, vy: (-dy / len) * speed, power, pull }
+}
+
+export interface AimPath {
+  /** the button's top-left along the way, from where it is to where it stops */
+  points: Point[]
+  /** indexes into points where it bounced off an edge */
+  bounces: number[]
+  rest: Point
+}
+
+/** where a shot from p at velocity v goes: the same physics as the slide (step), so the line is the path it will take */
+export function aimPath(p: Point, v: Velocity, b: Bounds, stepMs: number = PULL.AIM_STEP_MS): AimPath {
+  const points: Point[] = [clamp(p, b)]
+  const bounces: number[] = []
+  let s: SlideState = { ...points[0]!, vx: v.vx, vy: v.vy, t: 0 }
+  for (let i = 0; i < 2000; i++) {
+    const r = step(s, stepMs, b)
+    // a speed that turned sign (and was not stopped) is a bounce off an edge
+    if (!r.done && ((Math.sign(r.vx) !== Math.sign(s.vx) && s.vx !== 0 && r.vx !== 0) || (Math.sign(r.vy) !== Math.sign(s.vy) && s.vy !== 0 && r.vy !== 0))) bounces.push(points.length)
+    points.push({ x: r.x, y: r.y })
+    s = r
+    if (r.done) break
+  }
+  return { points, bounces, rest: points[points.length - 1]! }
+}

@@ -54,7 +54,7 @@ function subscribeSm(cb: () => void) {
 }
 const useSm = () => useSyncExternalStore(subscribeSm, () => window.matchMedia('(min-width: 640px)').matches, () => true)
 /** the hint under the button's name (aria-describedby and title) */
-const MOVE_HINT = 'Drag to move. Arrow keys move it. Home puts it back.'
+const MOVE_HINT = 'Drag to move. Pull from the border to shoot it. Arrow keys move it. Home puts it back.'
 
 export function QuickAssistant() {
   const personal = usePlatform((s) => s.product?.kind === 'personal')
@@ -80,7 +80,7 @@ export function QuickAssistant() {
   const reduced = useReducedMotion()
   const sm = useSm()
   // the button moves like a carrom striker; the open side chat (448 px from 640 px) is taken off the right
-  const striker = useStriker(seat, fab, { active: shown, disabled: picker.open, reduced, rightTaken: chatOpen && sm ? 448 : 0 })
+  const striker = useStriker(seat, fab, { active: shown, disabled: picker.open, reduced, rightTaken: chatOpen && sm ? 448 : 0, onTap: () => setChatOpen(!chatOpen) })
 
   if (!shown) return null
   return (
@@ -92,6 +92,8 @@ export function QuickAssistant() {
         data-fab-seat=""
         className={cn('pointer-events-none', picker.open ? 'z-[310]' : chatOpen ? 'z-[255] max-sm:hidden' : 'z-[230]')}
       >
+        {/* the border ring: press it and pull back for a shot (useStriker); wider for a finger (phone.css) */}
+        {!picker.open && <span aria-hidden data-fab-ring="" data-testid="assistant-fab-ring" />}
         <button
           ref={fab}
           type="button"
