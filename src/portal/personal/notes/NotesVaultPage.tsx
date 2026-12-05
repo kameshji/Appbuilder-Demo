@@ -454,16 +454,19 @@ function NoteDoc(p: NoteDocProps) {
     }).catch(() => undefined)
   }), [p.id])
 
-  useEffect(() => { if (p.focusTitle && d) setTimeout(() => { titleRef.current?.focus(); titleRef.current?.select() }, 30) }, [p.focusTitle, d])
+  // once, when the note has loaded: not again each time it is read back after an autosave (that pulled the cursor
+  // out of the text into the title, and sent an open heading back to reading)
+  const loaded = d !== null
+  useEffect(() => { if (p.focusTitle && loaded) setTimeout(() => { titleRef.current?.focus(); titleRef.current?.select() }, 30) }, [p.focusTitle, loaded])
   useEffect(() => {
-    if (!p.heading || !d) return
+    if (!p.heading || !loaded) return
     setMode('read')
     setTimeout(() => {
       const want = p.heading!.trim().toLowerCase()
       const el = [...(scroller.current?.querySelectorAll<HTMLElement>('[data-heading]') ?? [])].find((h) => (h.dataset.heading ?? '').trim().toLowerCase() === want)
       el?.scrollIntoView({ block: 'start' })
     }, 50)
-  }, [p.heading, d])
+  }, [p.heading, loaded])
 
   const edit = (next: string) => {
     setMd(next)
