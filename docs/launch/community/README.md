@@ -17,7 +17,7 @@ link once it is set (see below), and offer the newsletter.
    - Name: `Pothipath: PA Studio`
    - Description: `Build your own business apps with PA Studio. One useful tip a day, live sessions, and help from Pothipath. Be kind, stay on topic, no selling.`
 2. Settings: only admins can send in **Announcements**. Add one group, `Ask and share`, where members can post.
-3. Community → Invite members → copy the link (`https://chat.whatsapp.com/...`) and send it to Claude. It goes into
+3. Done 5 Dec 2026: https://chat.whatsapp.com/Hiz9ORa0RkFHurHuV6jX5M is set as
    `GWB_WHATSAPP` in `gateway/site/app/webinar.php` (or `whatsapp_community_url` in config.php), then a gateway deploy.
    From then on every booking page and confirmation e-mail shows "Join our WhatsApp community".
 

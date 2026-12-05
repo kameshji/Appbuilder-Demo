@@ -22,7 +22,7 @@ const GWB_SLOTS = [
     'hi' => ['label' => 'Hinglish', 'when' => 'Sunday 6 December, 4:00 to 5:00 pm IST', 'start' => '2026-12-06T16:00:00+05:30', 'end' => '2026-12-06T17:00:00+05:30', 'meet' => 'https://meet.google.com/shj-kuxu-hgt'],
 ];
 /** the WhatsApp community invite link; empty until the owner has made the community */
-const GWB_WHATSAPP = '';
+const GWB_WHATSAPP = 'https://chat.whatsapp.com/Hiz9ORa0RkFHurHuV6jX5M';
 
 function gwb_slots(array $config): array
 {
