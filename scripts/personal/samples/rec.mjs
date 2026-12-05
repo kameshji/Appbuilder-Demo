@@ -21,8 +21,14 @@ export async function pointer(page) {
     const ring = document.createElement('div')
     Object.assign(ring.style, { position: 'fixed', left: '0', top: '0', width: '34px', height: '34px', margin: '-17px 0 0 -17px', borderRadius: '50%', border: '2px solid rgba(79,70,229,.9)', zIndex: 2147483646, pointerEvents: 'none', opacity: '0', transform: 'scale(.4)', transition: 'transform .35s ease-out, opacity .35s ease-out' })
     document.documentElement.append(ring, p)
-    let x = -200, y = -200
-    addEventListener('mousemove', (e) => { x = e.clientX; y = e.clientY; p.style.transform = `translate(${x - 4}px, ${y - 3}px)` }, true)
+    // keep the page painting: a tiny invisible animation makes the compositor send frames while nothing moves
+    const d = document.createElement('div'); d.id = '__rec_tick'
+    Object.assign(d.style, { position: 'fixed', right: '0', bottom: '0', width: '1px', height: '1px', opacity: '0.01', zIndex: 2147483647, pointerEvents: 'none', animation: '__rt 1s linear infinite' })
+    const st = document.createElement('style'); st.textContent = '@keyframes __rt { from { transform: translateX(0) } to { transform: translateX(-1px) } }'
+    document.documentElement.append(st, d)
+    let x = window.__rec_xy?.[0] ?? -200, y = window.__rec_xy?.[1] ?? -200
+    p.style.transform = `translate(${x - 4}px, ${y - 3}px)`
+    addEventListener('mousemove', (e) => { x = e.clientX; y = e.clientY; window.__rec_xy = [x, y]; p.style.transform = `translate(${x - 4}px, ${y - 3}px)` }, true)
     addEventListener('mousedown', () => {
       ring.style.transition = 'none'; ring.style.left = x + 'px'; ring.style.top = y + 'px'; ring.style.opacity = '1'; ring.style.transform = 'scale(.4)'
       requestAnimationFrame(() => { ring.style.transition = 'transform .45s ease-out, opacity .45s ease-out'; ring.style.transform = 'scale(1.4)'; ring.style.opacity = '0' })
@@ -35,7 +41,7 @@ export async function pointer(page) {
  * time; stop() writes a 30 fps H.264 file with ffmpeg, every frame held until the next one came.
  */
 export function recorder(page) {
-  let mouse = { x: VW / 2, y: VH / 2 }, file = '', cdp = null, frames = [], dir = '', t0 = 0
+  let mouse = { x: VW / 2, y: VH / 2 }, file = '', cdp = null, frames = [], dir = '', t0 = 0, marks = {}
   const api = {
     async start(name) {
       dir = path.join(OUT, 'rec', `${name}.frames`)
@@ -45,6 +51,7 @@ export function recorder(page) {
       await pointer(page)
       await page.mouse.move(mouse.x, mouse.y)
       frames = []
+      marks = {}
       cdp = await page.createCDPSession()
       cdp.on('Page.screencastFrame', (f) => {
         const t = f.metadata.timestamp ?? Date.now() / 1000
@@ -56,8 +63,6 @@ export function recorder(page) {
       })
       t0 = 0
       await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 92, maxWidth: Math.round(VW * DPR), maxHeight: Math.round(VH * DPR), everyNthFrame: 1 })
-      // keep the page painting: a tiny invisible animation makes the compositor send frames while nothing moves
-      await page.evaluate(() => { if (!document.getElementById('__rec_tick')) { const d = document.createElement('div'); d.id = '__rec_tick'; Object.assign(d.style, { position: 'fixed', right: '0', bottom: '0', width: '1px', height: '1px', opacity: '0.01', zIndex: 2147483647, pointerEvents: 'none', animation: '__rt 1s linear infinite' }); const st = document.createElement('style'); st.textContent = '@keyframes __rt { from { transform: translateX(0) } to { transform: translateX(-1px) } }'; document.documentElement.append(st, d) } })
       await sleep(600)
       return file
     },
@@ -76,12 +81,19 @@ export function recorder(page) {
       const r = spawnSync('ffmpeg', ['-y', '-v', 'error', '-f', 'concat', '-safe', '0', '-i', lf, '-vf', 'fps=30,scale=1920:1080:flags=lanczos,format=yuv420p', '-c:v', 'libx264', '-crf', '16', '-preset', 'medium', file], { encoding: 'utf8' })
       if (r.status !== 0) throw new Error(r.stderr)
       fs.rmSync(dir, { recursive: true, force: true })
+      fs.writeFileSync(file.replace(/\.mp4$/, '.marks.json'), JSON.stringify(Object.fromEntries(Object.entries(marks).map(([k, t]) => [k, +(t - frames[0].t).toFixed(2)])), null, 1))
       console.log('recorded', file, frames.length, 'frames')
     },
     async box(sel) {
       const el = typeof sel === 'string' ? await page.waitForSelector(sel, { timeout: 15_000, visible: true }) : sel
-      const b = await el.boundingBox()
+      let b = await el.boundingBox()
       if (!b) throw new Error(`no box for ${sel}`)
+      if (b.y < 0 || b.y + b.height > VH || b.x < 0 || b.x + b.width > VW) {
+        // off screen (a long side panel): scroll it into view the way a person would, smoothly
+        await el.evaluate((e) => e.scrollIntoView({ block: 'center', behavior: 'smooth' }))
+        await sleep(700)
+        b = await el.boundingBox()
+      }
       return b
     },
     /** move the pointer smoothly to the centre of an element (or to x,y) */
@@ -95,12 +107,15 @@ export function recorder(page) {
     async click(sel, dx = 0, dy = 0) { await api.to(sel, dx, dy); await page.mouse.down(); await sleep(70); await page.mouse.up(); await sleep(450) },
     async type(text, delay = 55) { await page.keyboard.type(text, { delay }); await sleep(300) },
     async key(k) { await page.keyboard.press(k); await sleep(250) },
-    async text(t, root = 'body') {
-      const h = await page.waitForFunction((t, root) => [...document.querySelector(root).querySelectorAll('button, [role=button], [role=tab], [role=option], a, label, span, div, p, h1, h2, h3, li, td')].filter((e) => e.offsetParent && e.textContent.trim() === t).pop() ?? null, { timeout: 15_000 }, t, root)
+    /** the element whose text is exactly t: the last one in the page, or the first with first = true */
+    async text(t, root = 'body', first = false) {
+      const h = await page.waitForFunction((t, root, first) => { const m = [...document.querySelector(root).querySelectorAll('button, [role=button], [role=tab], [role=option], [role=radio], a, label, span, div, p, h1, h2, h3, li, td')].filter((e) => e.offsetParent && e.textContent.trim() === t); return (first ? m[0] : m.pop()) ?? null }, { timeout: 15_000 }, t, root, first)
       return h.asElement()
     },
-    async clickText(t, root) { await api.click(await api.text(t, root)) },
+    async clickText(t, root, first) { await api.click(await api.text(t, root ?? 'body', first)) },
     hold: (ms) => sleep(ms),
+    /** a named moment in the take: the voice-over line with this name starts here */
+    mark(name) { marks[name] = Date.now() / 1000 },
   }
   return api
 }

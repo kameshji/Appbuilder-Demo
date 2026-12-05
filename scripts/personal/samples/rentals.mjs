@@ -286,14 +286,16 @@ function repairs() {
     rect('RpScrim', 0, 0, W, H, { Fill: '=RGBA(24, 24, 27, 0.28)', BorderWidth: '=0', Radius: '=0', Visible: v }),
     rect('RpSheet', sx, 0, sw, H, { Radius: '=0', Visible: v }),
     label('RpSheetTitle', sx + 28, 24, sw - 56, 30, '="New repair"', { Size: '=20', FontWeight: '=FontWeight.Semibold', Visible: v }),
-    label('RpUnitLabel', sx + 28, 80, sw - 56, 20, '="Unit"', { Size: '=13', FontWeight: '=FontWeight.Semibold', Visible: v }),
-    node('RpUnit', 'Dropdown', { ...geo(sx + 28, 104, sw - 56, 40), Items: '=Sort(Units, Unit, SortOrder.Ascending)', Value: '="Unit"', Visible: v }),
-    label('RpIssueLabel', sx + 28, 160, sw - 56, 20, '="What is wrong"', { Size: '=13', FontWeight: '=FontWeight.Semibold', Visible: v }),
-    node('RpIssue', 'TextInput', { ...geo(sx + 28, 184, sw - 56, 40), Placeholder: '="e.g. Kitchen tap leaking"', Default: '=""', Visible: v }),
-    label('RpCatLabel', sx + 28, 240, sw - 56, 20, '="Category"', { Size: '=13', FontWeight: '=FontWeight.Semibold', Visible: v }),
-    node('RpCat', 'Dropdown', { ...geo(sx + 28, 264, sw - 56, 40), Items: '=["Plumbing", "Electrical", "Paint", "Appliance", "Other"]', Visible: v }),
-    label('RpPrioLabel', sx + 28, 320, sw - 56, 20, '="Priority"', { Size: '=13', FontWeight: '=FontWeight.Semibold', Visible: v }),
-    node('RpPrio', 'SegmentedControl', { ...geo(sx + 28, 344, sw - 56, 38), Items: '=["Low", "Normal", "Urgent"]', Default: '="Normal"', Visible: v }),
+    label('RpPropLabel', sx + 28, 80, sw - 56, 20, '="Property"', { Size: '=13', FontWeight: '=FontWeight.Semibold', Visible: v }),
+    node('RpProp', 'Dropdown', { ...geo(sx + 28, 104, sw - 56, 40), Items: '=AddColumns(Sort(Properties, Name, SortOrder.Ascending), "Value", Name)', Placeholder: '="Choose a building"', Visible: v }),
+    label('RpUnitLabel', sx + 28, 160, sw - 56, 20, '="Unit"', { Size: '=13', FontWeight: '=FontWeight.Semibold', Visible: v }),
+    node('RpUnit', 'Dropdown', { ...geo(sx + 28, 184, sw - 56, 40), Items: '=AddColumns(Sort(Filter(Units, Property = RpProp.Selected.id), Unit, SortOrder.Ascending), "Value", Unit)', Placeholder: '="Choose a unit"', Visible: v }),
+    label('RpIssueLabel', sx + 28, 240, sw - 56, 20, '="What is wrong"', { Size: '=13', FontWeight: '=FontWeight.Semibold', Visible: v }),
+    node('RpIssue', 'TextInput', { ...geo(sx + 28, 264, sw - 56, 40), Placeholder: '="e.g. Kitchen tap leaking"', Default: '=""', Visible: v }),
+    label('RpCatLabel', sx + 28, 320, sw - 56, 20, '="Category"', { Size: '=13', FontWeight: '=FontWeight.Semibold', Visible: v }),
+    node('RpCat', 'Dropdown', { ...geo(sx + 28, 344, sw - 56, 40), Items: '=["Plumbing", "Electrical", "Paint", "Appliance", "Other"]', Placeholder: '="Choose a category"', Visible: v }),
+    label('RpPrioLabel', sx + 28, 400, sw - 56, 20, '="Priority"', { Size: '=13', FontWeight: '=FontWeight.Semibold', Visible: v }),
+    node('RpPrio', 'SegmentedControl', { ...geo(sx + 28, 424, sw - 56, 38), Items: '=["Low", "Normal", "Urgent"]', Default: '="Normal"', Visible: v }),
     button('RpSave', sx + 28, H - 76, 150, 44, 'Add repair', `Patch(Repairs, Defaults(Repairs), {Issue: RpIssue.Value, Unit: RpUnit.Selected.id, ReportedOn: Today(), Category: RpCat.SelectedText, Priority: RpPrio.SelectedText, Status: "Open"}); Set(varNewOpen, false); Reset(RpIssue); Notify("Repair added", NotificationType.Success)`, { Visible: v }),
     button('RpCancel', sx + 190, H - 76, 120, 44, 'Cancel', 'Set(varNewOpen, false)', { Style: '=ButtonStyle.Ghost', Visible: v }),
   )
@@ -304,7 +306,7 @@ export function appDef() {
   return {
     formatVersion: 2, name: APP.name, width: W, height: H, scaleMode: 'responsive', theme: { mode: 'light' },
     dataSources: TABLES.map((t) => t.name),
-    appProps: { OnStart: `=ClearCollect(colRentMonths, Sort(AddColumns(DropColumns(AddColumns(GroupBy(Filter(Rent, Month >= EDate(${thisMonth}, -5)), "Month", "Rows"), "Due", Sum(Rows, AmountDue), "Collected", Sum(Rows, AmountPaid)), "Rows"), "Label", Text(Month, "mmm")), Month, SortOrder.Ascending)); Set(varProperty, First(Properties)); Set(varLease, First(Sort(Filter(Leases, Status <> "Ended"), Ends, SortOrder.Ascending))); Set(varPayOpen, false); Set(varNewOpen, false)` },
+    appProps: { OnStart: `=ClearCollect(colRentMonths, Sort(AddColumns(DropColumns(AddColumns(GroupBy(Filter(Rent, Month >= EDate(${thisMonth}, -5)), "Month", "Rows"), "Due", Sum(Rows, AmountDue), "Collected", Sum(Rows, AmountPaid)), "Rows"), "Label", Text(Month, "mmm")), Month, SortOrder.Ascending)); Set(varProperty, First(Properties)); Set(varLease, First(Sort(Filter(Leases, Status <> "Ended"), Ends, SortOrder.Ascending))); Set(varPay, First(Rent)); Set(varPayOpen, false); Set(varNewOpen, false)` },
     screens: [overview(), properties(), tenants(), rent(), repairs()],
   }
 }

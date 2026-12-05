@@ -45,8 +45,7 @@ try {
         for (const c of rest) await must('POST', `/tables/${tid}/columns`, c)
       } else {
         // a table made on screen: add the columns it does not have yet
-        const def = await must('GET', `/tables/${tid}`)
-        const names = new Set((def.columns ?? def.table?.columns ?? []).map((c) => c.name))
+        const names = new Set((have.get(t.name).columns ?? []).map((c) => c.name))
         for (const c of t.columns) if (!names.has(c.name)) await must('POST', `/tables/${tid}/columns`, c)
       }
       ids[t.name] = tid

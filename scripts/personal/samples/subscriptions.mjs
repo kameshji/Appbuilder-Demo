@@ -303,7 +303,7 @@ export function appDef() {
   return {
     formatVersion: 2, name: APP.name, width: W, height: H, scaleMode: 'responsive', theme: { mode: 'light' },
     dataSources: TABLES.map((t) => t.name),
-    appProps: { OnStart: '=ClearCollect(colProducts, Products); ClearCollect(colCounts, DropColumns(AddColumns(GroupBy(Filter(Subscriptions, Status = "Active"), "Product", "Rows"), "Active", CountRows(Rows)), "Rows")); ClearCollect(colByProduct, ForAll(colCounts, With({pid: ThisRecord.Product, n: ThisRecord.Active}, {Name: LookUp(colProducts, id = pid).Product, Active: n}))); Set(varRoute, LookUp(Routes, Route = "R1 Lake side")); Set(varCust, First(Sort(Customers, Name, SortOrder.Ascending))); Set(varPauseOpen, false); Set(varPayOpen, false); Set(varBillMonth, EDate(Date(Year(Today()), Month(Today()), 1), -1))' },
+    appProps: { OnStart: '=ClearCollect(colProducts, Products); ClearCollect(colCounts, DropColumns(AddColumns(GroupBy(Filter(Subscriptions, Status = "Active"), "Product", "Rows"), "Active", CountRows(Rows)), "Rows")); ClearCollect(colByProduct, ForAll(colCounts, With({pid: ThisRecord.Product, n: ThisRecord.Active}, {Name: LookUp(colProducts, id = pid).Product, Active: n}))); Set(varRoute, LookUp(Routes, Route = "R1 Lake side")); Set(varCust, First(Sort(Customers, Name, SortOrder.Ascending))); Set(varSub, First(Subscriptions)); Set(varBill, First(Bills)); Set(varPauseOpen, false); Set(varPayOpen, false); Set(varBillMonth, EDate(Date(Year(Today()), Month(Today()), 1), -1))' },
     screens: [today(), customers(), products(), billing(), routes()],
   }
 }
