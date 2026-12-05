@@ -2,6 +2,7 @@
 
 For people who build apps.
 
+- [Sample apps](sample-apps.md): Rentals and Daily Rounds, built step by step, with short video clips.
 - [Apps](apps.md): create, open, rename, duplicate, export, import, run, and app settings.
 - [The Studio](studio.md): the design workspace, shortcuts, the formula bar.
 - [Formulas](formulas.md): a tutorial.
