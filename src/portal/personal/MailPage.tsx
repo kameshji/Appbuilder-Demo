@@ -327,12 +327,42 @@ function Reader({ id, accounts, onRead, onBack, onCompose, onUnread }: {
           ))}
         </ul>
       )}
-      {/* the mail's own page: no script, nothing fetched from the internet, links open in the browser */}
-      <iframe
-        title="Message" src={htmlAddress(m.id)} sandbox="allow-popups allow-popups-to-escape-sandbox" referrerPolicy="no-referrer"
-        className="min-h-[360px] w-full flex-1 border-0 bg-white" data-testid="mail-body"
-      />
+      <MailBody id={m.id} />
     </article>
+  )
+}
+
+/** the same rules as the page's own header (server/core/mail/index.ts), repeated inside the page because srcdoc has no header */
+const BODY_POLICY = "default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:; form-action 'none'; base-uri 'none'"
+
+/**
+ * The mail's own page: no script, nothing fetched from the internet, links open in the browser. Some browsers (Claude's
+ * in-app browser among them) show nothing in a sandboxed frame without an origin, so the frame keeps this origin
+ * (allow-same-origin) and gets the page through srcdoc. That is safe only because scripts stay off: never add
+ * allow-scripts next to allow-same-origin. The server's sanitizer and BODY_POLICY keep scripts out as well.
+ */
+function MailBody({ id }: { id: string }) {
+  const [doc, setDoc] = useState<string | null>(null)
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    let live = true
+    setDoc(null); setFailed(false)
+    fetch(htmlAddress(id), { credentials: 'same-origin', referrerPolicy: 'no-referrer' })
+      .then(async (r) => { if (!r.ok) throw new Error(String(r.status)); return r.text() })
+      .then((html) => {
+        if (!live) return
+        const meta = `<meta http-equiv="Content-Security-Policy" content="${BODY_POLICY}">`
+        setDoc(/<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (h) => h + meta) : meta + html)
+      })
+      .catch(() => { if (live) setFailed(true) })
+    return () => { live = false }
+  }, [id])
+  if (failed) return <p className="p-4 text-sm text-muted-foreground" data-testid="mail-body-failed">This message could not be shown. Try Refresh.</p>
+  return (
+    <iframe
+      title="Message" srcDoc={doc ?? ''} sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" referrerPolicy="no-referrer"
+      className="min-h-[360px] w-full flex-1 border-0 bg-white" data-testid="mail-body"
+    />
   )
 }
 
