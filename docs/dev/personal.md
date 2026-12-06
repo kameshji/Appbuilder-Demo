@@ -240,6 +240,16 @@ Live at https://pastudio.pothipath.com (the subdomain's folder `public_html/past
 - Pictures are real screens: `scripts/personal/gallery-shots.mjs` starts the real program against the sandbox database and a licence service of its own, makes four apps from CSV files through the real Home > Start with data, and photographs screens at double density, desktop (1440x900, the apps at 1000x640) and phone (390x844), into `.sandbox/gallery/site`. `scripts/personal/site-crops.ps1` crops and scales the chosen ones into `assets/shot-*.jpg` (Windows' own imaging). The names and numbers are made up.
 - Still to do by the owner: the privacy notice and the terms (a lawyer), a checkout instead of buying by e-mail, Life OS's own address for the "Is it for me?" answer. The Docs page covers every part; restoring a backup and moving to a new computer say "write to us", because restore was never run in the Personal edition.
 
+## Mail: one inbox for many mailboxes (decision D93)
+
+Built on 6 Dec 2026. Spec and provider research: `docs/plan/personal-mail-spec.md`.
+
+- Server `server/core/mail/`: own IMAP client (`imap.ts`, no dependency: imapflow/mailparser pull in nodemailer, MIT-0, not on the licence list), MIME reader (`mime.ts`), allow-list HTML cleaner (`sanitize.ts`), presets (`presets.ts`), tables (`ddl.ts`, environment schema), sync/send/IDLE (`service.ts`), routes (`index.ts`, Personal only, 404 otherwise). SMTP reuses `server/core/identity/smtp.ts` (now with `verifySmtp`, In-Reply-To/References). `imap.ts` is in KNOWN of `hosting.test.ts`.
+- Page `src/portal/personal/MailPage.tsx` (module key `mailboxes`, route `#u-mail`): Inbox / Sent / Both, mailbox filter, unread only, search; reader with the cleaned HTML in `<iframe sandbox>` served with a `sandbox` CSP; attachments; reply, reply all, forward; Write with a From choice; Accounts dialog with presets and Check.
+- Tests: `server/core/mail/mail.test.ts` (16) and `mail.integration.test.ts` (12) against a local fake IMAP (`fake-imap.ts`) and the fake SMTP; no real account.
+- Checked in the browser on 6 Dec 2026 (fake servers, sandbox DB on 5437): two mailboxes in one list, mail sent "from the phone" shown under Sent, the HTML mail cleaned (script and tracking image gone, link opens outside), reply sent through the right mailbox and filed in Sent. The Claude browser pane blocks same-origin sub-frames (`ERR_BLOCKED_BY_CLIENT`), so the body was checked by opening its URL; the desktop shell allows them (`desktop/main.mjs` guard).
+- Not built: OAuth (Outlook.com needs it; `auth: 'oauth2'` answers 501, both clients already speak XOAUTH2). Not tried against a real provider.
+
 ## The licence service on the host (decision D90)
 
 Built on 22 Nov 2026. `gateway/site/app/licensing.php`, on the same host and database as the gateway.

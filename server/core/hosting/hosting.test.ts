@@ -232,6 +232,8 @@ describe('outbound policy of a hosted install: APPBUILDER_OUTBOUND_PRIVATE=deny 
       'server/core/identity/admin-cli.ts': 'the system database (recovery commands)',
       'server/core/hosting/cli.ts': 'the system database and the own socket (hosting commands)',
       'server/core/identity/smtp.ts': 'connects to the address assertOutboundHost returned',
+      // PA Studio Mail (D93): the IMAP server of an account the person added; host checked by assertOutboundHost, the socket connects to the checked address
+      'server/core/mail/imap.ts': 'connects to the address assertOutboundHost returned (IMAP of a mail account)',
       'server/core/pwa.ts': 'service worker source for the browser (same origin)',
       // H-G: set by the operator in the install's environment, never typed in the product; https only (http for 127.0.0.1)
       'server/core/licence/client.ts': 'the licence check to APPBUILDER_LICENCE_URL (operator setting, https, no redirects)',
@@ -257,5 +259,6 @@ describe('outbound policy of a hosted install: APPBUILDER_OUTBOUND_PRIVATE=deny 
     // the HTTP client of connectors checks every hop
     expect(fs.readFileSync(path.join(root, 'server/core/actions/outbound.ts'), 'utf8')).toMatch(/for \(let hop = 0; ; hop\+\+\)[\s\S]*await resolveAllowed\(url\.hostname, p\)/)
     expect(fs.readFileSync(path.join(root, 'server/core/identity/smtp.ts'), 'utf8')).toContain("assertOutboundHost(s.host, 'SMTP relay')")
+    expect(fs.readFileSync(path.join(root, 'server/core/mail/imap.ts'), 'utf8')).toContain("assertOutboundHost(s.host, 'IMAP server')")
   })
 })

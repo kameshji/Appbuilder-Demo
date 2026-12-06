@@ -49,6 +49,7 @@ import { closePrintPool } from './print/pool.ts'
 import { personalLicenceEnv, personalRoutes, startPersonal } from './personal/edition.ts'
 import { whiteboardRoutes } from './whiteboards/index.ts'
 import { clipboardRoutes } from './clipboard/index.ts'
+import { mailRoutes, stopMail } from './mail/index.ts'
 import { assistantRoutes } from './assistant/index.ts'
 import { deviceRoutes, withDevices } from './devices/index.ts'
 import { cloudSyncRoutes } from './cloud/index.ts'
@@ -171,6 +172,8 @@ export async function createApp(opts: CreateAppOptions = {}): Promise<AppServer>
   whiteboardRoutes(router, services)
   // Appbuilder Personal P4: the clipboard (404 outside Personal)
   clipboardRoutes(router, services)
+  // PA Studio Mail: one inbox for many IMAP/SMTP accounts (404 outside Personal)
+  mailRoutes(router, services)
   // Appbuilder Personal P6: the assistant (404 outside Personal)
   assistantRoutes(router, services)
   // Appbuilder Personal P7: paired phones (404 outside Personal)
@@ -220,6 +223,7 @@ export async function createApp(opts: CreateAppOptions = {}): Promise<AppServer>
     async close() {
       offOutbox()
       stopLicence(services)
+      stopMail(services)
       await live.close().catch(() => {})
       await closePrintPool().catch(() => {})
       await services.close()

@@ -994,3 +994,13 @@ table rebuilds its indexes (1,000,000 rows: 17 s); deleted rows take space until
 
 **Consequences.** The updater no longer assumes a program file name: it starts whichever program file the new version brings, and the installer removes shortcuts with the old name. Version 1.0.0's own updater would restart into `Appbuilder Personal.exe`; no 1.0.0 copy was activated (no licence existed on 22 Nov 2026), and only activated copies are offered updates, so no copy is stranded. The renamed program first reaches people as version 1.1.0.
 
+
+## D93. PA Studio Mail: our own IMAP client and MIME reader, passwords and app passwords first, OAuth as a hook (Personal, 6 Dec 2026)
+
+**Decision.** PA Studio gets a Mail module (`docs/plan/personal-mail-spec.md`): many IMAP/SMTP accounts in one list of received and sent mail, stored in the device's database. The IMAP client (`server/core/mail/imap.ts`) and the MIME reader (`mime.ts`) are our own code on Node's `net` / `tls`, and sending reuses the SMTP client of the relay (`identity/smtp.ts`). Sign-in is by password or app password (StackCP / 20i, Gmail, Yahoo, Zoho, iCloud); the password is sealed with the workspace key. OAuth (needed only for Outlook.com and Microsoft 365) is left as a hook: accounts carry `auth: 'oauth2'` and both clients speak XOAUTH2, but the browser sign-in is not built until the owner has created a Microsoft app registration. The Sent folder is read like the INBOX, so mail sent from the phone or another client shows; a copy of what Mail sends is appended to Sent unless the provider files it itself.
+
+**Why.** imapflow and mailparser (MIT) depend on nodemailer, which is MIT-0 and not on the licence allow-list (the same reason D-P1 wrote our own SMTP client); the subset a two-folder client needs is small. App passwords work today for every provider the owner uses except Microsoft; an OAuth flow needs an app only the owner can register, and Google's restricted Gmail scope expires a testing app's sign-in every 7 days.
+
+**Alternatives considered.** imapflow / mailparser (licence chain); a hosted mail aggregator (mail leaves the device); forwarding every mailbox to one Gmail (loses sent mail and the From choice); POP3 (no Sent folder, no read state).
+
+**Consequences.** More code of our own to keep correct (tests against a fake IMAP server, `fake-imap.ts`; no real account was used). HTML mail is cleaned on the server and shown in a sandboxed frame without remote images. A real StackCP mailbox must still be tried by the owner: 20i does not document its Sent folder name or whether its SMTP files a copy.

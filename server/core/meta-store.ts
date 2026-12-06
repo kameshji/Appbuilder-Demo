@@ -33,6 +33,7 @@ import { FLOW_TABLES, flowsEnvironmentDdl, upgradeEnvironmentTo8Flows } from './
 import { whiteboardsEnvironmentDdl } from './whiteboards/ddl.ts'
 import { clipboardEnvironmentDdl } from './clipboard/ddl.ts'
 import { assistantEnvironmentDdl } from './assistant/ddl.ts'
+import { mailEnvironmentDdl } from './mail/ddl.ts'
 import { APPROVAL_TABLES, approvalsEnvironmentDdl, upgradeEnvironmentTo9Approvals } from './approvals/ddl.ts'
 import { ACTIONS_TABLES, DELIVERY_INSTALL_DDL, DELIVERY_TABLES, actionsEnvironmentDdl } from './actions/ddl.ts'
 import { RECYCLE_TABLES, recycleEnvironmentDdl, upgradeEnvironmentTo10Recycle } from './recycle-ddl.ts'
@@ -333,6 +334,8 @@ export function environmentDdl(schema: string): string[] {
     ...clipboardEnvironmentDdl(schema),
     // Appbuilder Personal P6: the assistant (idempotent; unused in the suite)
     ...assistantEnvironmentDdl(schema),
+    // PA Studio Mail (idempotent; unused in the suite)
+    ...mailEnvironmentDdl(schema),
   ]
 }
 

@@ -59,6 +59,10 @@ export interface MailMessage {
   attachments?: MailAttachment[]
   /** P1: extra headers, only List-Unsubscribe, List-Unsubscribe-Post and X-* names */
   headers?: Record<string, string>
+  /** PA Studio Mail: a person's own message (no Auto-Submitted header), a reply's In-Reply-To and References */
+  personal?: boolean
+  inReplyTo?: string
+  references?: string
 }
 
 /** every recipient of a message (To, Cc, Bcc), lowercase, without duplicates */
@@ -148,8 +152,13 @@ export function buildMime(msg: MailMessage, o: { date?: Date; messageId?: string
     `Date: ${(o.date ?? new Date()).toUTCString().replace('GMT', '+0000')}`,
     `Message-ID: ${messageId}`,
     'MIME-Version: 1.0',
-    'Auto-Submitted: auto-generated',
+    ...(msg.personal ? [] : ['Auto-Submitted: auto-generated']),
   ]
+  for (const [k, v] of [['In-Reply-To', msg.inReplyTo], ['References', msg.references]] as const) {
+    if (!v) continue
+    if (!/^(<[^<>\s]{1,300}>\s?){1,50}$/.test(v.trim())) throw new SmtpError(`The ${k} header is not valid.`)
+    headers.push(`${k}: ${v.trim()}`)
+  }
   for (const [k, v] of Object.entries(msg.headers ?? {})) {
     if (!EXTRA_HEADER.test(k)) throw new SmtpError(`The header "${k}" cannot be set.`)
     assertHeaderSafe(v, `The header ${k}`)
@@ -312,11 +321,24 @@ function connect(s: SmtpSettings, timeoutMs: number, address?: string): Promise<
   })
 }
 
-/** sends one message; resolves with the Message-ID and the relay's final answer */
-export async function sendSmtp(s: SmtpSettings, msg: MailMessage): Promise<{ messageId: string; response: string }> {
+/** PA Studio Mail: connects and signs in, then quits without sending (the account's "Check") */
+export async function verifySmtp(s: SmtpSettings): Promise<void> {
+  await smtpSession(s, null)
+}
+
+/**
+ * sends one message; resolves with the Message-ID and the relay's final answer. `mime`: the message already built
+ * with buildMime (PA Studio Mail keeps the same bytes for the Sent folder).
+ */
+export async function sendSmtp(s: SmtpSettings, msg: MailMessage, mime?: { data: string; messageId: string }): Promise<{ messageId: string; response: string }> {
+  return smtpSession(s, { msg, mime: mime ?? buildMime(msg) }) as Promise<{ messageId: string; response: string }>
+}
+
+async function smtpSession(s: SmtpSettings, send: { msg: MailMessage; mime: { data: string; messageId: string } } | null): Promise<{ messageId: string; response: string } | null> {
   const timeoutMs = s.timeoutMs ?? 20_000
-  const { data, messageId } = buildMime(msg)
-  if (!validAddress(msg.from.address)) throw new SmtpError(`"${msg.from.address}" is not a valid sender address.`)
+  const msg = send?.msg
+  const { data, messageId } = send?.mime ?? { data: '', messageId: '' }
+  if (msg && !validAddress(msg.from.address)) throw new SmtpError(`"${msg.from.address}" is not a valid sender address.`)
   let addrs: string[]
   try {
     addrs = await assertOutboundHost(s.host, 'SMTP relay')
@@ -368,6 +390,10 @@ export async function sendSmtp(s: SmtpSettings, msg: MailMessage): Promise<{ mes
       } else {
         throw new SmtpError('The mail server offers no sign-in method we support (PLAIN or LOGIN).')
       }
+    }
+    if (!msg) {
+      try { c.write('QUIT\r\n') } catch { /* closed already */ }
+      return null
     }
     await c.cmd(`MAIL FROM:<${msg.from.address}>`, [250])
     for (const rcpt of recipientsOf(msg)) await c.cmd(`RCPT TO:<${rcpt}>`, [250, 251])

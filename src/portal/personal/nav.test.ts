@@ -17,7 +17,7 @@ describe('Appbuilder Personal navigation', () => {
   it('is one list for one person: work, build, people (the community), this device, help', () => {
     expect(personalNav('free').map((g) => g.key)).toEqual(['work', 'build', 'people', 'device', 'help'])
     expect(keys('free')).toEqual([
-      'home', 'tasks', 'notes', 'whiteboards', 'clipboard', 'browser', 'assistant',
+      'home', 'tasks', 'notes', 'mailboxes', 'whiteboards', 'clipboard', 'browser', 'assistant',
       'apps', 'tables', 'datamodel', 'flows', 'connections', 'dashboards', 'printtemplates', 'templates', 'marketplace',
       'community',
       'phonesync', 'backups',
@@ -50,7 +50,7 @@ describe('Appbuilder Personal navigation', () => {
   })
   it('the Personal modules stay out of the suite menus and keep the current mode', () => {
     const personal = MODULES.filter((m) => m.product === 'personal').map((m) => m.key)
-    expect(personal).toEqual(['whiteboards', 'clipboard', 'browser', 'assistant', 'phonesync', 'cloud'])
+    expect(personal).toEqual(['whiteboards', 'mailboxes', 'clipboard', 'browser', 'assistant', 'phonesync', 'cloud'])
     for (const mode of ['dev', 'user'] as const) {
       for (const k of personal) {
         expect(modulesFor(mode).map((m) => m.key), k).not.toContain(k)

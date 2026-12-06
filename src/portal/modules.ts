@@ -239,6 +239,14 @@ export const MODULES: readonly ModuleEntry[] = [
     ],
   },
   {
+    key: 'mailboxes', label: 'Mail', icon: Mail, modes: ['user'], status: 'live', route: { page: 'u', id: 'mail' }, phase: 'personal', product: 'personal',
+    tagline: 'All your mailboxes in one list, received and sent.',
+    details: [
+      'Your own domains (StackCP / 20i), Gmail, Yahoo, Zoho, iCloud or any IMAP and SMTP server; new mail arrives within seconds where the server allows it.',
+      'Read, reply and write from the mailbox you choose; mail sent from your phone shows too. Everything is read on this device.',
+    ],
+  },
+  {
     key: 'clipboard', label: 'Clipboard', icon: ClipboardList, modes: ['user'], status: 'live', route: { page: 'u', id: 'clipboard' }, phase: 'personal', product: 'personal',
     tagline: 'One clipboard for text and files, with a history.',
     details: [
