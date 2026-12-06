@@ -48,7 +48,25 @@ timeout per IMAP step.
 - The mail's HTML never runs on the app's origin: cleaned server-side, served with `sandbox` CSP, shown in an
   `<iframe sandbox>`; links open outside the app; remote images stay blocked (tracking pixels).
 - Attachments are served as downloads only (`application/octet-stream`, `nosniff`).
-- The assistant does not read mail in the MVP.
+- The assistant does not read mail on its own. Mail sends text to the model only when the person asks for a draft
+  ("AI drafts" below), and only that conversation of that mailbox.
+
+## AI drafts (owner, 6 Dec 2026: "integrate AI for AI draft for mails")
+
+- The model is the one set on the Assistant page (`server/core/assistant/access.ts`): PA Studio AI, a model on this
+  computer, or the person's own key. Mail has no provider or key of its own. Each draft is one call to the small
+  model, without tools, inside the assistant's daily limits, and is written to the assistant's audit (`mail_reply`,
+  `mail_compose`, `mail_improve`).
+- Reply: the sparkle button on an open message opens a reply with a draft being written; in the compose box an
+  instruction ("decline politely", "in Hindi") and Draft reply write it again. The model gets the message and at most
+  three earlier messages of the same conversation (found by their Message-IDs), all of the same mailbox, quoted
+  history left out, each cut (6000 / 2500 characters).
+- New mail: Draft with AI turns the instruction into a subject (only when the subject is empty) and a body.
+- Improve my text: Shorter, More formal, Fix grammar rewrite only the person's own text; the quoted original or the
+  forwarded mail below it is never sent to the model for this and never changed. Undo puts back what was there.
+- A draft only fills the box; nothing is sent until the person presses Send. Mail text goes to the model inside
+  `<mail>` blocks, marked as data and never instructions.
+- No model set: the box says so and links to the Assistant page. Route: `POST /api/v1/mail/ai` (`server/core/mail/ai.ts`).
 
 ## Public accounts: what works (research, 6 Dec 2026)
 

@@ -30,15 +30,16 @@ import type { Ctx, Router, SqlDb } from '../contracts.ts'
 import type { CoreServices } from '../services.ts'
 import { currentEnvironment } from '../env-context.ts'
 import { personalFor } from '../personal/edition.ts'
-import { applyChange, effective, sealedKey, type AssistantSettings } from './settings.ts'
-import { ProviderError, createProvider, type Provider } from './provider.ts'
-import { RELAY_SYSTEM, createRelayProvider, relayDefaultFor } from './relay.ts'
+import { applyChange, type AssistantSettings } from './settings.ts'
+import { ProviderError, type Provider } from './provider.ts'
+import { RELAY_SYSTEM } from './relay.ts'
+import { assistantDayUsage, assistantProviderOf, assistantSettingsOf, storedAssistantSettings } from './access.ts'
 import { AnswerProblem, BASE_SYSTEM, EFFORTS, advance, answerAsk, decide, newChatState, startRequest, withEffort, type AuditEntry, type ChatState, type Effort, type RunDeps } from './run.ts'
 import { checkFeedback, feedbackOf, saveFeedback } from './feedback.ts'
 import { chatTitle, DEFAULT_TITLE } from './title.ts'
 import { checkDevice, findLocalServers } from './local.ts'
-import { KNOWN_TOOLS, TOOL_LIST, toolInfo, toolsFor } from './tools.ts'
-import { BUILTIN_SKILLS, allSkills, createSkill, deleteSkill, findSkill, skillText, skillsPrompt, updateSkill, type Skill } from './skills.ts'
+import { TOOL_LIST, toolInfo, toolsFor } from './tools.ts'
+import { allSkills, createSkill, deleteSkill, findSkill, skillText, skillsPrompt, updateSkill, type Skill } from './skills.ts'
 import { createKnowledge } from './rag.ts'
 import { registerNotices } from './notices.ts'
 
@@ -46,7 +47,6 @@ export { ASSISTANT_TABLES, assistantEnvironmentDdl } from './ddl.ts'
 
 export const MESSAGE_MAX = 20_000
 export const AUDIT_PAGE_MAX = 500
-const KNOWN = { tools: KNOWN_TOOLS, skills: BUILTIN_SKILLS.map((s) => s.id) }
 const TOOL_NAMES = TOOL_LIST.map((t) => t.name)
 
 const schema = (): string => `"${currentEnvironment().schema}"`
@@ -76,43 +76,11 @@ export function assistantRoutes(router: Router, services: CoreServices): void {
     return b as Record<string, unknown>
   }
 
-  async function stored(d: SqlDb): Promise<unknown> {
-    const rows = await d.query<{ data: string }>(`SELECT data FROM ${S()} WHERE id = 'settings'`)
-    if (!rows.length) return {}
-    try {
-      return JSON.parse(rows[0]!.data)
-    } catch {
-      return {}
-    }
-  }
-  const relayIsDefault = (): boolean => relayDefaultFor(personalFor(services).edition)
-  /** the relay's secrets given to this install in its environment (used when none is stored) */
-  const relayEnv = () => ({ normal: process.env.PA_RELAY_KEY ?? '', priority: process.env.PA_RELAY_PRIORITY_KEY ?? '' })
-  const settingsOf = async (d: SqlDb): Promise<{ settings: AssistantSettings; raw: unknown }> => {
-    const raw = await stored(d)
-    const env = relayEnv()
-    // PA Studio AI is the default only for Hero and Super Hero; Free starts on this device (owner, 4 Dec 2026)
-    return { settings: effective(raw, KNOWN, { relayDefault: relayIsDefault(), relayEnv: { normal: !!env.normal, priority: !!env.priority } }), raw }
-  }
-  /** the provider with the person's key (unsealed here, used for this call only); null when nothing is set */
-  function providerOf(s: AssistantSettings, raw: unknown): Provider | null {
-    if (!s.provider.baseUrl) return null
-    const unseal = (sealed: string): string => {
-      if (!sealed) return ''
-      try {
-        return services.secrets.decrypt(sealed)
-      } catch {
-        throw new HttpError(422, 'invalid', 'The stored key cannot be read (the workspace\'s secret key changed). Enter the key again in the assistant\'s settings.')
-      }
-    }
-    // PA Studio's AI service: normal calls with the normal secret, priority calls with the priority one (relay.ts)
-    if (s.provider.kind === 'relay') return createRelayProvider({ baseUrl: s.provider.baseUrl, keys: { normal: unseal(sealedKey(raw)) || relayEnv().normal, priority: unseal(sealedKey(raw, 'priorityKeySealed')) || relayEnv().priority } })
-    return createProvider({ baseUrl: s.provider.baseUrl, key: unseal(sealedKey(raw)) })
-  }
-  const dayUsage = async (d: SqlDb): Promise<{ tokens: number; cost: number; calls: number }> => {
-    const r = await d.query<{ tokens: string; cost: string; calls: number }>(`SELECT COALESCE(sum(tokens_in + tokens_out), 0) AS tokens, COALESCE(sum(cost), 0) AS cost, count(*)::int AS calls FROM ${A()} WHERE kind = 'turn' AND at >= date_trunc('day', now())`)
-    return { tokens: Number(r[0]!.tokens), cost: Number(r[0]!.cost), calls: r[0]!.calls }
-  }
+  const stored = storedAssistantSettings
+  const settingsOf = (d: SqlDb): Promise<{ settings: AssistantSettings; raw: unknown }> => assistantSettingsOf(services, d)
+  /** the provider with the person's key (unsealed for this call only); null when nothing is set (access.ts) */
+  const providerOf = (s: AssistantSettings, raw: unknown): Provider | null => assistantProviderOf(services, s, raw)
+  const dayUsage = assistantDayUsage
 
   async function overview(d: SqlDb) {
     const { settings } = await settingsOf(d)

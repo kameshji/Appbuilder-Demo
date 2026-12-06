@@ -1004,3 +1004,5 @@ table rebuilds its indexes (1,000,000 rows: 17 s); deleted rows take space until
 **Alternatives considered.** imapflow / mailparser (licence chain); a hosted mail aggregator (mail leaves the device); forwarding every mailbox to one Gmail (loses sent mail and the From choice); POP3 (no Sent folder, no read state).
 
 **Consequences.** More code of our own to keep correct (tests against a fake IMAP server, `fake-imap.ts`; no real account was used). HTML mail is cleaned on the server and shown in a sandboxed frame without remote images. A real StackCP mailbox must still be tried by the owner: 20i does not document its Sent folder name or whether its SMTP files a copy.
+
+**Addendum (6 Dec 2026, AI drafts).** The owner asked for AI drafts in Mail. They use the assistant's model and settings through `server/core/assistant/access.ts` (also used by the assistant's own routes now), so no second provider, key or limit exists. A draft is one call without tools that only fills the compose box. The model gets only the conversation of the mailbox being answered, or the person's own text; nothing is ever sent automatically.

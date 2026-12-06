@@ -6,7 +6,7 @@
  * images). Passwords are typed here, sent once to the server on this device, sealed there and never shown again.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { ArrowLeft, Forward, Inbox, Mail, MailOpen, Paperclip, PenSquare, RefreshCw, Reply, ReplyAll, Send, Settings2, Trash2, TriangleAlert } from 'lucide-react'
+import { ArrowLeft, Forward, Inbox, Mail, MailOpen, Paperclip, PenSquare, RefreshCw, Reply, ReplyAll, Send, Settings2, Sparkles, Trash2, TriangleAlert, Undo2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
@@ -18,6 +18,7 @@ import { withEnvironment } from '@/platform/environments'
 import { idCall } from '../identityApi'
 import { ConfirmDialog, Empty, Field, PageHeader, Segmented, errMsg, usePageBar, useToast } from '../kit'
 import { cn } from '@/lib/utils'
+import { go } from '@/router'
 
 /* ------------------------------------------------------------------ server calls */
 
@@ -47,6 +48,8 @@ const listMessages = (f: { folder: Folder; account: string; unread: boolean; q: 
 const getMessage = (id: string) => idCall<Message>('GET', `/mail/messages/${encodeURIComponent(id)}`)
 const patchMessage = (id: string, change: { seen?: boolean }) => idCall<ListItem>('PATCH', `/mail/messages/${encodeURIComponent(id)}`, change)
 const syncNow = (accountId?: string) => idCall<{ results: { accountId: string; ok: boolean; problem: string | null }[] }>('POST', '/mail/sync', accountId ? { accountId } : {})
+type AiAnswer = { ok: true; subject?: string; text: string } | { ok: false; setup: boolean; problem: string }
+const aiDraft = (b: { mode: 'reply' | 'compose' | 'improve'; messageId?: string; accountId?: string; instruction: string; subject?: string; text: string }) => idCall<AiAnswer>('POST', '/mail/ai', b)
 const sendMail = (b: { accountId: string; to: string[]; cc: string[]; bcc: string[]; subject: string; text: string; replyTo?: string }) =>
   idCall<{ messageId: string; copy: 'appended' | 'provider' | 'failed'; problem: string | null }>('POST', '/mail/send', b)
 const htmlAddress = (id: string) => withEnvironment(`${API_BASE}/mail/messages/${encodeURIComponent(id)}/html`)
@@ -273,8 +276,8 @@ function Reader({ id, accounts, onRead, onBack, onCompose, onUnread }: {
   const replyTarget = m.folder === 'sent' ? m.to : m.replyTo.length ? m.replyTo : [m.from]
   const quoted = `\n\nOn ${new Date(m.date).toLocaleString()}, ${who(m.from)} wrote:\n${m.text.split(/\r?\n/).map((l) => `> ${l}`).join('\n')}`
   const reSubject = /^re:/i.test(m.subject) ? m.subject : `Re: ${m.subject}`
-  const reply = (all: boolean) => onCompose({
-    accountId: m.accountId, replyTo: m.id, subject: reSubject, text: quoted,
+  const reply = (all: boolean, ai = false) => onCompose({
+    accountId: m.accountId, replyTo: m.id, ai, subject: reSubject, text: quoted,
     to: replyTarget.map((a) => a.address).filter(Boolean),
     cc: all ? [...m.to, ...m.cc].map((a) => a.address).filter((a) => a && !mine.has(a.toLowerCase()) && !replyTarget.some((r) => r.address === a)) : [],
   })
@@ -299,6 +302,7 @@ function Reader({ id, accounts, onRead, onBack, onCompose, onUnread }: {
           <div className="flex shrink-0 items-center gap-0.5">
             <Button variant="ghost" size="icon-sm" title="Reply" aria-label="Reply" onClick={() => reply(false)} data-testid="mail-reply"><Reply /></Button>
             <Button variant="ghost" size="icon-sm" title="Reply all" aria-label="Reply all" onClick={() => reply(true)} data-testid="mail-reply-all"><ReplyAll /></Button>
+            <Button variant="ghost" size="icon-sm" title="Reply with an AI draft" aria-label="Reply with an AI draft" onClick={() => reply(false, true)} data-testid="mail-reply-ai"><Sparkles /></Button>
             <Button variant="ghost" size="icon-sm" title="Forward" aria-label="Forward" onClick={forward} data-testid="mail-forward"><Forward /></Button>
             <Button variant="ghost" size="icon-sm" title="Mark as unread" aria-label="Mark as unread" onClick={() => void markUnread()} data-testid="mail-mark-unread"><MailOpen /></Button>
           </div>
@@ -334,7 +338,8 @@ function Reader({ id, accounts, onRead, onBack, onCompose, onUnread }: {
 
 /* ------------------------------------------------------------------ writing */
 
-interface ComposeStart { accountId?: string; to?: string[]; cc?: string[]; subject?: string; text?: string; replyTo?: string }
+/** ai: open a reply with an AI draft already being written */
+interface ComposeStart { accountId?: string; to?: string[]; cc?: string[]; subject?: string; text?: string; replyTo?: string; ai?: boolean }
 
 function ComposeDialog({ start, accounts, onClose, onSent }: { start: ComposeStart; accounts: MailAccount[]; onClose(): void; onSent(): void }) {
   const { toast } = useToast()
@@ -349,6 +354,40 @@ function ComposeDialog({ start, accounts, onClose, onSent }: { start: ComposeSta
   const [error, setError] = useState('')
   const body = useRef<HTMLTextAreaElement>(null)
   useEffect(() => { if (start.replyTo) setTimeout(() => { body.current?.focus(); body.current?.setSelectionRange(0, 0) }, 50) }, [start.replyTo])
+  // AI drafts: the quoted original (or forwarded mail) below the person's own text is kept as it is and never rewritten
+  const [ask, setAsk] = useState('')
+  const [aiBusy, setAiBusy] = useState('')
+  const [aiNote, setAiNote] = useState<{ problem: string; setup: boolean } | null>(null)
+  const [undo, setUndo] = useState<{ subject: string; text: string } | null>(null)
+  const tail = start.text && /^\n\n(On .+ wrote:|-{5,} Forwarded message)/.test(start.text) ? start.text : ''
+  const ownPart = (t: string): string => (tail && t.endsWith(tail) ? t.slice(0, t.length - tail.length) : t)
+  const draft = async (mode: 'reply' | 'compose' | 'improve', instruction: string) => {
+    setAiBusy(mode)
+    setAiNote(null)
+    try {
+      const mine = ownPart(text)
+      const r = await aiDraft({ mode, instruction, text: mine, subject, accountId: from, ...(mode === 'reply' ? { messageId: start.replyTo } : {}) })
+      if (!r.ok) {
+        setAiNote({ problem: r.problem, setup: r.setup })
+        return
+      }
+      setUndo({ subject, text })
+      if (r.subject && (mode === 'compose' && !subject.trim())) setSubject(r.subject)
+      setText(tail && text.endsWith(tail) ? r.text.trimEnd() + tail : r.text)
+    } catch (err) {
+      setAiNote({ problem: errMsg(err), setup: false })
+    } finally {
+      setAiBusy('')
+    }
+  }
+  const started = useRef(false)
+  useEffect(() => {
+    if (!start.ai || !start.replyTo || started.current) return
+    started.current = true
+    void draft('reply', '')
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  const hasOwnText = !!ownPart(text).trim()
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     setBusy(true)
@@ -383,11 +422,40 @@ function ComposeDialog({ start, accounts, onClose, onSent }: { start: ComposeSta
           {showBcc ? <Field label="Bcc"><Input value={bcc} onChange={(e) => setBcc(e.target.value)} data-testid="mail-compose-bcc" /></Field>
             : <button type="button" className="justify-self-start text-xs text-muted-foreground underline-offset-2 hover:underline" onClick={() => setShowBcc(true)}>Add Bcc</button>}
           <Field label="Subject"><Input value={subject} onChange={(e) => setSubject(e.target.value)} data-testid="mail-compose-subject" /></Field>
-          <Textarea ref={body} value={text} onChange={(e) => setText(e.target.value)} rows={12} aria-label="Message" className="font-sans" data-testid="mail-compose-text" />
+          <div className="grid gap-1.5 rounded-lg border border-border bg-muted/40 p-2" data-testid="mail-ai">
+            <div className="flex items-center gap-2">
+              <Sparkles className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+              <Input
+                value={ask} onChange={(e) => setAsk(e.target.value)} maxLength={500} className="h-8 bg-background"
+                placeholder={start.replyTo ? 'How to answer, for example: decline politely, in Hindi' : 'What should the mail say?'}
+                aria-label="Instruction for the AI draft" data-testid="mail-ai-instruction"
+                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (!aiBusy && (start.replyTo || ask.trim())) void draft(start.replyTo ? 'reply' : 'compose', ask) } }}
+              />
+              <Button type="button" size="sm" variant="secondary" disabled={!!aiBusy || (!start.replyTo && !ask.trim())} onClick={() => void draft(start.replyTo ? 'reply' : 'compose', ask)} data-testid="mail-ai-draft">
+                {aiBusy === 'reply' || aiBusy === 'compose' ? 'Writing...' : start.replyTo ? 'Draft reply' : 'Draft with AI'}
+              </Button>
+            </div>
+            <div className="flex flex-wrap items-center gap-1 text-xs">
+              <span className="mr-1 text-muted-foreground">Improve my text:</span>
+              {[['Shorter', 'Make it shorter.'], ['More formal', 'Make it more formal and polite.'], ['Fix grammar', 'Fix grammar and spelling, keep the tone.']].map(([label, instruction]) => (
+                <Button key={label} type="button" size="sm" variant="ghost" className="h-6 px-2 text-xs" disabled={!!aiBusy || !hasOwnText} onClick={() => void draft('improve', ask.trim() ? `${instruction} ${ask.trim()}` : instruction!)} data-testid={`mail-ai-improve-${label!.split(' ')[0]!.toLowerCase()}`}>{label}</Button>
+              ))}
+              {aiBusy === 'improve' && <span className="text-muted-foreground">Writing...</span>}
+              {undo && !aiBusy && <Button type="button" size="sm" variant="ghost" className="ml-auto h-6 px-2 text-xs" onClick={() => { setSubject(undo.subject); setText(undo.text); setUndo(null) }} data-testid="mail-ai-undo"><Undo2 /> Undo</Button>}
+            </div>
+            {aiNote && (
+              <p className="text-xs text-muted-foreground" data-testid="mail-ai-note">
+                {aiNote.problem}{' '}
+                {aiNote.setup && <button type="button" className="font-medium text-foreground underline-offset-2 hover:underline" onClick={() => { onClose(); go({ page: 'u', id: 'assistant' }) }} data-testid="mail-ai-setup">Open Assistant</button>}
+              </p>
+            )}
+            <p className="text-[11px] text-muted-foreground">The draft only fills this box. Read it and change it before you press Send.</p>
+          </div>
+          <Textarea ref={body} value={text} onChange={(e) => setText(e.target.value)} rows={12} aria-label="Message" className="font-sans" data-testid="mail-compose-text" readOnly={!!aiBusy} />
           {error && <p className="text-xs text-destructive" data-testid="mail-compose-error">{error}</p>}
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={onClose} disabled={busy}>Cancel</Button>
-            <Button type="submit" disabled={busy || !from || !to.trim()} data-testid="mail-send"><Send /> {busy ? 'Sending' : 'Send'}</Button>
+            <Button type="submit" disabled={busy || !!aiBusy || !from || !to.trim()} data-testid="mail-send"><Send /> {busy ? 'Sending' : 'Send'}</Button>
           </DialogFooter>
         </form>
       </DialogContent>

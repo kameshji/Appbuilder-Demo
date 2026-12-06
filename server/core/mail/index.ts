@@ -15,6 +15,7 @@
  *   GET    /api/v1/mail/messages/:id/html          the cleaned HTML, in a sandbox (the page shows it in a frame)
  *   GET    /api/v1/mail/messages/:id/attachments/:index   a download, read from the server
  *   POST   /api/v1/mail/send                       { accountId, to, cc?, bcc?, subject, text, replyTo? }
+ *   POST   /api/v1/mail/ai                         { mode: reply | compose | improve, ... } -> a draft for the box (ai.ts)
  */
 import { HttpError } from '../contracts.ts'
 import type { Ctx, Router, SqlDb } from '../contracts.ts'
@@ -24,6 +25,8 @@ import { validAddress } from '../identity/smtp.ts'
 import { MAIL_PRESETS, presetByKey, type MailAuth, type SentCopy } from './presets.ts'
 import { parseMessage } from './mime.ts'
 import { textToHtml } from './sanitize.ts'
+import { AI_LIMITS, DRAFT_MODES, draftPrompt, parseDraft, type DraftMode, type ThreadMail } from './ai.ts'
+import { askModelOnce } from '../assistant/access.ts'
 import {
   MAIL_LIMITS, T, checkAccount, fetchRaw, imapSettingsOf, oauthNotBuilt, refreshWatchers, sendMail, smtpSettingsOf, storedBody, syncAccount, syncAll, syncSoon,
   type AccountRow,
@@ -407,4 +410,38 @@ body{padding:16px}img{max-width:100%;height:auto}table{max-width:100%}pre{white-
     syncSoon(services, a.id, 300)
     return r
   }, { auth: 'user', maxBodyMB: 2 })
+
+  // an AI draft for the compose box (ai.ts): never sent from here. The model is the assistant's (assistant/access.ts).
+  // { mode: reply, messageId, instruction?, text? } | { mode: compose, accountId?, instruction, subject?, text? } |
+  // { mode: improve, accountId?, instruction?, text } -> { ok: true, subject?, text } | { ok: false, setup, problem }
+  router.add('POST', '/mail/ai', async (ctx) => {
+    const d = db()
+    const b = body(ctx)
+    const mode = b.mode as DraftMode
+    if (!DRAFT_MODES.includes(mode)) throw new HttpError(422, 'invalid', 'mode is reply, compose or improve.', 'mode')
+    const instruction = S(b.instruction, 'instruction', AI_LIMITS.instruction)
+    if (b.text !== undefined && (typeof b.text !== 'string' || b.text.length > 200_000)) throw new HttpError(422, 'invalid', 'text is what is in the box.', 'text')
+    const text = typeof b.text === 'string' ? b.text : ''
+    const subject = S(b.subject, 'subject', 500)
+    let me: AccountRow | undefined
+    let thread: ThreadMail[] | undefined
+    if (mode === 'reply') {
+      const m = await ensureBody(d, await message(d, S(b.messageId, 'messageId', 100, true)))
+      me = await account(d, m.account_id)
+      // the conversation: only this mailbox's mail, found by the Message-IDs this one refers to
+      const ids = [...new Set((`${m.refs} ${m.in_reply_to}`.match(/<[^<>\s]{1,300}>/g) ?? []))].slice(-20)
+      const earlier = ids.length ? await d.query<MessageRow>(
+        `SELECT * FROM ${T.messages()} WHERE account_id = $1 AND message_id = ANY($2) AND id <> $3 ORDER BY sent_on DESC, id DESC LIMIT ${AI_LIMITS.thread}`, [m.account_id, ids, m.id]) : []
+      const of = (r: MessageRow): ThreadMail => ({ fromName: r.from_name, fromAddr: r.from_addr, date: iso(r.sent_on) ?? '', subject: r.subject, text: r.body_state === 'full' ? r.body_text : r.snippet })
+      thread = [of(m), ...earlier.map(of)]
+    } else {
+      if (b.accountId !== undefined && b.accountId !== null && b.accountId !== '') me = await account(d, S(b.accountId, 'accountId', 100, true))
+      if (mode === 'compose' && !instruction.trim() && !text.trim()) throw new HttpError(422, 'invalid', 'Say in a few words what the mail should say.', 'instruction')
+      if (mode === 'improve' && !text.trim()) throw new HttpError(422, 'invalid', 'There is no text to rewrite yet.', 'text')
+    }
+    const p = draftPrompt({ mode, instruction, me: { name: me?.from_name ?? '', email: me?.email ?? '' }, thread, subject, text })
+    const r = await askModelOnce(services, d, { purpose: `mail_${mode}`, system: p.system, message: p.message, maxTokens: AI_LIMITS.answerTokens })
+    if (!r.ok) return r
+    return { ok: true as const, ...parseDraft(mode, r.text) }
+  }, { auth: 'user', maxBodyMB: 1 })
 }
