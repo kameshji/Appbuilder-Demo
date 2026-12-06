@@ -108,6 +108,26 @@ to a loopback redirect on this server) and storing the refresh token. Until that
 be saved (the page says what to create; the server answers 501). Building it is about a day once the owner has created
 the Microsoft app.
 
+## Colours, actions, categories (owner, 6 Dec 2026: "color code all mail boxes", "delete, mark as spam", "mark it as lead and important")
+
+- Colour per mailbox, chosen in Accounts from the quiet palette (sky, emerald, amber, violet, rose, teal, orange,
+  indigo); a new mailbox gets the first colour not used yet. Shown as a thin bar on the left of every row and of the
+  reader, a dot in the mailbox filter and in Write's From, a chip on the reader's Mailbox line.
+- Actions on the mail server (IMAP), for the open message or for the ticked rows: Archive, Delete (to Trash), Mark as
+  spam (to Spam/Junk), Not spam (back to the Inbox, in the Spam view), Star (`\Flagged`), read / unread. Folders are
+  found by SPECIAL-USE (`\Trash`, `\Junk`, `\Archive` or `\All`), else by the usual names. UID MOVE where the server
+  has it, else UID COPY, `\Deleted` and (UID) EXPUNGE. A move is shown at once and has Undo for 15 minutes (the new UID from
+  COPYUID, else found again by Message-ID). A mailbox without a Trash folder: the page asks, then deletes for good
+  (no Undo). Star and read are written at the next sync. The Spam folder is read (newest 50) so "Not spam" works.
+- Categories are PA Studio's own and never written to the mail server: a name, a colour, Important on or off. Lead and
+  Partnership (both important) are there at the start; more under Categories. They belong to a conversation (the
+  first Message-ID of References, else In-Reply-To, else the message's own), so every mail of it, in every mailbox
+  and in Sent, shows them, and they stay when a message is moved away and back. A conversation can have several.
+- Views: Inbox, Sent, Both, Important (conversations with an important category, every mailbox, received and sent),
+  Starred, Spam; a category filter on top of any of them. A short private note per conversation ("follow up Monday").
+- Routes: `POST /mail/messages/actions`, `POST /mail/undo`, `GET/POST/PATCH/DELETE /mail/categories`,
+  `PUT /mail/messages/:id/thread`; list filters `folder=junk`, `important=1`, `category=`, `flagged=1`.
+
 ## Tests
 
 `server/core/mail/fake-imap.ts` is a small IMAP4rev1 server for tests (LOGIN, AUTHENTICATE PLAIN / XOAUTH2, LIST with

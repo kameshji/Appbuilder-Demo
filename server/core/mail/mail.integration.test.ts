@@ -333,6 +333,152 @@ describe.skipIf(!PG_URL)('mail in PA Studio (PostgreSQL)', () => {
     }
   })
 
+  it('a colour per mailbox: different by default, changed in Accounts, only from the palette', async () => {
+    const accts = (await h.admin.get('/mail/accounts')).data.accounts as { id: string; color: string }[]
+    const colors = accts.map((x) => x.color)
+    expect(colors.every(Boolean)).toBe(true)
+    expect(new Set(colors).size).toBe(colors.length)
+    expect((await h.admin.patch(`/mail/accounts/${idA}`, { color: 'rose' })).data.color).toBe('rose')
+    expect((await h.admin.patch(`/mail/accounts/${idA}`, { color: 'red; x' })).status).toBe(422)
+  })
+
+  it('actions on the server: Trash and Undo, Spam and Not spam, Archive, star and read, delete for good', async () => {
+    const act = (ids: string[], action: string, extra: Record<string, unknown> = {}) => h.admin.post('/mail/messages/actions', { ids, action, ...extra })
+    const inboxSubjects = (box = 'INBOX') => imap.mailbox(A, box).messages.map((m) => m.raw.toString().match(/^Subject: (.*)$/m)![1]!.trim())
+    for (const s of ['Act trash', 'Act spam', 'Act archive', 'Act star', 'Act gone']) imap.deliver(A, 'INBOX', mail('X <x@example.test>', A, s))
+    await h.admin.post('/mail/sync', { accountId: idA })
+    const id = async (s: string, folder = 'inbox') => (await list(`?folder=${folder}&q=${encodeURIComponent(s)}`)).messages.find((m) => m.subject === s)?.id
+
+    // Trash (\Trash special-use), gone here at once; Undo brings it back (by the UID the server gave, COPYUID)
+    const t = await act([(await id('Act trash'))!], 'trash')
+    expect(t.data).toMatchObject({ done: 1, noTrash: [], problems: [] })
+    expect(inboxSubjects('Trash')).toContain('Act trash')
+    expect(inboxSubjects()).not.toContain('Act trash')
+    expect(await id('Act trash')).toBeUndefined()
+    expect((await h.admin.post('/mail/undo', { token: t.data.undo })).data).toEqual({ restored: 1, problems: [] })
+    expect(inboxSubjects()).toContain('Act trash')
+    expect(inboxSubjects('Trash')).not.toContain('Act trash')
+    await h.admin.post('/mail/sync', { accountId: idA })
+    expect(await id('Act trash')).toBeTruthy()
+    expect((await h.admin.post('/mail/undo', { token: t.data.undo })).status).toBe(409)
+
+    // Spam: the folder found by its name ("Spam", no special-use flag); shown under Spam; Not spam puts it back
+    expect((await act([(await id('Act spam'))!], 'junk')).data.done).toBe(1)
+    expect(inboxSubjects('Spam')).toContain('Act spam')
+    await h.admin.post('/mail/sync', { accountId: idA })
+    const spamId = await id('Act spam', 'junk')
+    expect(spamId).toBeTruthy()
+    expect((await list('?folder=all&q=Act%20spam')).messages).toEqual([])
+    expect((await act([spamId!], 'notjunk')).data.done).toBe(1)
+    expect(inboxSubjects('Spam')).not.toContain('Act spam')
+    await h.admin.post('/mail/sync', { accountId: idA })
+    expect(await id('Act spam')).toBeTruthy()
+
+    // Archive (\Archive)
+    expect((await act([(await id('Act archive'))!], 'archive')).data.done).toBe(1)
+    expect(inboxSubjects('Archive')).toContain('Act archive')
+
+    // star and read, several at once: here now, on the server with the next sync
+    const star = (await id('Act star'))!
+    const gone = (await id('Act gone'))!
+    expect((await act([star, gone], 'flag')).data.done).toBe(2)
+    expect((await act([star], 'seen')).data.done).toBe(1)
+    expect((await list('?flagged=1&q=Act')).messages.map((m) => m.subject).sort()).toEqual(['Act gone', 'Act star'])
+    await h.admin.post('/mail/sync', { accountId: idA })
+    const onServer = imap.mailbox(A, 'INBOX').messages.find((m) => /Subject: Act star/.test(m.raw.toString()))!
+    expect([...onServer.flags].sort()).toEqual(['\\Flagged', '\\Seen'])
+
+    // delete for good: refused without permanent, then gone on the server, no Undo
+    expect((await act([gone], 'delete')).status).toBe(422)
+    const del = await act([gone], 'delete', { permanent: true })
+    expect(del.data).toMatchObject({ done: 1, undo: null })
+    expect(inboxSubjects()).not.toContain('Act gone')
+    expect(inboxSubjects('Trash')).not.toContain('Act gone')
+    expect((await act([], 'trash')).status).toBe(422)
+    expect((await act([star], 'explode')).status).toBe(422)
+  })
+
+  it('a server without Trash, MOVE or UIDPLUS: asks before deleting for good; Archive by COPY and EXPUNGE', async () => {
+    const old = await startFakeImap({ noTrash: true, move: false })
+    try {
+      const O = 'old@host.test'
+      old.addUser(O, 'pw-o')
+      const r = await h.admin.post('/mail/accounts', { ...account(O, 'pw-o'), imap: { host: '127.0.0.1', port: old.port, security: 'none' } })
+      expect(r.status).toBe(200)
+      for (const s of ['Old one', 'Old two']) old.deliver(O, 'INBOX', mail('X <x@example.test>', O, s))
+      await h.admin.post('/mail/sync', { accountId: r.data.id })
+      const ids = (await list(`?account=${r.data.id}`)).messages
+      const one = ids.find((m) => m.subject === 'Old one')!.id
+      const two = ids.find((m) => m.subject === 'Old two')!.id
+      const ask = await h.admin.post('/mail/messages/actions', { ids: [one], action: 'trash' })
+      expect(ask.data).toMatchObject({ done: 0, noTrash: [one] })
+      expect(old.mailbox(O, 'INBOX').messages).toHaveLength(2)
+      const sure = await h.admin.post('/mail/messages/actions', { ids: [one], action: 'trash', permanent: true })
+      expect(sure.data).toMatchObject({ done: 1, undo: null })
+      expect(old.mailbox(O, 'INBOX').messages).toHaveLength(1)
+      const arch = await h.admin.post('/mail/messages/actions', { ids: [two], action: 'archive' })
+      expect(arch.data.done).toBe(1)
+      expect(old.mailbox(O, 'INBOX').messages).toHaveLength(0)
+      expect(old.mailbox(O, 'Archive').messages).toHaveLength(1)
+      expect(old.log.some((l) => /^UID COPY/.test(l))).toBe(true)
+      // Undo without COPYUID: found again by its Message-ID
+      expect((await h.admin.post('/mail/undo', { token: arch.data.undo })).data.restored).toBe(1)
+      expect(old.mailbox(O, 'INBOX').messages).toHaveLength(1)
+      await h.admin.del(`/mail/accounts/${r.data.id}`)
+    } finally {
+      await old.close()
+    }
+  })
+
+  it('categories of PA Studio: Lead and Partnership to start, per conversation, the Important view, a note', async () => {
+    const cats = (await h.admin.get('/mail/categories')).data.categories as { id: string; name: string; important: boolean; color: string }[]
+    expect(cats.map((c) => [c.name, c.important])).toEqual([['Lead', true], ['Partnership', true]])
+    const lead = cats[0]!.id
+    const partner = cats[1]!.id
+    // a conversation: an enquiry and its follow-up in mailbox B, and our answer in Sent of mailbox A
+    imap.deliver(B, 'INBOX', 'From: Ravi <ravi@client.test>\r\nTo: me@kameshji.test\r\nSubject: Website for my clinic\r\nDate: Sat, 05 Dec 2026 08:00:00 +0000\r\nMessage-ID: <lead-1@client.test>\r\n\r\nHow much?\r\n')
+    imap.deliver(B, 'INBOX', 'From: Ravi <ravi@client.test>\r\nTo: me@kameshji.test\r\nSubject: Re: Website for my clinic\r\nDate: Sat, 05 Dec 2026 11:00:00 +0000\r\nMessage-ID: <lead-3@client.test>\r\nIn-Reply-To: <lead-2@kameshji.test>\r\nReferences: <lead-1@client.test> <lead-2@kameshji.test>\r\n\r\nOK, go ahead.\r\n')
+    imap.deliver(A, 'Sent', 'From: Kamesh <bookings@pothipath.test>\r\nTo: ravi@client.test\r\nSubject: Re: Website for my clinic\r\nDate: Sat, 05 Dec 2026 09:00:00 +0000\r\nMessage-ID: <lead-2@kameshji.test>\r\nIn-Reply-To: <lead-1@client.test>\r\nReferences: <lead-1@client.test>\r\n\r\nRs 25,000.\r\n', ['\\Seen'])
+    imap.deliver(B, 'INBOX', mail('Agency <deal@agency.test>', B, 'Partnership offer'))
+    await h.admin.post('/mail/sync', {})
+    const clinic = (await list('?folder=all&q=clinic')).messages
+    expect(clinic).toHaveLength(3)
+    const followUp = clinic.find((m) => m.subject === 'Re: Website for my clinic' && m.folder === 'inbox')!
+    const t = await h.admin.req('PUT', `/mail/messages/${followUp.id}/thread`, { categories: [lead], note: 'follow up Monday' })
+    expect(t.data).toMatchObject({ threadKey: '<lead-1@client.test>', categories: [lead], note: 'follow up Monday' })
+    // the whole conversation, in both mailboxes and in Sent, shows the category; the Important view has it
+    const marked = (await list('?folder=all&q=clinic')).messages as unknown as { subject: string; categories: string[]; hasNote: boolean }[]
+    expect(marked.every((m) => m.categories.includes(lead) && m.hasNote)).toBe(true)
+    const offer = (await list('?q=Partnership%20offer')).messages[0]!
+    await h.admin.req('PUT', `/mail/messages/${offer.id}/thread`, { categories: [partner, lead] })
+    expect((await list('?folder=all&important=1')).messages.map((m) => m.subject).sort()).toEqual(['Partnership offer', 'Re: Website for my clinic', 'Re: Website for my clinic', 'Website for my clinic'])
+    expect((await list(`?folder=all&category=${partner}`)).messages.map((m) => m.subject)).toEqual(['Partnership offer'])
+    const opened = (await h.admin.get(`/mail/messages/${clinic.find((m) => m.subject === 'Website for my clinic')!.id}`)).data
+    expect(opened).toMatchObject({ categories: [lead], note: 'follow up Monday' })
+    // categories of one's own; one that is not important leaves the Important view; unknown ids refused
+    const vendor = await h.admin.post('/mail/categories', { name: 'Vendor', color: 'amber' })
+    expect(vendor.data).toMatchObject({ name: 'Vendor', color: 'amber', important: false })
+    expect((await h.admin.post('/mail/categories', { name: 'lead' })).status).toBe(409)
+    expect((await h.admin.post('/mail/categories', { name: 'X', color: 'url(x)' })).status).toBe(422)
+    expect((await h.admin.req('PUT', `/mail/messages/${offer.id}/thread`, { categories: ['nope'] })).status).toBe(422)
+    await h.admin.req('PUT', `/mail/messages/${offer.id}/thread`, { categories: [vendor.data.id] })
+    expect((await list('?folder=all&important=1')).messages.map((m) => m.subject)).not.toContain('Partnership offer')
+    expect((await h.admin.patch(`/mail/categories/${vendor.data.id}`, { important: true })).data.important).toBe(true)
+    expect((await list('?folder=all&important=1')).messages.map((m) => m.subject)).toContain('Partnership offer')
+    // a conversation keeps its category when a message is moved away and back (a new UID here)
+    const first = clinic.find((m) => m.subject === 'Website for my clinic')!
+    const moved = await h.admin.post('/mail/messages/actions', { ids: [first.id], action: 'trash' })
+    await h.admin.post('/mail/undo', { token: moved.data.undo })
+    await h.admin.post('/mail/sync', { accountId: idB })
+    const back = (await list('?q=How%20much')).messages[0] as unknown as { id: string; categories: string[] }
+    expect(back.id).not.toBe(first.id)
+    expect(back.categories).toEqual([lead])
+    // deleting a category takes it off the conversations, never their mail
+    expect((await h.admin.del(`/mail/categories/${vendor.data.id}`)).status).toBe(200)
+    expect((await h.admin.get(`/mail/messages/${offer.id}`)).data.categories).toEqual([])
+    expect((await h.admin.req('PUT', `/mail/messages/${followUp.id}/thread`, { note: '' })).data.note).toBe('')
+  })
+
   it('paging, and deleting an account removes its copy here only', async () => {
     const first = await list('?folder=all&limit=2')
     expect(first.messages).toHaveLength(2)

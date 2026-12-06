@@ -5,7 +5,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { selfSignedCert } from '../identity/fake-smtp.ts'
 import { buildMime } from '../identity/smtp.ts'
-import { ImapError, decodeMailboxName, findSentFolder, openImap, parseValues, uidSet } from './imap.ts'
+import { ImapError, copyUids, decodeMailboxName, findSentFolder, findUseFolder, openImap, parseValues, uidSet } from './imap.ts'
+import { threadKeyOf } from './service.ts'
 import { startFakeImap, type FakeImap } from './fake-imap.ts'
 import { decodeWords, htmlToText, parseAddresses, parseMessage, parseParams, snippetOf } from './mime.ts'
 import { cleanHtml } from './sanitize.ts'
@@ -35,6 +36,21 @@ describe('IMAP values', () => {
     expect(findSentFolder([{ name: 'INBOX', delimiter: '.', flags: [] }, { name: 'INBOX.Sent', delimiter: '.', flags: [] }])).toBe('INBOX.Sent')
     expect(findSentFolder([{ name: 'Sent Items', delimiter: '/', flags: [] }])).toBe('Sent Items')
     expect(findSentFolder([{ name: 'INBOX', delimiter: '/', flags: [] }])).toBeNull()
+  })
+
+  it('Trash, Spam and Archive folders; COPYUID; the conversation key', () => {
+    const gmail = [{ name: 'INBOX', delimiter: '/', flags: [] }, { name: '[Gmail]/Bin', delimiter: '/', flags: ['\\Trash'] }, { name: '[Gmail]/Spam', delimiter: '/', flags: ['\\Junk'] }, { name: '[Gmail]/All Mail', delimiter: '/', flags: ['\\All'] }]
+    expect(['trash', 'junk', 'archive'].map((u) => findUseFolder(gmail, u as 'trash'))).toEqual(['[Gmail]/Bin', '[Gmail]/Spam', '[Gmail]/All Mail'])
+    const plain = [{ name: 'INBOX', delimiter: '.', flags: [] }, { name: 'INBOX.Junk', delimiter: '.', flags: [] }, { name: 'Deleted Items', delimiter: '.', flags: [] }]
+    expect(findUseFolder(plain, 'junk')).toBe('INBOX.Junk')
+    expect(findUseFolder(plain, 'trash')).toBe('Deleted Items')
+    expect(findUseFolder(plain, 'archive')).toBeNull()
+    expect([...copyUids(['OK [COPYUID 7 4,6:7 20:22] Done'])]).toEqual([[4, 20], [6, 21], [7, 22]])
+    expect(copyUids(['OK done', '[COPYUID 7 1:3 5]']).size).toBe(0)
+    expect(threadKeyOf('<a@x> <b@x>', '<b@x>', '<c@x>', 'm1')).toBe('<a@x>')
+    expect(threadKeyOf('', 'junk <b@x>', '<c@x>', 'm1')).toBe('<b@x>')
+    expect(threadKeyOf('', '', '<c@x>', 'm1')).toBe('<c@x>')
+    expect(threadKeyOf('', '', '', 'm1')).toBe('id:m1')
   })
 })
 

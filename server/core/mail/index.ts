@@ -16,6 +16,11 @@
  *   GET    /api/v1/mail/messages/:id/attachments/:index   a download, read from the server
  *   POST   /api/v1/mail/send                       { accountId, to, cc?, bcc?, subject, text, replyTo? }
  *   POST   /api/v1/mail/ai                         { mode: reply | compose | improve, ... } -> a draft for the box (ai.ts)
+ *   GET    /api/v1/mail/messages?...&folder=junk|important=1|category=|flagged=1   Spam, the important conversations, one category
+ *   POST   /api/v1/mail/messages/actions           { ids, action: seen|unseen|flag|unflag|trash|junk|notjunk|archive|delete, permanent? }
+ *   POST   /api/v1/mail/undo                       { token } -> a move put back (15 minutes)
+ *   GET    /api/v1/mail/categories                 PA Studio's own categories (Lead, Partnership, ...); POST, PATCH, DELETE /:id
+ *   PUT    /api/v1/mail/messages/:id/thread        { categories?, note? } for the message's whole conversation
  */
 import { HttpError } from '../contracts.ts'
 import type { Ctx, Router, SqlDb } from '../contracts.ts'
@@ -28,9 +33,10 @@ import { textToHtml } from './sanitize.ts'
 import { AI_LIMITS, DRAFT_MODES, draftPrompt, parseDraft, type DraftMode, type ThreadMail } from './ai.ts'
 import { askModelOnce } from '../assistant/access.ts'
 import {
-  MAIL_LIMITS, T, checkAccount, fetchRaw, imapSettingsOf, oauthNotBuilt, refreshWatchers, sendMail, smtpSettingsOf, storedBody, syncAccount, syncAll, syncSoon,
-  type AccountRow,
+  MAIL_LIMITS, MOVE_ACTIONS, T, checkAccount, fetchRaw, imapSettingsOf, moveMessages, oauthNotBuilt, refreshWatchers, sendMail, smtpSettingsOf, storedBody, syncAccount, syncAll, syncSoon, undoMove,
+  type AccountRow, type MoveAction, type MoveRow,
 } from './service.ts'
+import { MAIL_COLORS, type MailColor } from './ddl.ts'
 
 export { MAIL_TABLES, mailEnvironmentDdl } from './ddl.ts'
 export { startMail, stopMail, MAIL_LIMITS } from './service.ts'
@@ -42,7 +48,7 @@ const isLoopback = (h: string): boolean => h === 'localhost' || h === '::1' || /
 
 function accountView(a: AccountRow, unread: number) {
   return {
-    id: a.id, label: a.label, email: a.email, fromName: a.from_name, preset: a.preset,
+    id: a.id, label: a.label, email: a.email, fromName: a.from_name, preset: a.preset, color: a.color,
     imap: { host: a.imap_host, port: a.imap_port, security: a.imap_security },
     smtp: { host: a.smtp_host, port: a.smtp_port, security: a.smtp_security },
     username: a.username, auth: a.auth, hasPassword: !!a.secret_sealed, sentCopy: a.sent_copy, syncEnabled: a.sync_enabled,
@@ -51,7 +57,7 @@ function accountView(a: AccountRow, unread: number) {
 }
 
 interface AccountInput {
-  label: string; email: string; fromName: string; preset: string
+  label: string; email: string; fromName: string; preset: string; color: string
   imap: { host: string; port: number; security: 'tls' | 'starttls' | 'none' }
   smtp: { host: string; port: number; security: 'tls' | 'starttls' | 'none' }
   username: string; auth: MailAuth; password: string | undefined; sentCopy: SentCopy; syncEnabled: boolean; verifyCertificate: boolean
@@ -82,6 +88,13 @@ function server(v: unknown, name: 'imap' | 'smtp', fallback?: { host: string; po
   return { host, port, security: security as 'tls' | 'starttls' | 'none' }
 }
 
+/** a colour of the palette ('' allowed for an account: not chosen) */
+function colorOf(v: unknown, blank = false): string {
+  if (blank && (v === '' || v === undefined || v === null)) return ''
+  if (typeof v !== 'string' || !(MAIL_COLORS as readonly string[]).includes(v)) throw new HttpError(422, 'invalid', `color is one of ${MAIL_COLORS.join(', ')}.`, 'color')
+  return v
+}
+
 function accountInput(b: Record<string, unknown>, prev?: AccountRow): AccountInput {
   const email = S(b.email ?? prev?.email, 'email', 254, true)
   if (!validAddress(email)) throw new HttpError(422, 'invalid', `"${email}" is not an e-mail address.`, 'email')
@@ -103,6 +116,7 @@ function accountInput(b: Record<string, unknown>, prev?: AccountRow): AccountInp
     label: S(b.label ?? prev?.label, 'label', 100) || email,
     email,
     fromName: S(b.fromName ?? prev?.from_name, 'fromName', 100),
+    color: colorOf(b.color ?? prev?.color ?? '', true),
     preset, imap, smtp,
     username: S(b.username ?? prev?.username, 'username', 254) || email,
     auth, password: password as string | undefined, sentCopy,
@@ -133,14 +147,35 @@ interface MessageRow {
   id: string; account_id: string; role: string; uid_validity: string; uid: string; message_id: string; in_reply_to: string; refs: string
   subject: string; from_name: string; from_addr: string; to_list: unknown; cc_list: unknown; reply_to: unknown; sent_on: unknown; size: number
   seen: boolean; flagged: boolean; answered: boolean; has_attachments: boolean; snippet: string; body_state: string; body_text: string; body_html: string
-  remote_images: number; attachments: unknown
+  remote_images: number; attachments: unknown; thread_key: string
+  /** list and message only: the conversation's categories and whether it has a note */
+  categories?: string[]; has_note?: boolean
 }
-const LIST_COLS = 'id, account_id, role, subject, from_name, from_addr, to_list, sent_on, seen, flagged, answered, has_attachments, snippet'
+const LIST_COLS = 'id, account_id, role, subject, from_name, from_addr, to_list, sent_on, seen, flagged, answered, has_attachments, snippet, thread_key'
+/** the categories and the note of the row's conversation (the messages table as m) */
+const threadCols = (): string =>
+  `(SELECT COALESCE(array_agg(tc.category_id ORDER BY tc.created_on), '{}') FROM ${T.threadCategories()} tc WHERE tc.thread_key = m.thread_key) AS categories,
+   EXISTS (SELECT 1 FROM ${T.threads()} th WHERE th.thread_key = m.thread_key AND th.note <> '') AS has_note`
 const jsonOf = (v: unknown): unknown => (typeof v === 'string' ? JSON.parse(v) : v)
 const listItem = (r: MessageRow) => ({
   id: r.id, accountId: r.account_id, folder: r.role, subject: r.subject, from: { name: r.from_name, address: r.from_addr }, to: jsonOf(r.to_list),
   date: iso(r.sent_on), seen: r.seen, flagged: r.flagged, answered: r.answered, hasAttachments: r.has_attachments, snippet: r.snippet,
+  ...(r.categories ? { categories: r.categories, hasNote: !!r.has_note } : {}),
 })
+
+interface CategoryRow { id: string; name: string; color: string; important: boolean; sort: number }
+const categoryView = (r: CategoryRow) => ({ id: r.id, name: r.name, color: r.color, important: r.important })
+function categoryInput(b: Record<string, unknown>, prev?: CategoryRow): { name: string; color: MailColor; important: boolean } {
+  const name = S(b.name ?? prev?.name, 'name', 40, true)
+  if (b.important !== undefined && typeof b.important !== 'boolean') throw new HttpError(422, 'invalid', 'important is true or false.', 'important')
+  return { name, color: colorOf(b.color ?? prev?.color ?? 'sky') as MailColor, important: (b.important as boolean | undefined) ?? prev?.important ?? false }
+}
+/** a conversation's categories and note */
+async function threadOf(d: SqlDb, key: string): Promise<{ threadKey: string; categories: string[]; note: string }> {
+  const cats = await d.query<{ category_id: string }>(`SELECT category_id FROM ${T.threadCategories()} WHERE thread_key = $1 ORDER BY created_on`, [key])
+  const note = (await d.query<{ note: string }>(`SELECT note FROM ${T.threads()} WHERE thread_key = $1`, [key]))[0]?.note ?? ''
+  return { threadKey: key, categories: cats.map((c) => c.category_id), note }
+}
 
 export function mailRoutes(router: Router, services: CoreServices): void {
   const db = (): SqlDb => {
@@ -217,11 +252,14 @@ export function mailRoutes(router: Router, services: CoreServices): void {
     }
     const id = services.uid('mbox')
     const sort = (await d.query<{ n: number }>(`SELECT COALESCE(max(sort), 0)::int + 1 AS n FROM ${T.accounts()}`))[0]!.n
+    // a new mailbox gets a colour no other one has yet (the first of the palette once all are taken)
+    const used = new Set((await d.query<{ color: string }>(`SELECT color FROM ${T.accounts()}`)).map((r) => r.color))
+    const color = i.color || MAIL_COLORS.find((c) => !used.has(c)) || MAIL_COLORS[(sort - 1) % MAIL_COLORS.length]!
     await d.exec(
-      `INSERT INTO ${T.accounts()} (id, label, email, from_name, preset, imap_host, imap_port, imap_security, smtp_host, smtp_port, smtp_security, username, auth, secret_sealed, sent_copy, sync_enabled, verify_certificate, sort)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`,
+      `INSERT INTO ${T.accounts()} (id, label, email, from_name, preset, imap_host, imap_port, imap_security, smtp_host, smtp_port, smtp_security, username, auth, secret_sealed, sent_copy, sync_enabled, verify_certificate, sort, color)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)`,
       [id, i.label, i.email, i.fromName, i.preset, i.imap.host, i.imap.port, i.imap.security, i.smtp.host, i.smtp.port, i.smtp.security, i.username, i.auth,
-        services.secrets.encrypt(i.password), i.sentCopy, i.syncEnabled, i.verifyCertificate, sort],
+        services.secrets.encrypt(i.password), i.sentCopy, i.syncEnabled, i.verifyCertificate, sort, color],
     )
     if (i.syncEnabled) syncSoon(services, id, 100)
     void refreshWatchers(services).catch(() => {})
@@ -240,8 +278,8 @@ export function mailRoutes(router: Router, services: CoreServices): void {
     await d.tx(async (t) => {
       await t.exec(
         `UPDATE ${T.accounts()} SET label=$2, email=$3, from_name=$4, preset=$5, imap_host=$6, imap_port=$7, imap_security=$8, smtp_host=$9, smtp_port=$10, smtp_security=$11,
-           username=$12, auth=$13, secret_sealed=$14, sent_copy=$15, sync_enabled=$16, verify_certificate=$17, last_error = NULL WHERE id = $1`,
-        [prev.id, i.label, i.email, i.fromName, i.preset, i.imap.host, i.imap.port, i.imap.security, i.smtp.host, i.smtp.port, i.smtp.security, i.username, i.auth, sealed, i.sentCopy, i.syncEnabled, i.verifyCertificate],
+           username=$12, auth=$13, secret_sealed=$14, sent_copy=$15, sync_enabled=$16, verify_certificate=$17, color=$18, last_error = NULL WHERE id = $1`,
+        [prev.id, i.label, i.email, i.fromName, i.preset, i.imap.host, i.imap.port, i.imap.security, i.smtp.host, i.smtp.port, i.smtp.security, i.username, i.auth, sealed, i.sentCopy, i.syncEnabled, i.verifyCertificate, i.color],
       )
       if (otherMailbox) {
         await t.exec(`DELETE FROM ${T.messages()} WHERE account_id = $1`, [prev.id])
@@ -279,13 +317,20 @@ export function mailRoutes(router: Router, services: CoreServices): void {
     const params: unknown[] = []
     const p = (v: unknown) => { params.push(v); return `$${params.length}` }
     const folder = ctx.query.get('folder') ?? 'inbox'
-    if (folder !== 'all') {
-      if (folder !== 'inbox' && folder !== 'sent') throw new HttpError(422, 'invalid', 'folder is inbox, sent or all.', 'folder')
+    // all = received and sent (Spam only on its own)
+    if (folder === 'all') where.push(`role IN ('inbox', 'sent')`)
+    else {
+      if (folder !== 'inbox' && folder !== 'sent' && folder !== 'junk') throw new HttpError(422, 'invalid', 'folder is inbox, sent, junk or all.', 'folder')
       where.push(`role = ${p(folder)}`)
     }
     const acct = ctx.query.get('account')
     if (acct) where.push(`account_id = ${p(acct)}`)
     if (ctx.query.get('unread') === '1') where.push('NOT seen')
+    if (ctx.query.get('flagged') === '1') where.push('flagged')
+    // the conversations marked with an important category, or with one category, across every mailbox
+    if (ctx.query.get('important') === '1') where.push(`thread_key IN (SELECT tc.thread_key FROM ${T.threadCategories()} tc JOIN ${T.categories()} c ON c.id = tc.category_id WHERE c.important)`)
+    const cat = ctx.query.get('category')
+    if (cat) where.push(`thread_key IN (SELECT thread_key FROM ${T.threadCategories()} WHERE category_id = ${p(cat)})`)
     const q = (ctx.query.get('q') ?? '').trim().slice(0, 200)
     if (q) {
       const like = p('%' + q.replace(/[\\%_]/g, (m) => '\\' + m) + '%')
@@ -300,7 +345,7 @@ export function mailRoutes(router: Router, services: CoreServices): void {
     }
     const limit = Math.min(Math.max(Number(ctx.query.get('limit')) || 50, 1), 200)
     const rows = await d.query<MessageRow>(
-      `SELECT ${LIST_COLS} FROM ${T.messages()} ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY sent_on DESC, id DESC LIMIT ${limit + 1}`, params)
+      `SELECT ${LIST_COLS}, ${threadCols()} FROM ${T.messages()} m ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY sent_on DESC, id DESC LIMIT ${limit + 1}`, params)
     const more = rows.length > limit
     const page = rows.slice(0, limit)
     const last = page[page.length - 1]
@@ -318,7 +363,103 @@ export function mailRoutes(router: Router, services: CoreServices): void {
     return {
       ...listItem(m), cc: jsonOf(m.cc_list), replyTo: jsonOf(m.reply_to), messageId: m.message_id, references: m.refs,
       text: m.body_text, hasHtml: !!m.body_html, remoteImages: m.remote_images, attachments: jsonOf(m.attachments),
+      ...(await threadOf(d, m.thread_key)),
     }
+  }, { auth: 'user' })
+
+  /* ---------------------------------------------- actions on the mail server: flags, Trash, Spam, Archive, Undo */
+
+  // { ids, action: seen | unseen | flag | unflag | trash | junk | notjunk | archive | delete, permanent? }
+  // seen/flag: here at once, on the server at the next sync. A move: on the server now, with an Undo token.
+  // delete (for good) only with permanent: true; trash on a mailbox without Trash answers noTrash (ask, then permanent)
+  router.add('POST', '/mail/messages/actions', async (ctx) => {
+    const d = db()
+    const b = body(ctx)
+    if (!Array.isArray(b.ids) || !b.ids.length || b.ids.length > 500 || b.ids.some((x) => typeof x !== 'string')) throw new HttpError(422, 'invalid', 'ids is a list of 1 to 500 message ids.', 'ids')
+    const ids = [...new Set(b.ids as string[])]
+    const action = String(b.action)
+    const flagChange: Record<string, string> = { seen: 'seen = true', unseen: 'seen = false', flag: 'flagged = true', unflag: 'flagged = false' }
+    if (flagChange[action]) {
+      const rows = await d.query<{ account_id: string }>(`UPDATE ${T.messages()} SET ${flagChange[action]}, flags_dirty = true WHERE id = ANY($1::text[]) RETURNING account_id`, [ids])
+      for (const a of new Set(rows.map((r) => r.account_id))) syncSoon(services, a)
+      return { done: rows.length, undo: null, noTrash: [], problems: [] }
+    }
+    if (!MOVE_ACTIONS.includes(action as MoveAction)) throw new HttpError(422, 'invalid', 'action is seen, unseen, flag, unflag, trash, junk, notjunk, archive or delete.', 'action')
+    if (action === 'delete' && b.permanent !== true) throw new HttpError(422, 'invalid', 'Deleting for good needs permanent: true.', 'permanent')
+    const rows = await d.query<MoveRow>(`SELECT id, account_id, role, uid_validity, uid, message_id FROM ${T.messages()} WHERE id = ANY($1::text[])`, [ids])
+    if (!rows.length) throw notFound()
+    return moveMessages(services, d, rows, action as MoveAction, { permanent: b.permanent === true })
+  }, { auth: 'user' })
+
+  router.add('POST', '/mail/undo', async (ctx) => {
+    const d = db()
+    const token = S(body(ctx).token, 'token', 100, true)
+    const r = await undoMove(services, d, token)
+    if (!r) throw new HttpError(409, 'conflict', 'It is too late to undo this.')
+    return r
+  }, { auth: 'user' })
+
+  /* ---------------------------------------------- categories and notes, kept here (never on the mail server) */
+
+  router.add('GET', '/mail/categories', async () => {
+    const d = db()
+    const rows = await d.query<CategoryRow & { threads: number }>(
+      `SELECT c.*, (SELECT count(*)::int FROM ${T.threadCategories()} tc WHERE tc.category_id = c.id) AS threads FROM ${T.categories()} c ORDER BY c.sort, c.created_on`)
+    return { categories: rows.map((r) => ({ ...categoryView(r), threads: r.threads })), colors: MAIL_COLORS }
+  }, { auth: 'user' })
+
+  router.add('POST', '/mail/categories', async (ctx) => {
+    const d = db()
+    const c = categoryInput(body(ctx))
+    if ((await d.query(`SELECT 1 FROM ${T.categories()} WHERE lower(name) = lower($1)`, [c.name])).length) throw new HttpError(409, 'conflict', `There is already a category "${c.name}".`, 'name')
+    const n = (await d.query<{ n: number }>(`SELECT count(*)::int AS n FROM ${T.categories()}`))[0]!.n
+    if (n >= 50) throw new HttpError(422, 'invalid', 'At most 50 categories.')
+    const id = services.uid('mcat')
+    await d.exec(`INSERT INTO ${T.categories()} (id, name, color, important, sort) VALUES ($1, $2, $3, $4, $5)`, [id, c.name, c.color, c.important, n + 1])
+    return categoryView((await d.query<CategoryRow>(`SELECT * FROM ${T.categories()} WHERE id = $1`, [id]))[0]!)
+  }, { auth: 'user' })
+
+  router.add('PATCH', '/mail/categories/:id', async (ctx) => {
+    const d = db()
+    const prev = (await d.query<CategoryRow>(`SELECT * FROM ${T.categories()} WHERE id = $1`, [ctx.params.id]))[0]
+    if (!prev) throw notFound('Category')
+    const c = categoryInput(body(ctx), prev)
+    if ((await d.query(`SELECT 1 FROM ${T.categories()} WHERE lower(name) = lower($1) AND id <> $2`, [c.name, prev.id])).length) throw new HttpError(409, 'conflict', `There is already a category "${c.name}".`, 'name')
+    await d.exec(`UPDATE ${T.categories()} SET name = $2, color = $3, important = $4 WHERE id = $1`, [prev.id, c.name, c.color, c.important])
+    return categoryView((await d.query<CategoryRow>(`SELECT * FROM ${T.categories()} WHERE id = $1`, [prev.id]))[0]!)
+  }, { auth: 'user' })
+
+  router.add('DELETE', '/mail/categories/:id', async (ctx) => {
+    const d = db()
+    // the conversations lose this category; their mail stays
+    const r = await d.exec(`DELETE FROM ${T.categories()} WHERE id = $1`, [ctx.params.id])
+    if (!r.affectedRows) throw notFound('Category')
+    return { ok: true }
+  }, { auth: 'user' })
+
+  // { categories?: [ids], note? } for the whole conversation of a message
+  router.add('PUT', '/mail/messages/:id/thread', async (ctx) => {
+    const d = db()
+    const m = await message(d, ctx.params.id!)
+    const b = body(ctx)
+    await d.tx(async (t) => {
+      if (b.categories !== undefined) {
+        if (!Array.isArray(b.categories) || b.categories.length > 50 || b.categories.some((x) => typeof x !== 'string')) throw new HttpError(422, 'invalid', 'categories is a list of category ids.', 'categories')
+        const want = [...new Set(b.categories as string[])]
+        const known = new Set((await t.query<{ id: string }>(`SELECT id FROM ${T.categories()} WHERE id = ANY($1::text[])`, [want])).map((r) => r.id))
+        const unknown = want.filter((x) => !known.has(x))
+        if (unknown.length) throw new HttpError(422, 'invalid', 'Unknown category.', 'categories')
+        await t.exec(`DELETE FROM ${T.threadCategories()} WHERE thread_key = $1 AND NOT (category_id = ANY($2::text[]))`, [m.thread_key, want])
+        for (const c of want) await t.exec(`INSERT INTO ${T.threadCategories()} (thread_key, category_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [m.thread_key, c])
+      }
+      if (b.note !== undefined) {
+        if (typeof b.note !== 'string' || b.note.length > 2000) throw new HttpError(422, 'invalid', 'note is text of at most 2000 characters.', 'note')
+        const note = b.note.trim()
+        if (note) await t.exec(`INSERT INTO ${T.threads()} (thread_key, note) VALUES ($1, $2) ON CONFLICT (thread_key) DO UPDATE SET note = EXCLUDED.note, modified_on = now()`, [m.thread_key, note])
+        else await t.exec(`DELETE FROM ${T.threads()} WHERE thread_key = $1`, [m.thread_key])
+      }
+    })
+    return threadOf(d, m.thread_key)
   }, { auth: 'user' })
 
   router.add('PATCH', '/mail/messages/:id', async (ctx) => {

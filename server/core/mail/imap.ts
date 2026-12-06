@@ -434,6 +434,41 @@ export class ImapConnection {
     await this.command(['UID', 'STORE', set, change, `(${flags.join(' ')})`])
   }
 
+  /**
+   * Moves messages to another folder: UID MOVE (RFC 6851) when the server has it, else UID COPY, \Deleted and an
+   * expunge of just these UIDs (UID EXPUNGE with UIDPLUS; plain EXPUNGE otherwise, as every client does).
+   * Returns the new UIDs in the folder when the server tells them (COPYUID), old UID -> new UID.
+   */
+  async uidMove(set: string, to: string): Promise<Map<number, number>> {
+    if (!/^[\d,:]+$/.test(set)) throw new ImapError('Bad move.')
+    let r: { text: string; untagged: Untagged[] }
+    if (this.capabilities.has('MOVE')) r = await this.command(['UID', 'MOVE', set, arg(to, 'The folder')])
+    else {
+      r = await this.command(['UID', 'COPY', set, arg(to, 'The folder')])
+      await this.uidStore(set, '+FLAGS.SILENT', ['\\Deleted'])
+      await this.expungeUids(set)
+    }
+    return copyUids([r.text, ...r.untagged.map((u) => u.text)])
+  }
+
+  /** removes messages for good: \Deleted, then an expunge of just these UIDs where the server can (UIDPLUS) */
+  async uidDelete(set: string): Promise<void> {
+    if (!/^[\d,:]+$/.test(set)) throw new ImapError('Bad delete.')
+    await this.uidStore(set, '+FLAGS.SILENT', ['\\Deleted'])
+    await this.expungeUids(set)
+  }
+
+  private async expungeUids(set: string): Promise<void> {
+    if (this.capabilities.has('UIDPLUS')) await this.command(['UID', 'EXPUNGE', set])
+    else await this.command(['EXPUNGE'])
+  }
+
+  /** the UIDs of the messages with this Message-ID header in the selected folder */
+  async uidsByMessageId(messageId: string): Promise<number[]> {
+    if (!/^<[^<>\s"\\]{1,300}>$/.test(messageId)) return []
+    return this.uidSearch(`HEADER Message-ID "${messageId}"`)
+  }
+
   /** APPEND a whole message (CRLF line ends) to a mailbox */
   async append(name: string, message: Buffer, flags: string[] = ['\\Seen'], date?: Date): Promise<void> {
     if (flags.some((f) => !/^\\?[A-Za-z$]+$/.test(f))) throw new ImapError('Bad flags.')
@@ -542,10 +577,49 @@ export async function openImap(s: ImapSettings): Promise<ImapConnection> {
 /** the Sent folder: the special-use flag \Sent first, then the usual names */
 const SENT_NAMES = ['sent', 'sent items', 'sent messages', 'sent mail', 'sent-mail', 'sentmail', 'inbox.sent', 'inbox.sent items', 'inbox.sent messages', 'gesendet', 'gesendete objekte', 'envoyés', 'enviados', 'posta inviata']
 export function findSentFolder(boxes: MailboxInfo[]): string | null {
-  const flagged = boxes.find((b) => b.flags.some((f) => f.toLowerCase() === '\\sent') && !b.flags.some((f) => f.toLowerCase() === '\\noselect'))
+  return findFolder(boxes, '\\sent', SENT_NAMES)
+}
+
+/** the other folders mail is moved to: the special-use flag (RFC 6154) first, then the usual names */
+export type FolderUse = 'trash' | 'junk' | 'archive'
+const FOLDER_FLAGS: Record<FolderUse, string[]> = { trash: ['\\trash'], junk: ['\\junk'], archive: ['\\archive', '\\all'] }
+const FOLDER_NAMES: Record<FolderUse, string[]> = {
+  trash: ['trash', 'deleted items', 'deleted messages', 'deleted', 'bin', 'inbox.trash', 'inbox.deleted items', 'inbox.deleted messages', 'papierkorb', 'corbeille', 'papelera'],
+  junk: ['junk', 'spam', 'junk e-mail', 'junk email', 'junk mail', 'bulk mail', 'inbox.junk', 'inbox.spam', 'inbox.junk e-mail'],
+  archive: ['archive', 'archives', 'all mail', 'inbox.archive', 'inbox.archives', 'archiv'],
+}
+export function findUseFolder(boxes: MailboxInfo[], use: FolderUse): string | null {
+  for (const flag of FOLDER_FLAGS[use]) {
+    const hit = findFolder(boxes, flag, [])
+    if (hit) return hit
+  }
+  return findFolder(boxes, '', FOLDER_NAMES[use])
+}
+
+/** COPYUID response codes (RFC 4315) as old UID -> new UID */
+export function copyUids(texts: string[]): Map<number, number> {
+  const out = new Map<number, number>()
+  const expand = (set: string): number[] => set.split(',').flatMap((p) => {
+    const [a, b] = p.split(':').map(Number)
+    if (!a) return []
+    if (!b) return [a]
+    const lo = Math.min(a, b), hi = Math.max(a, b)
+    return hi - lo > 10_000 ? [] : Array.from({ length: hi - lo + 1 }, (_, i) => lo + i)
+  })
+  for (const t of texts) {
+    const m = /\[COPYUID \d+ ([\d,:]+) ([\d,:]+)\]/i.exec(t)
+    if (!m) continue
+    const from = expand(m[1]!), to = expand(m[2]!)
+    if (from.length === to.length) from.forEach((u, i) => out.set(u, to[i]!))
+  }
+  return out
+}
+
+function findFolder(boxes: MailboxInfo[], flag: string, names: string[]): string | null {
+  const flagged = flag ? boxes.find((b) => b.flags.some((f) => f.toLowerCase() === flag) && !b.flags.some((f) => f.toLowerCase() === '\\noselect')) : undefined
   if (flagged) return flagged.name
   const selectable = boxes.filter((b) => !b.flags.some((f) => f.toLowerCase() === '\\noselect'))
-  for (const want of SENT_NAMES) {
+  for (const want of names) {
     const hit = selectable.find((b) => decodeMailboxName(b.name).toLowerCase() === want)
       ?? selectable.find((b) => {
         const parts = b.delimiter ? b.name.split(b.delimiter) : [b.name]

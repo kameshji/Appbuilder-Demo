@@ -14,7 +14,7 @@ import { currentEnvironment } from '../env-context.ts'
 import { personalFor } from '../personal/edition.ts'
 import { errText, log } from '../util.ts'
 import { SmtpError, buildMime, sendSmtp, verifySmtp, type MailMessage, type SmtpSettings } from '../identity/smtp.ts'
-import { ImapError, findSentFolder, openImap, uidSet, type ImapConnection, type ImapSettings, type MailboxInfo } from './imap.ts'
+import { ImapError, findSentFolder, findUseFolder, openImap, uidSet, type ImapConnection, type ImapSettings, type MailboxInfo } from './imap.ts'
 import { parseHeaders, parseMessage, snippetOf, splitMessage, type Address, type ParsedMessage } from './mime.ts'
 import { cleanHtml } from './sanitize.ts'
 
@@ -36,12 +36,24 @@ export const MAIL_LIMITS = {
   /** one inline image made a data: URL */
   inlineImageBytes: 400_000,
   timeoutMs: 20_000,
+  /** messages of the Spam folder on its first sync (spam folders are often large) */
+  firstJunk: 50,
+  /** how long an Undo of a move stays possible */
+  undoMs: 15 * 60_000,
 }
 
-export type Role = 'inbox' | 'sent'
+/** junk: the provider's Spam / Junk folder, read so "Not spam" can bring a message back */
+export type Role = 'inbox' | 'sent' | 'junk'
+export const ROLES: Role[] = ['inbox', 'sent', 'junk']
+
+/** the conversation of a message (ddl.ts): the start of References, else In-Reply-To, else its own Message-ID */
+export function threadKeyOf(refs: string, inReplyTo: string, messageId: string, id: string): string {
+  const first = (s: string) => /<[^<>\s]+>/.exec(s)?.[0]
+  return first(refs) ?? first(inReplyTo) ?? first(messageId) ?? `id:${id}`
+}
 
 export interface AccountRow {
-  id: string; label: string; email: string; from_name: string; preset: string
+  id: string; label: string; email: string; from_name: string; preset: string; color: string
   imap_host: string; imap_port: number; imap_security: string
   smtp_host: string; smtp_port: number; smtp_security: string
   username: string; auth: string; secret_sealed: string; sent_copy: string; sync_enabled: boolean; verify_certificate: boolean
@@ -52,6 +64,9 @@ export const T = {
   accounts: (): string => `"${currentEnvironment().schema}"."ab_mail_accounts"`,
   folders: (): string => `"${currentEnvironment().schema}"."ab_mail_folders"`,
   messages: (): string => `"${currentEnvironment().schema}"."ab_mail_messages"`,
+  categories: (): string => `"${currentEnvironment().schema}"."ab_mail_categories"`,
+  threadCategories: (): string => `"${currentEnvironment().schema}"."ab_mail_thread_categories"`,
+  threads: (): string => `"${currentEnvironment().schema}"."ab_mail_threads"`,
 }
 
 /* ------------------------------------------------------------------ settings of an account */
@@ -160,14 +175,16 @@ async function insertMessage(services: CoreServices, d: SqlDb, accountId: string
   const from = firstAddr(p.from)
   const sentOn = item.internalDate ?? p.date ?? new Date()
   const hasAttachments = headersOnly ? /multipart\/(mixed|related)/i.test(String(parseHeaders(splitMessage(raw).head).get('content-type')?.[0] ?? '')) : body.attachments.length > 0
+  const id = services.uid('mail')
   const r = await d.exec(
     `INSERT INTO ${T.messages()} (id, account_id, role, uid_validity, uid, message_id, in_reply_to, refs, subject, from_name, from_addr, to_list, cc_list, reply_to,
-       sent_on, size, seen, flagged, answered, has_attachments, snippet, body_state, body_text, body_html, remote_images, attachments)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb,$13::jsonb,$14::jsonb,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26::jsonb)
+       sent_on, size, seen, flagged, answered, has_attachments, snippet, body_state, body_text, body_html, remote_images, attachments, thread_key)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb,$13::jsonb,$14::jsonb,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26::jsonb,$27)
      ON CONFLICT (account_id, role, uid_validity, uid) DO NOTHING`,
-    [services.uid('mail'), accountId, role, uidValidity, item.uid, p.messageId, p.inReplyTo, p.references, p.subject.slice(0, 1000), from.name.slice(0, 300), from.address.slice(0, 300),
+    [id, accountId, role, uidValidity, item.uid, p.messageId, p.inReplyTo, p.references, p.subject.slice(0, 1000), from.name.slice(0, 300), from.address.slice(0, 300),
       json(p.to.slice(0, 100)), json(p.cc.slice(0, 100)), json(p.replyTo.slice(0, 10)), sentOn, item.size ?? raw.length, f.seen, f.flagged, f.answered, hasAttachments,
-      headersOnly ? '' : snippetOf(body.text, p.html), headersOnly ? 'headers' : 'full', body.text, body.html, body.remoteImages, json(body.attachments)],
+      headersOnly ? '' : snippetOf(body.text, p.html), headersOnly ? 'headers' : 'full', body.text, body.html, body.remoteImages, json(body.attachments),
+      threadKeyOf(p.references, p.inReplyTo, p.messageId, id).slice(0, 1000)],
   )
   return r.affectedRows > 0
 }
@@ -179,7 +196,7 @@ interface FolderRow { role: Role; path: string; uid_validity: string; last_uid: 
 async function pushDirtyFlags(c: ImapConnection, d: SqlDb, accountId: string, paths: Partial<Record<Role, string>>): Promise<void> {
   const rows = await d.query<{ id: string; role: Role; uid: string; uid_validity: string; seen: boolean; flagged: boolean; answered: boolean }>(
     `SELECT id, role, uid, uid_validity, seen, flagged, answered FROM ${T.messages()} WHERE account_id = $1 AND flags_dirty`, [accountId])
-  for (const role of ['inbox', 'sent'] as Role[]) {
+  for (const role of ROLES) {
     const mine = rows.filter((r) => r.role === role)
     const path = paths[role]
     if (!mine.length || !path) continue
@@ -231,7 +248,7 @@ async function syncFolder(services: CoreServices, c: ImapConnection, d: SqlDb, a
   // new messages
   let uids: number[] = []
   if (info.exists > 0) {
-    if (last === 0) uids = (await c.uidSearch('ALL')).sort((a, b) => a - b).slice(-MAIL_LIMITS.first)
+    if (last === 0) uids = (await c.uidSearch('ALL')).sort((a, b) => a - b).slice(-(role === 'junk' ? MAIL_LIMITS.firstJunk : MAIL_LIMITS.first))
     else uids = (await c.uidSearch(`UID ${last + 1}:*`)).filter((u) => u > last).sort((a, b) => a - b).slice(0, MAIL_LIMITS.perRun)
   }
   let added = 0
@@ -260,7 +277,7 @@ async function syncFolder(services: CoreServices, c: ImapConnection, d: SqlDb, a
   return added
 }
 
-export interface SyncResult { accountId: string; ok: boolean; problem: string | null; added: { inbox: number; sent: number }; sentFolder: string | null }
+export interface SyncResult { accountId: string; ok: boolean; problem: string | null; added: { inbox: number; sent: number; junk: number }; sentFolder: string | null }
 
 /** INBOX and Sent of one account; one sync of an account at a time (a second call waits for the running one) */
 export async function syncAccount(services: CoreServices, d: SqlDb, accountId: string): Promise<SyncResult> {
@@ -270,17 +287,19 @@ export async function syncAccount(services: CoreServices, d: SqlDb, accountId: s
   const run = (async (): Promise<SyncResult> => {
     const a = (await d.query<AccountRow>(`SELECT * FROM ${T.accounts()} WHERE id = $1`, [accountId]))[0]
     if (!a) throw new HttpError(404, 'not-found', 'Mail account not found.')
-    const result: SyncResult = { accountId, ok: false, problem: null, added: { inbox: 0, sent: 0 }, sentFolder: null }
+    const result: SyncResult = { accountId, ok: false, problem: null, added: { inbox: 0, sent: 0, junk: 0 }, sentFolder: null }
     let c: ImapConnection | null = null
     try {
       c = await openImap(imapSettingsOf(services, a))
       const boxes: MailboxInfo[] = await c.list()
       const inbox = boxes.find((b) => b.name.toUpperCase() === 'INBOX')?.name ?? 'INBOX'
       const sent = findSentFolder(boxes)
+      const junk = findUseFolder(boxes, 'junk')
       result.sentFolder = sent
-      await pushDirtyFlags(c, d, accountId, { inbox, ...(sent ? { sent } : {}) })
+      await pushDirtyFlags(c, d, accountId, { inbox, ...(sent ? { sent } : {}), ...(junk ? { junk } : {}) })
       result.added.inbox = await syncFolder(services, c, d, accountId, 'inbox', inbox)
       if (sent) result.added.sent = await syncFolder(services, c, d, accountId, 'sent', sent)
+      if (junk) result.added.junk = await syncFolder(services, c, d, accountId, 'junk', junk)
       result.ok = true
       await d.exec(`UPDATE ${T.accounts()} SET last_sync_on = now(), last_error = NULL WHERE id = $1`, [accountId])
     } catch (e) {
@@ -337,6 +356,135 @@ export async function fetchRaw(services: CoreServices, d: SqlDb, m: { account_id
 }
 
 /* ------------------------------------------------------------------ sending */
+
+/* ------------------------------------------------------------------ moving and deleting on the server */
+
+/** trash: to the Trash folder; junk: to Spam; notjunk: from Spam back to the INBOX; archive: to Archive (or All Mail); delete: for good */
+export type MoveAction = 'trash' | 'junk' | 'notjunk' | 'archive' | 'delete'
+export const MOVE_ACTIONS: MoveAction[] = ['trash', 'junk', 'notjunk', 'archive', 'delete']
+export interface MoveRow { id: string; account_id: string; role: string; uid_validity: string; uid: string; message_id: string }
+export interface MoveResult {
+  /** messages moved or deleted */
+  done: number
+  /** Undo of this move, for MAIL_LIMITS.undoMs (null for a delete for good) */
+  undo: string | null
+  /** messages whose mailbox has no Trash: deleted for good only when asked again with permanent */
+  noTrash: string[]
+  /** what could not be done, in plain words */
+  problems: string[]
+}
+interface UndoEntry { accountId: string; from: string; back: string; uids: number[]; messageIds: string[] }
+const WHERE: Record<Exclude<MoveAction, 'delete' | 'notjunk'>, { use: 'trash' | 'junk' | 'archive'; none: string }> = {
+  trash: { use: 'trash', none: 'has no Trash folder' },
+  junk: { use: 'junk', none: 'has no Spam or Junk folder' },
+  archive: { use: 'archive', none: 'has no Archive folder' },
+}
+
+/**
+ * Moves messages on their mail servers (one connection per mailbox): to Trash, Spam or Archive, back from Spam, or
+ * deleted for good. The copy here goes at once (a moved message comes back by the next sync if it is moved back).
+ * Delete for good happens only with `permanent` (asked when a mailbox has no Trash) or for the action 'delete'.
+ */
+export async function moveMessages(services: CoreServices, d: SqlDb, rows: MoveRow[], action: MoveAction, o: { permanent?: boolean } = {}): Promise<MoveResult> {
+  const out: MoveResult = { done: 0, undo: null, noTrash: [], problems: [] }
+  const undo: UndoEntry[] = []
+  const byAccount = new Map<string, MoveRow[]>()
+  for (const r of rows) byAccount.set(r.account_id, [...(byAccount.get(r.account_id) ?? []), r])
+  for (const [accountId, mine] of byAccount) {
+    const a = (await d.query<AccountRow>(`SELECT * FROM ${T.accounts()} WHERE id = $1`, [accountId]))[0]
+    if (!a) continue
+    const folders = await d.query<FolderRow>(`SELECT role, path, uid_validity, last_uid FROM ${T.folders()} WHERE account_id = $1`, [accountId])
+    let c: ImapConnection | null = null
+    try {
+      c = await openImap(imapSettingsOf(services, a))
+      const boxes = await c.list()
+      const inbox = boxes.find((b) => b.name.toUpperCase() === 'INBOX')?.name ?? 'INBOX'
+      let target: string | null = null
+      let forGood = action === 'delete'
+      if (action === 'notjunk') target = inbox
+      else if (action !== 'delete') {
+        target = findUseFolder(boxes, WHERE[action].use)
+        if (!target && action === 'trash') {
+          if (!o.permanent) {
+            out.noTrash.push(...mine.map((r) => r.id))
+            continue
+          }
+          forGood = true
+        } else if (!target) {
+          out.problems.push(`${a.label || a.email} ${WHERE[action].none}.`)
+          continue
+        }
+      }
+      for (const role of ROLES) {
+        const f = folders.find((x) => x.role === role)
+        // nothing to do for a message already where it is sent; "not spam" only for what is in Spam
+        const applies = action === 'notjunk' ? role === 'junk' : !(action === 'junk' && role === 'junk')
+        const here = applies ? mine.filter((r) => r.role === role && f && Number(r.uid_validity) === Number(f.uid_validity)) : []
+        if (!f || !here.length || (!forGood && target === f.path)) continue
+        const info = await c.select(f.path, false)
+        const current = here.filter((r) => Number(r.uid_validity) === info.uidValidity)
+        if (!current.length) continue
+        const set = uidSet(current.map((r) => Number(r.uid)))
+        if (forGood) await c.uidDelete(set)
+        else {
+          const moved = await c.uidMove(set, target!)
+          const dest = target!
+          undo.push({ accountId, from: dest, back: f.path, uids: current.map((r) => moved.get(Number(r.uid)) ?? 0).filter(Boolean), messageIds: current.map((r) => r.message_id).filter((m) => /^<[^<>\s"\\]{1,300}>$/.test(m)) })
+        }
+        await d.exec(`DELETE FROM ${T.messages()} WHERE id = ANY($1::text[])`, [current.map((r) => r.id)])
+        out.done += current.length
+      }
+    } catch (e) {
+      out.problems.push(`${a.label || a.email}: ${mailProblem(e, 'IMAP')}`)
+    } finally {
+      await c?.logout()
+    }
+    syncSoon(services, accountId, 500)
+  }
+  if (undo.length) {
+    const s = stateOf(services)
+    const now = Date.now()
+    for (const [k, v] of s.undo) if (now - v.at > MAIL_LIMITS.undoMs) s.undo.delete(k)
+    out.undo = services.uid('mundo')
+    s.undo.set(out.undo, { at: now, entries: undo })
+  }
+  return out
+}
+
+/** puts back what a move took away (by the new UIDs the server gave, else by Message-ID); null when it is too late */
+export async function undoMove(services: CoreServices, d: SqlDb, token: string): Promise<{ restored: number; problems: string[] } | null> {
+  const s = stateOf(services)
+  const u = s.undo.get(token)
+  if (!u || Date.now() - u.at > MAIL_LIMITS.undoMs) return null
+  s.undo.delete(token)
+  let restored = 0
+  const problems: string[] = []
+  for (const e of u.entries) {
+    const a = (await d.query<AccountRow>(`SELECT * FROM ${T.accounts()} WHERE id = $1`, [e.accountId]))[0]
+    if (!a) continue
+    let c: ImapConnection | null = null
+    try {
+      c = await openImap(imapSettingsOf(services, a))
+      await c.select(e.from, false)
+      let uids = e.uids
+      if (uids.length < e.messageIds.length) {
+        const found = new Set(uids)
+        for (const mid of e.messageIds) for (const x of await c.uidsByMessageId(mid)) found.add(x)
+        uids = [...found]
+      }
+      if (uids.length) {
+        await c.uidMove(uidSet(uids), e.back)
+        restored += uids.length
+      }
+    } catch (err) {
+      problems.push(`${a.label || a.email}: ${mailProblem(err, 'IMAP')}`)
+    } finally {
+      await c?.logout()
+    }
+    syncSoon(services, e.accountId, 300)
+  }
+  return { restored, problems }
+}
 
 export interface SendInput {
   account: AccountRow
@@ -398,12 +546,14 @@ interface MailState {
   started: boolean
   /** a sync asked for soon (after IDLE news or a changed read state), per account */
   soon: Map<string, ReturnType<typeof setTimeout>>
+  /** moves that can still be undone (moveMessages) */
+  undo: Map<string, { at: number; entries: UndoEntry[] }>
 }
 const states = new WeakMap<CoreServices, MailState>()
 function stateOf(services: CoreServices): MailState {
   let s = states.get(services)
   if (!s) {
-    s = { busy: new Map(), timer: null, watchers: new Map(), intervalMs: 5 * 60_000, idle: true, started: false, soon: new Map() }
+    s = { busy: new Map(), timer: null, watchers: new Map(), intervalMs: 5 * 60_000, idle: true, started: false, soon: new Map(), undo: new Map() }
     states.set(services, s)
   }
   return s

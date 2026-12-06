@@ -2,7 +2,8 @@
  * A fake IMAP4rev1 server for tests (never used at run time): enough of RFC 3501 for PA Studio Mail's client.
  * CAPABILITY, NOOP, LOGOUT, STARTTLS (with a certificate), LOGIN, AUTHENTICATE PLAIN / XOAUTH2, LIST (special-use flags),
  * SELECT / EXAMINE, UID SEARCH (ALL, UID n:*), UID FETCH (UID FLAGS RFC822.SIZE INTERNALDATE BODY[] BODY[HEADER],
- * with PEEK), UID STORE, APPEND, IDLE / DONE, CLOSE. Synchronising literals in commands, literals in answers.
+ * with PEEK), UID STORE, UID SEARCH HEADER Message-ID, UID MOVE / COPY / EXPUNGE (MOVE and UIDPLUS, COPYUID), EXPUNGE,
+ * APPEND, IDLE / DONE, CLOSE. Synchronising literals in commands, literals in answers.
  * `deliver` puts a message into a mailbox and tells IDLE sessions at once.
  */
 import net from 'node:net'
@@ -24,6 +25,10 @@ export interface FakeImapOptions {
   /** the name of the Sent folder and whether LIST marks it \Sent (default "Sent", marked) */
   sentName?: string
   sentFlag?: boolean
+  /** no Trash folder (default: Trash marked \Trash) */
+  noTrash?: boolean
+  /** default true: MOVE and UIDPLUS are offered; false: only COPY and EXPUNGE */
+  move?: boolean
 }
 
 export interface FakeImap {
@@ -73,7 +78,10 @@ export async function startFakeImap(o: FakeImapOptions = {}): Promise<FakeImap> 
     const u: FakeUser = { password, mailboxes: new Map() }
     u.mailboxes.set('INBOX', { name: 'INBOX', uidValidity: ++validity, uidNext: 1, messages: [] })
     u.mailboxes.set(sentName, { name: sentName, ...(o.sentFlag === false ? {} : { specialUse: '\\Sent' }), uidValidity: ++validity, uidNext: 1, messages: [] })
-    u.mailboxes.set('Archive', { name: 'Archive', uidValidity: ++validity, uidNext: 1, messages: [] })
+    u.mailboxes.set('Archive', { name: 'Archive', specialUse: '\\Archive', uidValidity: ++validity, uidNext: 1, messages: [] })
+    // a Spam folder without the special-use flag (found by its name), and Trash marked \Trash
+    u.mailboxes.set('Spam', { name: 'Spam', uidValidity: ++validity, uidNext: 1, messages: [] })
+    if (!o.noTrash) u.mailboxes.set('Trash', { name: 'Trash', specialUse: '\\Trash', uidValidity: ++validity, uidNext: 1, messages: [] })
     users.set(user, u)
     return u
   }
@@ -103,7 +111,7 @@ export async function startFakeImap(o: FakeImapOptions = {}): Promise<FakeImap> 
     for (const m of b.messages) m.uid = b.uidNext++
   }
 
-  const caps = (secure: boolean) => ['IMAP4rev1', 'LITERAL+', 'SPECIAL-USE', ...(o.idle === false ? [] : ['IDLE']), ...(o.tls && !secure ? ['STARTTLS'] : []), 'AUTH=PLAIN', ...(o.oauthToken ? ['AUTH=XOAUTH2'] : [])].join(' ')
+  const caps = (secure: boolean) => ['IMAP4rev1', 'LITERAL+', 'SPECIAL-USE', ...(o.move === false ? [] : ['MOVE', 'UIDPLUS']), ...(o.idle === false ? [] : ['IDLE']), ...(o.tls && !secure ? ['STARTTLS'] : []), 'AUTH=PLAIN', ...(o.oauthToken ? ['AUTH=XOAUTH2'] : [])].join(' ')
 
   const session = (raw: net.Socket) => {
     let sock: net.Socket = raw
@@ -184,6 +192,14 @@ export async function startFakeImap(o: FakeImapOptions = {}): Promise<FakeImap> 
       write(`${tag} OK [CAPABILITY ${caps(secure)}] Logged in\r\n`)
     }
 
+    /** removes a message from a mailbox and says so to this session and to IDLE sessions on it */
+    const expungeHere = (b: FakeMailbox, uid: number) => {
+      const at = b.messages.findIndex((m) => m.uid === uid)
+      if (at < 0) return
+      b.messages.splice(at, 1)
+      if (box === b) write(`* ${at + 1} EXPUNGE\r\n`)
+      for (const i of idlers) if (i.user === user && i.box === b.name) i.write(`* ${at + 1} EXPUNGE\r\n`)
+    }
     const fetchItems = (m: FakeMessage, seq: number, items: string, setSeen: boolean) => {
       const parts: (string | Buffer)[] = [`* ${seq} FETCH (UID ${m.uid}`]
       const want = items.toUpperCase()
@@ -253,6 +269,11 @@ export async function startFakeImap(o: FakeImapOptions = {}): Promise<FakeImap> 
         return write(`${tag} OK [${readOnly ? 'READ-ONLY' : 'READ-WRITE'}] ${cmd} completed\r\n`)
       }
       if (cmd === 'CLOSE') { box = null; return ok() }
+      if (cmd === 'EXPUNGE') {
+        if (!box || readOnly) return no('select first')
+        for (const m of box.messages.filter((x) => x.flags.has('\\Deleted'))) expungeHere(box, m.uid)
+        return ok()
+      }
       if (cmd === 'APPEND') {
         const b = u.mailboxes.get(str(values[1]))
         if (!b) return no('[TRYCREATE] no such mailbox')
@@ -279,7 +300,9 @@ export async function startFakeImap(o: FakeImapOptions = {}): Promise<FakeImap> 
           const crit = values.slice(2).map((v) => str(v)).join(' ').toUpperCase()
           let uids = box.messages.map((m) => m.uid)
           const m = /^UID (\S+)$/.exec(crit)
+          const h = /^HEADER MESSAGE-ID (\S+)$/.exec(crit)
           if (m) uids = uids.filter((x) => inSet(m[1]!, x, max))
+          else if (h) uids = box.messages.filter((x) => new RegExp(`^Message-ID:\\s*${h[1]!.replace(/[^A-Z0-9]/g, '\\$&')}\\s*$`, 'im').test(x.raw.toString('utf8'))).map((x) => x.uid)
           else if (crit !== 'ALL') return bad('search not supported')
           write(`* SEARCH${uids.length ? ' ' + uids.join(' ') : ''}\r\n`)
           return ok()
@@ -302,6 +325,32 @@ export async function startFakeImap(o: FakeImapOptions = {}): Promise<FakeImap> 
               else m.flags.delete(f)
             }
           }
+          return ok()
+        }
+        if (sub === 'MOVE' || sub === 'COPY') {
+          if (sub === 'MOVE' && o.move === false) return bad('MOVE not supported')
+          if (sub === 'MOVE' && readOnly) return no('read-only')
+          const set = str(values[2])
+          const dest = u.mailboxes.get(str(values[3]))
+          if (!dest) return no('[TRYCREATE] no such mailbox')
+          const picked = box.messages.filter((m) => inSet(set, m.uid, max))
+          const from: number[] = [], to: number[] = []
+          for (const m of picked) {
+            const n = deliver(user, dest.name, m.raw, [...m.flags].filter((f) => f !== '\\Deleted'), m.internalDate)
+            from.push(m.uid)
+            to.push(n.uid)
+          }
+          const code = picked.length && o.move !== false ? `[COPYUID ${dest.uidValidity} ${from.join(',')} ${to.join(',')}] ` : ''
+          if (sub === 'COPY') return write(`${tag} OK ${code}COPY completed\r\n`)
+          if (code) write(`* OK ${code}moved\r\n`)
+          for (const uid of from) expungeHere(box, uid)
+          return ok()
+        }
+        if (sub === 'EXPUNGE') {
+          if (o.move === false) return bad('UIDPLUS not supported')
+          if (readOnly) return no('read-only')
+          const set = str(values[2])
+          for (const m of box.messages.filter((x) => x.flags.has('\\Deleted') && inSet(set, x.uid, max))) expungeHere(box, m.uid)
           return ok()
         }
         return bad('unknown UID command')
