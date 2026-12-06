@@ -3,7 +3,7 @@
  * booking with its confirmation and the owner's note, what is refused, booking again, unsubscribing. Mail is written
  * to files. Skipped without php.
  */
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -19,13 +19,14 @@ const post = (p: string, fields: Record<string, string>) =>
   fetch(gw.base + p, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(fields).toString(), redirect: 'manual' })
 const mails = () => fs.readdirSync(mailDir).sort().map((f) => fs.readFileSync(path.join(mailDir, f), 'utf8'))
 const slots = `'webinar_slots' => ['en' => ['label' => 'English', 'when' => 'Sunday, 2 pm', 'start' => '2099-01-01T14:00:00+05:30', 'end' => '2099-01-01T15:00:00+05:30', 'meet' => 'https://meet.google.com/aaa-bbbb-ccc'], 'old' => ['label' => 'Old', 'when' => 'past', 'start' => '2001-01-01T14:00:00+05:30', 'end' => '2001-01-01T15:00:00+05:30', 'meet' => 'https://meet.google.com/zzz-zzzz-zzz']]`
+const countKey = randomBytes(32).toString('base64url')
 const good = { slot: 'en', name: 'Asha Rao', email: 'Asha@Example.com', whatsapp: '98765 43210', agree: '1', website: '' }
 
 describe.skipIf(!havePhp)('webinar booking (PHP)', () => {
   beforeAll(async () => {
     gw = await startTestGateway([
       `'mail_transport' => 'file:${mailDir.replace(/\\/g, '/')}'`, `'licence_signing_seed' => '${randomBytes(32).toString('base64')}'`,
-      `'sales_email' => 'owner@example.com'`, slots, `'whatsapp_community_url' => 'https://chat.whatsapp.com/AbCdEf123'`,
+      `'sales_email' => 'owner@example.com'`, `'webinar_count_key_hash' => '${createHash('sha256').update(countKey).digest('hex')}'`, slots, `'whatsapp_community_url' => 'https://chat.whatsapp.com/AbCdEf123'`,
     ], { licencePublicKey: '' })
   })
   afterAll(() => { gw?.stop(); fs.rmSync(mailDir, { recursive: true, force: true }) })
@@ -102,5 +103,17 @@ describe.skipIf(!havePhp)('webinar booking (PHP)', () => {
     expect(sent[0]).toMatch(/^To: asha@example\.com/)
     expect(sent[0]).toContain('Subject: Starting soon: PA Studio live webinar (English)')
     expect(sent[0]).toContain('Join on Google Meet: https://meet.google.com/aaa-bbbb-ccc')
+  })
+
+  it('the count page shows bookings per session to the right key only, without e-mail or phone', async () => {
+    for (const q of ['', '?k=' + randomBytes(32).toString('base64url'), '?k=short']) expect((await fetch(gw.base + '/webinar/count' + q)).status).toBe(404)
+    const r = await fetch(gw.base + '/webinar/count?k=' + countKey)
+    expect(r.status).toBe(200)
+    const html = await r.text()
+    expect(html).toMatch(/English: [1-9]/)
+    expect(html).toContain('Asha Rao')
+    expect(html).not.toContain('asha@example.com')
+    expect(html).not.toContain('9876543210')
+    expect(html).toContain('Booking alerts go to o…@example.com')
   })
 })

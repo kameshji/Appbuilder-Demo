@@ -7,6 +7,8 @@
  *                                     with the Google Meet link, a calendar link and the WhatsApp community link
  *   GET  /newsletter/unsubscribe?t=   a page with one button (mail scanners that open links do not use it up)
  *   POST /newsletter/unsubscribe      t=... -> off the list
+ *   GET  /webinar/count?k=            the owner's page: bookings per session, names and times (no e-mail or phone).
+ *                                     The key is kept outside the repo; only its SHA-256 is here. A wrong key is a 404.
  *
  * A booking needs no e-mail confirmation (the session is tomorrow): the confirmation itself goes to the address given.
  * Booking the same slot again with the same address sends the confirmation again and keeps one row. The owner
@@ -22,6 +24,7 @@ const GWB_SLOTS = [
     'hi' => ['label' => 'Hinglish', 'when' => 'Sunday 6 December, 4:00 to 5:00 pm IST', 'start' => '2026-12-06T16:00:00+05:30', 'end' => '2026-12-06T17:00:00+05:30', 'meet' => 'https://meet.google.com/shj-kuxu-hgt'],
 ];
 /** the WhatsApp community invite link; empty until the owner has made the community */
+const GWB_COUNT_KEY_HASH = '347a84b8e57ecc32f8ee77c227a648dfbdcd807ecf78852c76548fa4775d7124';
 const GWB_WHATSAPP = 'https://chat.whatsapp.com/Hiz9ORa0RkFHurHuV6jX5M';
 
 function gwb_slots(array $config): array
@@ -145,6 +148,7 @@ function gwb_route(GwDb $db, array $config, array $req, int $now): ?array
     $path = $req['path'];
     $m = $req['method'];
     if ($path === '/newsletter/unsubscribe') return gwb_unsubscribe($db, $config, $req, $now);
+    if ($path === '/webinar/count') return gwb_count($db, $config, $m);
     if ($path !== '/webinar') return null;
     if ($m === 'GET') return gwb_form($config, $now);
     if ($m !== 'POST') return gwb_page(405, 'Not here', '<p>This page cannot be used like that.</p>');
@@ -257,4 +261,36 @@ function gwb_send_reminders(GwDb $db, array $config, int $now): int
         }
     }
     return $sent;
+}
+
+/** the owner's count page; anything but the right key looks like a page that does not exist */
+function gwb_count(GwDb $db, array $config, string $method): array
+{
+    $want = is_string($config['webinar_count_key_hash'] ?? null) ? $config['webinar_count_key_hash'] : GWB_COUNT_KEY_HASH;
+    $key = (string) ($_GET['k'] ?? '');
+    if ($method !== 'GET' || !preg_match('/^[A-Za-z0-9_-]{43}$/', $key) || !hash_equals($want, hash('sha256', $key))) {
+        return gwb_page(404, 'Not found', '<h1>Not found</h1><p>There is no page here.</p>');
+    }
+    $ist = new DateTimeZone('Asia/Kolkata');
+    $body = '<h1>Webinar bookings</h1>';
+    $total = 0;
+    foreach (gwb_slots($config) as $id => $slot) {
+        $rows = $db->all('SELECT name, newsletter, created_at FROM web_bookings WHERE slot = ? ORDER BY created_at', [$id]);
+        $total += count($rows);
+        $news = count(array_filter($rows, fn($r) => (int) $r['newsletter'] === 1));
+        $body .= '<h2>' . gs_h((string) $slot['label']) . ': ' . count($rows) . '</h2><p class="small">' . gs_h((string) $slot['when']) . ' · newsletter: ' . $news . '</p>';
+        if ($rows) {
+            $body .= '<ul class="see">';
+            foreach ($rows as $r) {
+                $at = (new DateTimeImmutable('@' . intdiv((int) $r['created_at'], 1000)))->setTimezone($ist)->format('j M, g:i a');
+                $body .= '<li>' . gs_h((string) $r['name']) . ' <span class="small">' . $at . '</span></li>';
+            }
+            $body .= '</ul>';
+        }
+    }
+    $owner = is_string($config['sales_email'] ?? null) ? $config['sales_email'] : '';
+    $at = strrpos($owner, '@');
+    $hint = $at === false ? 'not set' : substr($owner, 0, 1) . '…' . substr($owner, $at);
+    $body .= '<p class="small">Total: ' . $total . '. Booking alerts go to ' . gs_h($hint) . '. Shown at ' . (new DateTimeImmutable('now', $ist))->format('j M, g:i a') . ' IST.</p>';
+    return gwb_page(200, 'Bookings', $body);
 }
