@@ -29,6 +29,7 @@ const ALLOWED = [
   /cache-control/gi,
   /version control/gi,
   /control flow/gi,
+  /\bcontrol\+\w/gi, // a key name in aria-keyshortcuts (Control+ArrowLeft)
 ]
 
 function offending(text: string): boolean {
