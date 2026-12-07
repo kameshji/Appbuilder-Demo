@@ -23,7 +23,7 @@ import { SoonBadge } from './ComingSoon'
 import { AppTabPanes, TabStrip } from './UserMode'
 import { LiveIndicator, NotificationBell } from './Notifications'
 import { QuickNoteButton } from '@/notes/QuickNote'
-import { EDITION_LABEL, personalNav, type Edition } from './personal/nav'
+import { EDITION_LABEL, navIsActive, personalNav, type Edition } from './personal/nav'
 import { useBusiness } from './personal/business'
 import { WelcomeSetup } from './personal/WelcomeSetup'
 import { QuickAssistant } from './quick/QuickAssistant'
@@ -31,7 +31,8 @@ import { PhoneLinkBar } from './personal/PhoneLink'
 import { PinButton, clickedEmpty, usePeek, usePinned } from './fold'
 import { AppLauncher } from './personal/AppLauncher'
 import { inLauncher, recordAppUse } from './personal/launcher'
-import { appColor } from './personal/appColors'
+import { appColor, appTint } from './personal/appColors'
+import { LiquidMark } from './liquid'
 
 /* ------------------------------------------------------------------ search context */
 
@@ -90,9 +91,14 @@ export const DEV_PAGES: ReadonlySet<PortalRoute['page']> = new Set(['home', 'app
 
 const allowedEntry = (m: ModuleEntry, caps: { isAdmin: boolean; isMaker: boolean }) => !m.need || (m.need === 'admin' ? caps.isAdmin : caps.isMaker)
 
-/** rail: the main menu is folded to its icons (from 900 px; the drawer below that always shows the names) */
-const RAIL_ICON = 'min-[900px]:justify-center min-[900px]:gap-0 min-[900px]:px-0'
-function NavButton({ active, onClick, icon: Icon, label, testId, soon, dense, rail, color, className }: { active: boolean; onClick(): void; icon: typeof Home; label: string; testId: string; soon?: boolean; dense?: boolean; rail?: boolean; color?: string; className?: string }) {
+/**
+ * rail: the main menu is folded to its icons (from 900 px; the drawer below that always shows the names). Folded or
+ * open, every entry keeps its place: the icon sits where it was and only the name fades in beside it, so the pointer
+ * stays on the entry it rested on while the menu opens.
+ * liquid: the selected entry's mark is the menu's one LiquidMark (liquid.tsx), not its own background.
+ */
+const RAIL_HIDE = 'min-[900px]:opacity-0'
+function NavButton({ active, onClick, icon: Icon, label, testId, soon, dense, rail, color, className, liquid }: { active: boolean; onClick(): void; icon: typeof Home; label: string; testId: string; soon?: boolean; dense?: boolean; rail?: boolean; color?: string; className?: string; liquid?: boolean }) {
   return (
     <button
       type="button"
@@ -101,17 +107,16 @@ function NavButton({ active, onClick, icon: Icon, label, testId, soon, dense, ra
       onClick={onClick}
       title={rail ? label : undefined}
       className={cn(
-        'flex shrink-0 items-center gap-2.5 rounded-md px-2.5 text-left text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/40',
+        'relative flex shrink-0 items-center gap-2.5 overflow-hidden whitespace-nowrap rounded-md px-2 text-left text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/40',
         dense ? 'h-8' : 'h-9',
-        active ? 'bg-accent font-medium text-accent-foreground' : 'text-muted-foreground hover:bg-muted hover:text-foreground',
-        rail && RAIL_ICON,
+        active ? cn('font-medium', liquid ? 'text-foreground' : 'bg-accent text-accent-foreground') : 'text-muted-foreground hover:bg-muted hover:text-foreground',
         className,
       )}
     >
       {/* the page's own colour (PA Studio), else the primary marks where you are */}
       <Icon className={cn('size-4 shrink-0', active && !color && 'text-primary')} style={color ? { color } : undefined} />
-      <span className={cn('min-w-0 flex-1 truncate', rail && 'min-[900px]:sr-only')}>{label}</span>
-      {soon && <span className={cn('contents', rail && 'min-[900px]:hidden')}><SoonBadge /></span>}
+      <span className={cn('min-w-0 flex-1 truncate transition-opacity duration-200', rail && RAIL_HIDE)}>{label}</span>
+      {soon && <span className={cn('flex shrink-0 transition-opacity duration-200', rail && RAIL_HIDE)}><SoonBadge /></span>}
     </button>
   )
 }
@@ -155,14 +160,19 @@ function PersonalNav({ edition, active, rail }: { edition: Edition; active: stri
   const level = useBusiness()?.level ?? 'build'
   const [opened, setOpened] = useState<Record<string, boolean>>(() => readOpened())
   const toggle = (key: string, open: boolean) => setOpened((o) => { const n = { ...o, [key]: open }; saveOpened(n); return n })
+  const groups = personalNav(edition, device, level)
+  const current = groups.flatMap((g) => g.items).find((n) => navIsActive(n, active))
   return (
     <>
-      {personalNav(edition, device, level).map((g, i) => {
-        const holdsActive = g.items.some((n) => active === n.active)
+      {/* the selected entry's mark: it stretches to the next page's entry and settles there */}
+      <LiquidMark selector='[data-testid^="nav-"][aria-current="page"]' selected={current?.key ?? active} color={current ? appTint(current.key, 16) : undefined} testId="nav-liquid" />
+      {groups.map((g, i) => {
+        const holdsActive = g.items.some((n) => navIsActive(n, active))
         const open = !g.folded || (opened[g.key] ?? false) || holdsActive
         return (
           // the everyday pages are in the header's app launcher from 768 px; the menu keeps Today and the rest
           <div key={g.key} className={cn('flex flex-col gap-0.5', g.items.every((n) => inLauncher(n.key)) && 'md:hidden')} data-testid={`personal-nav-${g.key}`}>
+            {/* a group's heading is the same height folded or open (a line in the rail, its name when open) */}
             {g.folded ? (
               <button
                 type="button"
@@ -170,21 +180,19 @@ function PersonalNav({ edition, active, rail }: { edition: Edition; active: stri
                 aria-expanded={open}
                 onClick={() => toggle(g.key, !open)}
                 title={rail ? g.label : undefined}
-                className={cn('mb-1 flex items-center gap-1 rounded-md px-2.5 text-left text-xs font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40', i > 0 && 'mt-5', rail && 'min-[900px]:mt-3 min-[900px]:h-6 min-[900px]:justify-center min-[900px]:px-0')}
+                className={cn('mb-1 flex h-5 items-center gap-2.5 overflow-hidden whitespace-nowrap rounded-md px-2 text-left text-xs font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40', i > 0 && 'mt-3')}
               >
-                <span className={cn('flex-1', rail && 'min-[900px]:sr-only')}>{g.label}</span>
-                <ChevronRight className={cn('size-3.5 transition-transform', open && 'rotate-90')} aria-hidden />
+                <ChevronRight className={cn('size-4 shrink-0 transition-transform', open && 'rotate-90')} aria-hidden />
+                <span className={cn('min-w-0 flex-1 truncate transition-opacity duration-200', rail && RAIL_HIDE)}>{g.label}</span>
               </button>
-            ) : rail ? (
-              <>
-                <div className={cn('mb-1 px-2.5 text-xs font-medium text-muted-foreground min-[900px]:hidden', i > 0 && 'mt-5')}>{g.label}</div>
-                {i > 0 && <div className="mx-2 mb-2 mt-3 hidden h-px bg-border min-[900px]:block" aria-hidden />}
-              </>
             ) : (
-              <div className={cn('mb-1 px-2.5 text-xs font-medium text-muted-foreground', i > 0 && 'mt-5')}>{g.label}</div>
+              <div className={cn('relative mb-1 flex h-5 items-center overflow-hidden whitespace-nowrap px-2 text-xs font-medium text-muted-foreground', i > 0 && 'mt-3')}>
+                <span className={cn('truncate transition-opacity duration-200', rail && RAIL_HIDE)}>{g.label}</span>
+                {i > 0 && <span aria-hidden className={cn('pointer-events-none absolute inset-x-1 top-1/2 hidden h-px bg-border opacity-0 transition-opacity duration-200 min-[900px]:block', rail && 'min-[900px]:opacity-100')} />}
+              </div>
             )}
             {open && g.items.map((n) => (
-              <NavButton key={n.key} rail={rail} color={appColor(n.key)} testId={`nav-${n.key}`} active={active === n.active} icon={n.icon} label={n.label} soon={n.soon} onClick={() => go(n.route)} className={inLauncher(n.key) ? 'md:hidden' : undefined} />
+              <NavButton key={n.key} liquid rail={rail} color={appColor(n.key)} testId={`nav-${n.key}`} active={navIsActive(n, active)} icon={n.icon} label={n.label} soon={n.soon} onClick={() => go(n.route)} className={inLauncher(n.key) ? 'md:hidden' : undefined} />
             ))}
           </div>
         )
@@ -362,7 +370,7 @@ export function Shell({ route, mode, canSwitch, onModeChange, activeTab, hidden,
             {/* from 900 px the menu's own box: a rail in the nav's room, or opened over the page while the pointer rests on it */}
             <div className={cn('flex h-full min-h-0 w-full flex-col bg-background min-[900px]:absolute min-[900px]:inset-y-0 min-[900px]:left-0 min-[900px]:border-r min-[900px]:border-border min-[900px]:transition-[width,box-shadow] min-[900px]:duration-200 min-[900px]:ease-out motion-reduce:transition-none', rail ? 'min-[900px]:w-14' : 'min-[900px]:w-56', !pinned && navPeek.peek && 'min-[900px]:shadow-xl')}>
             {/* the entries scroll; the line about where the data is and Settings stay in sight under them */}
-            <div className={cn('flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto overflow-x-hidden p-3 pt-4', rail && 'min-[900px]:px-2')}>
+            <div className="relative flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto overflow-x-hidden p-3 pt-4">
             {canSwitch && !personal && <div className="mb-2 min-[900px]:hidden"><ModeSwitch mode={mode} onChange={onModeChange} /></div>}
             {personal ? (
               <PersonalNav edition={product.edition} active={active} rail={rail} />
@@ -380,7 +388,7 @@ export function Shell({ route, mode, canSwitch, onModeChange, activeTab, hidden,
               </>
             )}
             </div>
-            <div className={cn('flex min-w-0 shrink-0 flex-col gap-3 overflow-hidden p-3 pt-3', rail && 'min-[900px]:px-2')}>
+            <div className="flex min-w-0 shrink-0 flex-col gap-3 overflow-hidden p-3 pt-3">
               {personal && (
                 <div className={cn('flex items-start gap-2 px-2.5 text-xs leading-snug text-muted-foreground', rail && 'min-[900px]:hidden')} data-testid="personal-data-note">
                   <HardDrive className="mt-px size-3.5 shrink-0" aria-hidden />

@@ -7,7 +7,7 @@
  * Presentation only: what a person may do is decided on the server (the edition gate: server/core/personal/edition.ts).
  */
 import {
-  Archive, Bot, Cable, Mail, CheckSquare, ClipboardList, Cloud, Globe, Home, LayoutDashboard, LayoutGrid, LayoutTemplate, Network, PenLine, Printer,
+  Archive, Bot, Cable, Mail, CheckSquare, ClipboardList, Cloud, Globe, Home, LayoutDashboard, LayoutGrid, LayoutTemplate, Network, PenLine,
   LifeBuoy, Smartphone, Store, StickyNote, Table2, UsersRound, Workflow, type LucideIcon,
 } from 'lucide-react'
 import type { Route } from '@/router'
@@ -23,6 +23,8 @@ export interface PersonalNavItem {
   route: Route
   /** the value of the shell's activeNav(route) that lights this entry up */
   active: string
+  /** other activeNav values that light it up too (one entry for pages shown together) */
+  alsoActive?: string[]
   /** a planned module (placeholder page) */
   soon?: boolean
   /** only these editions list it */
@@ -61,8 +63,8 @@ const GROUPS: PersonalNavGroup[] = [
       { key: 'flows', label: 'Automations', icon: Workflow, route: { page: 'flows' }, active: 'flows' },
       { key: 'connections', label: 'Connections', icon: Cable, route: { page: 'connections' }, active: 'connections' },
       { key: 'dashboards', label: 'Dashboards', icon: LayoutDashboard, route: { page: 'u', id: 'dashboards' }, active: 'dashboards' },
-      { key: 'printtemplates', label: 'Print templates', icon: Printer, route: { page: 'printtemplates' }, active: 'printtemplates' },
-      { key: 'templates', label: 'Templates', icon: LayoutTemplate, route: { page: 'templates' }, active: 'templates' },
+      // app templates and print templates are one page with a pill bar (TemplatesHub.tsx)
+      { key: 'templates', label: 'Templates', icon: LayoutTemplate, route: { page: 'templates' }, active: 'templates', alsoActive: ['printtemplates'] },
       { key: 'marketplace', label: 'Marketplace', icon: Store, route: { page: 'marketplace' }, active: 'marketplace' },
     ],
   },
@@ -84,6 +86,11 @@ const GROUPS: PersonalNavGroup[] = [
     ],
   },
 ]
+
+/** does this entry light up for the page in view (activeNav's value)? */
+export function navIsActive(item: PersonalNavItem, active: string): boolean {
+  return item.active === active || !!item.alsoActive?.includes(active)
+}
 
 /** what a paired phone lists: the things it can use (the server refuses the rest whatever is listed; devices/index.ts) */
 export const PHONE_NAV = ['home', 'tasks', 'notes', 'clipboard', 'assistant', 'community', 'phonesync'] as const

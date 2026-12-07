@@ -48,12 +48,15 @@ import { MyApps, useTabSync } from './UserMode'
 import { modeOfRoute, moduleByKey, type ShellMode } from './modules'
 import { DashboardsPage } from './dashboards/DashboardsPage'
 import { TemplatesPage } from '@/templates/TemplatesPage'
+import { TemplatesHub } from './personal/TemplatesHub'
 import { MarketplacePage } from '@/templates/MarketplacePage'
 import { useCaps } from './security'
 import { readMode, useUserKey, useWorkspace, useWorkspaceKey, writeMode } from './workspace'
 
 function DevPage({ route }: { route: PortalRoute }) {
   const caps = useCaps()
+  // PA Studio: app and print templates are one page with a pill bar
+  const personal = usePlatform((s) => s.product?.kind === 'personal')
   if (!pageAllowed(route.page, caps)) {
     return <Empty icon={ShieldAlert} title="Not available for your role" description="Ask an administrator for the Maker or Administrator role if you need this page." />
   }
@@ -71,9 +74,9 @@ function DevPage({ route }: { route: PortalRoute }) {
     case 'flows': return <FlowsPage />
     case 'flow': return <FlowsPage flowId={route.id} />
     case 'reports': return <ReportsPage />
-    case 'printtemplates': return <PrintTemplatesPage />
+    case 'printtemplates': return personal ? <TemplatesHub tab="print" /> : <PrintTemplatesPage />
     case 'printtemplate': return <PrintTemplatesPage id={route.id} />
-    case 'templates': return <TemplatesPage />
+    case 'templates': return personal ? <TemplatesHub tab="apps" /> : <TemplatesPage />
     case 'marketplace': return <MarketplacePage />
     default: return <Home />
   }

@@ -3,7 +3,7 @@ import { parseRoute, routeToHash } from '@/router'
 import { MODULES, modeOfRoute, moduleByKey, modulesFor } from '../modules'
 import { settingsSections } from '../Settings'
 import { limitText, updatesText } from './api'
-import { PERSONAL_HIDDEN, personalNav } from './nav'
+import { PERSONAL_HIDDEN, navIsActive, personalNav } from './nav'
 import { atLimit, boardAddress, countText } from './WhiteboardsPage'
 import { areaRect, tabLabel } from './BrowserPage'
 import { argLines, toolOutcome, usageText } from './AssistantPage'
@@ -18,11 +18,18 @@ describe('Appbuilder Personal navigation', () => {
     expect(personalNav('free').map((g) => g.key)).toEqual(['work', 'build', 'people', 'device', 'help'])
     expect(keys('free')).toEqual([
       'home', 'assistant', 'mailboxes', 'tasks', 'notes', 'whiteboards', 'clipboard', 'browser',
-      'apps', 'tables', 'datamodel', 'flows', 'connections', 'dashboards', 'printtemplates', 'templates', 'marketplace',
+      'apps', 'tables', 'datamodel', 'flows', 'connections', 'dashboards', 'templates', 'marketplace',
       'community',
       'phonesync', 'backups',
       'help',
     ])
+  })
+  it('one Templates entry for app and print templates (one page with a pill bar)', () => {
+    const tpl = personalNav('free').flatMap((g) => g.items).find((i) => i.key === 'templates')!
+    expect(tpl.label).toBe('Templates')
+    expect(navIsActive(tpl, 'templates')).toBe(true)
+    expect(navIsActive(tpl, 'printtemplates')).toBe(true)
+    expect(navIsActive(tpl, 'apps')).toBe(false)
   })
   it('the Ask level (AI first): Today, Chat, Mail, Tasks, Notes first; More and Build folded into one line each', () => {
     const ask = personalNav('hero', false, 'ask')
@@ -88,7 +95,7 @@ describe('Appbuilder Personal navigation', () => {
     // nothing of the Build group, no whiteboards, no browser, no cloud, no backups
     const all = personalNav('superhero').flatMap((g) => g.items.map((i) => i.key))
     const phoneKeys = personalNav('superhero', true).flatMap((g) => g.items.map((i) => i.key))
-    for (const k of ['apps', 'tables', 'datamodel', 'flows', 'dashboards', 'printtemplates', 'templates', 'backups', 'cloud', 'browser', 'whiteboards']) {
+    for (const k of ['apps', 'tables', 'datamodel', 'flows', 'dashboards', 'templates', 'backups', 'cloud', 'browser', 'whiteboards']) {
       expect(all, k).toContain(k)
       expect(phoneKeys, k).not.toContain(k)
     }
