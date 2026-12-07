@@ -241,3 +241,12 @@ describe('phase 5: bills', () => {
     ])
   })
 })
+
+describe('phase 5: automations on the approval card', () => {
+  it('the kind is in plain words; when it runs can be edited', () => {
+    const item = approvalItem('set_up_automation', { recipe: 'daily_brief', every: 'day', time: '08:30' })!
+    expect(item.kind).toBe('automation')
+    expect(item.fields.map((f) => [f.path, f.value, f.editable])).toEqual([['recipe', 'Morning brief', false], ['every', 'day', true], ['time', '08:30', true], ['on', '', true]])
+    expect(approvalItem('set_up_automation', { recipe: 'something_else' })!.fields[0]!.value).toBe('something_else')
+  })
+})

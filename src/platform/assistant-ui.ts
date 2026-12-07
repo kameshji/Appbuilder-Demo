@@ -158,7 +158,7 @@ export type ItemKind = 'task' | 'note' | 'clip' | 'row' | 'lists' | 'message' | 
 export interface ItemField { path: string; label: string; value: string; editable: boolean; multiline?: boolean; options?: string[]; kind?: 'text' | 'date' | 'number' }
 export interface ApprovalItem { kind: ItemKind; fields: ItemField[] }
 
-interface ToolShape { kind: ItemKind; labels: Record<string, string>; editable: string[]; multiline?: string[]; options?: Record<string, string[]>; dates?: string[]; hidden?: string[]; editValues?: boolean; numbers?: string[]; json?: string[] }
+interface ToolShape { kind: ItemKind; labels: Record<string, string>; editable: string[]; multiline?: string[]; options?: Record<string, string[]>; dates?: string[]; hidden?: string[]; editValues?: boolean; numbers?: string[]; json?: string[]; words?: Record<string, Record<string, string>> }
 /** per changing tool: what the item is, the field labels, which fields the person may edit before approving */
 const SHAPES: Record<string, ToolShape> = {
   create_task: { kind: 'task', labels: { subject: 'Subject', due: 'Due', remind_at: 'Remind at', repeat: 'Repeats', priority: 'Priority', description: 'Description' }, editable: ['subject', 'due', 'remind_at', 'repeat', 'priority', 'description'], multiline: ['description'], options: { priority: ACTIVITY_PRIORITIES, repeat: ['daily', 'weekdays', 'weekly', 'monthly'] }, dates: ['due'] },
@@ -174,7 +174,7 @@ const SHAPES: Record<string, ToolShape> = {
   // edited on its own card (PlanCard): the whole plan comes back as JSON and is checked again on the server
   set_up_lists: { kind: 'lists', labels: { lists: 'Lists' }, editable: ['lists'], json: ['lists'] },
   send_message: { kind: 'message', labels: { to: 'To', text: 'Message' }, editable: ['text'], multiline: ['text'] },
-  set_up_automation: { kind: 'automation', labels: { recipe: 'Kind', table: 'List', name_column: 'Named by', amount_column: 'Amount', minus_column: 'Minus', every: 'Every', on: 'On', time: 'Time' }, editable: ['every', 'on', 'time'], options: { every: ['day', 'week', 'month'] } },
+  set_up_automation: { kind: 'automation', words: { recipe: { dues_reminder: 'Who still owes', new_entry_alert: 'Tell me about new entries', daily_brief: 'Morning brief', totals: 'Totals' } }, labels: { recipe: 'Kind', table: 'List', name_column: 'Named by', amount_column: 'Amount', minus_column: 'Minus', every: 'Every', on: 'On', time: 'Time' }, editable: ['every', 'on', 'time'], options: { every: ['day', 'week', 'month'] } },
   send_email: { kind: 'message', labels: { from: 'From', to: 'To', subject: 'Subject', text: 'E-mail' }, editable: ['to', 'subject', 'text'], multiline: ['text'] },
 }
 const show = (v: unknown): string => (v === null || v === undefined ? '' : typeof v === 'string' ? v : JSON.stringify(v))
@@ -194,7 +194,9 @@ export function approvalItem(tool: string, args: unknown): ApprovalItem | null {
       continue
     }
     const label = s.labels[k] ?? k
-    fields.push({ path: k, label, value: show(v), editable: s.editable.includes(k) && (typeof v === 'string' || v === undefined || (!!s.numbers?.includes(k) && typeof v === 'number')), ...(s.numbers?.includes(k) ? { kind: 'number' as const } : {}), ...(s.multiline?.includes(k) ? { multiline: true } : {}), ...(s.options?.[k] ? { options: s.options[k] } : {}), ...(s.dates?.includes(k) ? { kind: 'date' as const } : {}) })
+    // a fixed value in plain words (not editable, so the model's own value is never replaced)
+    const word = typeof v === 'string' && !s.editable.includes(k) ? s.words?.[k]?.[v] : undefined
+    fields.push({ path: k, label, value: word ?? show(v), editable: s.editable.includes(k) && (typeof v === 'string' || v === undefined || (!!s.numbers?.includes(k) && typeof v === 'number')), ...(s.numbers?.includes(k) ? { kind: 'number' as const } : {}), ...(s.multiline?.includes(k) ? { multiline: true } : {}), ...(s.options?.[k] ? { options: s.options[k] } : {}), ...(s.dates?.includes(k) ? { kind: 'date' as const } : {}) })
   }
   // an editable field the model left out can still be filled in (a due date, a priority)
   for (const k of s.editable) if (!(k in args) && s.labels[k]) fields.push({ path: k, label: s.labels[k]!, value: '', editable: true, ...(s.multiline?.includes(k) ? { multiline: true } : {}), ...(s.options?.[k] ? { options: s.options[k] } : {}), ...(s.dates?.includes(k) ? { kind: 'date' as const } : {}) })

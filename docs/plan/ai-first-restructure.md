@@ -126,6 +126,7 @@ The phone opens to Today and Chat, with voice first. Holding the assistant butto
 | 2. Chat shows screens | Table, card, chart and form blocks in chat; Undo on receipts; "Approve for this chat"; done means confirmed | about 1–2 weeks |
 | 3. Build from a sentence | Plan, then build tables and an app; records by talking (Hinglish); answers as tables and charts | about 2 weeks |
 | 4. Reach | Send through Mail with approval, WhatsApp share, voice on the phone, reminders from chat, Today cards from real data | about 2 weeks |
+| 5. Do more | Automations from a sentence and a morning brief, bills from chat, phone chat first (native mic, share menu) | about 2 weeks |
 
 Sizes are rough guesses, to be firmed up per phase.
 
@@ -163,9 +164,21 @@ Sizes are rough guesses, to be firmed up per phase.
 - **E-mail from chat** (tool `send_email`): plain text from the person's own account on the Mail page (the one named, else the first that can send), to at most 10 addresses. It always asks, like a message to a connection: the card shows from, to, subject and text, all editable, and says a sent e-mail cannot be taken back. No account, a wrong account or a bad address is said plainly before anything is asked. Accounts that sign in with Microsoft or Google cannot send yet (as on the Mail page).
 - **WhatsApp** (tool `draft_whatsapp`): the assistant writes the message and the chat shows it with "Open in WhatsApp" (a wa.me link with the text, and the number when known; a 10-digit Indian mobile gets 91). Nothing is sent from PA Studio: the person presses send in WhatsApp. Every answer also has a small Share on WhatsApp button next to Copy.
 - **Reminders from chat:** `create_task` takes `remind_at` (the person's local time) and `repeat` (daily, weekdays, weekly, monthly; the time and weekday or day come from the reminder). They use the existing reminder job and repeating tasks; the task card shows Reminder and Repeats. A time already passed is refused.
-- **Voice:** a mic in the message box types what the person says (the browser's speech recognition, in the device's language); they still press send. Hidden where the browser has none; on Android phones the keyboard's own mic does the same. A native Android speech bridge is not built.
+- **Voice:** a mic in the message box types what the person says (the browser's speech recognition, in the device's language); they still press send. Hidden where the browser has none; on Android phones the keyboard's own mic does the same. The Android app's own speech input came in phase 5.
 - **Today from real data:** a "Due today" card lists open tasks due today and late ones (late first, at most 5), with All tasks.
 - Checked with tests (the e-mail goes through the fake SMTP server in the mail suite) and in the trial copy with a scripted model. Not checked with a real AI model, a real mail account or real WhatsApp.
+
+### Phase 5 as built (2026-12-07)
+
+- **5a. Automations from a sentence** (`server/core/assistant/automate.ts`, tool `set_up_automation`): the model never writes a flow. It picks one of four ready recipes and fills in the list, the columns and when; the server turns that into a normal flow and saves it through the designer's own route (its checks, owner and audit). Recipes:
+  - who still owes (Amount, or Amount minus Paid, by name, with the total);
+  - tell me about each new entry in a list;
+  - a morning brief of tasks due today or late;
+  - totals of a list per day, week or month.
+  Every automation only tells the person (the bell): nothing is sent out and no data is changed. The card shows the plan in plain words; when it runs can be edited before Approve. Undo deletes the flow. Only people who may build can make one.
+- **5b. Bills from chat** (tool `make_bill`, read-only): from items the person names, or from a list's rows for one name (Amount, Paid, Due). The chat shows the bill with "Print or save PDF" (a clean page through the browser's print) and "Share on WhatsApp". It is a plain **Bill**, not a GST tax invoice: no GSTIN, tax lines or invoice numbering. Whether a person needs a tax invoice is a question for their accountant.
+- **5c. Phone chat first:** the Android app gives the pages its own speech screen and share menu (`listen`, `share` in `MainActivity.java`, `phoneListen` / `phoneShare` in `src/phone/app-bridge.ts`). In the app the mic uses Android's speech input where the WebView has none; answers, WhatsApp drafts and bills share through the phone's menu (WhatsApp, SMS, mail...); bills show Share instead of Print there.
+- Checked with tests (the dues reminder and the morning brief run as real flows and reach the bell; bills from a list and from items) and in the trial copy with a scripted model (automation card, Approve, receipt with Undo; bill, print page, WhatsApp text; the phone path with a stand-in for the app). The Java compiles; not checked on a real phone. Not checked with a real AI model.
 
 ## Decisions for the owner
 
