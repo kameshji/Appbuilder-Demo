@@ -4,9 +4,9 @@
  * from the model's text, so what the person sees is what the app holds.
  */
 import { useState } from 'react'
-import { BarChart3, ExternalLink, Table2, FileText, LayoutGrid, ListPlus, MessageCircle } from 'lucide-react'
+import { BarChart3, ExternalLink, Table2, FileText, LayoutGrid, ListPlus, MessageCircle, Printer, ReceiptText } from 'lucide-react'
 import { platform } from '@/platform'
-import { whatsappLink, type View } from '@/platform/assistant-ui'
+import { billText, whatsappLink, type View } from '@/platform/assistant-ui'
 import { Button } from '@/components/ui/button'
 import { createAutoApp } from '@/autoapp/create'
 import { errMsg, useToast } from '../kit'
@@ -89,7 +89,69 @@ function ShareView({ view }: { view: Extract<View, { type: 'share' }> }) {
   )
 }
 
+type Bill = Extract<View, { type: 'bill' }>
+const esc = (s: string) => s.replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]!)
+/** the bill as a page of its own, printed from a hidden frame (the browser's Print also saves a PDF) */
+function printBill(b: Bill) {
+  const rows = b.lines.map((l) => `<tr><td>${esc(l.item)}</td><td class="n">${l.qty ?? ''}</td><td class="n">${l.rate !== null ? fmt(l.rate) : ''}</td><td class="n">${fmt(l.amount)}</td></tr>`).join('')
+  const sums = [`<tr class="t"><td colspan="3">Total</td><td class="n">${fmt(b.total)}</td></tr>`]
+  if (b.paid !== null) sums.push(`<tr><td colspan="3">Paid</td><td class="n">${fmt(b.paid)}</td></tr>`, `<tr class="t"><td colspan="3">Due</td><td class="n">${fmt(b.due ?? b.total - b.paid)}</td></tr>`)
+  const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(b.title)}</title><style>
+body{font:14px/1.5 system-ui,sans-serif;color:#111;margin:32px}h1{font-size:20px;margin:0 0 4px}p{margin:0;color:#555}
+table{width:100%;border-collapse:collapse;margin-top:20px}th,td{padding:6px 8px;border-bottom:1px solid #ddd;text-align:left}
+th{font-weight:600;color:#555}.n{text-align:right}.t td{font-weight:600}.note{margin-top:16px;white-space:pre-wrap}</style></head><body>
+<h1>${esc(b.from)}</h1><p>Bill to ${esc(b.to)} &middot; ${esc(b.date)}</p>
+<table><thead><tr><th>Item</th><th class="n">Qty</th><th class="n">Rate</th><th class="n">Amount</th></tr></thead><tbody>${rows}${sums.join('')}</tbody></table>
+${b.note ? `<p class="note">${esc(b.note)}</p>` : ''}</body></html>`
+  const frame = document.createElement('iframe')
+  frame.style.cssText = 'position:fixed;width:0;height:0;border:0;right:0;bottom:0'
+  frame.setAttribute('aria-hidden', 'true')
+  document.body.appendChild(frame)
+  const doc = frame.contentDocument!
+  doc.open()
+  doc.write(html)
+  doc.close()
+  setTimeout(() => {
+    frame.contentWindow?.focus()
+    frame.contentWindow?.print()
+    setTimeout(() => frame.remove(), 60_000)
+  }, 100)
+}
+
+/** a bill to print or share: what the assistant read or was told, added up here */
+function BillView({ view }: { view: Bill }) {
+  return (
+    <section className={`${BOX} max-w-md`} data-testid="assistant-view" data-view="bill">
+      <Head icon={ReceiptText} title={view.title} note={view.date} />
+      <div className="px-3 py-2">
+        <p className="text-xs text-muted-foreground">From {view.from} to {view.to}</p>
+        <table className="mt-1.5 w-full border-collapse text-xs">
+          <tbody>
+            {view.lines.map((l, i) => (
+              <tr key={i} className="border-b border-border/60">
+                <td className="py-1 pr-2">{l.item}{l.qty !== null && l.rate !== null ? <span className="text-muted-foreground"> ({fmt(l.qty)} x {fmt(l.rate)})</span> : null}</td>
+                <td className="py-1 text-right tabular-nums">{fmt(l.amount)}</td>
+              </tr>
+            ))}
+            <tr className="font-medium"><td className="py-1">Total</td><td className="py-1 text-right tabular-nums" data-testid="assistant-bill-total">{fmt(view.total)}</td></tr>
+            {view.paid !== null && <tr><td className="py-0.5 text-muted-foreground">Paid</td><td className="py-0.5 text-right tabular-nums">{fmt(view.paid)}</td></tr>}
+            {view.paid !== null && <tr className="font-medium"><td className="py-0.5">Due</td><td className="py-0.5 text-right tabular-nums" data-testid="assistant-bill-due">{fmt(view.due ?? view.total - view.paid)}</td></tr>}
+          </tbody>
+        </table>
+        {view.note && <p className="mt-1.5 whitespace-pre-wrap text-xs text-muted-foreground">{view.note}</p>}
+      </div>
+      <div className="flex flex-wrap items-center gap-2 border-t border-border px-3 py-2">
+        <Button size="sm" variant="outline" onClick={() => printBill(view)} data-testid="assistant-bill-print"><Printer /> Print or save PDF</Button>
+        <Button size="sm" asChild>
+          <a href={whatsappLink(billText(view), view.phone)} target="_blank" rel="noopener noreferrer" data-testid="assistant-bill-whatsapp"><MessageCircle /> Share on WhatsApp</a>
+        </Button>
+      </div>
+    </section>
+  )
+}
+
 export function ViewBlock({ view }: { view: View }) {
+  if (view.type === 'bill') return <BillView view={view} />
   if (view.type === 'lists') return <ListsView view={view} />
   if (view.type === 'share') return <ShareView view={view} />
   if (view.type === 'table') {

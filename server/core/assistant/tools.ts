@@ -810,6 +810,51 @@ export const TOOL_LIST: ToolEntry[] = [
     },
   },
   {
+    name: 'make_bill', title: 'Make a bill', class: 'read',
+    description: 'Makes a simple bill (not a GST tax invoice) for a customer, shown in the chat with Print or save as PDF and Share on WhatsApp; nothing is saved or sent by it. Either items (what was sold: item, qty and rate, or amount), or a list to take it from: table, find (the customer, default to), amount_column, minus_column for what was paid, item_column for the line text. to: the customer. from: the business name if the person said it. phone: the customer\'s number, from their list when it is there. To e-mail it, use send_email with the bill\'s text.',
+    parameters: obj({
+      to: { type: 'string', maxLength: 100 }, from: { type: 'string', maxLength: 100 }, phone: { type: 'string', maxLength: 40 }, note: { type: 'string', maxLength: 500 },
+      items: { type: 'array', maxItems: 30, items: { type: 'object', properties: { item: { type: 'string', maxLength: 100 }, qty: { type: 'number' }, rate: { type: 'number' }, amount: { type: 'number' } }, required: ['item'] } },
+      table: { type: 'string', maxLength: 100 }, find: { type: 'string', maxLength: 100 }, amount_column: { type: 'string', maxLength: 100 }, minus_column: { type: 'string', maxLength: 100 }, item_column: { type: 'string', maxLength: 100 },
+    }, ['to']),
+    run: async (c, a) => {
+      const to = str(a.to).trim().slice(0, 100)
+      if (!to) throw new Error('to is the customer the bill is for.')
+      const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : typeof v === 'string' && v.trim() && Number.isFinite(Number(v)) ? Number(v) : null)
+      const r2 = (n: number) => Math.round(n * 100) / 100
+      let lines: { item: string; qty: number | null; rate: number | null; amount: number }[]
+      let paid: number | null = null
+      if (Array.isArray(a.items) && a.items.length) {
+        lines = a.items.slice(0, 30).map((raw) => {
+          const it = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
+          const qty = num(it.qty)
+          const rate = num(it.rate)
+          const amount = num(it.amount) ?? (rate !== null ? (qty ?? 1) * rate : null)
+          if (amount === null || amount < 0) throw new Error(`"${str(it.item).slice(0, 60)}" needs an amount, or a rate.`)
+          return { item: str(it.item).trim().slice(0, 100) || 'Item', qty, rate, amount: r2(amount) }
+        })
+      } else if (str(a.table)) {
+        const t = await userTable(c, a.table)
+        const main = t.columns.find((x) => x.name === t.primaryColumn) ?? t.columns.find((x) => TEXTUAL.has(x.type) && !SYSTEM_COLS.has(x.name))
+        if (!main) throw new Error(`${t.displayName} has no column that names the customer.`)
+        if (!str(a.amount_column)) throw new Error('amount_column is the column with the amount.')
+        const amountCol = numberCol(t, a.amount_column, 'amount_column')
+        const minusCol = str(a.minus_column) ? numberCol(t, a.minus_column, 'minus_column') : null
+        const itemCol = str(a.item_column) ? colOf(t, a.item_column) : null
+        const res = await c.services.data.query(c.user, t, { where: { col: main.name, op: 'contains', value: str(a.find).trim() || to }, top: 31 })
+        if (!res.rows.length) throw new Error(`There is nothing for "${str(a.find).trim() || to}" in ${t.displayName}.`)
+        if (res.rows.length > 30) throw new Error(`More than 30 entries match "${str(a.find).trim() || to}" in ${t.displayName}. Use a fuller name.`)
+        const day = (v: unknown) => { const d = new Date(str(v)); return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: localZone() }) }
+        lines = res.rows.map((r) => ({ item: (itemCol ? str(r[itemCol.name]) : '') || `${str(r[main.name])}${r.createdOn ? `, ${day(r.createdOn)}` : ''}`, qty: null, rate: null, amount: r2(num(r[amountCol.name]) ?? 0) }))
+        if (minusCol) paid = r2(res.rows.reduce((s, r) => s + (num(r[minusCol.name]) ?? 0), 0))
+      } else throw new Error('Give the items, or the list to take them from (table and amount_column).')
+      const total = r2(lines.reduce((s, l) => s + l.amount, 0))
+      const phone = waPhone(str(a.phone))
+      const date = new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: localZone() })
+      return { bill: true, title: `Bill for ${to}`, from: str(a.from).trim().slice(0, 100) || c.user.user.name || 'Me', to, date, lines, total, paid, due: paid !== null ? r2(total - paid) : null, note: str(a.note).trim().slice(0, 500), phone, shown: 'The bill is shown to the person with Print and WhatsApp buttons. Nothing was saved or sent.' }
+    },
+  },
+  {
     name: 'draft_whatsapp', title: 'Write a WhatsApp message', class: 'read',
     description: 'Writes a WhatsApp message for the person to send themselves: it shows the text with an "Open in WhatsApp" button, and nothing is sent until they press send in WhatsApp. Use it when they want to message a customer or anyone on WhatsApp (a payment reminder, an order update). phone: the number with the country code if you know it (a 10-digit Indian mobile number is fine), from their lists when it is there; leave it out to let them pick the chat. to: the name, for the title.',
     parameters: obj({ text: { type: 'string', maxLength: WHATSAPP_MAX }, phone: { type: 'string', maxLength: 40 }, to: { type: 'string', maxLength: 100 } }, ['text']),

@@ -4,7 +4,7 @@
  * server/core/assistant/elements.test.ts.
  */
 import { describe, expect, it } from 'vitest'
-import { ASK_LIMITS, applyEdits, approvalItem, askAsText, checkAnswer, helpFor, inlineMd, linkKind, parseAsk, parseMd, receiptFor, viewFor, VIEW_LIMITS, waPhone, whatsappLink, type AskElement } from './assistant-ui'
+import { ASK_LIMITS, applyEdits, approvalItem, askAsText, checkAnswer, helpFor, inlineMd, linkKind, parseAsk, parseMd, receiptFor, viewFor, VIEW_LIMITS, waPhone, whatsappLink, billText, type AskElement } from './assistant-ui'
 
 const choice = (o: Record<string, unknown> = {}) => ({ kind: 'choice', question: 'Which list?', options: ['Home', 'Work'], ...o })
 const form = (fields: unknown[]) => ({ kind: 'form', question: 'When?', fields })
@@ -226,5 +226,18 @@ describe('phase 4: e-mail, reminders and WhatsApp', () => {
     expect(mail.fields.filter((f) => f.editable).map((f) => f.path)).toEqual(['to', 'subject', 'text'])
     const task = approvalItem('create_task', { subject: 'Rent', remind_at: '2026-12-08T09:00', repeat: 'monthly' })!
     expect(task.fields.map((f) => f.label)).toEqual(expect.arrayContaining(['Remind at', 'Repeats']))
+  })
+})
+
+describe('phase 5: bills', () => {
+  const result = { bill: true, title: 'Bill for Ramesh', from: 'Sharma Kirana', to: 'Ramesh', date: '7 Dec 2026', lines: [{ item: 'Rice 5 kg', qty: 2, rate: 300, amount: 600 }, { item: 'Oil', qty: null, rate: null, amount: 150 }], total: 750, paid: 200, due: 550, note: '', phone: '9876543210' }
+  it('a bill result is a bill view; the number made whole', () => {
+    expect(viewFor('make_bill', result)).toEqual({ type: 'bill', title: 'Bill for Ramesh', from: 'Sharma Kirana', to: 'Ramesh', date: '7 Dec 2026', lines: result.lines, total: 750, paid: 200, due: 550, note: '', phone: '919876543210' })
+    expect(viewFor('make_bill', { ...result, lines: [] })).toBeNull()
+  })
+  it('the bill as text for WhatsApp or e-mail', () => {
+    expect(billText(viewFor('make_bill', result) as Extract<ReturnType<typeof viewFor>, { type: 'bill' }>).split(String.fromCharCode(10))).toEqual([
+      'Bill from Sharma Kirana to Ramesh, 7 Dec 2026', '- Rice 5 kg (2 x 300): 600', '- Oil: 150', 'Total: 750', 'Paid: 200', 'Due: 550',
+    ])
   })
 })

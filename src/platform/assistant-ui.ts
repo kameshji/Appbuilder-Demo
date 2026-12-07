@@ -282,6 +282,8 @@ export type View =
   | { type: 'lists'; title: string; lists: { table: string; title: string; columns: string[] }[] }
   /** a WhatsApp message drafted for the person to send themselves (draft_whatsapp): nothing leaves until they tap */
   | { type: 'share'; title: string; text: string; phone: string; to: string }
+  /** a bill made from a list's entries or the items said (make_bill): printed or shared by the person */
+  | { type: 'bill'; title: string; from: string; to: string; date: string; lines: BillLine[]; total: number; paid: number | null; due: number | null; note: string; phone: string }
 export const VIEW_LIMITS = { rows: 20, columns: 8, cell: 80, fields: 10, bars: 12 } as const
 
 const cell = (v: unknown): string => {
@@ -294,6 +296,17 @@ const cell = (v: unknown): string => {
 }
 const strOf = (v: unknown): string => (typeof v === 'string' ? v : '')
 
+export interface BillLine { item: string; qty: number | null; rate: number | null; amount: number }
+const money = (n: number) => n.toLocaleString('en-IN', { maximumFractionDigits: 2 })
+/** a bill as plain text, for WhatsApp or an e-mail */
+export function billText(b: Extract<View, { type: 'bill' }>): string {
+  const out = [`Bill from ${b.from} to ${b.to}, ${b.date}`]
+  for (const l of b.lines) out.push(`- ${l.item}${l.qty !== null && l.rate !== null ? ` (${money(l.qty)} x ${money(l.rate)})` : l.qty !== null && l.qty !== 1 ? ` x ${money(l.qty)}` : ''}: ${money(l.amount)}`)
+  out.push(`Total: ${money(b.total)}`)
+  if (b.paid !== null) out.push(`Paid: ${money(b.paid)}`, `Due: ${money(b.due ?? b.total - b.paid)}`)
+  if (b.note) out.push('', b.note)
+  return out.join(String.fromCharCode(10))
+}
 export const WHATSAPP_MAX = 2000
 /**
  * A phone number as WhatsApp's link wants it: digits with the country code. A 10-digit Indian mobile number (or one
@@ -337,6 +350,12 @@ export function viewFor(tool: string, result: unknown): View | null {
       .map((l) => ({ table: strOf(l.table), title: cell(l.title) || strOf(l.table), columns: (Array.isArray(l.columns) ? l.columns : []).slice(0, 12).map(cell) }))
     if (!lists.length) return null
     return { type: 'lists', title: lists.length === 1 ? 'New list' : `${lists.length} new lists`, lists }
+  }
+  if (tool === 'make_bill' && Array.isArray(r.lines) && typeof r.total === 'number') {
+    const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null)
+    const lines = r.lines.filter(isObj).slice(0, 30).map((l) => ({ item: cell(l.item), qty: num(l.qty), rate: num(l.rate), amount: num(l.amount) ?? 0 }))
+    if (!lines.length) return null
+    return { type: 'bill', title: strOf(r.title) || 'Bill', from: cell(r.from), to: cell(r.to), date: strOf(r.date), lines, total: r.total, paid: num(r.paid), due: num(r.due), note: strOf(r.note).slice(0, 500), phone: waPhone(strOf(r.phone)) }
   }
   if (tool === 'draft_whatsapp' && typeof r.text === 'string' && r.text) {
     const to = strOf(r.to)

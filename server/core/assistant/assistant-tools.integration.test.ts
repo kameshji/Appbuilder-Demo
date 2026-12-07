@@ -389,6 +389,7 @@ describe.skipIf(!PG_URL)('tools across the apps, and the notices (PostgreSQL, a 
 
   it('phase 5: an automation from a sentence is asked first, saved as a flow that is on, tells only the person; Undo deletes it', async () => {
     const chat = await k.newChat()
+    const entry = async (callId: string) => ((await h.admin.get(`/assistant/chats/${chat}`)).data.log as (Entry & { callId?: string; view?: unknown })[]).find((e) => e.kind === 'tool' && e.callId === callId)
     const args = { recipe: 'dues_reminder', table: 'khata', amount_column: 'amount', minus_column: 'Paid', every: 'month', on: '1', time: '9:00' }
     const r = await k.wait(chat, 'har mahine 1 tareekh ko batana kaun kitna baaki hai', { id: 'f1', name: 'set_up_automation', args })
     expect(r.data.pending?.preview).toBe('Set up the automation "Still due in Khata": Every month on day 1 at 09:00: tell you who still owes in Khata (Amount minus Paid, by Customer), and the total. Only you are told; nothing is sent to anyone.')
@@ -419,6 +420,14 @@ describe.skipIf(!PG_URL)('tools across the apps, and the notices (PostgreSQL, a 
     // Undo deletes the flow
     expect((await h.admin.post(`/assistant/chats/${chat}/undo`, { callId: 'f1' })).status).toBe(200)
     expect((await flows()).some((x) => x.id === fl.id)).toBe(false)
+
+    // a bill from the list (paid taken off) and one from the items said; nothing is saved
+    await k.one(chat, 'Ramesh ka bill banao', { id: 'b1', name: 'make_bill', args: { to: 'Ramesh', from: 'Sharma Kirana', table: 'Khata', amount_column: 'Amount', minus_column: 'Paid', phone: '9876543210' } })
+    expect((await entry('b1'))?.view).toMatchObject({ type: 'bill', from: 'Sharma Kirana', to: 'Ramesh', total: 1200, paid: 200, due: 1000, phone: '919876543210', lines: [{ amount: 1200 }] })
+    await k.one(chat, 'bill: 2 rice 300 each, oil 150', { id: 'b2', name: 'make_bill', args: { to: 'Asha', items: [{ item: 'Rice', qty: 2, rate: 300 }, { item: 'Oil', amount: 150 }] } })
+    expect((await entry('b2'))?.view).toMatchObject({ type: 'bill', total: 750, paid: null, lines: [{ item: 'Rice', amount: 600 }, { item: 'Oil', amount: 150 }] })
+    const none = await k.one(chat, 'bill for nobody', { name: 'make_bill', args: { to: 'Zubin', table: 'Khata', amount_column: 'Amount' } })
+    expect(k.tools(none).at(-1)?.note).toMatch(/There is nothing for "Zubin" in Khata/)
 
     // the morning brief reads the tasks (no list) and tells what is due today or late
     await k.wait(chat, 'roz subah 8 baje batana aaj kya karna hai', { id: 'f2', name: 'set_up_automation', args: { recipe: 'daily_brief', every: 'day', time: '08:00' } })
