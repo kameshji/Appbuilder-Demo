@@ -69,46 +69,77 @@ export function PinButton({ pinned, onToggle, label, side = 'left', className, t
 }
 
 /**
- * A side pane inside a page. Folded it is a thin strip (an open button and optional icons); resting the pointer on it
- * opens the pane over the page, and the pin keeps it open beside the page.
+ * A side pane inside a page; resting the pointer on it (or a click on its empty space) opens it over the page, and the
+ * pin keeps it open beside the page. The pane's box widens and narrows with the menus' ease.
+ *
+ * children as a function (folded => ...): one layout, folded or open, that only widens: what shows in the thin pane
+ * (icons) keeps its place as it opens, and the rest fades in beside it (the assistant's rail). Otherwise the folded pane
+ * is a thin strip (an open button and optional icons) and the pane's own content is revealed as it widens, without
+ * moving (the notes tree and graph).
  */
 export function FoldPane({ name, label, side = 'left', width, strip, footer, className, testId, children }: {
   name: string; label: string; side?: 'left' | 'right'; width: string; strip?: ReactNode
   /** the pane's last line */
   footer?: ReactNode
-  className?: string; testId?: string; children: ReactNode
+  className?: string; testId?: string; children: ReactNode | ((folded: boolean) => ReactNode)
 }) {
   const [pinned, setPinned] = usePinned(name)
   const { peek, open, close, handlers } = usePeek()
   const expanded = pinned || peek
-  const OpenIcon = side === 'left' ? PanelLeftOpen : PanelRightOpen
+  const unified = typeof children === 'function'
+  const folded = unified ? 'w-14' : 'w-11'
+  const left = side === 'left'
+  // the content stays while the pane narrows, so it is clipped away rather than gone at once
+  const [mounted, setMounted] = useState(expanded)
+  useEffect(() => {
+    if (expanded) { setMounted(true); return }
+    const t = setTimeout(() => setMounted(false), 320)
+    return () => clearTimeout(t)
+  }, [expanded])
+  const OpenIcon = left ? PanelLeftOpen : PanelRightOpen
+  const ease = 'duration-300 ease-fluid motion-reduce:transition-none'
   return (
     <aside
       aria-label={label} data-testid={testId} data-folded={expanded ? 'false' : 'true'} data-pinned={pinned ? 'true' : 'false'}
       {...handlers}
+      onFocus={(e) => { if (!expanded && (e.target as HTMLElement).matches(':focus-visible')) open() }}
+      onBlur={(e) => { if (!pinned && !e.currentTarget.contains(e.relatedTarget as Node | null)) close() }}
       onKeyDown={(e) => { if (e.key === 'Escape' && !pinned) close() }}
       onClick={(e) => { if (!expanded && clickedEmpty(e)) open() }}
-      className={cn('relative z-20 flex shrink-0 flex-col bg-background transition-[width] duration-300 ease-fluid motion-reduce:transition-none', side === 'left' ? 'border-r border-border' : 'border-l border-border', pinned ? width : 'w-11', !expanded && 'cursor-pointer', className)}
+      className={cn('relative z-20 flex shrink-0 flex-col transition-[width]', ease, pinned ? width : folded, !expanded && 'cursor-pointer', className)}
     >
-      {!pinned && (
-        <div className="flex flex-col items-center gap-1 py-2">
-          <button
-            type="button" onClick={open} aria-expanded={expanded} aria-label={`Show ${label.toLowerCase()}`} title={`Show ${label.toLowerCase()}`} data-testid={testId && `${testId}-fold`}
-            className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40"
-          >
-            <OpenIcon className="size-4" aria-hidden />
-          </button>
-          {strip}
-        </div>
-      )}
-      {expanded && (
-        // the opened pane: over the page while it peeks, in the pane's own room once pinned
-        <div className={cn('absolute inset-y-0 z-30 flex flex-col bg-background', width, side === 'left' ? 'left-0' : 'right-0', !pinned && cn('pa-peek shadow-xl', side === 'left' ? 'border-r border-border' : 'pa-peek-right border-l border-border'))}>
-          <div className="flex min-h-0 flex-1 flex-col overflow-hidden">{children}</div>
-          {footer && <div className="shrink-0 overflow-hidden border-t border-border px-1.5 py-1">{footer}</div>}
-          <PinButton pinned={pinned} onToggle={() => { if (pinned) open(); setPinned(!pinned) }} label={label.toLowerCase()} side={side} testId={testId && `${testId}-pin`} />
-        </div>
-      )}
+      {/* the pane's box: as wide as the pane when pinned, over the page while it peeks */}
+      <div className={cn('absolute inset-y-0 z-30 flex flex-col overflow-hidden bg-background transition-[width,box-shadow]', ease, left ? 'left-0 border-r border-border' : 'right-0 border-l border-border', expanded ? width : folded, peek && !pinned && 'shadow-xl')}>
+        {unified ? (
+          <>
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden">{children(!expanded)}</div>
+            {footer && <div className={cn('shrink-0 overflow-hidden whitespace-nowrap border-t border-border px-1.5 py-1 transition-opacity', ease, !expanded && 'opacity-0')}>{footer}</div>}
+          </>
+        ) : (
+          <>
+            <div className={cn('absolute inset-y-0 flex w-11 flex-col items-center gap-1 py-2 transition-opacity', ease, left ? 'left-0' : 'right-0', expanded && 'pointer-events-none opacity-0')} inert={expanded}>
+              <button
+                type="button" onClick={open} aria-expanded={expanded} aria-label={`Show ${label.toLowerCase()}`} title={`Show ${label.toLowerCase()}`} data-testid={testId && `${testId}-fold`}
+                className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40"
+              >
+                <OpenIcon className="size-4" aria-hidden />
+              </button>
+              {strip}
+            </div>
+            {(expanded || mounted) && (
+              // laid out at the pane's full width and anchored to its side: widening reveals it, nothing slides
+              <div className={cn('absolute inset-y-0 flex flex-col transition-opacity', ease, width, left ? 'left-0' : 'right-0', !expanded && 'pointer-events-none opacity-0')} inert={!expanded}>
+                <div className="flex min-h-0 flex-1 flex-col overflow-hidden">{children}</div>
+                {footer && <div className="shrink-0 overflow-hidden border-t border-border px-1.5 py-1">{footer}</div>}
+              </div>
+            )}
+          </>
+        )}
+      </div>
+      {/* the pin rides the box's edge, outside its clipping */}
+      <div className={cn('pointer-events-none absolute inset-y-0 z-40 transition-[width]', ease, left ? 'left-0' : 'right-0', expanded ? width : folded)}>
+        {expanded && <PinButton pinned={pinned} onToggle={() => { if (pinned) open(); setPinned(!pinned) }} label={label.toLowerCase()} side={side} className="pointer-events-auto" testId={testId && `${testId}-pin`} />}
+      </div>
     </aside>
   )
 }

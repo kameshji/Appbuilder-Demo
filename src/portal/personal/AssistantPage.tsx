@@ -29,6 +29,8 @@ import { Answer, ApprovalCard, AskCard, ConfirmCard, PlanCard, Receipt, openWebP
 import { takeHandoff } from './business'
 import { BusinessSettings } from './BusinessSettings'
 import { FoldPane } from '../fold'
+import { LiquidMark } from '../liquid'
+import { appTint } from './appColors'
 import { Composer, DislikeDialog, FeedbackBar, Folded, LocalPrompt, ThinkingIcon, dismissLocal, dismissedLocal, pinEffort, pinnedEffort, type Effort, type FeedbackKind, type LocalServer } from './AssistantBits'
 
 interface ModelSetting { id: string; inPrice: number; outPrice: number }
@@ -206,9 +208,10 @@ export function useChats(onUsed: () => void, enabled = true): Chats {
 function ChatList({ s, onPick, className }: { s: Chats; onPick?(): void; className?: string }) {
   if (!s.chats.length) return <p className="px-2 py-1 text-xs text-muted-foreground">No chats yet.</p>
   return (
-    <ul className={cn('flex min-w-0 flex-col gap-0.5', className)} data-testid="assistant-chats">
+    <ul className={cn('relative flex min-w-0 flex-col gap-0.5', className)} data-testid="assistant-chats">
+      <LiquidMark selector='[data-testid="assistant-chat-item"][data-current="true"]' selected={s.chat?.id ?? ''} color={appTint('assistant', 10)} />
       {s.chats.map((c) => (
-        <li key={c.id} className={cn('group flex items-center rounded-md text-sm text-muted-foreground hover:bg-muted/70 hover:text-foreground', s.chat?.id === c.id && 'bg-muted text-foreground')} data-testid="assistant-chat-item" data-id={c.id}>
+        <li key={c.id} className={cn('group relative flex items-center rounded-md text-sm', s.chat?.id === c.id ? 'text-foreground' : 'text-muted-foreground hover:bg-muted/70 hover:text-foreground')} data-testid="assistant-chat-item" data-current={s.chat?.id === c.id ? 'true' : undefined} data-id={c.id}>
           <button type="button" className="min-w-0 flex-1 truncate px-2.5 py-1.5 text-left max-sm:py-2.5" onClick={() => { onPick?.(); s.open(c.id) }} title={c.title}>{c.title}</button>
           <button type="button" aria-label={`Delete ${c.title}`} title="Delete chat" className="px-1.5 text-muted-foreground opacity-0 hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100 max-sm:px-3 max-sm:opacity-100" onClick={() => s.remove(c.id)}><Trash2 className="size-3.5" /></button>
         </li>
@@ -285,44 +288,37 @@ export function AssistantPage() {
   }
 
   /* ---------------------------------------------- a computer: the rail and the conversation */
-  const partButton = (p: { value: Tab; label: string; icon: typeof Bot }, testId = 'assistant-part') => (
-    <button key={p.value} type="button" onClick={() => { setTab(p.value); setSheet(false) }} aria-current={tab === p.value ? 'page' : undefined}
-      className={cn('flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left text-sm text-muted-foreground hover:bg-muted/70 hover:text-foreground', tab === p.value && 'bg-muted font-medium text-foreground')}
-      data-testid={testId} data-part={p.value}>
-      <p.icon className="size-4 shrink-0" aria-hidden />{p.label}
+  // folded (the thin pane) or open, the rail is one layout that only widens: new chat and the parts keep their places,
+  // their names and the chats fade in beside them
+  const fade = (folded: boolean) => cn('transition-opacity duration-300 ease-fluid motion-reduce:transition-none', folded && 'opacity-0')
+  const partButton = (p: { value: Tab; label: string; icon: typeof Bot }, folded: boolean) => (
+    <button key={p.value} type="button" onClick={() => { setTab(p.value); setSheet(false) }} aria-current={tab === p.value ? 'page' : undefined} title={folded ? p.label : undefined}
+      className={cn('relative flex h-8 w-full items-center gap-2.5 overflow-hidden whitespace-nowrap rounded-md px-2 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/40', tab === p.value ? 'font-medium text-foreground' : 'text-muted-foreground hover:bg-muted/70 hover:text-foreground')}
+      data-testid="assistant-part" data-part={p.value}>
+      <p.icon className="size-4 shrink-0" aria-hidden /><span className={cn('min-w-0 truncate', fade(folded))}>{p.label}</span>
     </button>
   )
   const startNew = () => { chats.startNew(); setTab('chat'); setSheet(false) }
-  const rail = (
+  const rail = (folded = false) => (
     <>
-      <div className="p-3 pb-2"><Button variant="outline" className="w-full justify-start gap-2" onClick={startNew} data-testid="assistant-new-chat"><Plus /> New chat</Button></div>
-      <nav className="grid gap-0.5 px-3" aria-label="Parts of the assistant">
-        {partButton({ value: 'chat', label: 'Chat', icon: MessageSquare })}
-        {!device && PARTS.map((p) => partButton(p))}
+      <div className="p-3 pb-2">
+        <Button variant="outline" className="w-full justify-start gap-2.5 overflow-hidden whitespace-nowrap px-[7px]" onClick={startNew} title={folded ? 'New chat' : undefined} aria-label="New chat" data-testid="assistant-new-chat"><Plus /><span className={fade(folded)}>New chat</span></Button>
+      </div>
+      <nav className="relative grid gap-0.5 px-3" aria-label="Parts of the assistant">
+        <LiquidMark selector='[data-testid="assistant-part"][aria-current="page"]' selected={tab} color={appTint('assistant', 14)} testId="assistant-part-liquid" />
+        {partButton({ value: 'chat', label: 'Chat', icon: MessageSquare }, folded)}
+        {!device && PARTS.map((p) => partButton(p, folded))}
       </nav>
-      <p className="px-5 pb-1.5 pt-5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Chats</p>
-      <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-3 pb-3"><ChatList s={chats} onPick={() => { setTab('chat'); setSheet(false) }} /></div>
+      <div className={cn('flex min-h-0 flex-1 flex-col', fade(folded), folded && 'pointer-events-none')} inert={folded}>
+        <p className="whitespace-nowrap px-5 pb-1.5 pt-5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Chats</p>
+        <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-3 pb-3"><ChatList s={chats} onPick={() => { setTab('chat'); setSheet(false) }} /></div>
+      </div>
     </>
   )
   const usage = <p className="truncate px-2 text-xs text-muted-foreground" data-testid="assistant-usage">{usageText(ov.today)}</p>
-  // the rail folded (fold.tsx): new chat and the parts as icons
-  const stripButton = (label: string, Icon: typeof Bot, onClick: () => void, current = false, testId?: string) => (
-    <button key={label} type="button" onClick={onClick} aria-label={label} title={label} aria-current={current ? 'page' : undefined} data-testid={testId}
-      className={cn('inline-flex size-8 items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40', current && 'bg-muted text-foreground')}>
-      <Icon className="size-4" aria-hidden />
-    </button>
-  )
-  const strip = (
-    <>
-      {stripButton('New chat', Plus, startNew, false, 'assistant-new-chat-icon')}
-      <span className="my-1 h-px w-5 bg-border" aria-hidden />
-      {stripButton('Chat', MessageSquare, () => setTab('chat'), tab === 'chat')}
-      {!device && PARTS.map((p) => stripButton(p.label, p.icon, () => setTab(p.value), tab === p.value))}
-    </>
-  )
   return (
     <div data-testid="assistant-page" data-tab={tab} className="flex h-full min-h-0">
-      <FoldPane name="assistant-rail" label="Chats" width="w-64" className="hidden bg-background/50 md:flex" testId="assistant-rail" strip={strip} footer={usage}>{rail}</FoldPane>
+      <FoldPane name="assistant-rail" label="Chats" width="w-64" className="hidden bg-background/50 md:flex" testId="assistant-rail" footer={usage}>{rail}</FoldPane>
       <section className="flex min-w-0 flex-1 flex-col">
         {/* 640 to 768 px: no rail; its parts and chats open in a side sheet */}
         <div className="flex items-center gap-1 border-b border-border px-3 py-2 md:hidden">
@@ -334,7 +330,7 @@ export function AssistantPage() {
           <SheetContent side="left" className="w-72 gap-0 p-0" data-testid="assistant-chats-sheet">
             <SheetTitle className="sr-only">Assistant</SheetTitle>
             <SheetDescription className="sr-only">The parts of the assistant and your chats.</SheetDescription>
-            <div className="flex h-full min-h-0 flex-col pt-8">{rail}<div className="border-t border-border px-3 py-3">{usage}</div></div>
+            <div className="flex h-full min-h-0 flex-col pt-8">{rail()}<div className="border-t border-border px-3 py-3">{usage}</div></div>
           </SheetContent>
         </Sheet>
         {tab === 'chat'

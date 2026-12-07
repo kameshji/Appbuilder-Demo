@@ -10,6 +10,8 @@ import { Input } from '@/components/ui/input'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
 import { isInside, type TreeFolder, type VaultNote } from '@/notes/vault'
+import { LiquidMark } from '../../liquid'
+import { appTint } from '../appColors'
 
 export type TreeItem = { kind: 'note'; id: string } | { kind: 'folder'; path: string }
 
@@ -94,9 +96,11 @@ export function NotesTree(p: NotesTreeProps) {
       </div>
       <div
         role="tree" aria-label="Folders and notes"
-        className={cn('min-h-0 flex-1 overflow-y-auto px-1.5 pb-6', dropAt === '' && 'bg-accent/40')}
+        className={cn('relative min-h-0 flex-1 overflow-y-auto px-1.5 pb-6', dropAt === '' && 'bg-accent/40')}
         {...dropProps('')}
       >
+        {/* the open note's mark: it stretches to the next note opened and settles there */}
+        <LiquidMark selector='[data-testid="tree-note"][aria-selected="true"]' selected={p.openId ?? ''} color={appTint('notes', 14)} testId="tree-liquid" />
         {q ? (
           matches.length ? matches.map(({ note, path }) => (
             <NoteRow key={note.id} p={p} note={note} depth={0} hint={path} drag={dragProps({ kind: 'note', id: note.id })} />
@@ -178,8 +182,8 @@ function Row({ depth, icon, label, menu, active, onClick, drag, testid, dataKey,
     <div
       role="treeitem" aria-selected={active || undefined} aria-expanded={ariaExpanded} tabIndex={0} data-testid={testid} data-key={dataKey}
       className={cn(
-        'group flex h-8 cursor-pointer items-center gap-1.5 rounded-md pr-1 text-sm outline-none select-none focus-visible:ring-2 focus-visible:ring-ring/40',
-        active ? 'bg-accent text-accent-foreground' : 'text-foreground hover:bg-muted',
+        'group relative flex h-8 cursor-pointer items-center gap-1.5 rounded-md pr-1 text-sm outline-none select-none focus-visible:ring-2 focus-visible:ring-ring/40',
+        active ? (testid === 'tree-note' ? 'font-medium text-foreground' : 'bg-accent text-accent-foreground') : 'text-foreground hover:bg-muted',
       )}
       style={pad(depth)}
       onClick={onClick}
