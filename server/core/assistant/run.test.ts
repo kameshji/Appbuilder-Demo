@@ -56,6 +56,14 @@ describe('which model answers', () => {
     expect(w.answers()).toEqual(['Ho gaya.'])
     expect(rooms).toEqual([800, 3200])
     expect(w.audit.filter((e) => e.kind === 'turn').map((e) => e.tokensOut)).toEqual([2000])
+    // a tool call cut in half as text (seen live): asked again, and the larger room stays for the rest of the request
+    const u = world([{ text: '<invoke name="create_task"><subject>Ra', tokensOut: 800 }, { toolCalls: [call('search_notes', { query: 'Ravi' })] }, { text: 'Found.' }])
+    const uRooms: number[] = []
+    const uChat = u.deps.chat
+    u.deps.chat = (req) => { uRooms.push(req.maxTokens ?? 0); return uChat(req) }
+    await u.ask('Ravi')
+    expect(uRooms).toEqual([800, 3200, 3200])
+    expect(u.answers()).toEqual(['Found.'])
     // a short empty answer (not cut off) is not retried
     const v = world([{ text: '', tokensOut: 30 }])
     await v.ask('Hi')

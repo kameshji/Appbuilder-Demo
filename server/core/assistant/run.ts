@@ -81,6 +81,8 @@ export interface RequestState {
   done?: boolean
   /** the model's thinking during this request, joined */
   thinking?: string
+  /** answer room for the rest of the request, once a thinking model's answer was cut off at the set room */
+  room?: number
 }
 export interface ChatState {
   v: 1
@@ -468,13 +470,15 @@ export async function advance(state: ChatState, deps: RunDeps): Promise<void> {
       const specs = deps.tools.map(({ name, description, parameters }) => ({ name, description, parameters }))
       // one shape whatever the model: a JSON tool call in the text counts as a tool call, small faults repaired
       const ask = async (maxTokens: number) => normalizeResult(await deps.chat({ model, messages, tools: specs, maxTokens }), specs)
-      const room = deps.settings.budgets.answerTokens
+      const room = r.room ?? deps.settings.budgets.answerTokens
       res = await ask(room)
-      // a thinking model that spent the whole answer on its thinking (seen live with MiniMax M3: 800 tokens of thinking,
-      // no answer): once more with room for both; the tokens of both calls count
-      if (!res.toolCalls.length && !res.text.trim() && res.tokensOut >= room * 0.9) {
+      // a thinking model cut off at the room it was given (seen live with MiniMax M3: 800 tokens of thinking and no
+      // answer, or a tool call cut in half as text): once more with room for both, kept for the rest of the request;
+      // the tokens of both calls count
+      if (!res.toolCalls.length && res.tokensOut >= room * 0.9 && room < THINK_ROOM_MAX) {
         const first = res
-        const again = await ask(Math.min(THINK_ROOM_MAX, Math.max(room * 4, THINK_ROOM_MIN)))
+        r.room = Math.min(THINK_ROOM_MAX, Math.max(room * 4, THINK_ROOM_MIN))
+        const again = await ask(r.room)
         res = { ...again, tokensIn: first.tokensIn + again.tokensIn, tokensOut: first.tokensOut + again.tokensOut, ...(again.thinking || first.thinking ? { thinking: again.thinking || first.thinking } : {}) }
       }
       res = { ...res, toolCalls: uniqueIds(state, res.toolCalls) }
