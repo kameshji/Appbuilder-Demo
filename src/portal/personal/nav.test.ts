@@ -17,12 +17,24 @@ describe('Appbuilder Personal navigation', () => {
   it('is one list for one person: work, build, people (the community), this device, help', () => {
     expect(personalNav('free').map((g) => g.key)).toEqual(['work', 'build', 'people', 'device', 'help'])
     expect(keys('free')).toEqual([
-      'home', 'tasks', 'notes', 'mailboxes', 'whiteboards', 'clipboard', 'browser', 'assistant',
+      'home', 'assistant', 'mailboxes', 'tasks', 'notes', 'whiteboards', 'clipboard', 'browser',
       'apps', 'tables', 'datamodel', 'flows', 'connections', 'dashboards', 'printtemplates', 'templates', 'marketplace',
       'community',
       'phonesync', 'backups',
       'help',
     ])
+  })
+  it('the Ask level (AI first): Today, Chat, Mail, Tasks, Notes first; More and Build folded into one line each', () => {
+    const ask = personalNav('hero', false, 'ask')
+    expect(ask.map((g) => [g.key, !!g.folded])).toEqual([['work', false], ['more', true], ['build', true], ['people', false], ['device', false], ['help', false]])
+    expect(ask[0]!.items.map((i) => i.label)).toEqual(['Today', 'Chat', 'Mail', 'Tasks', 'Notes'])
+    expect(ask[1]!.items.map((i) => i.key)).toEqual(['whiteboards', 'clipboard', 'browser'])
+    // nothing is lost: the same entries as the Build level, only folded
+    const flat = (g: ReturnType<typeof personalNav>) => g.flatMap((x) => x.items.map((i) => i.key)).sort()
+    expect(flat(ask)).toEqual(flat(personalNav('hero')))
+    expect(personalNav('hero').some((g) => g.folded)).toBe(false)
+    // a paired phone is the same at both levels
+    expect(personalNav('free', true, 'ask')).toEqual(personalNav('free', true))
   })
   it('Free lists no cloud entry; Hero and Super Hero do, and are otherwise the same list', () => {
     expect(keys('free')).not.toContain('cloud')
@@ -67,7 +79,7 @@ describe('Appbuilder Personal navigation', () => {
     for (const e of ['free', 'hero', 'superhero'] as const) {
       const phone = personalNav(e, true)
       expect(phone.map((g) => g.key)).toEqual(['work', 'people', 'device'])
-      expect(phone[0]!.items.map((i) => i.key)).toEqual(['home', 'tasks', 'notes', 'clipboard', 'assistant'])
+      expect(phone[0]!.items.map((i) => i.key)).toEqual(['home', 'assistant', 'tasks', 'notes', 'clipboard'])
       expect(phone[1]!.items.map((i) => i.key)).toEqual(['community'])
       // the Phone page of a phone links it to the computer (camera, microphone, speaker, location)
       expect(phone[2]!.items.map((i) => [i.key, i.label])).toEqual([['phonesync', 'Link to computer']])
@@ -156,6 +168,8 @@ describe('Appbuilder Personal navigation', () => {
     expect(settingsSections(admin)).not.toContain('edition')
     expect(settingsSections(admin)).toContain('chat')
     expect(settingsSections(admin, true)).toContain('edition')
+    expect(settingsSections(admin, true).slice(0, 2)).toEqual(['profile', 'business'])
+    expect(settingsSections(admin)).not.toContain('business')
     expect(settingsSections(admin, true)).not.toContain('chat')
     expect(settingsSections(admin)).not.toContain('updates')
     expect(settingsSections(admin, true)).toContain('updates')
@@ -169,7 +183,7 @@ describe('Appbuilder Personal navigation', () => {
     // the Assistant button section (src/portal/quick) is PA Studio's own as well
     expect(settingsSections(admin, true)).toContain('quick')
     expect(settingsSections(admin)).not.toContain('quick')
-    expect(settingsSections(admin, true).filter((s) => s !== 'edition' && s !== 'updates' && s !== 'quick' && !computer.includes(s))).toEqual(settingsSections(admin).filter((s) => s !== 'chat' && s !== 'admin'))
+    expect(settingsSections(admin, true).filter((s) => s !== 'business' && s !== 'edition' && s !== 'updates' && s !== 'quick' && !computer.includes(s))).toEqual(settingsSections(admin).filter((s) => s !== 'chat' && s !== 'admin'))
   })
   it('what the Edition page says about limits and updates', () => {
     expect(limitText(5, 'tables')).toBe('5 tables')

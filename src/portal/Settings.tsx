@@ -11,8 +11,9 @@ import { beforeSignOut, wipeDeviceData } from '@/phone/offline'
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react'
 import {
   ArrowLeft, BadgeCheck, Bell, Check, Database, Download, ExternalLink, FileText, Info, KeyRound, Languages, LogOut, MessagesSquare, Monitor, Moon, MousePointerClick,
-  Activity, Archive, ArrowUpCircle, ListChecks, Mail, Palette, PenTool, ScrollText, ShieldHalf, Sun, Trash2, UserRound, Workflow, X, Zap, type LucideIcon,
+  Activity, Archive, ArrowUpCircle, ListChecks, Mail, Palette, PenTool, ScrollText, ShieldHalf, Store, Sun, Trash2, UserRound, Workflow, X, Zap, type LucideIcon,
 } from 'lucide-react'
+import { BusinessSettings } from './personal/BusinessSettings'
 import { platform, usePlatform } from '@/platform'
 import type { StatusServerInfo } from '@/platform/http'
 import {
@@ -51,7 +52,7 @@ import {
 
 /** PA Studio has no admin console: what one computer needs (ONE_PERSON_ADMIN, Admin.tsx) are sections here */
 type ComputerSection = Extract<AdminSection, 'backups' | 'email' | 'jobs' | 'flows' | 'events' | 'logs' | 'usage'>
-export type SettingsSection = 'profile' | 'edition' | 'updates' | 'appearance' | 'quick' | 'region' | 'notifications' | 'chat' | 'studio' | 'data' | 'admin' | 'about' | ComputerSection
+export type SettingsSection = 'profile' | 'business' | 'edition' | 'updates' | 'appearance' | 'quick' | 'region' | 'notifications' | 'chat' | 'studio' | 'data' | 'admin' | 'about' | ComputerSection
 interface SectionDef { key: SettingsSection; label: string; icon: LucideIcon; need?: 'maker' | 'admin'; personal?: true; /** a heading above this entry in the list */ heading?: string }
 const COMPUTER: Record<ComputerSection, { label: string; icon: LucideIcon }> = {
   backups: { label: 'Backups', icon: Archive }, email: { label: 'Email', icon: Mail }, jobs: { label: 'Jobs', icon: ListChecks }, flows: { label: 'Automation runs', icon: Workflow },
@@ -59,6 +60,7 @@ const COMPUTER: Record<ComputerSection, { label: string; icon: LucideIcon }> = {
 }
 const SECTIONS: SectionDef[] = [
   { key: 'profile', label: 'Profile', icon: UserRound },
+  { key: 'business', label: 'Your business', icon: Store, personal: true },
   { key: 'edition', label: 'Edition', icon: BadgeCheck, personal: true },
   { key: 'updates', label: 'Updates', icon: ArrowUpCircle, personal: true, need: 'admin' },
   { key: 'appearance', label: 'Appearance', icon: Palette },
@@ -170,6 +172,7 @@ export function SettingsPage({ section, mode }: { section?: string; mode: ShellM
             {/* a section of the computer brings its own title and actions (Admin.tsx) */}
             {isAdminSection(current) ? <AdminSectionBody current={current} /> : <h2 className="mb-5 text-xl font-semibold tracking-tight">{SECTIONS.find((s) => s.key === current)!.label}</h2>}
             {current === 'profile' && <ProfileSection />}
+            {current === 'business' && <div className="rounded-xl border border-border bg-card p-4"><BusinessSettings /></div>}
             {current === 'edition' && <EditionSection />}
             {current === 'updates' && <UpdatesSection />}
             {current === 'appearance' && <AppearanceSection />}

@@ -30,7 +30,7 @@ import type { Ctx, Router, SqlDb } from '../contracts.ts'
 import type { CoreServices } from '../services.ts'
 import { currentEnvironment } from '../env-context.ts'
 import { personalFor } from '../personal/edition.ts'
-import { applyChange, type AssistantSettings } from './settings.ts'
+import { applyChange, businessPrompt, type AssistantSettings } from './settings.ts'
 import { ProviderError, type Provider } from './provider.ts'
 import { RELAY_SYSTEM } from './relay.ts'
 import { assistantDayUsage, assistantProviderOf, assistantSettingsOf, storedAssistantSettings } from './access.ts'
@@ -141,6 +141,7 @@ export function assistantRoutes(router: Router, services: CoreServices): void {
       // the relay gets the short rules: they go with every call
       settings.provider.kind === 'relay' ? RELAY_SYSTEM : BASE_SYSTEM,
       `Today is ${new Date().toISOString().slice(0, 10)}. The person is ${ctx.user!.user.name || 'the owner of this workspace'}.`,
+      businessPrompt(settings.business),
       tools.some((t) => t.name === 'use_skill') ? skillsPrompt(skills) : '',
       picked ? `The person chose this skill for the request. Follow it:\n${skillText(picked)}` : '',
       state.web && tools.some((t) => t.name === 'web_search') ? 'The person asked you to search the web for this request: use web_search, then read_web_page where needed, and name the pages you used.' : '',

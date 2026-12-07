@@ -129,6 +129,19 @@ The phone opens to Today and Chat, with voice first. Holding the assistant butto
 
 Sizes are rough guesses, to be firmed up per phase.
 
+### Phase 1 as built (2026-12-07)
+
+- **First run** (`src/portal/personal/WelcomeSetup.tsx`) asks three questions: the business, what to help with first, and the language. It also has a line "I also want to build apps myself". The answers are stored with the assistant's settings (`business` in `server/core/assistant/settings.ts`), so a paired phone sees them too. They tell the model the business and the language (`businessPrompt`). They can be changed later in Settings > Your business.
+- **Today** (`src/portal/personal/TodayHome.tsx`):
+  - An ask box with examples in the chosen language. It opens Chat in a new conversation (`askAssistant` / `takeHandoff`).
+  - Cards for the business (`jobsFor` in `business.ts`), of three kinds:
+    - a **ready list and app** (kit): the plan is shown first, then a list and an app are made through the existing table and auto-app code, with no AI;
+    - a **ready-made app**: Rentals or Daily Rounds, which now ship in `server/core/personal/samples/` and are served by `GET /api/v1/personal/samples`;
+    - an **ask** card: something the assistant can already do.
+  - Below the cards: the person's apps with an Open button. The builder's start cards appear only at the Build level.
+- **Menu** (`nav.ts`, level `ask`): Today, Chat, Mail, Tasks and Notes first. "More" and "Build" are one line each that opens.
+- Not yet: the assistant making lists from a sentence (phase 3). Until then, the setup cards use ready lists instead of the AI.
+
 ## Decisions for the owner
 
 1. **New installs:** start at the Ask level, with Build one click away (proposed), or ask on first run?

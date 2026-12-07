@@ -28,7 +28,13 @@ export interface PersonalNavItem {
   /** only these editions list it */
   editions?: Edition[]
 }
-export interface PersonalNavGroup { key: string; label: string; items: PersonalNavItem[] }
+export interface PersonalNavGroup {
+  key: string; label: string; items: PersonalNavItem[]
+  /** shown as one line that opens the group (the Ask level folds the builder away: docs/plan/ai-first-restructure.md) */
+  folded?: boolean
+}
+/** ask = Today, chat and the everyday pages first, the builder folded; build = everything open */
+export type NavLevel = 'ask' | 'build'
 
 const soon = (key: string, icon: LucideIcon, editions?: Edition[]): PersonalNavItem => ({
   key, label: moduleByKey(key)?.label ?? key, icon, route: { page: 'soon', id: key }, active: `soon-${key}`, soon: true, ...(editions ? { editions } : {}),
@@ -37,14 +43,14 @@ const soon = (key: string, icon: LucideIcon, editions?: Edition[]): PersonalNavI
 const GROUPS: PersonalNavGroup[] = [
   {
     key: 'work', label: 'My work', items: [
-      { key: 'home', label: 'Home', icon: Home, route: { page: 'home' }, active: 'home' },
+      { key: 'home', label: 'Today', icon: Home, route: { page: 'home' }, active: 'home' },
+      { key: 'assistant', label: 'Chat', icon: Bot, route: { page: 'u', id: 'assistant' }, active: 'assistant' },
+      { key: 'mailboxes', label: 'Mail', icon: Mail, route: { page: 'u', id: 'mail' }, active: 'mail' },
       { key: 'tasks', label: 'Tasks', icon: CheckSquare, route: { page: 'u', id: 'tasks' }, active: 'tasks' },
       { key: 'notes', label: 'Notes', icon: StickyNote, route: { page: 'u', id: 'notes' }, active: 'notes' },
-      { key: 'mailboxes', label: 'Mail', icon: Mail, route: { page: 'u', id: 'mail' }, active: 'mail' },
       { key: 'whiteboards', label: 'Whiteboards', icon: PenLine, route: { page: 'u', id: 'whiteboards' }, active: 'whiteboards' },
       { key: 'clipboard', label: 'Clipboard', icon: ClipboardList, route: { page: 'u', id: 'clipboard' }, active: 'clipboard' },
       { key: 'browser', label: 'Browser', icon: Globe, route: { page: 'u', id: 'browser' }, active: 'browser' },
-      { key: 'assistant', label: 'Assistant', icon: Bot, route: { page: 'u', id: 'assistant' }, active: 'assistant' },
     ],
   },
   {
@@ -82,11 +88,27 @@ const GROUPS: PersonalNavGroup[] = [
 /** what a paired phone lists: the things it can use (the server refuses the rest whatever is listed; devices/index.ts) */
 export const PHONE_NAV = ['home', 'tasks', 'notes', 'clipboard', 'assistant', 'community', 'phonesync'] as const
 
-/** the navigation of an edition: Free lists no cloud entry. device: the session of a paired phone (use only) */
-export function personalNav(edition: Edition, device = false): PersonalNavGroup[] {
+/** what the Ask level keeps in "My work"; the rest of it goes to a folded "More" */
+export const ASK_WORK = ['home', 'assistant', 'mailboxes', 'tasks', 'notes'] as const
+
+/**
+ * The navigation of an edition: Free lists no cloud entry. device: the session of a paired phone (use only).
+ * level: ask folds the builder ("Build") and the less used pages ("More") into one line each; build shows them open.
+ */
+export function personalNav(edition: Edition, device = false, level: NavLevel = 'build'): PersonalNavGroup[] {
   // on the phone, "Phone" is where it links to the computer (camera, microphone, speaker, location: PhoneLink.tsx)
   if (device) return GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => (PHONE_NAV as readonly string[]).includes(i.key)).map((i) => (i.key === 'phonesync' ? { ...i, label: 'Link to computer' } : i)) })).filter((g) => g.items.length > 0)
-  return GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => !i.editions || i.editions.includes(edition)) }))
+  const groups = GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => !i.editions || i.editions.includes(edition)) }))
+  if (level === 'build') return groups
+  const ask = ASK_WORK as readonly string[]
+  return groups.flatMap((g): PersonalNavGroup[] => {
+    if (g.key === 'work') return [
+      { ...g, items: g.items.filter((i) => ask.includes(i.key)) },
+      { key: 'more', label: 'More', items: g.items.filter((i) => !ask.includes(i.key)), folded: true },
+    ]
+    if (g.key === 'build') return [{ ...g, folded: true }]
+    return [g]
+  })
 }
 
 /** entries of the suite that Appbuilder Personal does not list (they stay reachable by address; the server decides access) */

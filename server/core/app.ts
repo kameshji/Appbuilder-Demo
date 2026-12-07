@@ -55,6 +55,7 @@ import { deviceRoutes, withDevices } from './devices/index.ts'
 import { cloudSyncRoutes } from './cloud/index.ts'
 import { communityRoutes } from './community/index.ts'
 import { personalUpdateRoutes } from './personal/updates.ts'
+import { personalSampleRoutes } from './personal/samples.ts'
 import { contactRoutes } from './personal/contact.ts'
 
 export interface AppServer {
@@ -183,6 +184,7 @@ export async function createApp(opts: CreateAppOptions = {}): Promise<AppServer>
   // Appbuilder Personal, the community: the person's platform account and the pending flag (404 outside Personal)
   communityRoutes(router, services)
   personalUpdateRoutes(router, services)
+  personalSampleRoutes(router, services)
   contactRoutes(router, services)
   if (opts.boot !== false) {
     await services.boot()

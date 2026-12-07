@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import {
-  Boxes, Cloud, Cable, Database, FileSpreadsheet, Hammer, Home, HardDrive, LayoutGrid, Menu, Moon, Search, Shapes, ShieldCheck, Sun, Table2, X,
+  Boxes, ChevronRight, Cloud, Cable, Database, FileSpreadsheet, Hammer, Home, HardDrive, LayoutGrid, Menu, Moon, Search, Shapes, ShieldCheck, Sun, Table2, X,
 } from 'lucide-react'
 import { usePlatform } from '@/platform'
 import { go, type Route } from '@/router'
@@ -24,6 +24,8 @@ import { AppTabPanes, TabStrip } from './UserMode'
 import { LiveIndicator, NotificationBell } from './Notifications'
 import { QuickNoteButton } from '@/notes/QuickNote'
 import { EDITION_LABEL, personalNav, type Edition } from './personal/nav'
+import { useBusiness } from './personal/business'
+import { WelcomeSetup } from './personal/WelcomeSetup'
 import { QuickAssistant } from './quick/QuickAssistant'
 import { PhoneLinkBar } from './personal/PhoneLink'
 
@@ -132,22 +134,58 @@ function ModuleNav({ mode, active, caps }: { mode: ShellMode; active: string; ca
   )
 }
 
-/** Appbuilder Personal: one list for one person (personal/nav.ts) instead of the Dev mode and User mode menus */
+/**
+ * Appbuilder Personal: one list for one person (personal/nav.ts) instead of the Dev mode and User mode menus. At the
+ * Ask level (the business profile, personal/business.ts) the builder and the less used pages are one line each that
+ * opens; the person's choice to open one is kept on this device, and a group holding the page in view is open.
+ */
 function PersonalNav({ edition, active }: { edition: Edition; active: string }) {
   // a paired phone lists what it can use; the server refuses the rest
   const device = usePlatform((s) => s.session?.device === true)
+  const level = useBusiness()?.level ?? 'build'
+  const [opened, setOpened] = useState<Record<string, boolean>>(() => readOpened())
+  const toggle = (key: string, open: boolean) => setOpened((o) => { const n = { ...o, [key]: open }; saveOpened(n); return n })
   return (
     <>
-      {personalNav(edition, device).map((g, i) => (
-        <div key={g.key} className="flex flex-col gap-0.5" data-testid={`personal-nav-${g.key}`}>
-          <div className={cn('mb-1 px-2.5 text-xs font-medium text-muted-foreground', i > 0 && 'mt-5')}>{g.label}</div>
-          {g.items.map((n) => (
-            <NavButton key={n.key} testId={`nav-${n.key}`} active={active === n.active} icon={n.icon} label={n.label} soon={n.soon} onClick={() => go(n.route)} />
-          ))}
-        </div>
-      ))}
+      {personalNav(edition, device, level).map((g, i) => {
+        const holdsActive = g.items.some((n) => active === n.active)
+        const open = !g.folded || (opened[g.key] ?? false) || holdsActive
+        return (
+          <div key={g.key} className="flex flex-col gap-0.5" data-testid={`personal-nav-${g.key}`}>
+            {g.folded ? (
+              <button
+                type="button"
+                data-testid={`nav-fold-${g.key}`}
+                aria-expanded={open}
+                onClick={() => toggle(g.key, !open)}
+                className={cn('mb-1 flex items-center gap-1 rounded-md px-2.5 text-left text-xs font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40', i > 0 && 'mt-5')}
+              >
+                <span className="flex-1">{g.label}</span>
+                <ChevronRight className={cn('size-3.5 transition-transform', open && 'rotate-90')} aria-hidden />
+              </button>
+            ) : (
+              <div className={cn('mb-1 px-2.5 text-xs font-medium text-muted-foreground', i > 0 && 'mt-5')}>{g.label}</div>
+            )}
+            {open && g.items.map((n) => (
+              <NavButton key={n.key} testId={`nav-${n.key}`} active={active === n.active} icon={n.icon} label={n.label} soon={n.soon} onClick={() => go(n.route)} />
+            ))}
+          </div>
+        )
+      })}
     </>
   )
+}
+const OPENED_KEY = 'pa-nav-opened'
+function readOpened(): Record<string, boolean> {
+  try {
+    const v = JSON.parse(localStorage.getItem(OPENED_KEY) ?? '{}')
+    return v && typeof v === 'object' && !Array.isArray(v) ? v : {}
+  } catch {
+    return {}
+  }
+}
+function saveOpened(v: Record<string, boolean>): void {
+  try { localStorage.setItem(OPENED_KEY, JSON.stringify(v)) } catch { /* private window: the choice lasts this page */ }
 }
 
 /** Dev mode / User mode switch for makers and admins */
@@ -337,6 +375,7 @@ export function Shell({ route, mode, canSwitch, onModeChange, activeTab, hidden,
         </main>
       </div>
       <QuickAssistant />
+      {personal && <WelcomeSetup />}
     </div>
   )
 }

@@ -25,6 +25,8 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/
 import { Empty, PageHeader, Panel, PhoneBar, Screen, Segmented, downloadText, errMsg, usePageBar, useToast } from '../kit'
 import type { AskAnswer, AskElement, LinkTo } from '@/platform/assistant-ui'
 import { Answer, ApprovalCard, AskCard, ConfirmCard, Receipt, openWebPage, type PendingCall } from './ChatElements'
+import { takeHandoff } from './business'
+import { BusinessSettings } from './BusinessSettings'
 import { Composer, DislikeDialog, FeedbackBar, Folded, LocalPrompt, ThinkingIcon, dismissLocal, dismissedLocal, pinEffort, pinnedEffort, type Effort, type FeedbackKind, type LocalServer } from './AssistantBits'
 
 interface ModelSetting { id: string; inPrice: number; outPrice: number }
@@ -413,15 +415,28 @@ export function ChatTab({ ov, onUsed, compact, topLine, chats: shared, onManage,
     const t = text.trim()
     if (!t || s.busy || chat?.pending) return
     setText('')
+    say(t, false)
+  }
+  /** fresh: a new chat whatever is open (a question handed over from Today) */
+  const say = (t: string, fresh: boolean) => {
     const w = web
     setWeb(false)
     void s.work(async () => {
-      const c = chat ?? (await api.newChat())
+      const c = (fresh ? null : chat) ?? (await api.newChat())
       // shown at once, before the answer is there
       s.setChat({ ...c, log: [...c.log, { kind: 'user', text: t, at: new Date().toISOString() }] })
       return api.say(c.id, t, { skill, effort, web: w })
     })
   }
+  // a question asked on Today (business.ts askAssistant): sent once, in a new chat, when the page opens
+  const handed = useRef(false)
+  useEffect(() => {
+    if (compact || handed.current) return
+    handed.current = true
+    const t = takeHandoff()
+    if (t) say(t, true)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   const feedback = async (index: number, kind: FeedbackKind | 'none', expected?: string, got?: string): Promise<boolean> => {
     if (!chat) return false
     const id = chat.id
@@ -857,6 +872,7 @@ function SettingsTab({ ov, run, refresh }: { ov: Overview; run: Run; refresh(): 
   const relayOn = kind === 'relay'
   return (
     <div>
+      <Card title="Your business" testId="assistant-business"><BusinessSettings /></Card>
       <Card title="Where the model runs" testId="assistant-provider">
         <Row label="Model">
           <Segmented<Kind> label="Provider" value={kind} onChange={(v) => { setKind(v); setCheck(null); if (v === 'ollama' && (!baseUrl || s.provider.kind !== 'ollama')) setBaseUrl(OLLAMA_URL); if (v === 'openai' && s.provider.kind !== 'openai') setBaseUrl('') }} options={[{ value: 'relay', label: 'PA Studio AI' }, { value: 'ollama', label: 'On this device' }, { value: 'openai', label: 'My own key' }]} />

@@ -40,6 +40,24 @@ export interface AssistantSettings {
   tools: Record<string, { enabled: boolean; alwaysAllow: boolean }>
   skills: Record<string, { enabled: boolean }>
   knowledge: { notes: boolean; tasks: boolean; clips: boolean; tables: string[]; embeddingModel: string; results: number }
+  /**
+   * The business, as the first-run questions ask it (AI-first plan, docs/plan/ai-first-restructure.md): what Today
+   * suggests, how the assistant talks, and whether the builder is shown first. '' = not answered.
+   */
+  business: BusinessProfile
+}
+
+export const BUSINESS_TYPES = ['shop', 'clinic', 'salon', 'services', 'rentals', 'delivery', 'other'] as const
+export const BUSINESS_FOCUS = ['stock', 'bills', 'customers', 'staff', 'appointments'] as const
+export const LANGUAGES = ['en', 'hi', 'hinglish'] as const
+export interface BusinessProfile {
+  type: (typeof BUSINESS_TYPES)[number] | ''
+  focus: (typeof BUSINESS_FOCUS)[number][]
+  language: (typeof LANGUAGES)[number] | ''
+  /** ask = Today, chat and the person's own apps first, the builder folded away; build = the builder shown too */
+  level: 'ask' | 'build'
+  /** the first-run questions were answered or skipped */
+  setupDone: boolean
 }
 
 export const OLLAMA_URL = 'http://127.0.0.1:11434/v1'
@@ -50,6 +68,7 @@ export const DEFAULTS: AssistantSettings = {
   tools: {},
   skills: {},
   knowledge: { notes: true, tasks: true, clips: true, tables: [], embeddingModel: '', results: 6 },
+  business: { type: '', focus: [], language: '', level: 'ask', setupDone: false },
 }
 
 type Json = Record<string, unknown>
@@ -104,6 +123,7 @@ export function effective(storedIn: unknown, known: { tools: { name: string; wri
   for (const id of known.skills) skills[id] = { enabled: bool(isObj(skillsIn[id]) ? (skillsIn[id] as Json).enabled : undefined, true) }
   // the relay's secrets: stored sealed, or given to this install in its environment (PA_RELAY_KEY, PA_RELAY_PRIORITY_KEY)
   const relayKey = (typeof prov.keySealed === 'string' && prov.keySealed !== '') || (kind === 'relay' && !!o.relayEnv?.normal)
+  const biz = isObj(p.business) ? p.business : {}
   const maxSteps = num(b.maxSteps, D.budgets.maxSteps, 1, 40)
   return {
     provider: {
@@ -129,6 +149,34 @@ export function effective(storedIn: unknown, known: { tools: { name: string; wri
       tables: Array.isArray(k.tables) ? [...new Set(k.tables.filter((t): t is string => typeof t === 'string' && !!t.trim()).map((t) => t.trim()))].slice(0, 20) : [],
       embeddingModel: str(k.embeddingModel, '', 200), results: num(k.results, D.knowledge.results, 1, 12),
     },
+    business: businessOf(biz),
+  }
+}
+
+const TYPE_TEXT: Record<BusinessProfile['type'], string> = { shop: 'a shop or trading business', clinic: 'a clinic', salon: 'a salon', services: 'a services business', rentals: 'a rentals business', delivery: 'a delivery round business', other: 'a small business', '': '' }
+const LANGUAGE_TEXT: Record<BusinessProfile['language'], string> = {
+  en: 'Answer in simple English.',
+  hi: 'Answer in simple Hindi (Devanagari script).',
+  hinglish: 'Answer in simple Hinglish: Hindi words in Latin letters, mixed with common English words, as people text in India.',
+  '': '',
+}
+/** what the model is told about the business (one or two short lines; '' when nothing was answered) */
+export function businessPrompt(b: BusinessProfile): string {
+  const parts: string[] = []
+  if (b.type) parts.push(`The person runs ${TYPE_TEXT[b.type]}${b.focus.length ? ` and wants help first with: ${b.focus.join(', ')}` : ''}. Use plain business words (customers, stock, bills), not technical ones (tables, columns, components), unless the person uses them.`)
+  if (b.language) parts.push(`${LANGUAGE_TEXT[b.language]} If the person writes in another language, answer in theirs.`)
+  return parts.join(' ')
+}
+
+/** a stored business profile, every value checked against the known lists (unknown values: not answered) */
+export function businessOf(o: Json): BusinessProfile {
+  const one = <T extends string>(v: unknown, list: readonly T[]): T | '' => (list.includes(v as T) ? (v as T) : '')
+  return {
+    type: one(o.type, BUSINESS_TYPES),
+    focus: Array.isArray(o.focus) ? [...new Set(o.focus.filter((f): f is BusinessProfile['focus'][number] => (BUSINESS_FOCUS as readonly string[]).includes(f as string)))] : [],
+    language: one(o.language, LANGUAGES),
+    level: o.level === 'build' ? 'build' : 'ask',
+    setupDone: bool(o.setupDone, false),
   }
 }
 
@@ -163,7 +211,7 @@ export function applyChange(storedIn: unknown, change: unknown, seal: (plain: st
   }
   for (const [name, value] of Object.entries(change)) {
     if (name === 'v') continue
-    if (!['provider', 'models', 'budgets', 'tools', 'skills', 'knowledge'].includes(name)) throw new HttpError(422, 'invalid', `Unknown part of the settings: ${name}.`, name)
+    if (!['provider', 'models', 'budgets', 'tools', 'skills', 'knowledge', 'business'].includes(name)) throw new HttpError(422, 'invalid', `Unknown part of the settings: ${name}.`, name)
     if (!isObj(value)) throw new HttpError(422, 'invalid', `${name} must be an object.`, name)
     const target = section(name)
     if (name === 'provider') {

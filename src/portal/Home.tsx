@@ -10,6 +10,7 @@ import { RunChoice } from './UserMode'
 import { ImportDialog, NewAppDialog, StartWithDataDialog } from './dialogs'
 import { matches, useSearch } from './Shell'
 import { PinnedTiles } from './dashboards/PinnedTiles'
+import { TodayHome } from './personal/TodayHome'
 
 function greeting(): string {
   const h = new Date().getHours()
@@ -71,7 +72,13 @@ export function AppCard({ app, row }: { app: AppMeta; /** PA Studio below 640 px
   )
 }
 
+/** PA Studio: Home is "Today" (personal/TodayHome.tsx); the suite keeps its builder home */
 export function Home() {
+  const personal = usePlatform((s) => s.product?.kind === 'personal')
+  return personal ? <TodayHome /> : <SuiteHome />
+}
+
+function SuiteHome() {
   const apps = usePlatform((s) => s.apps)
   // the person's own tables (as the Tables page lists them first, and as the Free edition's limit counts them); the
   // built-in system tables are not counted here
