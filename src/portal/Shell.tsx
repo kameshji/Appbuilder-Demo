@@ -31,6 +31,7 @@ import { PhoneLinkBar } from './personal/PhoneLink'
 import { useFold } from './fold'
 import { AppLauncher } from './personal/AppLauncher'
 import { recordAppUse } from './personal/launcher'
+import { appColor } from './personal/appColors'
 
 /* ------------------------------------------------------------------ search context */
 
@@ -91,7 +92,7 @@ const allowedEntry = (m: ModuleEntry, caps: { isAdmin: boolean; isMaker: boolean
 
 /** rail: the main menu is folded to its icons (from 900 px; the drawer below that always shows the names) */
 const RAIL_ICON = 'min-[900px]:justify-center min-[900px]:gap-0 min-[900px]:px-0'
-function NavButton({ active, onClick, icon: Icon, label, testId, soon, dense, rail }: { active: boolean; onClick(): void; icon: typeof Home; label: string; testId: string; soon?: boolean; dense?: boolean; rail?: boolean }) {
+function NavButton({ active, onClick, icon: Icon, label, testId, soon, dense, rail, color }: { active: boolean; onClick(): void; icon: typeof Home; label: string; testId: string; soon?: boolean; dense?: boolean; rail?: boolean; color?: string }) {
   return (
     <button
       type="button"
@@ -106,8 +107,8 @@ function NavButton({ active, onClick, icon: Icon, label, testId, soon, dense, ra
         rail && RAIL_ICON,
       )}
     >
-      {/* the primary marks where you are */}
-      <Icon className={cn('size-4 shrink-0', active && 'text-primary')} />
+      {/* the page's own colour (PA Studio), else the primary marks where you are */}
+      <Icon className={cn('size-4 shrink-0', active && !color && 'text-primary')} style={color ? { color } : undefined} />
       <span className={cn('min-w-0 flex-1 truncate', rail && 'min-[900px]:sr-only')}>{label}</span>
       {soon && <span className={cn('contents', rail && 'min-[900px]:hidden')}><SoonBadge /></span>}
     </button>
@@ -181,7 +182,7 @@ function PersonalNav({ edition, active, rail }: { edition: Edition; active: stri
               <div className={cn('mb-1 px-2.5 text-xs font-medium text-muted-foreground', i > 0 && 'mt-5')}>{g.label}</div>
             )}
             {open && g.items.map((n) => (
-              <NavButton key={n.key} rail={rail} testId={`nav-${n.key}`} active={active === n.active} icon={n.icon} label={n.label} soon={n.soon} onClick={() => go(n.route)} />
+              <NavButton key={n.key} rail={rail} color={appColor(n.key)} testId={`nav-${n.key}`} active={active === n.active} icon={n.icon} label={n.label} soon={n.soon} onClick={() => go(n.route)} />
             ))}
           </div>
         )

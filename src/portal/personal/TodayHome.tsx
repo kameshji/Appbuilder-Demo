@@ -22,6 +22,7 @@ import { createAppWithData } from '../actions'
 import { openAppTab } from '../workspace'
 import { idCall } from '../identityApi'
 import { askAssistant, examplesFor, jobsFor, useBusiness, EMPTY_PROFILE, type Job, type Kit } from './business'
+import { appColor } from './appColors'
 
 function greeting(): string {
   const h = new Date().getHours()
@@ -63,13 +64,15 @@ function AskBox({ examples }: { examples: string[] }) {
 
 const JOB_ICON = { ask: MessageSquare, kit: ListChecks, sample: Package } as const
 const JOB_BUTTON = { ask: 'Ask', kit: 'See the plan', sample: 'See what it adds' } as const
+/** the colour of where a card leads (appColors.ts): the chat, a new list, a ready-made app */
+const JOB_COLOR = { ask: 'assistant', kit: 'tables', sample: 'apps' } as const
 
 function JobCard({ job, onOpen }: { job: Job; onOpen(j: Job): void }) {
   const Icon = JOB_ICON[job.kind]
   return (
     <div className="flex flex-col rounded-xl border border-border bg-card p-4" data-testid={`today-job-${job.id}`}>
       <div className="flex items-start gap-3">
-        <Icon className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden />
+        <Icon className="mt-0.5 size-5 shrink-0" style={{ color: appColor(JOB_COLOR[job.kind]) }} aria-hidden />
         <div className="min-w-0">
           <div className="text-sm font-semibold">{job.title}</div>
           <p className="mt-1 text-sm leading-snug text-muted-foreground">{job.text}</p>
@@ -184,7 +187,7 @@ function SampleDialog({ job, onClose }: { job: Extract<Job, { kind: 'sample' }> 
 function AppRow({ app }: { app: AppMeta }) {
   return (
     <div className="flex items-center gap-3 rounded-xl border border-border bg-card p-3" data-testid={`today-app-${app.id}`}>
-      <LayoutGrid className="size-5 shrink-0 text-muted-foreground" aria-hidden />
+      <LayoutGrid className="size-5 shrink-0" style={{ color: appColor('apps') }} aria-hidden />
       <div className="min-w-0 flex-1">
         <div className="truncate text-sm font-semibold">{app.name}</div>
         <div className="truncate text-xs text-muted-foreground">Changed {fmtRelative(app.modifiedOn)}</div>
@@ -224,7 +227,7 @@ function DueCard() {
   return (
     <section aria-label="Due today" className="mt-9" data-testid="today-due">
       <div className="mb-3 flex items-center gap-2">
-        <h2 className="flex items-center gap-2 text-sm font-semibold"><CalendarClock className="size-4 text-primary" aria-hidden /> Due today</h2>
+        <h2 className="flex items-center gap-2 text-sm font-semibold"><CalendarClock className="size-4" style={{ color: appColor('tasks') }} aria-hidden /> Due today</h2>
         {late > 0 && <span className="text-xs text-muted-foreground">{late} late</span>}
         <Button variant="ghost" size="xs" className="ml-auto" onClick={() => { location.hash = '#u-tasks' }}>All tasks</Button>
       </div>
@@ -297,9 +300,9 @@ export function TodayHome() {
             <section aria-label="Start building" className="mt-9">
               <h2 className="mb-3 text-sm font-semibold">Build</h2>
               <div className={cn('grid grid-cols-1 gap-3 sm:grid-cols-3')}>
-                <StartCard testId="new-app-button" icon={LayoutTemplate} accent="text-muted-foreground" title="Blank app" text="Design an app from scratch for desktop, phone or tablet." onClick={() => setDlg('blank')} />
-                <StartCard testId="start-with-data-button" icon={Database} accent="text-muted-foreground" title="Start with data" text="Pick or create a table and get a ready-made list and edit form." onClick={() => setDlg('data')} />
-                <StartCard testId="import-package-button" icon={FileUp} accent="text-muted-foreground" title="Import package" text="Bring in an app package from a file or pasted YAML." onClick={() => setDlg('import')} />
+                <StartCard testId="new-app-button" icon={LayoutTemplate} accent="text-muted-foreground" color={appColor('apps')} title="Blank app" text="Design an app from scratch for desktop, phone or tablet." onClick={() => setDlg('blank')} />
+                <StartCard testId="start-with-data-button" icon={Database} accent="text-muted-foreground" color={appColor('tables')} title="Start with data" text="Pick or create a table and get a ready-made list and edit form." onClick={() => setDlg('data')} />
+                <StartCard testId="import-package-button" icon={FileUp} accent="text-muted-foreground" color={appColor('templates')} title="Import package" text="Bring in an app package from a file or pasted YAML." onClick={() => setDlg('import')} />
               </div>
             </section>
           )}

@@ -106,3 +106,37 @@ html.reduce-motion *::after {
 @media (prefers-reduced-motion: reduce) {
   .pa-pop { animation: none; }
 }
+
+/* PA Studio: each page's own colour, its identity in the menu and the app launcher (personal/appColors.ts). One
+   lightness and chroma for all, so no icon shouts; the everyday pages a little stronger, the builder's quieter. Dark
+   mode lifts the lightness. */
+:root {
+  --app-l: 0.6; --app-c: 0.15; --app-q: 0.1;
+}
+.dark {
+  --app-l: 0.76; --app-c: 0.13; --app-q: 0.09;
+}
+:root {
+  --app-home: oklch(var(--app-l) var(--app-c) 50);
+  --app-assistant: oklch(var(--app-l) var(--app-c) 285);
+  --app-mail: oklch(var(--app-l) var(--app-c) 22);
+  --app-tasks: oklch(var(--app-l) var(--app-c) 150);
+  --app-notes: oklch(calc(var(--app-l) + 0.08) var(--app-c) 85);
+  --app-whiteboards: oklch(var(--app-l) var(--app-c) 345);
+  --app-clipboard: oklch(var(--app-l) var(--app-c) 195);
+  --app-browser: oklch(var(--app-l) var(--app-c) 245);
+  --app-apps: oklch(var(--app-l) var(--app-q) 268);
+  --app-tables: oklch(var(--app-l) var(--app-q) 160);
+  --app-datamodel: oklch(var(--app-l) var(--app-q) 215);
+  --app-flows: oklch(var(--app-l) var(--app-q) 310);
+  --app-connections: oklch(var(--app-l) var(--app-q) 35);
+  --app-dashboards: oklch(var(--app-l) var(--app-q) 185);
+  --app-printtemplates: oklch(var(--app-l) var(--app-q) 240);
+  --app-templates: oklch(var(--app-l) var(--app-q) 330);
+  --app-marketplace: oklch(calc(var(--app-l) + 0.06) var(--app-q) 75);
+  --app-community: oklch(var(--app-l) var(--app-c) 5);
+  --app-phonesync: oklch(var(--app-l) var(--app-q) 175);
+  --app-cloud: oklch(var(--app-l) var(--app-q) 230);
+  --app-backups: oklch(var(--app-l) var(--app-q) 125);
+  --app-help: oklch(var(--app-l) var(--app-q) 265);
+}

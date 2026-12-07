@@ -7,6 +7,7 @@ import { go } from '@/router'
 import { cn } from '@/lib/utils'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { LAUNCH_APPS, onAppUse, readUses, topApps, type LaunchApp } from './launcher'
+import { appColor, appTint } from './appColors'
 
 /** three lines; while the grid is open they turn into a cross */
 function MenuMark({ open }: { open: boolean }) {
@@ -61,7 +62,7 @@ export function AppLauncher() {
               trayOpen ? 'scale-100 opacity-100' : 'scale-75 opacity-0',
             )}
           >
-            <a.icon className="size-4" aria-hidden />
+            <a.icon className="size-4" style={{ color: appColor(a.key) }} aria-hidden />
           </button>
         ))}
       </div>
@@ -82,7 +83,7 @@ export function AppLauncher() {
                 style={{ animationDelay: `${30 + i * 25}ms` }}
                 className="pa-pop flex flex-col items-center gap-1.5 rounded-lg px-1 py-3 text-xs text-foreground outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/40"
               >
-                <span className="grid size-10 place-items-center rounded-full bg-muted text-muted-foreground"><a.icon className="size-[18px]" aria-hidden /></span>
+                <span className="grid size-10 place-items-center rounded-full" style={{ background: appTint(a.key), color: appColor(a.key) }}><a.icon className="size-[18px]" aria-hidden /></span>
                 <span className="truncate">{a.label}</span>
               </button>
             ))}

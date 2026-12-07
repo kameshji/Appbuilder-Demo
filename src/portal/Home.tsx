@@ -17,7 +17,7 @@ function greeting(): string {
   return h < 5 ? 'Working late' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'
 }
 
-export function StartCard({ icon: Icon, title, text, onClick, testId, accent, row }: { icon: typeof Plus; title: string; text: string; onClick(): void; testId: string; accent: string; /** PA Studio below 640 px: a full-width row */ row?: boolean }) {
+export function StartCard({ icon: Icon, title, text, onClick, testId, accent, row, color }: { icon: typeof Plus; title: string; text: string; onClick(): void; testId: string; accent: string; /** PA Studio below 640 px: a full-width row */ row?: boolean; /** PA Studio: the colour of where it leads (personal/appColors.ts) */ color?: string }) {
   return (
     <button
       type="button"
@@ -25,7 +25,7 @@ export function StartCard({ icon: Icon, title, text, onClick, testId, accent, ro
       data-testid={testId}
       className={cn('flex items-start gap-3.5 rounded-xl border border-border bg-card p-4 text-left outline-none transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring/50', row && 'max-sm:rounded-none max-sm:border-0 max-sm:focus-visible:ring-inset')}
     >
-      <Icon className={`mt-0.5 size-5 shrink-0 ${accent}`} />
+      <Icon className={`mt-0.5 size-5 shrink-0 ${color ? '' : accent}`} style={color ? { color } : undefined} />
       <div>
         <div className="text-sm font-semibold">{title}</div>
         <p className="mt-1 text-sm leading-snug text-muted-foreground">{text}</p>
