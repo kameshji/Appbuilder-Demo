@@ -21,6 +21,7 @@ import { useTheme } from './theme'
 import { modulesFor, moduleRoute, type ModuleEntry, type ShellMode } from './modules'
 import { SoonBadge } from './ComingSoon'
 import { AppTabPanes, TabStrip } from './UserMode'
+import { useWorkspace } from './workspace'
 import { LiveIndicator, NotificationBell } from './Notifications'
 import { QuickNoteButton } from '@/notes/QuickNote'
 import { EDITION_LABEL, navIsActive, personalNav, type Edition } from './personal/nav'
@@ -282,6 +283,7 @@ export function Shell({ route, mode, canSwitch, onModeChange, activeTab, hidden,
   }, [pageKey])
   const user = mode === 'user'
   const appTab = user && activeTab !== null
+  const openTabs = useWorkspace((s) => s.tabs.length)
   const searchable = !appTab && !hidden && ['apps', 'tables', 'roles', 'solutions', 'connections', 'home', 'datafiles', 'u', 'admin'].includes(route.page)
 
   useEffect(() => { setQ('') }, [route.page, setQ])
@@ -372,7 +374,8 @@ export function Shell({ route, mode, canSwitch, onModeChange, activeTab, hidden,
       <ReadOnlyBanner />
       <LicenceBanner />
       {personal && <UpdateBanner />}
-      {user && <TabStrip activeId={activeTab} />}
+      {/* PA Studio: the open apps stay in sight on every page (a minimised app is one click away) */}
+      {(user || (personal && openTabs > 0)) && <TabStrip activeId={user ? activeTab : null} away={!user} />}
       <div className="flex min-h-0 flex-1">
         {!appTab && (
           <nav

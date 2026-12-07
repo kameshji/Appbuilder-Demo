@@ -195,8 +195,11 @@ export function useTabSync(activeId: string | null) {
   }, [apps])
 }
 
-/** the strip under the top bar: the launcher (fixed first tab) and one tab per open app */
-export function TabStrip({ activeId }: { activeId: string | null }) {
+/**
+ * the strip under the top bar: the launcher (fixed first tab) and one tab per open app. away: shown on a page that is
+ * neither My apps nor an app (PA Studio keeps its open apps in sight everywhere), so no tab is the current one.
+ */
+export function TabStrip({ activeId, away = false }: { activeId: string | null; away?: boolean }) {
   const tabs = useWorkspace((s) => s.tabs)
   const apps = usePlatform((s) => s.apps)
   const inWindow = useOpenInWindow()
@@ -211,12 +214,12 @@ export function TabStrip({ activeId }: { activeId: string | null }) {
       <button
         type="button"
         role="tab"
-        aria-selected={activeId === null}
+        aria-selected={activeId === null && !away}
         data-testid="tab-launcher"
         onClick={() => go({ page: 'u' })}
         className={cn(
           'flex h-7 shrink-0 items-center gap-1.5 rounded-md px-3 text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring/40',
-          activeId === null ? 'bg-accent text-accent-foreground' : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+          activeId === null && !away ? 'bg-accent text-accent-foreground' : 'text-muted-foreground hover:bg-muted hover:text-foreground',
         )}
       >
         <LayoutGrid className="size-3.5" /> My apps
