@@ -63,7 +63,7 @@ export function PinButton({ pinned, onToggle, label, side = 'left', className, t
         className,
       )}
     >
-      <Pin className={cn('size-3.5 transition-transform duration-200 motion-reduce:transition-none', pinned ? 'fill-current' : 'rotate-45')} aria-hidden />
+      <Pin className={cn('size-3.5 transition-transform duration-300 ease-fluid motion-reduce:transition-none', pinned ? 'fill-current' : 'rotate-45')} aria-hidden />
     </button>
   )
 }
@@ -88,7 +88,7 @@ export function FoldPane({ name, label, side = 'left', width, strip, footer, cla
       {...handlers}
       onKeyDown={(e) => { if (e.key === 'Escape' && !pinned) close() }}
       onClick={(e) => { if (!expanded && clickedEmpty(e)) open() }}
-      className={cn('relative z-20 flex shrink-0 flex-col bg-background transition-[width] duration-200 ease-out motion-reduce:transition-none', side === 'left' ? 'border-r border-border' : 'border-l border-border', pinned ? width : 'w-11', !expanded && 'cursor-pointer', className)}
+      className={cn('relative z-20 flex shrink-0 flex-col bg-background transition-[width] duration-300 ease-fluid motion-reduce:transition-none', side === 'left' ? 'border-r border-border' : 'border-l border-border', pinned ? width : 'w-11', !expanded && 'cursor-pointer', className)}
     >
       {!pinned && (
         <div className="flex flex-col items-center gap-1 py-2">

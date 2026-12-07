@@ -51,6 +51,12 @@
 /* P2-C chart palette (src/charts/palette.ts cssVariables; a test keeps them equal) */
 :root { --viz-0: #4f46e5; --viz-1: #0891b2; --viz-2: #d97706; --viz-3: #db2777; --viz-4: #059669; --viz-5: #7c3aed; --viz-6: #64748b; --viz-7: #ea580c; --viz-text: #0f172a; --viz-muted: #64748b; --viz-grid: #e2e8f0; --viz-axis: #cbd5e1; --viz-bg: #ffffff; --viz-track: #eef2f7; --viz-good: #16a34a; --viz-warn: #d97706; --viz-bad: #dc2626; }
 .dark { --viz-0: #818cf8; --viz-1: #22d3ee; --viz-2: #fbbf24; --viz-3: #f472b6; --viz-4: #34d399; --viz-5: #a78bfa; --viz-6: #94a3b8; --viz-7: #fb923c; --viz-text: #f1f5f9; --viz-muted: #94a3b8; --viz-grid: #334155; --viz-axis: #475569; --viz-bg: #1e2433; --viz-track: #2a3142; --viz-good: #4ade80; --viz-warn: #fbbf24; --viz-bad: #f87171; }
+/* one ease for everything that opens, closes, folds or slides in (PA Studio): quick to start, long soft landing */
+@theme {
+  --ease-fluid: cubic-bezier(0.32, 0.72, 0, 1);
+}
+:root { --pa-ease: cubic-bezier(0.32, 0.72, 0, 1); }
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -102,7 +108,7 @@ html.reduce-motion *::after {
   from { opacity: 0; transform: translateY(-4px) scale(0.97); }
   to { opacity: 1; transform: none; }
 }
-.pa-pop { animation: pa-pop 170ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.pa-pop { animation: pa-pop 220ms var(--pa-ease) both; }
 @media (prefers-reduced-motion: reduce) {
   .pa-pop { animation: none; }
 }
@@ -167,7 +173,7 @@ html.reduce-motion *::after {
   from { opacity: 0; transform: translateX(var(--pa-peek-from, -8px)); }
   to { opacity: 1; transform: none; }
 }
-.pa-peek { animation: pa-peek 180ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.pa-peek { animation: pa-peek 280ms var(--pa-ease) both; }
 .pa-peek-right { --pa-peek-from: 8px; }
 @media (prefers-reduced-motion: reduce) {
   .pa-peek { animation: none; }

@@ -29,7 +29,7 @@ const near = (a: LiquidBox, b: LiquidBox) => Math.abs(a.x - b.x) < 0.5 && Math.a
 
 const EASE: Record<Phase, string> = {
   instant: 'none',
-  glide: 'transform 180ms ease-out, width 180ms ease-out, height 180ms ease-out, background-color 200ms',
+  glide: 'transform 300ms var(--pa-ease), width 300ms var(--pa-ease), height 300ms var(--pa-ease), background-color 300ms',
   // the leading edge runs ahead; then the trailing edge catches up with a little overshoot
   stretch: `transform ${STRETCH_MS}ms cubic-bezier(.5,0,.75,0), width ${STRETCH_MS}ms cubic-bezier(.5,0,.75,0), height ${STRETCH_MS}ms cubic-bezier(.5,0,.75,0), background-color 300ms`,
   pull: 'transform 280ms cubic-bezier(.25,1.35,.5,1), width 280ms cubic-bezier(.25,1.35,.5,1), height 280ms cubic-bezier(.25,1.35,.5,1), background-color 300ms',
@@ -78,21 +78,32 @@ export function LiquidMark({ selector, selected, axis = 'y', color, className, t
   })
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current) }, [])
 
-  // the entry changes size without the list rendering (the menu widening as it opens): follow it at once
+  // the entry changes size or place without the list rendering (the menu widening as it opens, a folded group sliding
+  // open above it): follow it at once, frame by frame while something in the list is moving
   useEffect(() => {
     const host = ref.current?.parentElement
-    if (!host || typeof ResizeObserver === 'undefined') return
-    const ro = new ResizeObserver(() => {
+    if (!host) return
+    const follow = () => {
       if (timer.current) return
       const next = measure()
       const prev = last.current.box
       if ((next && prev && near(next, prev)) || (!next && !prev)) return
       last.current = { ...last.current, box: next }
       setState({ box: next, phase: 'instant' })
-    })
-    ro.observe(host)
-    host.querySelectorAll('button, [role="tab"]').forEach((b) => ro.observe(b))
-    return () => ro.disconnect()
+    }
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(follow)
+    ro?.observe(host)
+    host.querySelectorAll('button, [role="tab"]').forEach((b) => ro?.observe(b))
+    let frame = 0
+    let until = 0
+    const tick = () => { follow(); frame = performance.now() < until ? requestAnimationFrame(tick) : 0 }
+    const moving = (e: TransitionEvent) => {
+      if (e.target === ref.current) return
+      until = performance.now() + 400
+      if (!frame) frame = requestAnimationFrame(tick)
+    }
+    host.addEventListener('transitionstart', moving)
+    return () => { ro?.disconnect(); host.removeEventListener('transitionstart', moving); cancelAnimationFrame(frame) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selector])
 

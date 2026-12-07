@@ -17,11 +17,11 @@ const DOTS = ['assistant', 'mail', 'tasks', 'notes', 'home', 'whiteboards', 'bro
  */
 function WaffleMark({ open }: { open: boolean }) {
   return (
-    <span className="grid size-4 grid-cols-3 gap-[2px] transition-transform duration-200 ease-out group-hover/launch:scale-110 motion-reduce:transition-none" aria-hidden>
+    <span className="grid size-4 grid-cols-3 gap-[2px] transition-transform duration-300 ease-fluid group-hover/launch:scale-110 motion-reduce:transition-none" aria-hidden>
       {DOTS.map((k, i) => (
         <span
           key={k}
-          className={cn('size-1 rounded-[1.5px] transition-all duration-200 ease-out motion-reduce:transition-none', open && i % 2 === 1 && 'scale-0 opacity-0')}
+          className={cn('size-1 rounded-[1.5px] transition-all duration-300 ease-fluid motion-reduce:transition-none', open && i % 2 === 1 && 'scale-0 opacity-0')}
           style={{ background: appColor(k) }}
         />
       ))}
@@ -55,7 +55,7 @@ export function AppLauncher() {
       <div
         role="group" aria-label="Recent apps" data-testid="app-launcher-tray" data-open={trayOpen ? 'true' : 'false'}
         className={cn(
-          'absolute right-full top-1/2 mr-1 flex -translate-y-1/2 items-center gap-0.5 rounded-full border border-border bg-background p-0.5 shadow-sm transition-all duration-200 ease-out motion-reduce:transition-none',
+          'absolute right-full top-1/2 mr-1 flex -translate-y-1/2 items-center gap-0.5 rounded-full border border-border bg-background p-0.5 shadow-sm transition-all duration-300 ease-fluid motion-reduce:transition-none',
           trayOpen ? 'translate-x-0 opacity-100' : 'pointer-events-none translate-x-2 opacity-0',
         )}
         aria-hidden={!trayOpen}
@@ -66,7 +66,7 @@ export function AppLauncher() {
             aria-label={a.label} title={a.label} data-testid={`app-launcher-recent-${a.key}`}
             style={{ transitionDelay: trayOpen ? `${(top.length - 1 - i) * 45}ms` : '0ms' }}
             className={cn(
-              'inline-flex size-7 items-center justify-center rounded-full text-muted-foreground outline-none transition-all duration-200 ease-out hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40 motion-reduce:transition-none',
+              'inline-flex size-7 items-center justify-center rounded-full text-muted-foreground outline-none transition-all duration-300 ease-fluid hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40 motion-reduce:transition-none',
               trayOpen ? 'scale-100 opacity-100' : 'scale-75 opacity-0',
             )}
           >

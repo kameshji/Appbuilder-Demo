@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import {
   Boxes, ChevronRight, Cloud, Cable, Database, FileSpreadsheet, Hammer, Home, HardDrive, LayoutGrid, Menu, Moon, Search, Shapes, ShieldCheck, Sun, Table2, X,
 } from 'lucide-react'
@@ -115,8 +115,8 @@ function NavButton({ active, onClick, icon: Icon, label, testId, soon, dense, ra
     >
       {/* the page's own colour (PA Studio), else the primary marks where you are */}
       <Icon className={cn('size-4 shrink-0', active && !color && 'text-primary')} style={color ? { color } : undefined} />
-      <span className={cn('min-w-0 flex-1 truncate transition-opacity duration-200', rail && RAIL_HIDE)}>{label}</span>
-      {soon && <span className={cn('flex shrink-0 transition-opacity duration-200', rail && RAIL_HIDE)}><SoonBadge /></span>}
+      <span className={cn('min-w-0 flex-1 truncate transition-opacity duration-300 ease-fluid', rail && RAIL_HIDE)}>{label}</span>
+      {soon && <span className={cn('flex shrink-0 transition-opacity duration-300 ease-fluid', rail && RAIL_HIDE)}><SoonBadge /></span>}
     </button>
   )
 }
@@ -182,24 +182,31 @@ function PersonalNav({ edition, active, rail }: { edition: Edition; active: stri
                 title={rail ? g.label : undefined}
                 className={cn('mb-1 flex h-5 items-center gap-2.5 overflow-hidden whitespace-nowrap rounded-md px-2 text-left text-xs font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40', i > 0 && 'mt-3')}
               >
-                <ChevronRight className={cn('size-4 shrink-0 transition-transform', open && 'rotate-90')} aria-hidden />
-                <span className={cn('min-w-0 flex-1 truncate transition-opacity duration-200', rail && RAIL_HIDE)}>{g.label}</span>
+                <ChevronRight className={cn('size-4 shrink-0 transition-transform duration-300 ease-fluid motion-reduce:transition-none', open && 'rotate-90')} aria-hidden />
+                <span className={cn('min-w-0 flex-1 truncate transition-opacity duration-300 ease-fluid', rail && RAIL_HIDE)}>{g.label}</span>
               </button>
             ) : (
               <div className={cn('relative mb-1 flex h-5 items-center overflow-hidden whitespace-nowrap px-2 text-xs font-medium text-muted-foreground', i > 0 && 'mt-3')}>
-                <span className={cn('truncate transition-opacity duration-200', rail && RAIL_HIDE)}>{g.label}</span>
-                {i > 0 && <span aria-hidden className={cn('pointer-events-none absolute inset-x-1 top-1/2 hidden h-px bg-border opacity-0 transition-opacity duration-200 min-[900px]:block', rail && 'min-[900px]:opacity-100')} />}
+                <span className={cn('truncate transition-opacity duration-300 ease-fluid', rail && RAIL_HIDE)}>{g.label}</span>
+                {i > 0 && <span aria-hidden className={cn('pointer-events-none absolute inset-x-1 top-1/2 hidden h-px bg-border opacity-0 transition-opacity duration-300 ease-fluid min-[900px]:block', rail && 'min-[900px]:opacity-100')} />}
               </div>
             )}
-            {open && g.items.map((n) => (
-              <NavButton key={n.key} liquid rail={rail} color={appColor(n.key)} testId={`nav-${n.key}`} active={navIsActive(n, active)} icon={n.icon} label={n.label} soon={n.soon} onClick={() => go(n.route)} className={inLauncher(n.key) ? 'md:hidden' : undefined} />
-            ))}
+            {/* a folded group slides open and shut (its rows grow from nothing); shut, its entries are out of reach */}
+            <div className={cn('grid transition-[grid-template-rows,opacity] duration-300 ease-fluid motion-reduce:transition-none', open ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0')} inert={!open} data-testid={`personal-nav-${g.key}-items`}>
+              <div className="flex min-h-0 flex-col gap-0.5 overflow-hidden">
+                {g.items.map((n) => (
+                  <NavButton key={n.key} liquid rail={rail} color={appColor(n.key)} testId={`nav-${n.key}`} active={navIsActive(n, active)} icon={n.icon} label={n.label} soon={n.soon} onClick={() => go(n.route)} className={inLauncher(n.key) ? 'md:hidden' : undefined} />
+                ))}
+              </div>
+            </div>
           </div>
         )
       })}
     </>
   )
 }
+/** how long a new page takes to fade and rise into place */
+const PAGE_IN_MS = 320
 const OPENED_KEY = 'pa-nav-opened'
 function readOpened(): Record<string, boolean> {
   try {
@@ -262,6 +269,17 @@ export function Shell({ route, mode, canSwitch, onModeChange, activeTab, hidden,
   const phoneSession = usePlatform((s) => s.session?.device === true)
   const caps = useCaps()
   const active = activeNav(route)
+  // a new page comes in with a short fade and rise (the two template pills are one page: they keep still)
+  const pageRef = useRef<HTMLDivElement>(null)
+  const pageKey = route.page === 'printtemplates' ? 'templates' : `${route.page}${'id' in route ? `-${route.id}` : ''}`
+  const shownPage = useRef(pageKey)
+  useLayoutEffect(() => {
+    if (shownPage.current === pageKey) return
+    shownPage.current = pageKey
+    const el = pageRef.current
+    if (!el || typeof el.animate !== 'function' || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    el.animate([{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], { duration: PAGE_IN_MS, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' })
+  }, [pageKey])
   const user = mode === 'user'
   const appTab = user && activeTab !== null
   const searchable = !appTab && !hidden && ['apps', 'tables', 'roles', 'solutions', 'connections', 'home', 'datafiles', 'u', 'admin'].includes(route.page)
@@ -365,10 +383,10 @@ export function Shell({ route, mode, canSwitch, onModeChange, activeTab, hidden,
             onKeyDown={(e) => { if (e.key === 'Escape') navPeek.close() }}
             // a click on the rail's empty space opens it (from 900 px; below that the menu is a drawer that shows the names)
             onClick={(e) => { if (rail && clickedEmpty(e) && window.matchMedia('(min-width: 900px)').matches) navPeek.open() }}
-            className={cn('relative z-20 w-56 shrink-0 flex-col border-r border-border bg-background transition-[width] duration-200 ease-out motion-reduce:transition-none min-[900px]:flex min-[900px]:border-r-0', !pinned && 'min-[900px]:w-14', rail && 'min-[900px]:cursor-pointer', navOpen ? 'fixed top-12 bottom-0 left-0 z-40 flex shadow-lg min-[900px]:static min-[900px]:shadow-none' : 'hidden')}
+            className={cn('relative z-20 w-56 shrink-0 flex-col border-r border-border bg-background transition-[width] duration-300 ease-fluid motion-reduce:transition-none min-[900px]:flex min-[900px]:border-r-0', !pinned && 'min-[900px]:w-14', rail && 'min-[900px]:cursor-pointer', navOpen ? 'fixed top-12 bottom-0 left-0 z-40 flex shadow-lg min-[900px]:static min-[900px]:shadow-none' : 'hidden')}
           >
             {/* from 900 px the menu's own box: a rail in the nav's room, or opened over the page while the pointer rests on it */}
-            <div className={cn('flex h-full min-h-0 w-full flex-col bg-background min-[900px]:absolute min-[900px]:inset-y-0 min-[900px]:left-0 min-[900px]:border-r min-[900px]:border-border min-[900px]:transition-[width,box-shadow] min-[900px]:duration-200 min-[900px]:ease-out motion-reduce:transition-none', rail ? 'min-[900px]:w-14' : 'min-[900px]:w-56', !pinned && navPeek.peek && 'min-[900px]:shadow-xl')}>
+            <div className={cn('flex h-full min-h-0 w-full flex-col bg-background min-[900px]:absolute min-[900px]:inset-y-0 min-[900px]:left-0 min-[900px]:border-r min-[900px]:border-border min-[900px]:transition-[width,box-shadow] min-[900px]:duration-300 min-[900px]:ease-fluid motion-reduce:transition-none', rail ? 'min-[900px]:w-14' : 'min-[900px]:w-56', !pinned && navPeek.peek && 'min-[900px]:shadow-xl')}>
             {/* the entries scroll; the line about where the data is and Settings stay in sight under them */}
             <div className="relative flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto overflow-x-hidden p-3 pt-4">
             {canSwitch && !personal && <div className="mb-2 min-[900px]:hidden"><ModeSwitch mode={mode} onChange={onModeChange} /></div>}
@@ -410,7 +428,7 @@ export function Shell({ route, mode, canSwitch, onModeChange, activeTab, hidden,
         )}
         {/* the page: one step quieter than the menu; cards sit on it with hairline borders */}
         <main className={cn('relative min-w-0 flex-1 overflow-hidden bg-canvas', personal && 'pa-canvas')}>
-          <div className={cn('absolute inset-0 overflow-auto', appTab && 'hidden')}>
+          <div ref={pageRef} data-testid="page-area" className={cn('absolute inset-0 overflow-auto', appTab && 'hidden')}>
             {/* full-bleed pages (the data model designer's canvas, PA Studio's notes with their side panes, its assistant with the message box at the bottom) fill the area themselves */}
             {/* PA Studio below 640 px: no padding and no max width; a page made of a Screen (kit.tsx) fills it, other
                 pages get 16 px sides from phone.css */}

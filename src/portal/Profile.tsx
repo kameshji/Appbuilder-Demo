@@ -185,11 +185,11 @@ export function SettingsEntry({ compact }: { compact?: boolean } = {}) {
       className="flex w-full shrink-0 items-center gap-2.5 overflow-hidden whitespace-nowrap rounded-md px-[3px] py-1.5 text-left outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/40"
     >
       <UserAvatar user={user} size={26} />
-      <span className={cn('min-w-0 flex-1 transition-opacity duration-200', compact && 'min-[900px]:opacity-0')}>
+      <span className={cn('min-w-0 flex-1 transition-opacity duration-300 ease-fluid', compact && 'min-[900px]:opacity-0')}>
         <span className="block truncate text-sm font-medium">{user?.name ?? 'Not signed in'}</span>
         <span className="block truncate text-[11px] text-muted-foreground">{demo ? 'Demo mode' : user?.email}</span>
       </span>
-      <Gear className={cn('mr-1.5 size-4 shrink-0 text-muted-foreground transition-opacity duration-200', compact && 'min-[900px]:opacity-0')} />
+      <Gear className={cn('mr-1.5 size-4 shrink-0 text-muted-foreground transition-opacity duration-300 ease-fluid', compact && 'min-[900px]:opacity-0')} />
     </button>
   )
 }
