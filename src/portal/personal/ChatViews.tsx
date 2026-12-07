@@ -4,9 +4,9 @@
  * from the model's text, so what the person sees is what the app holds.
  */
 import { useState } from 'react'
-import { BarChart3, ExternalLink, Table2, FileText, LayoutGrid, ListPlus } from 'lucide-react'
+import { BarChart3, ExternalLink, Table2, FileText, LayoutGrid, ListPlus, MessageCircle } from 'lucide-react'
 import { platform } from '@/platform'
-import type { View } from '@/platform/assistant-ui'
+import { whatsappLink, type View } from '@/platform/assistant-ui'
 import { Button } from '@/components/ui/button'
 import { createAutoApp } from '@/autoapp/create'
 import { errMsg, useToast } from '../kit'
@@ -73,8 +73,25 @@ function ListsView({ view }: { view: Extract<View, { type: 'lists' }> }) {
   )
 }
 
+/** a WhatsApp message to send: the text, and the link that opens WhatsApp with it written (sending stays the person's tap) */
+function ShareView({ view }: { view: Extract<View, { type: 'share' }> }) {
+  return (
+    <section className={`${BOX} max-w-md`} data-testid="assistant-view" data-view="share">
+      <Head icon={MessageCircle} title={view.title} note={view.phone ? `+${view.phone}` : undefined} />
+      <p className="whitespace-pre-wrap break-words px-3 py-2 text-sm" data-testid="assistant-share-text">{view.text}</p>
+      <div className="flex flex-wrap items-center gap-2 border-t border-border px-3 py-2">
+        <Button size="sm" asChild>
+          <a href={whatsappLink(view.text, view.phone)} target="_blank" rel="noopener noreferrer" data-testid="assistant-share-whatsapp"><MessageCircle /> Open in WhatsApp</a>
+        </Button>
+        <span className="text-[11px] text-muted-foreground">{view.phone ? 'You send it from WhatsApp.' : 'Pick the chat in WhatsApp, then send.'}</span>
+      </div>
+    </section>
+  )
+}
+
 export function ViewBlock({ view }: { view: View }) {
   if (view.type === 'lists') return <ListsView view={view} />
+  if (view.type === 'share') return <ShareView view={view} />
   if (view.type === 'table') {
     return (
       <section className={BOX} data-testid="assistant-view" data-view="table">

@@ -158,6 +158,15 @@ Sizes are rough guesses, to be firmed up per phase.
 - Tables and cards in chat no longer show system fields (id, created on, owner). Receipts say "List", not "Table".
 - Checked in the trial copy with a scripted model: kirana sentence, plan edited, list made, app made and opened, three entries with Approve all, "Ramesh ne 500 diye", "kis kis ka paisa baaki hai" as a chart with the total.
 
+### Phase 4 as built (2026-12-07)
+
+- **E-mail from chat** (tool `send_email`): plain text from the person's own account on the Mail page (the one named, else the first that can send), to at most 10 addresses. It always asks, like a message to a connection: the card shows from, to, subject and text, all editable, and says a sent e-mail cannot be taken back. No account, a wrong account or a bad address is said plainly before anything is asked. Accounts that sign in with Microsoft or Google cannot send yet (as on the Mail page).
+- **WhatsApp** (tool `draft_whatsapp`): the assistant writes the message and the chat shows it with "Open in WhatsApp" (a wa.me link with the text, and the number when known; a 10-digit Indian mobile gets 91). Nothing is sent from PA Studio: the person presses send in WhatsApp. Every answer also has a small Share on WhatsApp button next to Copy.
+- **Reminders from chat:** `create_task` takes `remind_at` (the person's local time) and `repeat` (daily, weekdays, weekly, monthly; the time and weekday or day come from the reminder). They use the existing reminder job and repeating tasks; the task card shows Reminder and Repeats. A time already passed is refused.
+- **Voice:** a mic in the message box types what the person says (the browser's speech recognition, in the device's language); they still press send. Hidden where the browser has none; on Android phones the keyboard's own mic does the same. A native Android speech bridge is not built.
+- **Today from real data:** a "Due today" card lists open tasks due today and late ones (late first, at most 5), with All tasks.
+- Checked with tests (the e-mail goes through the fake SMTP server in the mail suite) and in the trial copy with a scripted model. Not checked with a real AI model, a real mail account or real WhatsApp.
+
 ## Decisions for the owner
 
 1. **New installs:** start at the Ask level, with Build one click away (proposed), or ask on first run?

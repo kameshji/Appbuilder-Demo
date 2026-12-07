@@ -7,8 +7,9 @@
  * Nothing changes without the person pressing a button that says what will happen.
  */
 import { useEffect, useState, type FormEvent } from 'react'
-import { ArrowUp, Database, FileUp, LayoutGrid, LayoutTemplate, ListChecks, MessageSquare, Package, Pencil, Sparkles } from 'lucide-react'
+import { ArrowUp, CalendarClock, Database, FileUp, LayoutGrid, LayoutTemplate, ListChecks, MessageSquare, Package, Pencil, Sparkles } from 'lucide-react'
 import { platform, usePlatform, type AppMeta } from '@/platform'
+import type { TaskItem } from '@/platform/collab-api'
 import { go } from '@/router'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -194,6 +195,55 @@ function AppRow({ app }: { app: AppMeta }) {
   )
 }
 
+/** the open tasks due by the end of today, overdue first (at most `max`); pure, so the test can give it a clock */
+export function dueToday(items: TaskItem[], now: Date, max = 5): { item: TaskItem; overdue: boolean }[] {
+  const local = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  // a due date without a time is stored as midnight UTC: its day is the date as written, in every zone
+  const dayOf = (iso: string) => (iso.includes('T00:00:00') ? iso.slice(0, 10) : local(new Date(iso)))
+  const today = local(now)
+  return items
+    .filter((t) => t.Type === 'Task' && (t.Status === 'Open' || t.Status === 'In progress') && !!t.DueOn && !Number.isNaN(Date.parse(t.DueOn)) && dayOf(t.DueOn) <= today)
+    .map((t) => ({ item: t, at: Date.parse(t.DueOn!), day: dayOf(t.DueOn!) }))
+    .sort((a, b) => a.at - b.at)
+    .slice(0, max)
+    .map(({ item, day }) => ({ item, overdue: day < today }))
+}
+
+/** Today's own card from real data: what is due today or late, straight from Tasks */
+function DueCard() {
+  const [due, setDue] = useState<{ item: TaskItem; overdue: boolean }[] | null>(null)
+  useEffect(() => {
+    let live = true
+    const load = platform.collab?.myTasks
+    if (!load) return
+    load().then((l) => { if (live) setDue(dueToday(l, new Date())) }, () => { if (live) setDue([]) })
+    return () => { live = false }
+  }, [])
+  if (!due?.length) return null
+  const late = due.filter((d) => d.overdue).length
+  return (
+    <section aria-label="Due today" className="mt-9" data-testid="today-due">
+      <div className="mb-3 flex items-center gap-2">
+        <h2 className="flex items-center gap-2 text-sm font-semibold"><CalendarClock className="size-4 text-primary" aria-hidden /> Due today</h2>
+        {late > 0 && <span className="text-xs text-muted-foreground">{late} late</span>}
+        <Button variant="ghost" size="xs" className="ml-auto" onClick={() => { location.hash = '#u-tasks' }}>All tasks</Button>
+      </div>
+      <ul className="divide-y divide-border rounded-lg border border-border">
+        {due.map(({ item, overdue }) => (
+          <li key={item.id} className="flex items-center gap-3 px-3 py-2 text-sm" data-testid="today-due-item" data-overdue={overdue ? 'true' : 'false'}>
+            <span className="min-w-0 flex-1 truncate">{item.Subject}</span>
+            <span className={cn('shrink-0 text-xs', overdue ? 'text-destructive' : 'text-muted-foreground')}>
+              {overdue ? `Late, ${new Date(item.DueOn!).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}`
+                // a due date without a time is stored as midnight UTC: just "Today"
+                : item.DueOn!.includes('T00:00:00') ? 'Today' : new Date(item.DueOn!).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
 export function TodayHome() {
   const apps = usePlatform((s) => s.apps)
   const tables = usePlatform((s) => s.tables).filter((t) => !t.system)
@@ -219,6 +269,8 @@ export function TodayHome() {
           <h1 className="text-2xl font-semibold leading-tight tracking-tight" data-testid="today-greeting">{greeting()}{me ? `, ${me.name.split(' ')[0]}` : ''}</h1>
           <p className="mb-5 mt-1 text-sm text-muted-foreground">What do you need today?</p>
           <AskBox examples={examplesFor(profile)} />
+
+          <DueCard />
 
           {jobs.length > 0 && (
             <section aria-label="For your business" className="mt-9">

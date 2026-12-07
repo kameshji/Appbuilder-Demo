@@ -100,7 +100,7 @@ describe('the parts of the notices without a database', () => {
     const names = KNOWN_TOOLS.map((t) => t.name)
     for (const s of BUILTIN_SKILLS) for (const t of s.tools) expect(names, `${s.id} -> ${t}`).toContain(t)
     expect(BUILTIN_SKILLS.map((s) => s.name)).toEqual(['Plan my day', 'Find in my workspace', 'Note taker', 'Task keeper', 'Follow up', 'Log to a table'])
-    expect(KNOWN_TOOLS.filter((t) => t.alwaysAsk).map((t) => t.name)).toEqual(['delete_row', 'send_message'])
+    expect(KNOWN_TOOLS.filter((t) => t.alwaysAsk).map((t) => t.name)).toEqual(['delete_row', 'send_message', 'send_email'])
     for (const t of ['list_notes', 'read_note', 'append_to_note', 'update_task', 'complete_task', 'delete_row', 'list_connections', 'send_message']) expect(names).toContain(t)
   })
 })
@@ -354,6 +354,37 @@ describe.skipIf(!PG_URL)('tools across the apps, and the notices (PostgreSQL, a 
     expect((await h.admin.post(`/assistant/chats/${chat}/undo`, { callId: 'a1' })).status).toBe(200)
     await k.one(chat, 'check', { name: 'read_rows', args: { table: 'Khata', find: 'Ramesh' } })
     expect(k.lastResult()).toContain('"Paid":200')
+  })
+
+  it('phase 4: a reminder that comes back every week; e-mail refused plainly without an account; a WhatsApp draft is only shown', async () => {
+    const chat = await k.newChat()
+    type Full = Entry & { callId?: string; view?: unknown }
+    const entry = async (callId: string) => ((await h.admin.get(`/assistant/chats/${chat}`)).data.log as Full[]).find((e) => e.kind === 'tool' && e.callId === callId)
+    const at = new Date(Date.now() + 2 * 86_400_000)
+    at.setHours(9, 30, 0, 0)
+    const two = (n: number) => String(n).padStart(2, '0')
+    const local = `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}T09:30`
+    let r = await k.wait(chat, 'har hafte rent yaad dilana', { id: 'r1', name: 'create_task', args: { subject: 'Shop rent', remind_at: local, repeat: 'weekly' } })
+    expect(r.data.pending?.preview).toMatch(/^Create the task "Shop rent", every week on [A-Z][a-z]{2} at 09:30, remind [0-9]/)
+    fake.script.push({ text: 'Done.' })
+    await k.decide(chat, 'r1', 'approve')
+    const row = (await h.q<{ ReminderOn: Date; DueOn: Date; Recurrence: unknown }>(`SELECT "ReminderOn", "DueOn", "Recurrence" FROM env_default.sys_activities WHERE "Subject" = 'Shop rent'`))[0]!
+    expect([row.ReminderOn.getTime(), row.DueOn.getTime()]).toEqual([at.getTime(), at.getTime()])
+    expect(typeof row.Recurrence === 'string' ? JSON.parse(row.Recurrence) : row.Recurrence).toMatchObject({ frequency: 'weekly', weekdays: [at.getDay()], time: '09:30' })
+    expect(((await entry('r1')) as unknown as { view: { fields: [string, string][] } }).view.fields.map((f) => f[0])).toEqual(['Task', 'Due', 'Status', 'Priority', 'Reminder', 'Repeats'])
+    // a time already gone is refused before anything is asked
+    r = await k.one(chat, 'kal', { name: 'create_task', args: { subject: 'Old', remind_at: '2020-01-01T09:00' } })
+    expect([r.data.pending, k.tools(r).at(-1)?.note]).toEqual([null, expect.stringMatching(/already passed/)])
+
+    // e-mail: there is no mail account in this install, so it is said plainly and nothing is asked
+    r = await k.one(chat, 'mail bhejo', { name: 'send_email', args: { to: 'ravi@example.test', subject: 'Hi', text: 'Hello' } })
+    expect([r.data.pending, k.tools(r).at(-1)?.note]).toEqual([null, expect.stringMatching(/No mail account is set up yet/)])
+    r = await k.one(chat, 'mail', { name: 'send_email', args: { to: 'ravi@example.test, not an address', subject: 'Hi', text: 'Hello' } })
+    expect(k.tools(r).at(-1)?.note).toMatch(/"not an address" is not an e-mail address/)
+
+    // WhatsApp: a read, shown with the number made whole; nothing is sent from here
+    await k.one(chat, 'Ramesh ko yaad dilao', { id: 'w1', name: 'draft_whatsapp', args: { text: 'Namaste Ramesh ji, 500 baaki hain.', phone: '098765 43210', to: 'Ramesh' } })
+    expect((await entry('w1'))?.view).toEqual({ type: 'share', title: 'WhatsApp to Ramesh', text: 'Namaste Ramesh ji, 500 baaki hain.', phone: '919876543210', to: 'Ramesh' })
   })
 
   it('every new tool call is written down with the person\'s decision', async () => {

@@ -161,7 +161,7 @@ export interface ApprovalItem { kind: ItemKind; fields: ItemField[] }
 interface ToolShape { kind: ItemKind; labels: Record<string, string>; editable: string[]; multiline?: string[]; options?: Record<string, string[]>; dates?: string[]; hidden?: string[]; editValues?: boolean; numbers?: string[]; json?: string[] }
 /** per changing tool: what the item is, the field labels, which fields the person may edit before approving */
 const SHAPES: Record<string, ToolShape> = {
-  create_task: { kind: 'task', labels: { subject: 'Subject', due: 'Due', priority: 'Priority', description: 'Description' }, editable: ['subject', 'due', 'priority', 'description'], multiline: ['description'], options: { priority: ACTIVITY_PRIORITIES }, dates: ['due'] },
+  create_task: { kind: 'task', labels: { subject: 'Subject', due: 'Due', remind_at: 'Remind at', repeat: 'Repeats', priority: 'Priority', description: 'Description' }, editable: ['subject', 'due', 'remind_at', 'repeat', 'priority', 'description'], multiline: ['description'], options: { priority: ACTIVITY_PRIORITIES, repeat: ['daily', 'weekdays', 'weekly', 'monthly'] }, dates: ['due'] },
   update_task: { kind: 'task', labels: { subject: 'Subject', due: 'Due', priority: 'Priority', status: 'Status', description: 'Description' }, editable: ['subject', 'due', 'priority', 'status', 'description'], multiline: ['description'], options: { priority: ACTIVITY_PRIORITIES, status: ACTIVITY_STATUSES }, dates: ['due'], hidden: ['id'] },
   complete_task: { kind: 'task', labels: {}, editable: [], hidden: ['id'] },
   write_note: { kind: 'note', labels: { title: 'Title', text: 'Text' }, editable: ['title', 'text'], multiline: ['text'] },
@@ -174,6 +174,7 @@ const SHAPES: Record<string, ToolShape> = {
   // edited on its own card (PlanCard): the whole plan comes back as JSON and is checked again on the server
   set_up_lists: { kind: 'lists', labels: { lists: 'Lists' }, editable: ['lists'], json: ['lists'] },
   send_message: { kind: 'message', labels: { to: 'To', text: 'Message' }, editable: ['text'], multiline: ['text'] },
+  send_email: { kind: 'message', labels: { from: 'From', to: 'To', subject: 'Subject', text: 'E-mail' }, editable: ['to', 'subject', 'text'], multiline: ['text'] },
 }
 const show = (v: unknown): string => (v === null || v === undefined ? '' : typeof v === 'string' ? v : JSON.stringify(v))
 
@@ -257,6 +258,7 @@ export function receiptFor(tool: string, result: unknown): LinkTo | null {
     case 'set_up_lists': return { title: `Lists${name('title')}`, href: '#tables' }
     case 'create_row': case 'update_row': case 'delete_row': case 'add_to_row': return { title: `List${name('title') || name('table')}`, href: '#tables' }
     case 'send_message': return { title: `Message${name('to')}`, href: '#u-community' }
+    case 'send_email': return { title: `E-mail${name('subject')}`, href: '#u-mail' }
     // a web page the person asked to see: opened in the in-app browser (the page knows http addresses are web pages)
     case 'open_web_page': return typeof r.opened === 'string' && /^https?:\/\//.test(r.opened) ? { title: `Web page${name('host')}`, href: r.opened } : null
     default: return null
@@ -276,6 +278,8 @@ export type View =
   | { type: 'chart'; title: string; labels: string[]; values: number[]; measure: string; total?: number; href?: string }
   /** lists just made (set_up_lists): their columns, and the button that makes an app for them */
   | { type: 'lists'; title: string; lists: { table: string; title: string; columns: string[] }[] }
+  /** a WhatsApp message drafted for the person to send themselves (draft_whatsapp): nothing leaves until they tap */
+  | { type: 'share'; title: string; text: string; phone: string; to: string }
 export const VIEW_LIMITS = { rows: 20, columns: 8, cell: 80, fields: 10, bars: 12 } as const
 
 const cell = (v: unknown): string => {
@@ -287,6 +291,21 @@ const cell = (v: unknown): string => {
   return s.length > VIEW_LIMITS.cell ? s.slice(0, VIEW_LIMITS.cell - 1) + '…' : s
 }
 const strOf = (v: unknown): string => (typeof v === 'string' ? v : '')
+
+export const WHATSAPP_MAX = 2000
+/**
+ * A phone number as WhatsApp's link wants it: digits with the country code. A 10-digit Indian mobile number (or one
+ * written with a leading 0) gets 91; anything that is not 8 to 15 digits is no number ('': the person picks the chat).
+ */
+export function waPhone(raw: string): string {
+  let d = raw.replace(/[^0-9]/g, '')
+  if (d.startsWith('00')) d = d.slice(2)
+  if (d.length === 11 && d.startsWith('0') && /^[6-9]/.test(d.slice(1))) d = d.slice(1)
+  if (d.length === 10 && /^[6-9]/.test(d)) d = '91' + d
+  return d.length >= 8 && d.length <= 15 ? d : ''
+}
+/** the link that opens WhatsApp with the text written (the person still presses send there) */
+export const whatsappLink = (text: string, phone = ''): string => `https://wa.me/${waPhone(phone)}?text=${encodeURIComponent(text.slice(0, WHATSAPP_MAX))}`
 
 /** the view of a tool's result, or null (nothing to show beyond the receipt) */
 export function viewFor(tool: string, result: unknown): View | null {
@@ -316,6 +335,10 @@ export function viewFor(tool: string, result: unknown): View | null {
       .map((l) => ({ table: strOf(l.table), title: cell(l.title) || strOf(l.table), columns: (Array.isArray(l.columns) ? l.columns : []).slice(0, 12).map(cell) }))
     if (!lists.length) return null
     return { type: 'lists', title: lists.length === 1 ? 'New list' : `${lists.length} new lists`, lists }
+  }
+  if (tool === 'draft_whatsapp' && typeof r.text === 'string' && r.text) {
+    const to = strOf(r.to)
+    return { type: 'share', title: to ? `WhatsApp to ${to}` : 'WhatsApp message', text: r.text.slice(0, WHATSAPP_MAX), phone: waPhone(strOf(r.phone)), to }
   }
   if (Array.isArray(r.record)) {
     const fields = r.record.filter((f): f is [string, unknown] => Array.isArray(f) && f.length === 2 && typeof f[0] === 'string').slice(0, VIEW_LIMITS.fields).map(([k, v]) => [k, cell(v)] as [string, string])

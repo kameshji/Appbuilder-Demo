@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { EMPTY_PROFILE, examplesFor, jobsFor, type BusinessProfile } from './business'
-import { columnName } from './TodayHome'
+import { columnName, dueToday } from './TodayHome'
+import type { TaskItem } from '@/platform/collab-api'
 
 const p = (o: Partial<BusinessProfile>): BusinessProfile => ({ ...EMPTY_PROFILE, ...o })
 
@@ -30,5 +31,18 @@ describe('Today: jobs for the business (AI first, phase 1)', () => {
     expect(columnName('Buy more at')).toBe('Buy_more_at')
     expect(columnName('Next follow-up')).toBe('Next_follow_up')
     expect(columnName('  ')).toBe('Column')
+  })
+})
+
+describe('Today: due today and late, from real tasks', () => {
+  const now = new Date(2026, 11, 7, 15, 0)
+  const t = (id: string, DueOn: string | null, Status = 'Open', Type = 'Task') => ({ id, Subject: id, Type, Status, Priority: null, DueOn, AssignedTo: null, AssignedTeam: null }) as unknown as TaskItem
+  it('open tasks due by tonight, late first; done ones, later ones and notes are left out', () => {
+    const local = (d: number, h: number) => new Date(2026, 11, d, h, 0).toISOString()
+    const r = dueToday([
+      t('tomorrow', local(8, 10)), t('today 5pm', local(7, 17)), t('late', local(5, 9)), t('done', local(7, 9), 'Done'),
+      t('no date', null), t('a note', local(7, 9), 'Open', 'Note'), t('dated today', '2026-12-07T00:00:00.000Z'),
+    ], now)
+    expect(r.map((x) => [x.item.id, x.overdue])).toEqual([['late', true], ['dated today', false], ['today 5pm', false]])
   })
 })

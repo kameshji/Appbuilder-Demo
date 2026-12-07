@@ -17,6 +17,8 @@ import { startPersonalHarness, type PersonalHarness } from '../personal/testkit.
 import { startFakeSmtp, type FakeSmtp } from '../identity/fake-smtp.ts'
 import { startFakeImap, type FakeImap } from './fake-imap.ts'
 import { startMail, stopMail } from './index.ts'
+import { runInEnvironment } from '../env-context.ts'
+import { toolByName, type ToolContext } from '../assistant/tools.ts'
 
 setQuiet(true)
 if (!PG_URL) process.stderr.write(`[server/core/mail integration] ${SKIP_PG}\n`)
@@ -228,6 +230,22 @@ describe.skipIf(!PG_URL)('mail in PA Studio (PostgreSQL)', () => {
     expect((await h.admin.post('/mail/send', { accountId: idB, to: ['not an address'], subject: 's', text: 't' })).status).toBe(422)
     expect((await h.admin.post('/mail/send', { accountId: idB, to: [], subject: 's', text: 't' })).status).toBe(422)
     expect(smtp.inbox).toHaveLength(1)
+  })
+
+  it('the assistant sends from the account named, after the person saw it; a wrong account or address is refused', async () => {
+    const tool = toolByName('send_email')!
+    const c = { services: h.app.services, db: h.app.services.state.db! } as unknown as ToolContext
+    const inEnv = <T>(f: () => Promise<T>) => runInEnvironment('default', f)
+    const args = { to: 'g@example.test', subject: 'Bill for December', text: 'Namaste,\n500 baaki hain.', from: B }
+    expect(tool.alwaysAsk).toBe(true)
+    expect(await inEnv(() => tool.preview!(c, args))).toEqual({ text: `Send this e-mail from ${B} to g@example.test. It leaves this computer.\n\nSubject: Bill for December\n\nNamaste,\n500 baaki hain.`, consequence: 'It leaves this computer: a sent e-mail cannot be taken back.' })
+    const before = smtp.inbox.length
+    expect(await inEnv(() => tool.run(c, args))).toMatchObject({ sent: 'email', from: B, to: 'g@example.test', subject: 'Bill for December' })
+    const got = (await smtp.waitFor(before + 1)).at(-1)!
+    expect([got.from, got.to]).toEqual([B, ['g@example.test']])
+    await expect(inEnv(() => tool.run(c, { ...args, from: 'nobody@example.test' }))).rejects.toThrow(/There is no mail account "nobody@example.test"/)
+    await expect(inEnv(() => tool.run(c, { ...args, to: 'g@example.test; bad' }))).rejects.toThrow(/"bad" is not an e-mail address/)
+    expect(smtp.inbox).toHaveLength(before + 1)
   })
 
   it('a provider that files sent mail itself gets no second copy', async () => {

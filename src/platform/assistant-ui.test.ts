@@ -4,7 +4,7 @@
  * server/core/assistant/elements.test.ts.
  */
 import { describe, expect, it } from 'vitest'
-import { ASK_LIMITS, applyEdits, approvalItem, askAsText, checkAnswer, helpFor, inlineMd, linkKind, parseAsk, parseMd, receiptFor, viewFor, VIEW_LIMITS, type AskElement } from './assistant-ui'
+import { ASK_LIMITS, applyEdits, approvalItem, askAsText, checkAnswer, helpFor, inlineMd, linkKind, parseAsk, parseMd, receiptFor, viewFor, VIEW_LIMITS, waPhone, whatsappLink, type AskElement } from './assistant-ui'
 
 const choice = (o: Record<string, unknown> = {}) => ({ kind: 'choice', question: 'Which list?', options: ['Home', 'Work'], ...o })
 const form = (fields: unknown[]) => ({ kind: 'form', question: 'When?', fields })
@@ -82,7 +82,7 @@ describe('approval items and edits', () => {
   it('a task as an item with its fields; fields the model left out can be filled in', () => {
     const item = approvalItem('create_task', { subject: 'Call the bank', due: '2026-12-01' })!
     expect(item.kind).toBe('task')
-    expect(item.fields.map((f) => [f.path, f.value, f.editable])).toEqual([['subject', 'Call the bank', true], ['due', '2026-12-01', true], ['priority', '', true], ['description', '', true]])
+    expect(item.fields.map((f) => [f.path, f.value, f.editable])).toEqual([['subject', 'Call the bank', true], ['due', '2026-12-01', true], ['remind_at', '', true], ['repeat', '', true], ['priority', '', true], ['description', '', true]])
     expect(item.fields.find((f) => f.path === 'priority')!.options).toContain('High')
   })
 
@@ -202,5 +202,29 @@ describe('phase 3: new lists, amounts and totals', () => {
     const lists = [{ name: 'Stock', columns: [{ name: 'Item', type: 'text' }] }]
     expect(applyEdits('set_up_lists', { lists: [] }, { lists: JSON.stringify(lists) })).toEqual({ ok: true, args: { lists } })
     expect(applyEdits('set_up_lists', { lists: [] }, { lists: '{"a":1}' })).toMatchObject({ ok: false })
+  })
+})
+
+describe('phase 4: e-mail, reminders and WhatsApp', () => {
+  it('a phone number as WhatsApp wants it: a 10-digit Indian mobile gets 91; junk is no number', () => {
+    expect(waPhone('98765 43210')).toBe('919876543210')
+    expect(waPhone('098765-43210')).toBe('919876543210')
+    expect(waPhone('+91 98765 43210')).toBe('919876543210')
+    expect(waPhone('0044 20 7946 0958')).toBe('442079460958')
+    expect(waPhone('12345')).toBe('')
+    expect(waPhone('')).toBe('')
+  })
+  it('the WhatsApp link carries the text, and the number only when there is one', () => {
+    expect(whatsappLink('500 baaki & thanks', '9876543210')).toBe('https://wa.me/919876543210?text=500%20baaki%20%26%20thanks')
+    expect(whatsappLink('hi')).toBe('https://wa.me/?text=hi')
+  })
+  it('a drafted WhatsApp message is a share view; e-mail and reminders are asked with their fields', () => {
+    expect(viewFor('draft_whatsapp', { draft: 'whatsapp', text: 'Hello', phone: '919876543210', to: '' })).toEqual({ type: 'share', title: 'WhatsApp message', text: 'Hello', phone: '919876543210', to: '' })
+    expect(viewFor('draft_whatsapp', { text: '' })).toBeNull()
+    expect(receiptFor('send_email', { sent: 'email', subject: 'Bill' })).toMatchObject({ title: 'E-mail: Bill', href: '#u-mail' })
+    const mail = approvalItem('send_email', { to: 'a@b.test', subject: 'Bill', text: 'Hi' })!
+    expect(mail.fields.filter((f) => f.editable).map((f) => f.path)).toEqual(['to', 'subject', 'text'])
+    const task = approvalItem('create_task', { subject: 'Rent', remind_at: '2026-12-08T09:00', repeat: 'monthly' })!
+    expect(task.fields.map((f) => f.label)).toEqual(expect.arrayContaining(['Remind at', 'Repeats']))
   })
 })

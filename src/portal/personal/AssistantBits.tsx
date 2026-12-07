@@ -4,8 +4,8 @@
  * dislike opens; the question whether to connect a local inference app that was found on this device. Quiet surfaces,
  * the app's own colours (AssistantPage.tsx puts them together).
  */
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { ArrowUp, Brain, Check, ChevronRight, Copy, Cpu, Gauge, Globe, Pin, Plus, Sparkles, ThumbsDown, ThumbsUp, Wrench, X } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { ArrowUp, Brain, Check, ChevronRight, Copy, Cpu, Gauge, Globe, MessageCircle, Mic, MicOff, Pin, Plus, Sparkles, ThumbsDown, ThumbsUp, Wrench, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import {
@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
+import { whatsappLink } from '@/platform/assistant-ui'
 
 /* ------------------------------------------------------------------ effort */
 
@@ -97,6 +98,7 @@ export function Composer(p: ComposerProps) {
         <PlusMenu {...p} />
         <EffortChip effort={p.effort} pinned={p.pinned} onEffort={p.onEffort} onPin={p.onPin} />
         <span className="flex-1" />
+        <MicButton text={p.text} onText={p.onText} disabled={p.disabled} />
         <button
           type="submit" disabled={!p.canSend} aria-label="Send" title="Send (Enter)"
           className="inline-flex size-8 items-center justify-center rounded-full bg-primary text-primary-foreground transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-35"
@@ -104,6 +106,69 @@ export function Composer(p: ComposerProps) {
         ><ArrowUp className="size-4" strokeWidth={2.25} /></button>
       </div>
     </form>
+  )
+}
+
+/* ------------------------------------------------------------------ voice typing */
+
+interface SpeechResults { length: number; [i: number]: { [j: number]: { transcript: string } } }
+interface Recognizer {
+  lang: string; interimResults: boolean; continuous: boolean
+  start(): void; stop(): void; abort(): void
+  onresult: ((e: { results: SpeechResults }) => void) | null
+  onerror: ((e: { error: string }) => void) | null
+  onend: (() => void) | null
+}
+/** the browser's speech recognition (Chrome, Edge, Android's WebView, Safari), or null where there is none */
+const recognizerClass = (): (new () => Recognizer) | null => {
+  const w = window as unknown as { SpeechRecognition?: new () => Recognizer; webkitSpeechRecognition?: new () => Recognizer }
+  return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null
+}
+const VOICE_PROBLEM: Record<string, string> = {
+  'not-allowed': 'The microphone is not allowed for this app.', 'service-not-allowed': 'The microphone is not allowed for this app.',
+  'no-speech': 'Nothing was heard. Try again.', 'audio-capture': 'No microphone was found.', aborted: '',
+}
+
+/** speak instead of typing: the words go into the box (in the device's language), and the person still presses send */
+function MicButton({ text, onText, disabled }: { text: string; onText(t: string): void; disabled: boolean }) {
+  const Klass = useMemo(recognizerClass, [])
+  const rec = useRef<Recognizer | null>(null)
+  const [on, setOn] = useState(false)
+  const [problem, setProblem] = useState('')
+  useEffect(() => () => rec.current?.abort(), [])
+  if (!Klass) return null
+  const start = () => {
+    setProblem('')
+    const r = new Klass()
+    r.lang = navigator.language || 'en-IN'
+    r.interimResults = true
+    r.continuous = false
+    const before = text.trim() ? text.trimEnd() + ' ' : ''
+    r.onresult = (e) => {
+      let said = ''
+      for (let i = 0; i < e.results.length; i++) said += e.results[i]?.[0]?.transcript ?? ''
+      onText((before + said).slice(0, 20000))
+    }
+    r.onerror = (e) => setProblem(VOICE_PROBLEM[e.error] ?? 'Voice typing does not work here. Type instead.')
+    r.onend = () => { setOn(false); rec.current = null }
+    rec.current = r
+    try {
+      r.start()
+      setOn(true)
+    } catch {
+      setProblem('Voice typing does not work here. Type instead.')
+    }
+  }
+  return (
+    <>
+      {problem && <span className="truncate text-[11px] text-muted-foreground" role="status" data-testid="assistant-mic-problem">{problem}</span>}
+      <button
+        type="button" disabled={disabled && !on} onClick={() => (on ? rec.current?.stop() : start())}
+        aria-label={on ? 'Stop listening' : 'Speak'} aria-pressed={on} title={on ? 'Listening... click to stop' : 'Speak instead of typing'}
+        className={cn('inline-flex size-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-35', on && 'bg-destructive/10 text-destructive hover:bg-destructive/15 hover:text-destructive')}
+        data-testid="assistant-mic" data-listening={on ? 'true' : 'false'}
+      >{on ? <MicOff className="size-4" /> : <Mic className="size-4" />}</button>
+    </>
   )
 }
 
@@ -214,6 +279,11 @@ export function FeedbackBar({ copyText, kind, busy, onFeedback, onDislike }: { c
           onClick={() => { void navigator.clipboard?.writeText(copyText).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500) }, () => {}) }}>
           {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
         </button>
+      )}
+      {copyText && (
+        <a href={whatsappLink(copyText)} target="_blank" rel="noopener noreferrer" className={btn} aria-label="Share on WhatsApp" title="Share on WhatsApp" data-testid="assistant-share">
+          <MessageCircle className="size-3.5" />
+        </a>
       )}
       <button type="button" disabled={busy} className={cn(btn, kind === 'like' && 'text-foreground')} aria-label="Good answer" aria-pressed={kind === 'like'} title="Good answer" data-testid="assistant-like"
         onClick={() => onFeedback(kind === 'like' ? 'none' : 'like')}><ThumbsUp className={cn('size-3.5', kind === 'like' && 'fill-current')} /></button>

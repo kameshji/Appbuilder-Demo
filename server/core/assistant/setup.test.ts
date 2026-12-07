@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest'
 import type { TableDef } from '../../../src/platform/contracts.ts'
 import { checkPlan, planText } from './setup.ts'
-import { filtersOf, looseWord, periodRange, pickByName } from './tools.ts'
+import { filtersOf, looseWord, periodRange, pickByName, repeatRule } from './tools.ts'
 
 const table = (name: string, displayName: string, cols: [string, string, string][] = []): TableDef => ({
   id: `tbl_${name}`, name, displayName, primaryColumn: cols[0]?.[0], createdOn: '', modifiedOn: '',
@@ -68,5 +68,21 @@ describe('periods and filters for questions', () => {
     expect(() => filtersOf(t, { where: [{ column: 'Amount', op: 'contains', value: '5' }] }, now)).toThrow(/text columns/)
     expect(() => filtersOf(t, { where: [{ column: 'Colour', op: 'is', value: 'red' }] }, now)).toThrow(/no column "Colour"\. Its columns: Customer, Amount, Paid, Sold on/)
     expect(() => filtersOf(table('X', 'X', [['Name', 'Name', 'text']]), { period: 'today' }, now)).toThrow(/date_column/)
+  })
+})
+
+describe('phase 4: "repeat" in plain words becomes the stored rule', () => {
+  // Tuesday 8 December 2026, 09:30 in Kolkata
+  const at = '2026-12-08T04:00:00.000Z'
+  const rule = (r: string) => JSON.parse(repeatRule(r, at, 'Asia/Kolkata').rule)
+  it('the time, the weekday and the day come from the reminder', () => {
+    expect(rule('daily')).toEqual({ frequency: 'daily', interval: 1, time: '09:30', timeZone: 'Asia/Kolkata' })
+    expect(rule('weekly')).toEqual({ frequency: 'weekly', interval: 1, weekdays: [2], time: '09:30', timeZone: 'Asia/Kolkata' })
+    expect(rule('weekdays')).toMatchObject({ frequency: 'weekly', weekdays: [1, 2, 3, 4, 5] })
+    expect(rule('monthly')).toMatchObject({ frequency: 'monthly', day: 8, time: '09:30' })
+    expect(repeatRule('daily', at, 'Asia/Kolkata').due).toBe(at)
+  })
+  it('anything else is refused in a sentence', () => {
+    expect(() => repeatRule('yearly', at)).toThrow(/repeat is one of: daily, weekdays, weekly, monthly/)
   })
 })

@@ -36,9 +36,12 @@ import type { Provider } from './provider.ts'
 import type { Knowledge } from './rag.ts'
 import { findSkill, skillText, type Skill } from './skills.ts'
 import type { Preview, ToolClass, ToolDef } from './run.ts'
-import { ASK_SPEC } from '../../../src/platform/assistant-ui.ts'
+import { ASK_SPEC, WHATSAPP_MAX, waPhone } from '../../../src/platform/assistant-ui.ts'
 import { readPage, webAddress, webSearch, type WebDeps } from './web.ts'
 import { LIST_TYPES, PLAN_LIMITS, checkPlan, makeLists, planText } from './setup.ts'
+import { civilIn, describeRecurrence, parseRecurrence } from '../../../src/platform/recurrence.ts'
+import { T as MAIL_T, sendMail, syncSoon, type AccountRow } from '../mail/service.ts'
+import { validAddress } from '../identity/smtp.ts'
 
 /** how the web tools reach the web (tests set their own) */
 export const webDeps: WebDeps = {}
@@ -202,7 +205,13 @@ async function addTo(c: ToolContext, a: Record<string, unknown>) {
   const from = Number(row[col.name] ?? 0) || 0
   return { t, col, row, from, to: Math.round((from + amount) * 100) / 100 }
 }
-const taskRecord = (r: Record<string, QueryValue>): [string, QueryValue][] => [['Task', r.Subject ?? ''], ['Due', str(r.DueOn).slice(0, 10)], ['Status', r.Status ?? ''], ['Priority', r.Priority ?? '']]
+const taskRecord = (r: Record<string, QueryValue>): [string, QueryValue][] => {
+  const out: [string, QueryValue][] = [['Task', r.Subject ?? ''], ['Due', str(r.DueOn).slice(0, 10)], ['Status', r.Status ?? ''], ['Priority', r.Priority ?? '']]
+  const remind = r.ReminderOn ? new Date(r.ReminderOn as string) : null
+  if (remind && !Number.isNaN(remind.getTime())) out.push(['Reminder', remind.toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short', timeZone: localZone() })])
+  if (str(r.Recurrence)) { try { out.push(['Repeats', describeRecurrence(parseRecurrence(r.Recurrence))]) } catch { /* an old rule: left out */ } }
+  return out
+}
 /**
  * How a change is taken back (the Undo on its receipt: undo.ts). Kept by the run loop, never sent to the model or the
  * page: delete what was made, or put back the values a change replaced (refused when the row changed again since).
@@ -227,6 +236,80 @@ function dueValue(v: unknown): string | null {
   const d = new Date(str(v))
   if (Number.isNaN(d.getTime())) throw new Error('due is not a date. Use YYYY-MM-DD.')
   return d.toISOString()
+}
+/** a reminder time (date and time, read in this computer's zone when it has no offset); a time already passed is refused */
+function remindValue(v: unknown, now = new Date()): string | null {
+  if (!str(v)) return null
+  const d = new Date(str(v))
+  if (Number.isNaN(d.getTime())) throw new Error('remind_at is not a date and time. Use YYYY-MM-DDTHH:MM.')
+  if (d.getTime() < now.getTime() - 60_000) throw new Error('That reminder time has already passed. Pick a later time.')
+  return d.toISOString()
+}
+export const REPEATS = ['daily', 'weekdays', 'weekly', 'monthly'] as const
+/** the person's zone: PA Studio runs on their own computer, so it is this computer's zone */
+const localZone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
+/**
+ * "repeat" in plain words to the stored rule (src/platform/recurrence.ts): the time and the weekday or day of the month
+ * come from the reminder, else the due date, else now; a task that repeats is due at that moment so every next one is too.
+ */
+export function repeatRule(repeat: string, anchorIso: string | null, tz = localZone()): { rule: string; due: string } {
+  if (!(REPEATS as readonly string[]).includes(repeat)) throw new Error(`repeat is one of: ${REPEATS.join(', ')}.`)
+  const at = anchorIso ? new Date(anchorIso) : new Date()
+  const c = civilIn(at, tz)
+  const time = `${String(c.hh).padStart(2, '0')}:${String(c.mm).padStart(2, '0')}`
+  const weekday = new Date(Date.UTC(c.y, c.m - 1, c.d)).getUTCDay()
+  const rule = repeat === 'daily' ? { frequency: 'daily', interval: 1, time, timeZone: tz }
+    : repeat === 'weekdays' ? { frequency: 'weekly', interval: 1, weekdays: [1, 2, 3, 4, 5], time, timeZone: tz }
+      : repeat === 'weekly' ? { frequency: 'weekly', interval: 1, weekdays: [weekday], time, timeZone: tz }
+        : { frequency: 'monthly', interval: 1, day: c.d, time, timeZone: tz }
+  return { rule: JSON.stringify(parseRecurrence(rule)), due: at.toISOString() }
+}
+/** the columns create_task writes for due, remind_at and repeat, and the words the question shows for them */
+function taskTiming(a: Record<string, unknown>): { cols: Record<string, string>; words: string } {
+  const due = dueValue(a.due)
+  const remind = remindValue(a.remind_at)
+  const cols: Record<string, string> = {}
+  const words: string[] = []
+  if (due) { cols.DueOn = due; words.push(`due ${due.slice(0, 10)}`) }
+  if (str(a.repeat)) {
+    const r = repeatRule(str(a.repeat), remind ?? due)
+    cols.Recurrence = r.rule
+    // due when it comes back (its reminder says when): every next one is due, and reminded, at the same time
+    if (!due) cols.DueOn = r.due
+    const said = describeRecurrence(parseRecurrence(r.rule))
+    words.push(said.charAt(0).toLowerCase() + said.slice(1))
+  }
+  if (remind) { cols.ReminderOn = remind; words.push(`remind ${new Date(remind).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short', timeZone: localZone() })}`) }
+  return { cols, words: words.length ? `, ${words.join(', ')}` : '' }
+}
+/* ------------------------------------------------------------------ e-mail, from the person's own account (Mail) */
+const EMAIL_MAX_TO = 10
+function emailList(v: unknown): string[] {
+  const list = [...new Set(str(v).split(/[,;]/).map((s) => s.trim()).filter(Boolean))]
+  if (!list.length) throw new Error('to is the e-mail address to send to.')
+  if (list.length > EMAIL_MAX_TO) throw new Error(`At most ${EMAIL_MAX_TO} addresses at once.`)
+  const bad = list.find((x) => !validAddress(x))
+  if (bad) throw new Error(`"${bad.slice(0, 100)}" is not an e-mail address.`)
+  return list
+}
+/** the account to send from: the one named (address or name), else the first that can send */
+async function mailAccount(c: ToolContext, from: unknown): Promise<AccountRow> {
+  if (!personalFor(c.services).personal) throw new Error('Mail is part of PA Studio only.')
+  const rows = await c.db.query<AccountRow>(`SELECT * FROM ${MAIL_T.accounts()} ORDER BY sort, created_on`)
+  if (!rows.length) throw new Error('No mail account is set up yet. Add one on the Mail page first.')
+  const f = str(from).trim().toLowerCase()
+  const hit = f ? rows.find((r) => r.email.toLowerCase() === f || r.label.toLowerCase() === f) : rows.find((r) => r.auth !== 'oauth2')
+  if (f && !hit) throw new Error(`There is no mail account "${str(from).slice(0, 100)}". The accounts: ${rows.map((r) => r.email).join(', ')}.`)
+  if (!hit || hit.auth === 'oauth2') throw new Error('Accounts that sign in with Microsoft or Google cannot send yet. Use an account with an app password.')
+  return hit
+}
+async function emailOf(c: ToolContext, a: Record<string, unknown>): Promise<{ account: AccountRow; to: string[]; subject: string; text: string }> {
+  const to = emailList(a.to)
+  const subject = str(a.subject).replace(/[\r\n]+/g, ' ').trim().slice(0, 300)
+  const text = str(a.text).trim()
+  if (!subject) throw new Error('subject is the e-mail\'s subject.')
+  if (!text) throw new Error('text is the e-mail itself.')
+  return { account: await mailAccount(c, a.from), to, subject, text }
 }
 /** a note by id, or by title (exact title first, else the titles that contain it); several or none: said plainly */
 async function findNote(c: ToolContext, a: Record<string, unknown>): Promise<{ acts: TableDef; row: Record<string, QueryValue> }> {
@@ -482,16 +565,13 @@ export const TOOL_LIST: ToolEntry[] = [
   },
   {
     name: 'create_task', title: 'Create a task', class: 'write',
-    description: 'Creates a task for the person. due is a date (YYYY-MM-DD) or a date and time (ISO 8601).',
-    parameters: obj({ subject: { type: 'string', maxLength: 200 }, description: { type: 'string', maxLength: 4000 }, due: { type: 'string', maxLength: 40 }, priority: { type: 'string', enum: ACTIVITY_PRIORITIES } }, ['subject']),
-    preview: async (_c, a) => {
-      const due = dueValue(a.due)
-      return `Create the task ${quote(str(a.subject).trim(), 200)}${due ? `, due ${due.slice(0, 10)}` : ''}${str(a.priority) ? `, priority ${str(a.priority)}` : ''}.`
-    },
+    description: 'Creates a task or a reminder for the person. due is a date (YYYY-MM-DD) or a date and time (ISO 8601). remind_at is when to remind them (YYYY-MM-DDTHH:MM, their local time): use it for "remind me". repeat makes it come back: daily, weekdays (Monday to Friday), weekly (on that weekday) or monthly (on that day), at the reminder\'s time.',
+    parameters: obj({ subject: { type: 'string', maxLength: 200 }, description: { type: 'string', maxLength: 4000 }, due: { type: 'string', maxLength: 40 }, remind_at: { type: 'string', maxLength: 40 }, repeat: { type: 'string', enum: REPEATS }, priority: { type: 'string', enum: ACTIVITY_PRIORITIES } }, ['subject']),
+    preview: async (_c, a) => `Create the task ${quote(str(a.subject).trim(), 200)}${taskTiming(a).words}${str(a.priority) ? `, priority ${str(a.priority)}` : ''}.`,
     run: async (c, a) => {
       const acts = await activities(c)
-      const due = dueValue(a.due)
-      const row = await c.services.data.insert(c.user, acts, { Type: 'Task', Subject: str(a.subject).trim(), ...(str(a.description) ? { Description: str(a.description) } : {}), ...(due ? { DueOn: due } : {}), Priority: str(a.priority) || 'Normal', Status: 'Open', AssignedTo: c.user.user.id })
+      const { cols } = taskTiming(a)
+      const row = await c.services.data.insert(c.user, acts, { Type: 'Task', Subject: str(a.subject).trim(), ...(str(a.description) ? { Description: str(a.description) } : {}), ...cols, Priority: str(a.priority) || 'Normal', Status: 'Open', AssignedTo: c.user.user.id })
       return { created: 'task', id: str(row.id), subject: str(row.Subject), record: taskRecord(row), _undo: { op: 'delete', table: acts.id, id: str(row.id) } satisfies UndoPlan }
     },
   },
@@ -677,6 +757,33 @@ export const TOOL_LIST: ToolEntry[] = [
         return sendSealed(c.services, d, conv.id, me.id, { t: text })
       })
       return { sent: 'message', to: '@' + who.handle, at: sent.at }
+    },
+  },
+  {
+    name: 'draft_whatsapp', title: 'Write a WhatsApp message', class: 'read',
+    description: 'Writes a WhatsApp message for the person to send themselves: it shows the text with an "Open in WhatsApp" button, and nothing is sent until they press send in WhatsApp. Use it when they want to message a customer or anyone on WhatsApp (a payment reminder, an order update). phone: the number with the country code if you know it (a 10-digit Indian mobile number is fine), from their lists when it is there; leave it out to let them pick the chat. to: the name, for the title.',
+    parameters: obj({ text: { type: 'string', maxLength: WHATSAPP_MAX }, phone: { type: 'string', maxLength: 40 }, to: { type: 'string', maxLength: 100 } }, ['text']),
+    run: async (_c, a) => {
+      const text = str(a.text).trim()
+      if (!text) throw new Error('text is the message to write.')
+      const phone = waPhone(str(a.phone))
+      if (str(a.phone).trim() && !phone) throw new Error(`"${str(a.phone).slice(0, 40)}" is not a phone number. Give it with the country code, or leave it out.`)
+      return { draft: 'whatsapp', text, phone, to: str(a.to).trim().slice(0, 100), note: 'Shown to the person with an Open in WhatsApp button. It is not sent: they send it from WhatsApp.' }
+    },
+  },
+  {
+    name: 'send_email', title: 'Send an e-mail', class: 'write', alwaysAsk: true, confirmWord: 'send',
+    description: 'Sends a plain-text e-mail from the person\'s own mail account (the Mail page). to: one address, or several separated by commas (at most 10). from: which of their accounts (its address or name) when they have several; else the first. It leaves this computer, so the person always sees it first. Write it as the person would and only send what they asked for.',
+    parameters: obj({ to: { type: 'string', maxLength: 2600 }, subject: { type: 'string', maxLength: 300 }, text: { type: 'string', maxLength: 20000 }, from: { type: 'string', maxLength: 254 } }, ['to', 'subject', 'text']),
+    preview: async (c, a) => {
+      const m = await emailOf(c, a)
+      return { text: `Send this e-mail from ${m.account.email} to ${m.to.join(', ')}. It leaves this computer.\n\nSubject: ${m.subject}\n\n${m.text}`, consequence: 'It leaves this computer: a sent e-mail cannot be taken back.' }
+    },
+    run: async (c, a) => {
+      const m = await emailOf(c, a)
+      const r = await sendMail(c.services, c.db, { account: m.account, to: m.to, cc: [], bcc: [], subject: m.subject, text: m.text })
+      syncSoon(c.services, m.account.id, 300)
+      return { sent: 'email', from: m.account.email, to: m.to.join(', '), subject: m.subject, ...(r.copy === 'failed' ? { note: 'Sent, but its copy could not be saved in Sent.' } : {}) }
     },
   },
 ]
