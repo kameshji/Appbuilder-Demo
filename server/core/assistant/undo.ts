@@ -1,0 +1,53 @@
+/**
+ * Undo on a receipt (AI first, phase 2: docs/plan/ai-first-restructure.md). A change the assistant made can be taken
+ * back from the chat: what it made is deleted, or the values it replaced are put back. The plan comes from the tool
+ * itself when it ran (tools.ts UndoPlan, kept in the chat's state, never sent to the model or the page), so the page
+ * only says which change; it cannot say what to change. A row that was changed again since is not overwritten.
+ */
+import { HttpError, type UserContext } from '../contracts.ts'
+import type { CoreServices } from '../services.ts'
+import type { QueryValue } from '../../../src/platform/http.ts'
+import { APP_NOTE, type ChatState } from './run.ts'
+import type { UndoPlan } from './tools.ts'
+
+export class UndoProblem extends Error {}
+
+const isPlan = (v: unknown): v is UndoPlan => {
+  if (!v || typeof v !== 'object') return false
+  const p = v as Record<string, unknown>
+  if (typeof p.table !== 'string' || typeof p.id !== 'string') return false
+  return p.op === 'delete' || (p.op === 'restore' && !!p.values && typeof p.values === 'object' && typeof p.modifiedOn === 'string')
+}
+
+/** takes back the change of one tool call of this chat; what the chat says afterwards */
+export async function undoCall(state: ChatState, services: CoreServices, user: UserContext, callId: string, now = new Date()): Promise<string> {
+  const entry = state.log.find((e) => e.kind === 'tool' && e.callId === callId)
+  if (!entry || entry.kind !== 'tool' || entry.outcome !== 'ok') throw new UndoProblem('There is no change to undo here.')
+  if (entry.undo === 'done') throw new UndoProblem('This change was already undone.')
+  const plan = state.undo?.[callId]
+  if (entry.undo !== 'can' || !isPlan(plan)) throw new UndoProblem('This change cannot be undone from the chat.')
+  const t = (await services.meta.tables.list()).find((x) => x.id === plan.table)
+  if (!t) throw new UndoProblem('The table of this change is not there any more.')
+  try {
+    if (plan.op === 'delete') {
+      const n = await services.data.delete(user, t, [plan.id])
+      if (!n) throw new UndoProblem('It is not there any more, so there is nothing to undo.')
+    } else {
+      await services.data.update(user, t, plan.id, plan.values as Record<string, QueryValue>, { ifModifiedOn: plan.modifiedOn })
+    }
+  } catch (e) {
+    if (e instanceof UndoProblem) throw e
+    const msg = e instanceof Error ? e.message : ''
+    // changed again since (on its page, or by another change): a version conflict, never overwritten
+    if (e instanceof HttpError && e.status === 409) throw new UndoProblem('It was changed again since, so it was not undone. Change it on its page.')
+    throw new UndoProblem(msg || 'It could not be undone.')
+  }
+  entry.undo = 'done'
+  delete state.undo![callId]
+  // the model reads it with the result of that call: the change is no longer in effect
+  const result = state.messages.findLast((m) => m.role === 'tool' && m.tool_call_id === callId)
+  if (result) result.content = `${result.content}\n${APP_NOTE} the person undid this change afterwards; it is no longer in effect.`
+  const text = `Undone: ${entry.link?.title ?? entry.title}.`
+  state.log.push({ kind: 'notice', text, at: now.toISOString() })
+  return text
+}

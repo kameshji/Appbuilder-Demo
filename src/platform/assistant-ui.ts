@@ -247,6 +247,61 @@ export function receiptFor(tool: string, result: unknown): LinkTo | null {
   }
 }
 
+/* ------------------------------------------------------------------ views: results shown as screens */
+
+/**
+ * What a tool's result looks like in the chat (AI first, phase 2: docs/plan/ai-first-restructure.md): a table of rows,
+ * a card for one record, or a bar chart. Built here from the tool's OWN result (data the workspace returned), never
+ * from text the model wrote: the model cannot put a number or a row on screen that the workspace did not give.
+ */
+export type View =
+  | { type: 'table'; title: string; columns: string[]; rows: string[][]; more: boolean; href?: string }
+  | { type: 'card'; title: string; fields: [string, string][]; href?: string }
+  | { type: 'chart'; title: string; labels: string[]; values: number[]; measure: string; href?: string }
+export const VIEW_LIMITS = { rows: 20, columns: 8, cell: 80, fields: 10, bars: 12 } as const
+
+const cell = (v: unknown): string => {
+  if (v === null || v === undefined) return ''
+  const t = typeof v === 'boolean' ? (v ? 'Yes' : 'No') : String(v)
+  // a date-time as the date (most cells hold a date; the time is noise in a table)
+  const d = /^(\d{4}-\d{2}-\d{2})T00:00:00(\.000)?Z$/.exec(t)
+  const s = d ? d[1]! : t
+  return s.length > VIEW_LIMITS.cell ? s.slice(0, VIEW_LIMITS.cell - 1) + '…' : s
+}
+const strOf = (v: unknown): string => (typeof v === 'string' ? v : '')
+
+/** the view of a tool's result, or null (nothing to show beyond the receipt) */
+export function viewFor(tool: string, result: unknown): View | null {
+  if (tool === 'list_tasks' && Array.isArray(result)) {
+    const rows = result.filter(isObj)
+    if (!rows.length) return null
+    return { type: 'table', title: 'Tasks', columns: ['Task', 'Due', 'Status', 'Priority'], rows: rows.slice(0, VIEW_LIMITS.rows).map((r) => [cell(r.subject), cell(r.due), cell(r.status), cell(r.priority)]), more: rows.length > VIEW_LIMITS.rows, href: '#u-tasks' }
+  }
+  if (!isObj(result)) return null
+  const r = result
+  if (tool === 'read_rows' && Array.isArray(r.rows) && Array.isArray(r.columns)) {
+    const cols = r.columns.filter(isObj).slice(0, VIEW_LIMITS.columns)
+    const rows = r.rows.filter(isObj)
+    if (!rows.length || !cols.length) return null
+    return {
+      type: 'table', title: strOf(r.title) || strOf(r.table), columns: cols.map((c) => strOf(c.title) || strOf(c.name)),
+      rows: rows.slice(0, VIEW_LIMITS.rows).map((row) => cols.map((c) => cell(row[strOf(c.name)]))), more: r.more === true || rows.length > VIEW_LIMITS.rows, href: '#tables',
+    }
+  }
+  if (tool === 'summarize_table' && Array.isArray(r.groups)) {
+    const g = r.groups.filter(isObj).filter((x) => typeof x.value === 'number' && Number.isFinite(x.value)).slice(0, VIEW_LIMITS.bars)
+    if (!g.length) return null
+    return { type: 'chart', title: strOf(r.title) || strOf(r.table), labels: g.map((x) => cell(x.label) || '(empty)'), values: g.map((x) => x.value as number), measure: strOf(r.measure) || 'Count', href: '#tables' }
+  }
+  if (Array.isArray(r.record)) {
+    const fields = r.record.filter((f): f is [string, unknown] => Array.isArray(f) && f.length === 2 && typeof f[0] === 'string').slice(0, VIEW_LIMITS.fields).map(([k, v]) => [k, cell(v)] as [string, string])
+    if (!fields.length) return null
+    const link = receiptFor(tool, result)
+    return { type: 'card', title: strOf(r.title) || (tool.includes('task') ? 'Task' : 'Row'), fields, ...(link ? { href: link.href } : {}) }
+  }
+  return null
+}
+
 /** the help topics an answer may link to: pages of this app that exist (never a made-up address) */
 export interface HelpTopic extends LinkTo { words: string[] }
 export const HELP_TOPICS: HelpTopic[] = [

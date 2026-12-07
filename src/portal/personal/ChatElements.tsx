@@ -5,7 +5,7 @@
  * from free text; an element this page does not know is shown as plain text. Quiet surfaces, the app's own colours.
  */
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { AlertTriangle, BookOpen, Check, CheckCircle2, ClipboardList, ExternalLink, FileText, Globe, ListChecks, MessageSquare, Pencil, Table2, X } from 'lucide-react'
+import { AlertTriangle, BookOpen, Check, CheckCheck, CheckCircle2, ClipboardList, ExternalLink, FileText, Globe, ListChecks, MessageSquare, Pencil, Table2, Undo2, X } from 'lucide-react'
 import { go } from '@/router'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -103,7 +103,9 @@ export function Answer({ text, help }: { text: string; help?: LinkTo }) {
 
 /* ------------------------------------------------------------------ approval and confirm */
 
-export interface PendingCall { callId: string; name: string; title: string; args: string; more: number; preview?: string; consequence?: string; alwaysAsk?: boolean; confirmWord?: string }
+export interface PendingCall { callId: string; name: string; title: string; args: string; more: number; preview?: string; consequence?: string; alwaysAsk?: boolean; confirmWord?: string
+  /** the same kind of change, asked right after this one (run.ts samePreviews): Approve all runs them too */
+  same?: { id: string; preview: string }[] }
 
 const parseArgs = (s: string): unknown => { try { return JSON.parse(s) } catch { return null } }
 const firstLine = (s: string): string => s.split('\n')[0]!.trim()
@@ -112,7 +114,7 @@ const firstLine = (s: string): string => s.split('\n')[0]!.trim()
  * A change the assistant wants: the item with its fields, Approve, Edit and Cancel. Nothing runs before Approve; an
  * edit is sent with the approval and checked again on the server. A delete or a send gets a ConfirmCard instead.
  */
-export function ApprovalCard({ p, busy, onApprove, onCancel }: { p: PendingCall; busy: boolean; onApprove(edits?: Record<string, string>): void; onCancel(): void }) {
+export function ApprovalCard({ p, busy, onApprove, onApproveAll, onCancel }: { p: PendingCall; busy: boolean; onApprove(edits?: Record<string, string>): void; onApproveAll?(): void; onCancel(): void }) {
   const item = approvalItem(p.name, parseArgs(p.args))
   const [editing, setEditing] = useState(false)
   const [edits, setEdits] = useState<Record<string, string>>({})
@@ -122,6 +124,9 @@ export function ApprovalCard({ p, busy, onApprove, onCancel }: { p: PendingCall;
   const Icon = KIND_ICON[item?.kind ?? 'change']
   const fields = item?.fields ?? []
   const editable = fields.some((f) => f.editable)
+  const same = p.same ?? []
+  // steps after this one that are not listed above
+  const rest = Math.max(0, p.more - same.length)
   const changed = Object.fromEntries(Object.entries(edits).filter(([k, v]) => fields.find((f) => f.path === k)?.value !== v))
   return (
     <section role="group" aria-labelledby={head} className={cn(CARD, 'border-primary/30')} data-testid="assistant-pending" data-element="approval">
@@ -162,9 +167,16 @@ export function ApprovalCard({ p, busy, onApprove, onCancel }: { p: PendingCall;
           })}
         </dl>
       )}
-      <p className="mb-2 text-xs text-muted-foreground">Nothing has been changed yet.{p.alwaysAsk ? ' This is asked every time.' : ''}{p.more ? ` ${p.more} more step${p.more === 1 ? '' : 's'} follow${p.more === 1 ? 's' : ''}.` : ''}</p>
+      {same.length > 0 && (
+        <div className="mb-2 rounded-md border border-border bg-muted/30 px-2.5 py-1.5" data-testid="assistant-pending-same">
+          <p className="mb-1 text-xs font-medium">{same.length} more like this in this answer</p>
+          <ul className="list-disc space-y-0.5 pl-4 text-xs text-muted-foreground">{same.map((x) => <li key={x.id} className="break-words">{firstLine(x.preview)}</li>)}</ul>
+        </div>
+      )}
+      <p className="mb-2 text-xs text-muted-foreground">Nothing has been changed yet.{p.alwaysAsk ? ' This is asked every time.' : ''}{rest ? ` ${rest} more step${rest === 1 ? '' : 's'} follow${rest === 1 ? 's' : ''}.` : ''}</p>
       <div className="flex flex-wrap gap-2">
         <Button ref={first} size="sm" disabled={busy} onClick={() => onApprove(Object.keys(changed).length ? changed : undefined)} data-testid="assistant-approve"><Check /> {editing && Object.keys(changed).length ? 'Approve with changes' : 'Approve'}</Button>
+        {same.length > 0 && onApproveAll && !editing && <Button size="sm" variant="outline" disabled={busy} onClick={onApproveAll} data-testid="assistant-approve-all"><CheckCheck /> Approve all {same.length + 1}</Button>}
         {editable && !editing && <Button size="sm" variant="outline" disabled={busy} onClick={() => setEditing(true)} data-testid="assistant-edit"><Pencil /> Edit</Button>}
         {editing && <Button size="sm" variant="outline" disabled={busy} onClick={() => { setEditing(false); setEdits({}) }} data-testid="assistant-edit-undo">Undo edits</Button>}
         <Button size="sm" variant="ghost" disabled={busy} onClick={onCancel} data-testid="assistant-reject"><X /> Cancel</Button>
@@ -312,19 +324,25 @@ export async function openWebPage(url: string): Promise<void> {
 }
 
 /** after a change ran (or a page was opened): a short "done" line that links to where it is */
-export function Receipt({ title, edited, link }: { title: string; edited?: boolean; link: LinkTo }) {
-  const web = /^https?:\/\//i.test(link.href)
+export function Receipt({ title, edited, link, undo, busy, onUndo }: { title: string; edited?: boolean; link?: LinkTo; undo?: 'can' | 'done'; busy?: boolean; onUndo?(): void }) {
+  const web = !!link && /^https?:\/\//i.test(link.href)
   return (
     <p className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground" data-testid="assistant-receipt">
       <CheckCircle2 className="size-3.5 shrink-0 text-primary" aria-hidden />
-      <span>Done: {title}{edited ? ' (with your changes)' : ''}</span>
-      {web ? (
+      <span className={cn(undo === 'done' && 'line-through')}>Done: {title}{edited ? ' (with your changes)' : ''}</span>
+      {!link ? null : web ? (
         <button type="button" onClick={() => void openWebPage(link.href)} title={`${link.href} (opens in the browser of this app)`}
           className="mx-0.5 inline-flex max-w-full items-center gap-1 rounded-full border border-border bg-background px-2 py-0.5 text-xs text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
           data-testid="assistant-web-link" data-href={link.href}>
           <Globe className="size-3 shrink-0 text-muted-foreground" aria-hidden /><span className="truncate">{link.title}</span>
         </button>
       ) : <LinkChip href={link.href} kind="internal">{link.title}</LinkChip>}
+      {undo === 'can' && onUndo && (
+        <button type="button" disabled={busy} onClick={onUndo} title="Take this change back"
+          className="inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-50"
+          data-testid="assistant-undo"><Undo2 className="size-3" aria-hidden /> Undo</button>
+      )}
+      {undo === 'done' && <span className="text-xs" data-testid="assistant-undone">Undone</span>}
     </p>
   )
 }

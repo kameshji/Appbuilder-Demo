@@ -142,6 +142,14 @@ Sizes are rough guesses, to be firmed up per phase.
 - **Menu** (`nav.ts`, level `ask`): Today, Chat, Mail, Tasks and Notes first. "More" and "Build" are one line each that opens.
 - Not yet: the assistant making lists from a sentence (phase 3). Until then, the setup cards use ready lists instead of the AI.
 
+### Phase 2 as built (2026-12-07)
+
+- **Views in chat** (`ChatViews.tsx`, `viewFor` in `platform/assistant-ui.ts`): tasks and list rows show as a small table (at most 20 rows, 8 columns), a new or changed item as a card, and the new read tool `summarize_table` (group by a column, count or add up; dates by month; 12 largest groups) as a bar chart. Built only from the tool's result, never from the model's text. Each has Open.
+- **Undo on receipts** (`server/core/assistant/undo.ts`, `POST /assistant/chats/:id/undo`): new task, note, row: deleted; changed task, note text, row: put back. The plan stays on the server (never sent to the model). Once only; refused when the item was changed again since (version check), and for repeating tasks.
+- **Approve all**: when one answer asks for the same change several times, the card lists the others and "Approve all N" runs them, each checked again. Instead of "approve for this chat": after the assistant has read outside text (mail, web, notes), every change must still be seen.
+- **Done means confirmed**: a change that failed shows "Not done: reason" in red; when the person approved some changes and some failed or were turned down, a last line says "Changes: X done, Y not done, Z turned down by you."
+- Checked in the trial copy with a scripted model (no real model): Approve all, Undo, Undone, the tasks table.
+
 ## Decisions for the owner
 
 1. **New installs:** start at the Ask level, with Build one click away (proposed), or ask on first run?

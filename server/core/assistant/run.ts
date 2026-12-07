@@ -30,7 +30,7 @@
 import type { AssistantSettings } from './settings.ts'
 import { THINKING_MAX, roughTokens, type ChatMessage, type ChatResult, type ToolCall, type ToolSpec } from './provider.ts'
 import { normalizeResult } from './toolcall.ts'
-import { ASK_TOOL, answerText, applyEdits, askAsText, checkAnswer, helpFor, parseAsk, receiptFor, type AskAnswer, type AskElement, type LinkTo } from '../../../src/platform/assistant-ui.ts'
+import { ASK_TOOL, answerText, applyEdits, askAsText, checkAnswer, helpFor, parseAsk, receiptFor, viewFor, type AskAnswer, type AskElement, type LinkTo, type View } from '../../../src/platform/assistant-ui.ts'
 
 export type ToolClass = 'read' | 'write'
 export interface ToolDef extends ToolSpec {
@@ -59,7 +59,11 @@ export type LogEntry =
   | { kind: 'user'; text: string; at: string }
   /** thinking: what the model showed of its reasoning for this request (shown folded); never sent back to the model */
   | { kind: 'assistant'; text: string; at: string; model: string; tier: Tier; help?: LinkTo; thinking?: string }
-  | { kind: 'tool'; callId: string; name: string; title: string; class: ToolClass; args: string; decision: 'auto' | 'always' | 'approved' | 'rejected' | 'waiting'; outcome: 'ok' | 'error' | 'waiting' | 'rejected'; note: string; at: string; edited?: boolean; link?: LinkTo }
+  | { kind: 'tool'; callId: string; name: string; title: string; class: ToolClass; args: string; decision: 'auto' | 'always' | 'approved' | 'rejected' | 'waiting'; outcome: 'ok' | 'error' | 'waiting' | 'rejected'; note: string; at: string; edited?: boolean; link?: LinkTo
+      /** the result as a screen (a table, a card, a chart), built from the tool's own result (assistant-ui.ts viewFor) */
+      view?: View
+      /** can: the change has an Undo (its plan is in state.undo); done: it was undone */
+      undo?: 'can' | 'done' }
   | { kind: 'notice'; text: string; at: string }
   /** a question of the model (ask_person); answer is set once, by the person */
   | { kind: 'ask'; callId: string; element: AskElement; answer: AskAnswer | null; skipped?: boolean; at: string }
@@ -85,7 +89,11 @@ export interface ChatState {
   tainted: boolean
   request: RequestState | null
   /** a changing tool call that waits for the person, and the calls of the same model answer that come after it */
-  pending: { call: ToolCall; queue: ToolCall[]; preview?: string; consequence?: string; ask?: AskElement } | null
+  pending: { call: ToolCall; queue: ToolCall[]; preview?: string; consequence?: string; ask?: AskElement
+    /** more calls of the same tool in the same model answer, with what each will do: "Approve all" runs them too */
+    same?: { id: string; preview: string }[] } | null
+  /** how each change with an Undo is taken back, by call id (undo.ts); never sent to the model or the page */
+  undo?: Record<string, unknown>
   /** the skill the person picked for the current request (its text is put in front of the request) */
   skill?: string
   /** how much effort the person asked for, for the current request (withEffort) */
@@ -257,12 +265,20 @@ function uniqueIds(state: ChatState, calls: ToolCall[]): ToolCall[] {
 async function execute(state: ChatState, deps: RunDeps, call: ToolCall, tool: ToolDef, args: Record<string, unknown>, decision: 'auto' | 'always' | 'approved'): Promise<void> {
   let result: unknown
   let outcome: 'ok' | 'error' = 'ok'
+  let undo: unknown
   try {
     result = await tool.run(args)
+    // how to take the change back stays with the run loop: the model never reads it
+    if (result && typeof result === 'object' && !Array.isArray(result) && '_undo' in result) {
+      const { _undo, ...rest } = result as Record<string, unknown>
+      undo = _undo
+      result = rest
+    }
   } catch (e) {
     outcome = 'error'
     result = `The tool failed: ${e instanceof Error ? e.message : 'unknown error'}`
   }
+  if (undo) state.undo = { ...(state.undo ?? {}), [call.id]: undo }
   const content = wrapResult(tool.name, result)
   state.messages.push({ role: 'tool', tool_call_id: call.id, content })
   if (!tool.trusted) state.tainted = true
@@ -271,8 +287,11 @@ async function execute(state: ChatState, deps: RunDeps, call: ToolCall, tool: To
   const waiting = state.log.find((e) => e.kind === 'tool' && e.callId === call.id)
   // a change that ran, or a page opened in the browser: a chip to where it can be seen
   const link = outcome === 'ok' ? receiptFor(tool.name, result) : null
-  if (waiting && waiting.kind === 'tool') Object.assign(waiting, { decision, outcome, note, at, ...(link ? { link } : {}) })
-  else push(state, { kind: 'tool', callId: call.id, name: tool.name, title: tool.title, class: tool.class, args: shortArgs(call.args, tool), decision, outcome, note, at, ...(link ? { link } : {}) })
+  // what the person sees of the result: from the workspace's own data, never from the model's text
+  const view = outcome === 'ok' ? viewFor(tool.name, result) : null
+  const extra = { ...(link ? { link } : {}), ...(view ? { view } : {}), ...(undo ? { undo: 'can' as const } : {}) }
+  if (waiting && waiting.kind === 'tool') Object.assign(waiting, { decision, outcome, note, at, ...extra })
+  else push(state, { kind: 'tool', callId: call.id, name: tool.name, title: tool.title, class: tool.class, args: shortArgs(call.args, tool), decision, outcome, note, at, ...extra })
   await deps.audit({ kind: 'tool', tool: tool.name, args: shortArgs(call.args, tool), decision, outcome, resultBytes: Buffer.byteLength(content, 'utf8') })
 }
 
@@ -305,6 +324,25 @@ async function ask(state: ChatState, deps: RunDeps, call: ToolCall, rest: ToolCa
   state.pending = { call, queue: rest, ask: parsed.element }
   push(state, { kind: 'ask', callId: call.id, element: parsed.element, answer: null, at: stamp(deps) })
   await deps.audit({ kind: 'tool', tool: ASK_TOOL, args: shortArgs(call.args), decision: 'asked', outcome: 'waiting', resultBytes: 0 })
+}
+
+/** the later calls of the same tool in one model answer that can be done, with what each will do ("Approve all") */
+export const SAME_MAX = 10
+async function samePreviews(tool: ToolDef, rest: ToolCall[]): Promise<{ id: string; preview: string }[]> {
+  const out: { id: string; preview: string }[] = []
+  for (const c of rest) {
+    if (c.name !== tool.name || out.length >= SAME_MAX) continue
+    let args: unknown
+    try { args = JSON.parse(c.args || '{}') } catch { continue }
+    if (argsProblem(tool.parameters, args)) continue
+    try {
+      const pv = tool.preview ? await tool.preview(args as Record<string, unknown>) : tool.title
+      out.push({ id: c.id, preview: typeof pv === 'string' ? pv : pv.text })
+    } catch {
+      // cannot be done: left in the queue, where it is refused with its reason as usual
+    }
+  }
+  return out
 }
 
 /** works through tool calls of one model answer; stops at the first that must wait for the person. true = all done */
@@ -372,7 +410,8 @@ async function runCalls(state: ChatState, deps: RunDeps, calls: ToolCall[]): Pro
         continue
       }
     }
-    state.pending = { call, queue: calls.slice(i + 1), ...(preview ? { preview } : {}), ...(consequence ? { consequence } : {}) }
+    const same = tool.alwaysAsk ? [] : await samePreviews(tool, calls.slice(i + 1))
+    state.pending = { call, queue: calls.slice(i + 1), ...(preview ? { preview } : {}), ...(consequence ? { consequence } : {}), ...(same.length ? { same } : {}) }
     push(state, { kind: 'tool', callId: call.id, name: tool.name, title: tool.title, class: tool.class, args: shortArgs(call.args, tool), decision: 'waiting', outcome: 'waiting', note: '', at: stamp(deps) })
     await deps.audit({ kind: 'tool', tool: tool.name, args: shortArgs(call.args, tool), decision: 'asked', outcome: 'waiting', resultBytes: 0 })
     return false
@@ -397,7 +436,10 @@ async function budgetStop(state: ChatState, deps: RunDeps, promptTokens: number)
 export async function advance(state: ChatState, deps: RunDeps): Promise<void> {
   const r = state.request
   if (!r || state.pending) return
-  const end = (): void => { state.request = null }
+  const end = (): void => {
+    summarizeChanges(state, deps)
+    state.request = null
+  }
   if (!deps.settings.models.small.id) {
     notice(state, deps, 'No model is set. Open the assistant\'s settings and choose one.')
     return end()
@@ -458,10 +500,27 @@ export async function advance(state: ChatState, deps: RunDeps): Promise<void> {
 }
 
 /**
+ * After a request in which a change was not done (it failed, or the person turned it down): one line from PA Studio
+ * itself saying what was changed and what was not (the model's own words are never proof that something was done).
+ */
+function summarizeChanges(state: ChatState, deps: RunDeps): void {
+  const at = state.log.map((e) => e.kind).lastIndexOf('user')
+  const writes = state.log.slice(at + 1).filter((e): e is Extract<LogEntry, { kind: 'tool' }> => e.kind === 'tool' && e.class === 'write' && e.outcome !== 'waiting')
+  if (!writes.length) return
+  const ok = writes.filter((e) => e.outcome === 'ok').length
+  const failed = writes.filter((e) => e.outcome === 'error').length
+  const no = writes.filter((e) => e.outcome === 'rejected').length
+  // all done: the receipts already say so, one per change; refused before the person saw anything: its own line says so
+  if ((!failed && !no) || writes.every((e) => e.decision === 'auto')) return
+  const parts = [ok ? `${ok} done` : '', failed ? `${failed} not done` : '', no ? `${no} turned down by you` : ''].filter(Boolean)
+  notice(state, deps, ok === 0 ? `Nothing was changed (${parts.join(', ')}).` : `Changes: ${parts.join(', ')}.`)
+}
+
+/**
  * The person's answer to the waiting tool call. 'approve' runs it; 'reject' tells the model it was rejected and nothing
  * was changed. Then the rest of that model answer's calls, then the run goes on.
  */
-export async function decide(state: ChatState, deps: RunDeps, callId: string, decision: 'approve' | 'reject', edits?: Record<string, unknown>): Promise<void> {
+export async function decide(state: ChatState, deps: RunDeps, callId: string, decision: 'approve' | 'reject', edits?: Record<string, unknown>, o: { all?: boolean } = {}): Promise<void> {
   const p = state.pending
   if (!p || p.call.id !== callId || p.ask) throw new Error('This tool call is not waiting any more.')
   if (!state.request) throw new Error('This request has ended.')
@@ -500,6 +559,22 @@ export async function decide(state: ChatState, deps: RunDeps, callId: string, de
     const result = editNote ? state.messages.findLast((m) => m.role === 'tool' && m.tool_call_id === p.call.id) : undefined
     if (result) result.content = `${editNote}
 ${result.content}`
+    // "Approve all": the later calls of the same tool the person saw listed run too, each checked again first
+    if (o.all && p.same?.length && !tool.alwaysAsk) {
+      const ids = new Set(p.same.map((x) => x.id))
+      const left: ToolCall[] = []
+      for (const c of p.queue) {
+        if (!ids.has(c.id)) { left.push(c); continue }
+        let args: Record<string, unknown>
+        try { args = JSON.parse(c.args || '{}') as Record<string, unknown> } catch { left.push(c); continue }
+        if (argsProblem(tool.parameters, args)) { left.push(c); continue }
+        if (tool.preview) {
+          try { await tool.preview(args) } catch { left.push(c); continue }
+        }
+        await execute(state, deps, c, tool, args, 'approved')
+      }
+      p.queue = left
+    }
   } else {
     const said = decision === 'approve' ? 'This tool is switched off now. Nothing was changed.' : 'The person rejected this action. Nothing was changed. Do not try it again unless they ask.'
     state.messages.push({ role: 'tool', tool_call_id: p.call.id, content: said })

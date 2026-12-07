@@ -205,7 +205,7 @@ describe.skipIf(!PG_URL)('the suite has no assistant', () => {
   afterAll(async () => { await h?.close() }, 60_000)
   it('every assistant route answers 404', async () => {
     const routes = h.app.router.routes().filter((r) => r.pattern.startsWith('/assistant'))
-    expect(routes.length).toBe(18)
+    expect(routes.length).toBe(19)
     for (const r of routes) {
       const res = await h.admin.req(r.method, r.pattern.replace(':id', 'x'), r.method === 'GET' ? undefined : { text: 'x' })
       expect([res.status, code(res)], r.key).toEqual([404, 'not-found'])

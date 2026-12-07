@@ -245,6 +245,58 @@ describe.skipIf(!PG_URL)('tools across the apps, and the notices (PostgreSQL, a 
     }
   })
 
+  it('phase 2: a change can be undone once (not after it was changed again); a table is added up into a chart', async () => {
+    const t = await h.admin.post('/tables', { displayName: 'Udhaar', columns: [{ displayName: 'Buyer', type: 'text' }, { displayName: 'Amount', type: 'number' }] })
+    expect(t.status, JSON.stringify(t.data)).toBe(200)
+    const chat = await k.newChat()
+    type Full = Entry & { callId?: string; undo?: string; view?: { type: string; labels?: string[]; values?: number[] } }
+    const log = async () => (await h.admin.get(`/assistant/chats/${chat}`)).data.log as Full[]
+    const entry = async (callId: string) => (await log()).find((e) => e.kind === 'tool' && e.callId === callId)
+    const undo = (callId: string) => h.admin.post(`/assistant/chats/${chat}/undo`, { callId })
+    for (const [id, v] of [['o1', { Buyer: 'Asha Rao', Amount: 100 }], ['o2', { Buyer: 'Asha Rao', Amount: 50 }], ['o3', { Buyer: 'Ravi Kumar', Amount: 30 }]] as const) {
+      await k.wait(chat, 'log', { id, name: 'create_row', args: { table: 'Udhaar', values: v } })
+      fake.script.push({ text: 'ok' })
+      await k.decide(chat, id, 'approve')
+    }
+    expect(await entry('o3')).toMatchObject({ outcome: 'ok', undo: 'can', view: { type: 'card' } })
+    // what the model saw holds no undo plan
+    expect(fake.requests.flatMap((r) => r.messages).some((m) => m.content.includes('_undo'))).toBe(false)
+
+    await k.one(chat, 'per buyer', { id: 's1', name: 'summarize_table', args: { table: 'Udhaar', group_by: 'Buyer', sum: 'Amount' } })
+    expect((await entry('s1'))?.view).toMatchObject({ type: 'chart', labels: ['Asha Rao', 'Ravi Kumar'], values: [150, 30] })
+
+    // a new row: taken back once; a second Undo is refused
+    let u = await undo('o3')
+    expect(u.status, JSON.stringify(u.data)).toBe(200)
+    expect(await entry('o3')).toMatchObject({ undo: 'done' })
+    expect(((await log()).filter((e) => e.kind === 'notice').at(-1) as { text?: string }).text).toMatch(/^Undone/)
+    expect((await undo('o3')).status).toBe(409)
+    await k.one(chat, 'all', { name: 'read_rows', args: { table: 'Udhaar' } })
+    expect(k.lastResult()).not.toContain('Ravi Kumar')
+
+    // a changed row goes back to what it was
+    await k.one(chat, 'the 100 one', { name: 'read_rows', args: { table: 'Udhaar', column: 'Amount', value: '100' } })
+    const rowId = /"id":"([^"]+)"/.exec(k.lastResult())![1]!
+    await k.wait(chat, 'make it 120', { id: 'up1', name: 'update_row', args: { table: 'Udhaar', id: rowId, values: { Amount: 120 } } })
+    fake.script.push({ text: 'ok' })
+    await k.decide(chat, 'up1', 'approve')
+    u = await undo('up1')
+    expect(u.status, JSON.stringify(u.data)).toBe(200)
+    await k.one(chat, 'check', { name: 'read_rows', args: { table: 'Udhaar', column: 'Amount', value: '100' } })
+    expect(k.lastResult()).toContain(rowId)
+
+    // changed again since: never overwritten
+    for (const [id, amount] of [['up2', 130], ['up3', 140]] as const) {
+      await k.wait(chat, 'change', { id, name: 'update_row', args: { table: 'Udhaar', id: rowId, values: { Amount: amount } } })
+      fake.script.push({ text: 'ok' })
+      await k.decide(chat, id, 'approve')
+    }
+    u = await undo('up2')
+    expect(u.status).toBe(409)
+    expect(JSON.stringify(u.data)).toMatch(/changed again/)
+    expect(await entry('up2')).toMatchObject({ undo: 'can' })
+  })
+
   it('every new tool call is written down with the person\'s decision', async () => {
     const a = (await h.admin.get('/assistant/audit?limit=500')).data.entries as { tool: string; decision: string; outcome: string; args: string }[]
     const seen = (tool: string, decision: string) => a.some((e) => e.tool === tool && e.decision === decision)

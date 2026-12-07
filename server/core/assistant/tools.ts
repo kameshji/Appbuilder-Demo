@@ -104,6 +104,18 @@ const rowName = (t: TableDef, r: Record<string, QueryValue>): string => {
   return v ? quote(v) : `with the id ${str(r.id)}`
 }
 
+/** a row as a card: the first columns of the table by their display names (chat views, assistant-ui.ts viewFor) */
+const recordOf = (t: TableDef, r: Record<string, QueryValue>): [string, QueryValue][] => t.columns.slice(0, 10).map((c) => [c.displayName || c.name, r[c.name] ?? null])
+const taskRecord = (r: Record<string, QueryValue>): [string, QueryValue][] => [['Task', r.Subject ?? ''], ['Due', str(r.DueOn).slice(0, 10)], ['Status', r.Status ?? ''], ['Priority', r.Priority ?? '']]
+/**
+ * How a change is taken back (the Undo on its receipt: undo.ts). Kept by the run loop, never sent to the model or the
+ * page: delete what was made, or put back the values a change replaced (refused when the row changed again since).
+ */
+export type UndoPlan =
+  | { op: 'delete'; table: string; id: string }
+  | { op: 'restore'; table: string; id: string; values: Record<string, QueryValue>; modifiedOn: string }
+const before = (row: Record<string, QueryValue>, cols: string[]): Record<string, QueryValue> => Object.fromEntries(cols.map((c) => [c, row[c] ?? null]))
+
 /* ---------------------------------------------------------------- tasks and notes */
 
 const isTask: Condition = { col: 'Type', op: 'eq', value: 'Task' }
@@ -181,6 +193,45 @@ const messageText = (v: unknown): string => {
 
 const CLIPS = (): string => `"${currentEnvironment().schema}"."ab_clips"`
 
+export const SUMMARY_GROUPS = 12
+export const SUMMARY_ROWS_MAX = 5000
+const column = (t: TableDef, name: unknown) => {
+  const k = str(name).trim().toLowerCase()
+  const col = t.columns.find((x) => x.name.toLowerCase() === k || x.displayName.toLowerCase() === k)
+  if (!col) throw new Error(`The table ${t.displayName} has no column "${str(name)}". Its columns: ${t.columns.map((x) => x.name).join(', ')}.`)
+  return col
+}
+/** rows of one table grouped by a column (dates by month), counted or a number column added up; the largest groups */
+async function summarize(c: ToolContext, a: Record<string, unknown>) {
+  const t = await userTable(c, a.table)
+  const by = column(t, a.group_by)
+  const sum = str(a.sum).trim() ? column(t, a.sum) : null
+  if (sum && !['number', 'decimal', 'currency'].includes(sum.type)) throw new Error(`${sum.name} does not hold numbers, so it cannot be added up. Leave sum out to count rows.`)
+  const totals = new Map<string, number>()
+  let read = 0
+  for (let skip = 0; skip < SUMMARY_ROWS_MAX; skip += 500) {
+    const res = await c.services.data.query(c.user, t, { select: [by.name, ...(sum ? [sum.name] : [])], top: 500, skip })
+    for (const r of res.rows) {
+      const raw = r[by.name]
+      let label = str(raw).trim()
+      if (label && (by.type === 'date' || by.type === 'datetime')) label = label.slice(0, 7)
+      if (!label) label = '(empty)'
+      const n = sum ? Number(r[sum.name] ?? 0) : 1
+      totals.set(label, (totals.get(label) ?? 0) + (Number.isFinite(n) ? n : 0))
+    }
+    read += res.rows.length
+    if (res.rows.length < 500) break
+  }
+  const dated = by.type === 'date' || by.type === 'datetime'
+  const all = [...totals.entries()].map(([label, value]) => ({ label, value: Math.round(value * 100) / 100 }))
+  // months in order; other groups largest first, the rest added up as "Other"
+  all.sort(dated ? (x, y) => x.label.localeCompare(y.label) : (x, y) => y.value - x.value)
+  const shown = dated ? all.slice(-SUMMARY_GROUPS) : all.slice(0, SUMMARY_GROUPS)
+  const rest = dated ? [] : all.slice(SUMMARY_GROUPS)
+  if (rest.length) shown[shown.length - 1] = { label: 'Other', value: Math.round((shown.at(-1)!.value + rest.reduce((n, x) => n + x.value, 0)) * 100) / 100 }
+  return { table: t.name, title: `${t.displayName} by ${by.displayName || by.name}`, measure: sum ? `Total ${sum.displayName || sum.name}` : 'Count', groups: shown, rows: read, ...(read >= SUMMARY_ROWS_MAX ? { cut: `Only the first ${SUMMARY_ROWS_MAX} rows were counted.` } : {}) }
+}
+
 export const TOOL_LIST: ToolEntry[] = [
   {
     name: 'use_skill', title: 'Load a skill', class: 'read', trusted: true,
@@ -233,8 +284,14 @@ export const TOOL_LIST: ToolEntry[] = [
         else where = { col: col.name, op: 'eq', value: v }
       }
       const res = await c.services.data.query(c.user, t, { ...(where ? { where } : {}), top: top + 1, skip: typeof a.skip === 'number' ? a.skip : 0 })
-      return { table: t.name, rows: res.rows.slice(0, top), more: res.rows.length > top }
+      return { table: t.name, title: t.displayName, columns: t.columns.slice(0, 8).map((x) => ({ name: x.name, title: x.displayName || x.name })), rows: res.rows.slice(0, top), more: res.rows.length > top }
     },
+  },
+  {
+    name: 'summarize_table', title: 'Add up a table', class: 'read',
+    description: `Groups the rows of one table by a column and counts them, or adds up a number column (sum), for questions like "sales per month" or "how much each customer owes". Dates group by month. Shown to the person as a chart; the largest ${SUMMARY_GROUPS} groups.`,
+    parameters: obj({ table: { type: 'string', maxLength: 100 }, group_by: { type: 'string', maxLength: 100 }, sum: { type: 'string', maxLength: 100 } }, ['table', 'group_by']),
+    run: async (c, a) => summarize(c, a),
   },
   {
     name: 'list_tasks', title: 'List tasks', class: 'read',
@@ -332,7 +389,7 @@ export const TOOL_LIST: ToolEntry[] = [
       const acts = await activities(c)
       const due = dueValue(a.due)
       const row = await c.services.data.insert(c.user, acts, { Type: 'Task', Subject: str(a.subject).trim(), ...(str(a.description) ? { Description: str(a.description) } : {}), ...(due ? { DueOn: due } : {}), Priority: str(a.priority) || 'Normal', Status: 'Open', AssignedTo: c.user.user.id })
-      return { created: 'task', id: str(row.id), subject: str(row.Subject) }
+      return { created: 'task', id: str(row.id), subject: str(row.Subject), record: taskRecord(row), _undo: { op: 'delete', table: acts.id, id: str(row.id) } satisfies UndoPlan }
     },
   },
   {
@@ -358,7 +415,7 @@ export const TOOL_LIST: ToolEntry[] = [
       if (a.status !== undefined) changes.Status = str(a.status)
       if (!Object.keys(changes).length) throw new Error('Say what to change: subject, description, due, priority or status.')
       const r = await c.services.data.update(c.user, acts, str(row.id), changes)
-      return { changed: 'task', id: str(r.id), subject: str(r.Subject), status: str(r.Status) }
+      return { changed: 'task', id: str(r.id), subject: str(r.Subject), status: str(r.Status), record: taskRecord(r), _undo: { op: 'restore', table: acts.id, id: str(r.id), values: before(row, Object.keys(changes)), modifiedOn: str(r.modifiedOn) } satisfies UndoPlan }
     },
   },
   {
@@ -373,7 +430,9 @@ export const TOOL_LIST: ToolEntry[] = [
     run: async (c, a) => {
       const { acts, row } = await taskById(c, a.id)
       const r = await c.services.data.update(c.user, acts, str(row.id), { Status: 'Done' })
-      return { done: 'task', id: str(r.id), subject: str(r.Subject) }
+      // a repeating task made its next one when it was done: putting the status back would leave that one, so no Undo
+      const undo: UndoPlan | undefined = str(row.Recurrence) ? undefined : { op: 'restore', table: acts.id, id: str(r.id), values: before(row, ['Status']), modifiedOn: str(r.modifiedOn) }
+      return { done: 'task', id: str(r.id), subject: str(r.Subject), record: taskRecord(r), ...(undo ? { _undo: undo } : {}) }
     },
   },
   {
@@ -384,7 +443,7 @@ export const TOOL_LIST: ToolEntry[] = [
     run: async (c, a) => {
       const acts = await activities(c)
       const row = await c.services.data.insert(c.user, acts, { Type: 'Note', Subject: str(a.title).trim(), Body: paragraphs(str(a.text)), Status: 'Open' })
-      return { created: 'note', id: str(row.id), title: str(row.Subject) }
+      return { created: 'note', id: str(row.id), title: str(row.Subject), _undo: { op: 'delete', table: acts.id, id: str(row.id) } satisfies UndoPlan }
     },
   },
   {
@@ -402,7 +461,7 @@ export const TOOL_LIST: ToolEntry[] = [
       if (!add) throw new Error('The text to add is empty.')
       // changed in the meantime (the note is open on another page): refused, never overwritten
       const r = await c.services.data.update(c.user, acts, str(row.id), { Body: str(row.Body) + add }, { ifModifiedOn: str(row.modifiedOn) })
-      return { appended: 'note', id: str(r.id), title: str(r.Subject) }
+      return { appended: 'note', id: str(r.id), title: str(r.Subject), _undo: { op: 'restore', table: acts.id, id: str(r.id), values: { Body: row.Body ?? '' }, modifiedOn: str(r.modifiedOn) } satisfies UndoPlan }
     },
   },
   {
@@ -427,7 +486,7 @@ export const TOOL_LIST: ToolEntry[] = [
     run: async (c, a) => {
       const t = await userTable(c, a.table)
       const row = await c.services.data.insert(c.user, t, rowValues(t, a.values))
-      return { created: 'row', table: t.name, title: t.displayName, id: str(row.id) }
+      return { created: 'row', table: t.name, title: t.displayName, id: str(row.id), record: recordOf(t, row), _undo: { op: 'delete', table: t.id, id: str(row.id) } satisfies UndoPlan }
     },
   },
   {
@@ -443,8 +502,11 @@ export const TOOL_LIST: ToolEntry[] = [
     },
     run: async (c, a) => {
       const t = await userTable(c, a.table)
-      const row = await c.services.data.update(c.user, t, str(a.id), rowValues(t, a.values))
-      return { changed: 'row', table: t.name, title: t.displayName, id: str(row.id) }
+      const values = rowValues(t, a.values)
+      const old = await rowById(c, t, str(a.id))
+      if (!old) throw new Error(`There is no row with the id "${str(a.id)}" in ${t.displayName}. Use read_rows to find it.`)
+      const row = await c.services.data.update(c.user, t, str(old.id), values)
+      return { changed: 'row', table: t.name, title: t.displayName, id: str(row.id), record: recordOf(t, row), _undo: { op: 'restore', table: t.id, id: str(row.id), values: before(old, Object.keys(values)), modifiedOn: str(row.modifiedOn) } satisfies UndoPlan }
     },
   },
   {

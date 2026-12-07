@@ -23,7 +23,8 @@ import { usePlatform } from '@/platform'
 import { idCall } from '../identityApi'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { Empty, PageHeader, Panel, PhoneBar, Screen, Segmented, downloadText, errMsg, usePageBar, useToast } from '../kit'
-import type { AskAnswer, AskElement, LinkTo } from '@/platform/assistant-ui'
+import type { AskAnswer, AskElement, LinkTo, View } from '@/platform/assistant-ui'
+import { ViewBlock } from './ChatViews'
 import { Answer, ApprovalCard, AskCard, ConfirmCard, Receipt, openWebPage, type PendingCall } from './ChatElements'
 import { takeHandoff } from './business'
 import { BusinessSettings } from './BusinessSettings'
@@ -42,7 +43,7 @@ export interface Overview { settings: Settings; tools: ToolInfo[]; skills: Skill
 export type LogEntry =
   | { kind: 'user'; text: string; at: string }
   | { kind: 'assistant'; text: string; at: string; model: string; tier: 'small' | 'large'; help?: LinkTo; thinking?: string }
-  | { kind: 'tool'; callId: string; name: string; title: string; class: 'read' | 'write'; args: string; decision: string; outcome: string; note: string; at: string; edited?: boolean; link?: LinkTo }
+  | { kind: 'tool'; callId: string; name: string; title: string; class: 'read' | 'write'; args: string; decision: string; outcome: string; note: string; at: string; edited?: boolean; link?: LinkTo; view?: View; undo?: 'can' | 'done' }
   | { kind: 'notice'; text: string; at: string }
   | { kind: 'ask'; callId: string; element: AskElement; answer: AskAnswer | null; skipped?: boolean; at: string }
 interface Chat { id: string; title: string; log: LogEntry[]; pending: (PendingCall & { ask?: AskElement }) | null; waiting: boolean; feedback?: Record<number, FeedbackKind> }
@@ -67,7 +68,8 @@ const api = {
   chat: (id: string) => idCall<Chat>('GET', `/assistant/chats/${encodeURIComponent(id)}`),
   deleteChat: (id: string) => idCall<{ ok: true }>('DELETE', `/assistant/chats/${encodeURIComponent(id)}`),
   say: (id: string, text: string, o: { skill: string; effort: Effort; web: boolean }) => idCall<Chat>('POST', `/assistant/chats/${encodeURIComponent(id)}/messages`, { text, ...(o.skill ? { skill: o.skill } : {}), ...(o.effort !== 'balanced' ? { effort: o.effort } : {}), ...(o.web ? { web: true } : {}) }),
-  decide: (id: string, callId: string, decision: 'approve' | 'reject', o: { confirm?: string; edits?: Record<string, string> } = {}) => idCall<Chat>('POST', `/assistant/chats/${encodeURIComponent(id)}/decision`, { callId, decision, ...(o.confirm !== undefined ? { confirm: o.confirm } : {}), ...(o.edits ? { edits: o.edits } : {}) }),
+  decide: (id: string, callId: string, decision: 'approve' | 'reject', o: { confirm?: string; edits?: Record<string, string>; all?: boolean } = {}) => idCall<Chat>('POST', `/assistant/chats/${encodeURIComponent(id)}/decision`, { callId, decision, ...(o.confirm !== undefined ? { confirm: o.confirm } : {}), ...(o.edits ? { edits: o.edits } : {}), ...(o.all ? { all: true } : {}) }),
+  undo: (id: string, callId: string) => idCall<Chat>('POST', `/assistant/chats/${encodeURIComponent(id)}/undo`, { callId }),
   answer: (id: string, callId: string, answer: AskAnswer | null) => idCall<Chat>('POST', `/assistant/chats/${encodeURIComponent(id)}/answer`, answer === null ? { callId, skip: true } : { callId, answer }),
   feedback: (id: string, b: { index: number; kind: FeedbackKind | 'none'; expected?: string; got?: string }) => idCall<{ ok: true; feedback: Record<number, FeedbackKind> }>('POST', `/assistant/chats/${encodeURIComponent(id)}/feedback`, b),
   deleteSkill: (id: string) => idCall<{ ok: true }>('DELETE', `/assistant/skills/${encodeURIComponent(id)}`),
@@ -484,7 +486,7 @@ export function ChatTab({ ov, onUsed, compact, topLine, chats: shared, onManage,
       {chat?.log.length ? <LogView chat={chat} busy={s.busy} relay={relay} onWork={s.work} onFeedback={feedback} onDislike={setDislikeAt} /> : null}
       {chat?.pending && !chat.pending.ask && (chat.pending.confirmWord
         ? <ConfirmCard key={chat.pending.callId} p={chat.pending} busy={s.busy} onConfirm={(word) => void s.work(() => api.decide(chat.id, chat.pending!.callId, 'approve', { confirm: word }))} onCancel={() => void s.work(() => api.decide(chat.id, chat.pending!.callId, 'reject'))} />
-        : <ApprovalCard key={chat.pending.callId} p={chat.pending} busy={s.busy} onApprove={(edits) => void s.work(() => api.decide(chat.id, chat.pending!.callId, 'approve', { edits }))} onCancel={() => void s.work(() => api.decide(chat.id, chat.pending!.callId, 'reject'))} />)}
+        : <ApprovalCard key={chat.pending.callId} p={chat.pending} busy={s.busy} onApprove={(edits) => void s.work(() => api.decide(chat.id, chat.pending!.callId, 'approve', { edits }))} onApproveAll={() => void s.work(() => api.decide(chat.id, chat.pending!.callId, 'approve', { all: true }))} onCancel={() => void s.work(() => api.decide(chat.id, chat.pending!.callId, 'reject'))} />)}
       {s.busy && <p className="flex items-center gap-2 text-sm text-muted-foreground" data-testid="assistant-busy"><span className="size-1.5 animate-pulse rounded-full bg-muted-foreground" aria-hidden />Thinking...</p>}
       <div ref={end} />
     </>
@@ -592,7 +594,7 @@ function LogView({ chat, busy, relay, onWork, onFeedback, onDislike }: {
   // a run of steps that only read (no receipt, no question for the person) becomes one folded line
   const blocks: ({ step: false; e: LogEntry; i: number } | { step: true; items: { e: Extract<LogEntry, { kind: 'tool' }>; i: number }[] })[] = []
   for (const x of shown) {
-    const isStep = x.e.kind === 'tool' && x.e.class === 'read' && !x.e.link && x.e.outcome !== 'error'
+    const isStep = x.e.kind === 'tool' && x.e.class === 'read' && !x.e.link && !x.e.view && x.e.outcome !== 'error'
     const last = blocks.at(-1)
     if (isStep && last?.step) last.items.push(x as { e: Extract<LogEntry, { kind: 'tool' }>; i: number })
     else if (isStep) blocks.push({ step: true, items: [x as { e: Extract<LogEntry, { kind: 'tool' }>; i: number }] })
@@ -614,7 +616,8 @@ function LogView({ chat, busy, relay, onWork, onFeedback, onDislike }: {
           <Entry key={i} e={e} live={!!chat.pending?.ask && e.kind === 'ask' && e.callId === chat.pending.callId} busy={busy} relay={relay}
             feedback={chat.feedback?.[i] ?? null}
             onFeedback={(k) => void onFeedback(i, k)} onDislike={() => onDislike(i)}
-            onAnswer={(callId, a) => void onWork(() => api.answer(chat.id, callId, a))} />
+            onAnswer={(callId, a) => void onWork(() => api.answer(chat.id, callId, a))}
+            onUndo={!chat.pending ? (callId) => void onWork(() => api.undo(chat.id, callId)) : undefined} />
         )
       })}
     </>
@@ -630,9 +633,9 @@ function ToolLine({ e }: { e: Extract<LogEntry, { kind: 'tool' }> }) {
   )
 }
 
-function Entry({ e, live, busy, relay, feedback, onFeedback, onDislike, onAnswer }: {
+function Entry({ e, live, busy, relay, feedback, onFeedback, onDislike, onAnswer, onUndo }: {
   e: LogEntry; live: boolean; busy: boolean; relay: boolean; feedback: FeedbackKind | null
-  onFeedback(k: FeedbackKind | 'none'): void; onDislike(): void; onAnswer(callId: string, a: AskAnswer | null): void
+  onFeedback(k: FeedbackKind | 'none'): void; onDislike(): void; onAnswer(callId: string, a: AskAnswer | null): void; onUndo?(callId: string): void
 }) {
   if (e.kind === 'user') return <div className="ml-auto w-fit max-w-[85%] whitespace-pre-wrap break-words rounded-2xl rounded-br-md bg-muted px-4 py-2.5 text-sm" data-testid="assistant-entry" data-kind="user">{e.text}</div>
   if (e.kind === 'assistant') {
@@ -663,7 +666,23 @@ function Entry({ e, live, busy, relay, feedback, onFeedback, onDislike, onAnswer
     )
   }
   if (e.kind !== 'tool') return <p className="whitespace-pre-wrap break-words text-sm" data-testid="assistant-entry" data-kind="unknown">{String((e as { text?: unknown }).text ?? '')}</p>
-  if (e.link && e.outcome === 'ok') return <div data-testid="assistant-entry" data-kind="tool" data-tool={e.name} data-outcome={e.outcome} data-decision={e.decision}><Receipt title={e.title} edited={e.edited} link={e.link} /></div>
+  if (e.outcome === 'ok' && (e.link || e.view || e.undo)) {
+    // a change gets its "done" line (with Undo when it can be taken back); what was read or changed is shown as a view
+    const receipt = e.class === 'write' || !!e.link
+    return (
+      <div className="space-y-1.5" data-testid="assistant-entry" data-kind="tool" data-tool={e.name} data-outcome={e.outcome} data-decision={e.decision} data-undo={e.undo}>
+        {receipt && <Receipt title={e.title} edited={e.edited} link={e.link} undo={e.undo} busy={busy} onUndo={onUndo ? () => onUndo(e.callId) : undefined} />}
+        {e.view && e.undo !== 'done' && <ViewBlock view={e.view} />}
+      </div>
+    )
+  }
+  if (e.outcome === 'error' && e.class === 'write') {
+    return (
+      <p className="w-fit max-w-full rounded-md border border-destructive/30 bg-destructive/5 px-3 py-1.5 text-xs" data-testid="assistant-entry" data-kind="tool" data-tool={e.name} data-outcome={e.outcome} data-decision={e.decision}>
+        <span className="font-medium text-destructive">Not done: {e.title}</span>{e.note ? <span className="text-muted-foreground">. {e.note}</span> : null}
+      </p>
+    )
+  }
   return (
     <div className="rounded-md border border-border px-3 py-1.5 text-xs" data-testid="assistant-entry" data-kind="tool" data-tool={e.name} data-outcome={e.outcome} data-decision={e.decision}>
       <span className="font-medium">{e.title}</span> <span className="text-muted-foreground">({e.class === 'write' ? 'changes something' : 'reads'})</span>: {toolOutcome(e)}

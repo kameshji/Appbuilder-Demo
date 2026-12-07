@@ -4,7 +4,7 @@
  * server/core/assistant/elements.test.ts.
  */
 import { describe, expect, it } from 'vitest'
-import { ASK_LIMITS, applyEdits, approvalItem, askAsText, checkAnswer, helpFor, inlineMd, linkKind, parseAsk, parseMd, receiptFor, type AskElement } from './assistant-ui'
+import { ASK_LIMITS, applyEdits, approvalItem, askAsText, checkAnswer, helpFor, inlineMd, linkKind, parseAsk, parseMd, receiptFor, viewFor, VIEW_LIMITS, type AskElement } from './assistant-ui'
 
 const choice = (o: Record<string, unknown> = {}) => ({ kind: 'choice', question: 'Which list?', options: ['Home', 'Work'], ...o })
 const form = (fields: unknown[]) => ({ kind: 'form', question: 'When?', fields })
@@ -151,5 +151,35 @@ describe('answers: a small, safe markdown', () => {
   it('paragraphs, lists, headings and code blocks', () => {
     expect(parseMd('# Steps\n1. Open Tasks\n2. Pick one\n\n- a\n- b\nText\nmore\n\n```\ncode <b>\n```').map((b) => b.t)).toEqual(['h', 'ol', 'ul', 'p', 'pre'])
     expect(parseMd('```\n<script>x</script>\n```')).toEqual([{ t: 'pre', v: '<script>x</script>' }])
+  })
+})
+
+describe('views in the chat: built only from what a tool returned', () => {
+  it('tasks become a table, capped, with a link to Tasks', () => {
+    const rows = Array.from({ length: 25 }, (_, i) => ({ subject: `T${i}`, due: '2026-12-08T00:00:00.000Z', status: 'Open', priority: 'Normal' }))
+    const v = viewFor('list_tasks', rows)
+    expect(v).toMatchObject({ type: 'table', title: 'Tasks', columns: ['Task', 'Due', 'Status', 'Priority'], more: true, href: '#u-tasks' })
+    expect(v?.type === 'table' && v.rows.length).toBe(VIEW_LIMITS.rows)
+    expect(v?.type === 'table' && v.rows[0]).toEqual(['T0', '2026-12-08', 'Open', 'Normal'])
+    expect(viewFor('list_tasks', [])).toBeNull()
+  })
+  it('rows of a list use the column titles, at most 8 columns, long cells cut', () => {
+    const columns = Array.from({ length: 10 }, (_, i) => ({ name: `c${i}`, title: `Col ${i}` }))
+    const v = viewFor('read_rows', { table: 'stock', title: 'Stock', columns, rows: [{ c0: 'x'.repeat(200), c1: true, c2: null }], more: false })
+    expect(v?.type).toBe('table')
+    if (v?.type !== 'table') return
+    expect(v.columns).toHaveLength(VIEW_LIMITS.columns)
+    expect(v.columns[0]).toBe('Col 0')
+    expect(v.rows[0]![0]!.length).toBe(VIEW_LIMITS.cell)
+    expect(v.rows[0]!.slice(1, 3)).toEqual(['Yes', ''])
+  })
+  it('a summary becomes a bar chart; values that are not numbers are left out', () => {
+    const v = viewFor('summarize_table', { table: 'bills', title: 'Bills', measure: 'Amount', groups: [{ label: 'Paid', value: 1200 }, { label: '', value: 300 }, { label: 'Bad', value: 'x' }] })
+    expect(v).toEqual({ type: 'chart', title: 'Bills', labels: ['Paid', '(empty)'], values: [1200, 300], measure: 'Amount', href: '#tables' })
+  })
+  it('a changed item with a record becomes a card; anything else has no view', () => {
+    expect(viewFor('create_task', { subject: 'Call', record: [['Task', 'Call'], ['Due', '2026-12-09'], ['bad']] })).toEqual({ type: 'card', title: 'Task', fields: [['Task', 'Call'], ['Due', '2026-12-09']], href: '#u-tasks' })
+    expect(viewFor('search_notes', ['a'])).toBeNull()
+    expect(viewFor('create_task', 'done')).toBeNull()
   })
 })

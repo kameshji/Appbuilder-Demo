@@ -19,7 +19,9 @@
  *   POST   /api/v1/assistant/chats/:id/feedback   { index, kind: like | dislike | none, expected?, got? } (feedback.ts)
  *   GET    /api/v1/assistant/local                this device (memory, graphics) and the local inference apps found (local.ts)
  *   POST   /api/v1/assistant/chats/:id/decision   { callId, decision: 'approve' | 'reject', confirm? } (confirm: the typed
- *                                                  word of a delete or a message, required to approve those)
+ *                                                  word of a delete or a message, required to approve those); all: true
+ *                                                  also runs the same changes listed with it (pending.same)
+ *   POST   /api/v1/assistant/chats/:id/undo       { callId } takes back one change of this chat once (undo.ts)
  *   GET    /api/v1/assistant/audit?limit=         every model call and tool call, newest first
  *
  * Changing the settings, the skills and the index is done on the computer (pass: 'full'): a paired phone chats, approves
@@ -31,6 +33,7 @@ import type { CoreServices } from '../services.ts'
 import { currentEnvironment } from '../env-context.ts'
 import { personalFor } from '../personal/edition.ts'
 import { applyChange, businessPrompt, type AssistantSettings } from './settings.ts'
+import { UndoProblem, undoCall } from './undo.ts'
 import { ProviderError, type Provider } from './provider.ts'
 import { RELAY_SYSTEM } from './relay.ts'
 import { assistantDayUsage, assistantProviderOf, assistantSettingsOf, storedAssistantSettings } from './access.ts'
@@ -115,7 +118,7 @@ export function assistantRoutes(router: Router, services: CoreServices): void {
       // confirmWord: a delete or a message is approved only with this word typed (personal-spec.md 7.4)
       // ask: a question of the model (a choice or a small form), answered on the answer route; consequence: one line
       // for a delete or a send
-      pending: p ? { callId: p.call.id, name: p.call.name, title: tool?.title ?? p.call.name, args: p.call.args, more: p.queue.length, ...(p.preview ? { preview: p.preview } : {}), ...(p.consequence ? { consequence: p.consequence } : {}), ...(p.ask ? { ask: p.ask } : {}), ...(tool?.alwaysAsk ? { alwaysAsk: true } : {}), ...(tool?.confirmWord ? { confirmWord: tool.confirmWord } : {}) } : null,
+      pending: p ? { callId: p.call.id, name: p.call.name, title: tool?.title ?? p.call.name, args: p.call.args, more: p.queue.length, ...(p.preview ? { preview: p.preview } : {}), ...(p.consequence ? { consequence: p.consequence } : {}), ...(p.ask ? { ask: p.ask } : {}), ...(tool?.alwaysAsk ? { alwaysAsk: true } : {}), ...(tool?.confirmWord ? { confirmWord: tool.confirmWord } : {}), ...(p.same?.length ? { same: p.same } : {}) } : null,
       // the request goes on after the person's answer
       waiting: !!p,
       // the like or dislike given to each answer, by its number in the log
@@ -285,13 +288,31 @@ export function assistantRoutes(router: Router, services: CoreServices): void {
       if (word && b.decision === 'approve' && (typeof b.confirm !== 'string' || b.confirm.trim().toLowerCase() !== word)) throw new HttpError(422, 'invalid', `Type "${word}" to approve this.`, 'confirm')
       const deps = await depsFor(d, ctx, row.id, state)
       try {
-        await decide(state, deps, b.callId as string, b.decision as 'approve' | 'reject', b.edits as Record<string, unknown> | undefined)
+        await decide(state, deps, b.callId as string, b.decision as 'approve' | 'reject', b.edits as Record<string, unknown> | undefined, { all: b.all === true })
       } catch (e) {
         if (e instanceof AnswerProblem) throw new HttpError(422, 'invalid', e.message, 'edits')
         throw e
       } finally {
         await saveChat(d, row.id, row.title, state)
       }
+      return view(d, row, state)
+    })
+  }, { auth: 'user' })
+
+  // Undo on a receipt: takes back one change the assistant made in this chat (undo.ts); not while it waits for the person
+  router.add('POST', '/assistant/chats/:id/undo', async (ctx) => {
+    const d = db()
+    const b = body(ctx)
+    if (typeof b.callId !== 'string') throw new HttpError(422, 'invalid', 'Give callId.')
+    return withChat(d, ctx.params.id, async (row, state) => {
+      if (state.pending) throw new HttpError(409, 'conflict', 'Answer the question in the chat first.')
+      try {
+        await undoCall(state, services, ctx.user!, b.callId as string)
+      } catch (e) {
+        if (e instanceof UndoProblem) throw new HttpError(409, 'conflict', e.message)
+        throw e
+      }
+      await saveChat(d, row.id, row.title, state)
       return view(d, row, state)
     })
   }, { auth: 'user' })
