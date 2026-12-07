@@ -28,7 +28,7 @@ import { useBusiness } from './personal/business'
 import { WelcomeSetup } from './personal/WelcomeSetup'
 import { QuickAssistant } from './quick/QuickAssistant'
 import { PhoneLinkBar } from './personal/PhoneLink'
-import { PinButton, usePeek, usePinned } from './fold'
+import { PinButton, clickedEmpty, usePeek, usePinned } from './fold'
 import { AppLauncher } from './personal/AppLauncher'
 import { inLauncher, recordAppUse } from './personal/launcher'
 import { appColor } from './personal/appColors'
@@ -355,7 +355,9 @@ export function Shell({ route, mode, canSwitch, onModeChange, activeTab, hidden,
             onFocus={(e) => { if (!pinned && (e.target as HTMLElement).matches(':focus-visible')) navPeek.open() }}
             onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) navPeek.close() }}
             onKeyDown={(e) => { if (e.key === 'Escape') navPeek.close() }}
-            className={cn('relative z-20 w-56 shrink-0 flex-col border-r border-border bg-background transition-[width] duration-200 ease-out motion-reduce:transition-none min-[900px]:flex min-[900px]:border-r-0', !pinned && 'min-[900px]:w-14', navOpen ? 'fixed top-12 bottom-0 left-0 z-40 flex shadow-lg min-[900px]:static min-[900px]:shadow-none' : 'hidden')}
+            // a click on the rail's empty space opens it (from 900 px; below that the menu is a drawer that shows the names)
+            onClick={(e) => { if (rail && clickedEmpty(e) && window.matchMedia('(min-width: 900px)').matches) navPeek.open() }}
+            className={cn('relative z-20 w-56 shrink-0 flex-col border-r border-border bg-background transition-[width] duration-200 ease-out motion-reduce:transition-none min-[900px]:flex min-[900px]:border-r-0', !pinned && 'min-[900px]:w-14', rail && 'min-[900px]:cursor-pointer', navOpen ? 'fixed top-12 bottom-0 left-0 z-40 flex shadow-lg min-[900px]:static min-[900px]:shadow-none' : 'hidden')}
           >
             {/* from 900 px the menu's own box: a rail in the nav's room, or opened over the page while the pointer rests on it */}
             <div className={cn('flex h-full min-h-0 w-full flex-col bg-background min-[900px]:absolute min-[900px]:inset-y-0 min-[900px]:left-0 min-[900px]:border-r min-[900px]:border-border min-[900px]:transition-[width,box-shadow] min-[900px]:duration-200 min-[900px]:ease-out motion-reduce:transition-none', rail ? 'min-[900px]:w-14' : 'min-[900px]:w-56', !pinned && navPeek.peek && 'min-[900px]:shadow-xl')}>

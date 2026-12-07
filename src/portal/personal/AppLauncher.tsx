@@ -1,5 +1,5 @@
 /**
- * The app launcher beside the theme button: a menu icon that, on hover (or keyboard focus), slides out the three
+ * The app launcher beside the theme button: a waffle of coloured dots that, on hover (or keyboard focus), slides out the three
  * shortcuts used most and most recently (launcher.ts); a click opens all the shortcuts as a grid.
  */
 import { useEffect, useRef, useState } from 'react'
@@ -9,14 +9,22 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { LAUNCH_APPS, onAppUse, readUses, topApps, type LaunchApp } from './launcher'
 import { appColor, appTint } from './appColors'
 
-/** three lines; while the grid is open they turn into a cross */
-function MenuMark({ open }: { open: boolean }) {
-  const line = 'absolute left-1/2 h-[1.5px] -translate-x-1/2 rounded-full bg-current transition-all duration-200 ease-out motion-reduce:transition-none'
+/** the dots of the waffle, each an app's colour; the middle one is Today */
+const DOTS = ['assistant', 'mail', 'tasks', 'notes', 'home', 'whiteboards', 'browser', 'clipboard', 'apps'] as const
+/**
+ * A waffle of nine coloured dots. While the grid is open the dots on the sides fade, leaving the corners and the
+ * middle: a cross.
+ */
+function WaffleMark({ open }: { open: boolean }) {
   return (
-    <span className="relative block size-4" aria-hidden>
-      <span className={cn(line, 'w-4', open ? 'top-1/2 -translate-y-1/2 rotate-45' : 'top-[3px] group-hover/launch:w-3')} />
-      <span className={cn(line, 'top-1/2 w-4 -translate-y-1/2', open && 'w-0 opacity-0')} />
-      <span className={cn(line, 'w-4', open ? 'top-1/2 -translate-y-1/2 -rotate-45' : 'top-[11.5px] group-hover/launch:w-2.5')} />
+    <span className="grid size-4 grid-cols-3 gap-[2px] transition-transform duration-200 ease-out group-hover/launch:scale-110 motion-reduce:transition-none" aria-hidden>
+      {DOTS.map((k, i) => (
+        <span
+          key={k}
+          className={cn('size-1 rounded-[1.5px] transition-all duration-200 ease-out motion-reduce:transition-none', open && i % 2 === 1 && 'scale-0 opacity-0')}
+          style={{ background: appColor(k) }}
+        />
+      ))}
     </span>
   )
 }
@@ -72,7 +80,7 @@ export function AppLauncher() {
             type="button" aria-label="All apps" title="All apps" aria-expanded={grid} data-testid="app-launcher-button"
             className={cn('inline-flex size-8 items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40', grid && 'bg-muted text-foreground')}
           >
-            <MenuMark open={grid} />
+            <WaffleMark open={grid} />
           </button>
         </PopoverTrigger>
         <PopoverContent align="end" sideOffset={8} className="pa-pop w-[17.5rem] rounded-xl p-2" aria-label="All apps" data-testid="app-launcher-grid">

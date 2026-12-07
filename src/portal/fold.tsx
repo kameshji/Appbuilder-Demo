@@ -45,6 +45,11 @@ export function usePeek(delay = PEEK_DELAY) {
   return { peek, open, close, handlers }
 }
 
+/** a click on a folded menu's empty space (not on one of its buttons or links) opens it */
+export function clickedEmpty(e: { target: EventTarget }): boolean {
+  return !(e.target as Element).closest('button, a, input, select, textarea, [role="button"]')
+}
+
 /** the pin on the edge of an opened menu, at its top: pinned, the menu stays open beside the page */
 export function PinButton({ pinned, onToggle, label, side = 'left', className, testId }: { pinned: boolean; onToggle(): void; label: string; side?: 'left' | 'right'; className?: string; testId?: string }) {
   const text = pinned ? `Unpin ${label}` : `Pin ${label} open`
@@ -82,7 +87,8 @@ export function FoldPane({ name, label, side = 'left', width, strip, footer, cla
       aria-label={label} data-testid={testId} data-folded={expanded ? 'false' : 'true'} data-pinned={pinned ? 'true' : 'false'}
       {...handlers}
       onKeyDown={(e) => { if (e.key === 'Escape' && !pinned) close() }}
-      className={cn('relative z-20 flex shrink-0 flex-col bg-background transition-[width] duration-200 ease-out motion-reduce:transition-none', side === 'left' ? 'border-r border-border' : 'border-l border-border', pinned ? width : 'w-11', className)}
+      onClick={(e) => { if (!expanded && clickedEmpty(e)) open() }}
+      className={cn('relative z-20 flex shrink-0 flex-col bg-background transition-[width] duration-200 ease-out motion-reduce:transition-none', side === 'left' ? 'border-r border-border' : 'border-l border-border', pinned ? width : 'w-11', !expanded && 'cursor-pointer', className)}
     >
       {!pinned && (
         <div className="flex flex-col items-center gap-1 py-2">
