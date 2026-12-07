@@ -42,6 +42,7 @@ import { LIST_TYPES, PLAN_LIMITS, checkPlan, makeLists, planText } from './setup
 import { civilIn, describeRecurrence, parseRecurrence } from '../../../src/platform/recurrence.ts'
 import { T as MAIL_T, sendMail, syncSoon, type AccountRow } from '../mail/service.ts'
 import { validAddress } from '../identity/smtp.ts'
+import { EVERY, RECIPES, automationFlow, automationName, automationText, makeAutomation, timeOf, weekdayOf, type AutoPlan, type Every, type Recipe } from './automate.ts'
 
 /** how the web tools reach the web (tests set their own) */
 export const webDeps: WebDeps = {}
@@ -219,6 +220,8 @@ const taskRecord = (r: Record<string, QueryValue>): [string, QueryValue][] => {
 export type UndoPlan =
   | { op: 'delete'; table: string; id: string }
   | { op: 'restore'; table: string; id: string; values: Record<string, QueryValue>; modifiedOn: string }
+  /** an automation the assistant set up: deleted (automate.ts) */
+  | { op: 'flow'; table: ''; id: string }
 const before = (row: Record<string, QueryValue>, cols: string[]): Record<string, QueryValue> => Object.fromEntries(cols.map((c) => [c, row[c] ?? null]))
 
 /* ---------------------------------------------------------------- tasks and notes */
@@ -281,6 +284,39 @@ function taskTiming(a: Record<string, unknown>): { cols: Record<string, string>;
   }
   if (remind) { cols.ReminderOn = remind; words.push(`remind ${new Date(remind).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short', timeZone: localZone() })}`) }
   return { cols, words: words.length ? `, ${words.join(', ')}` : '' }
+}
+/* ------------------------------------------------------------------ automations from a sentence (automate.ts) */
+const labelOf = (col: { name: string; displayName?: string }) => ({ name: col.name, title: col.displayName || col.name })
+function numberCol(t: TableDef, name: unknown, what: string) {
+  const col = colOf(t, name)
+  if (!NUMERIC.has(col.type)) throw new Error(`${what} must be a number column; ${col.displayName || col.name} in ${t.displayName} is not.`)
+  return labelOf(col)
+}
+async function autoPlan(c: ToolContext, a: Record<string, unknown>): Promise<AutoPlan> {
+  const recipe = str(a.recipe) as Recipe
+  if (!RECIPES.includes(recipe)) throw new Error(`recipe is one of: ${RECIPES.join(', ')}.`)
+  const every = (str(a.every) || (recipe === 'totals' ? 'week' : 'day')) as Every
+  if (!EVERY.includes(every)) throw new Error(`every is one of: ${EVERY.join(', ')}.`)
+  const time = timeOf(str(a.time) || '09:00')
+  const weekday = every === 'week' ? weekdayOf(str(a.on) || 'monday') : 1
+  const day = every === 'month' ? Number(str(a.on) || '1') : 1
+  if (!Number.isInteger(day) || day < 1 || day > 28) throw new Error('For every month, on is the day of the month, 1 to 28.')
+  const base = { recipe, every, weekday, day, time, timeZone: localZone(), userId: c.user.user.id }
+  if (recipe === 'daily_brief') return { ...base, table: { name: (await activities(c)).name, title: 'Tasks' } }
+  const t = await userTable(c, a.table)
+  const primary = t.columns.find((x) => x.name === t.primaryColumn) ?? t.columns.find((x) => TEXTUAL.has(x.type) && !SYSTEM_COLS.has(x.name))
+  const nameCol = str(a.name_column) ? labelOf(colOf(t, a.name_column)) : primary ? labelOf(primary) : undefined
+  const table = { name: t.name, title: t.displayName }
+  if (recipe === 'dues_reminder') {
+    if (!str(a.amount_column)) throw new Error('amount_column is the column with the amount (for example Amount).')
+    if (!nameCol) throw new Error('name_column is the column that names who owes (for example Customer).')
+    return { ...base, table, nameCol, amountCol: numberCol(t, a.amount_column, 'amount_column'), ...(str(a.minus_column) ? { minusCol: numberCol(t, a.minus_column, 'minus_column') } : {}) }
+  }
+  if (recipe === 'new_entry_alert') {
+    if (!nameCol) throw new Error('name_column is the column that names a new entry.')
+    return { ...base, table, nameCol }
+  }
+  return { ...base, table, ...(str(a.amount_column) ? { amountCol: numberCol(t, a.amount_column, 'amount_column') } : {}) }
 }
 /* ------------------------------------------------------------------ e-mail, from the person's own account (Mail) */
 const EMAIL_MAX_TO = 10
@@ -757,6 +793,20 @@ export const TOOL_LIST: ToolEntry[] = [
         return sendSealed(c.services, d, conv.id, me.id, { t: text })
       })
       return { sent: 'message', to: '@' + who.handle, at: sent.at }
+    },
+  },
+  {
+    name: 'set_up_automation', title: 'Set up an automation', class: 'write',
+    description: 'Makes something happen by itself, from a ready recipe; it only tells the person (the bell, also on their phone), it never sends anything to anyone or changes data. recipe: dues_reminder (who still owes in a list: amount_column, minus_column for what was paid, name_column for who), new_entry_alert (each new entry of a list, named by name_column), daily_brief (tasks due today, no list), totals (how many entries were added to a list, and the total of amount_column). every: day, week or month (not for new_entry_alert); on: the weekday (monday...) for every week, the day of the month (1-28) for every month; time: HH:MM, the person\'s time. Example: "har mahine 1 tareekh ko batana kaun kitna baaki hai" is dues_reminder, every month, on 1.',
+    parameters: obj({ recipe: { type: 'string', enum: RECIPES }, table: { type: 'string', maxLength: 100 }, name_column: { type: 'string', maxLength: 100 }, amount_column: { type: 'string', maxLength: 100 }, minus_column: { type: 'string', maxLength: 100 }, every: { type: 'string', enum: EVERY }, on: { type: 'string', maxLength: 20 }, time: { type: 'string', maxLength: 5 } }, ['recipe']),
+    preview: async (c, a) => {
+      const p = await autoPlan(c, a)
+      return `Set up the automation "${automationName(p)}": ${automationText(p)}`
+    },
+    run: async (c, a) => {
+      const p = await autoPlan(c, a)
+      const made = await makeAutomation(c.services, c.user, automationFlow(p))
+      return { created: 'automation', id: made.id, title: made.name, record: [['Automation', made.name], ['What', automationText(p)], ['Status', 'On']], _undo: { op: 'flow', table: '', id: made.id } satisfies UndoPlan }
     },
   },
   {

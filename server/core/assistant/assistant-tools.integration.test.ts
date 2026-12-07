@@ -387,6 +387,53 @@ describe.skipIf(!PG_URL)('tools across the apps, and the notices (PostgreSQL, a 
     expect((await entry('w1'))?.view).toEqual({ type: 'share', title: 'WhatsApp to Ramesh', text: 'Namaste Ramesh ji, 500 baaki hain.', phone: '919876543210', to: 'Ramesh' })
   })
 
+  it('phase 5: an automation from a sentence is asked first, saved as a flow that is on, tells only the person; Undo deletes it', async () => {
+    const chat = await k.newChat()
+    const args = { recipe: 'dues_reminder', table: 'khata', amount_column: 'amount', minus_column: 'Paid', every: 'month', on: '1', time: '9:00' }
+    const r = await k.wait(chat, 'har mahine 1 tareekh ko batana kaun kitna baaki hai', { id: 'f1', name: 'set_up_automation', args })
+    expect(r.data.pending?.preview).toBe('Set up the automation "Still due in Khata": Every month on day 1 at 09:00: tell you who still owes in Khata (Amount minus Paid, by Customer), and the total. Only you are told; nothing is sent to anyone.')
+    fake.script.push({ text: 'Done.' })
+    await k.decide(chat, 'f1', 'approve')
+    type FlowItem = { id: string; name: string; enabled: boolean }
+    const flows = async () => (await h.admin.get('/flows')).data.items as FlowItem[]
+    const fl = (await flows()).find((x) => x.name === 'Still due in Khata')!
+    expect(fl).toMatchObject({ enabled: true })
+    // run it now (the designer's Run test): the bell says who still owes, and the total (Ramesh 1200 - 200, Ravi 300)
+    const run = await h.admin.post(`/flows/${fl.id}/test`, { dryRun: false })
+    expect(run.status, JSON.stringify(run.data)).toBe(200)
+    // the kernel's jobs run the queued run (as the flow tests do)
+    for (let i = 0; i < 6; i++) {
+      await h.app.services.kernel.drain({ timeoutMs: 60_000 })
+      if (!(await runInEnvironment('default', () => h.app.services.flows.sweep(true)))) break
+    }
+    const status = (await h.admin.get(`/flows/runs/${run.data.runId}`)).data.run?.status
+    expect(status, JSON.stringify((await h.admin.get(`/flows/runs/${run.data.runId}`)).data).slice(0, 1500)).toBe('succeeded')
+    const told = (await bell()).find((n) => n.title.startsWith('Still due in Khata'))
+    expect(told?.title).toBe('Still due in Khata: 1300')
+    expect(told?.body).toContain('Ramesh 1000')
+    expect(told?.body).toContain('Ravi 300')
+    expect(told?.body).not.toContain('Asha')
+    // a wrong column is said plainly before anything is asked
+    const bad = await k.one(chat, 'again', { name: 'set_up_automation', args: { ...args, amount_column: 'Customer' } })
+    expect(k.tools(bad).at(-1)?.note).toMatch(/amount_column must be a number column/)
+    // Undo deletes the flow
+    expect((await h.admin.post(`/assistant/chats/${chat}/undo`, { callId: 'f1' })).status).toBe(200)
+    expect((await flows()).some((x) => x.id === fl.id)).toBe(false)
+
+    // the morning brief reads the tasks (no list) and tells what is due today or late
+    await k.wait(chat, 'roz subah 8 baje batana aaj kya karna hai', { id: 'f2', name: 'set_up_automation', args: { recipe: 'daily_brief', every: 'day', time: '08:00' } })
+    fake.script.push({ text: 'Done.' })
+    await k.decide(chat, 'f2', 'approve')
+    const brief = (await flows()).find((x) => x.name === 'Morning brief: tasks due today')!
+    const run2 = await h.admin.post(`/flows/${brief.id}/test`, { dryRun: false })
+    for (let i = 0; i < 6; i++) {
+      await h.app.services.kernel.drain({ timeoutMs: 60_000 })
+      if (!(await runInEnvironment('default', () => h.app.services.flows.sweep(true)))) break
+    }
+    expect((await h.admin.get(`/flows/runs/${run2.data.runId}`)).data.run?.status).toBe('succeeded')
+    expect((await bell()).some((n) => /^Today: [0-9]+ tasks due$/.test(n.title))).toBe(true)
+  })
+
   it('every new tool call is written down with the person\'s decision', async () => {
     const a = (await h.admin.get('/assistant/audit?limit=500')).data.entries as { tool: string; decision: string; outcome: string; args: string }[]
     const seen = (tool: string, decision: string) => a.some((e) => e.tool === tool && e.decision === decision)

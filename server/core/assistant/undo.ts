@@ -9,6 +9,7 @@ import type { CoreServices } from '../services.ts'
 import type { QueryValue } from '../../../src/platform/http.ts'
 import { APP_NOTE, type ChatState } from './run.ts'
 import type { UndoPlan } from './tools.ts'
+import { removeAutomation } from './automate.ts'
 
 export class UndoProblem extends Error {}
 
@@ -16,7 +17,13 @@ const isPlan = (v: unknown): v is UndoPlan => {
   if (!v || typeof v !== 'object') return false
   const p = v as Record<string, unknown>
   if (typeof p.table !== 'string' || typeof p.id !== 'string') return false
-  return p.op === 'delete' || (p.op === 'restore' && !!p.values && typeof p.values === 'object' && typeof p.modifiedOn === 'string')
+  return p.op === 'delete' || p.op === 'flow' || (p.op === 'restore' && !!p.values && typeof p.values === 'object' && typeof p.modifiedOn === 'string')
+}
+
+async function tableOf(services: CoreServices, id: string) {
+  const t = (await services.meta.tables.list()).find((x) => x.id === id)
+  if (!t) throw new UndoProblem('The table of this change is not there any more.')
+  return t
 }
 
 /** takes back the change of one tool call of this chat; what the chat says afterwards */
@@ -26,13 +33,15 @@ export async function undoCall(state: ChatState, services: CoreServices, user: U
   if (entry.undo === 'done') throw new UndoProblem('This change was already undone.')
   const plan = state.undo?.[callId]
   if (entry.undo !== 'can' || !isPlan(plan)) throw new UndoProblem('This change cannot be undone from the chat.')
-  const t = (await services.meta.tables.list()).find((x) => x.id === plan.table)
-  if (!t) throw new UndoProblem('The table of this change is not there any more.')
   try {
-    if (plan.op === 'delete') {
+    if (plan.op === 'flow') {
+      await removeAutomation(services, user, plan.id)
+    } else if (plan.op === 'delete') {
+      const t = await tableOf(services, plan.table)
       const n = await services.data.delete(user, t, [plan.id])
       if (!n) throw new UndoProblem('It is not there any more, so there is nothing to undo.')
     } else {
+      const t = await tableOf(services, plan.table)
       await services.data.update(user, t, plan.id, plan.values as Record<string, QueryValue>, { ifModifiedOn: plan.modifiedOn })
     }
   } catch (e) {

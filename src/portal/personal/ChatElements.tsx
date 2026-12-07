@@ -5,7 +5,7 @@
  * from free text; an element this page does not know is shown as plain text. Quiet surfaces, the app's own colours.
  */
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { AlertTriangle, BookOpen, Check, CheckCheck, CheckCircle2, ClipboardList, ExternalLink, FileText, Globe, ListChecks, MessageSquare, Pencil, Table2, Undo2, X } from 'lucide-react'
+import { AlertTriangle, BookOpen, Check, CheckCheck, CheckCircle2, ClipboardList, ExternalLink, FileText, Globe, ListChecks, MessageSquare, Pencil, Table2, Undo2, X, Zap } from 'lucide-react'
 import { go } from '@/router'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -14,8 +14,8 @@ import { cn } from '@/lib/utils'
 import { ANSWER_MAX, approvalItem, checkAnswer, parseMd, type AskAnswer, type AskElement, type Block, type Inline, type ItemKind, type LinkTo } from '@/platform/assistant-ui'
 
 const CARD = 'w-full max-w-md rounded-lg border border-border bg-background p-3 text-sm'
-const KIND_ICON: Record<ItemKind, typeof FileText> = { task: ListChecks, note: FileText, clip: ClipboardList, row: Table2, lists: Table2, message: MessageSquare, change: Pencil }
-const KIND_NAME: Record<ItemKind, string> = { task: 'Task', note: 'Note', clip: 'Clip', row: 'Row', lists: 'New lists', message: 'Message', change: 'Change' }
+const KIND_ICON: Record<ItemKind, typeof FileText> = { task: ListChecks, note: FileText, clip: ClipboardList, row: Table2, lists: Table2, message: MessageSquare, automation: Zap, change: Pencil }
+const KIND_NAME: Record<ItemKind, string> = { task: 'Task', note: 'Note', clip: 'Clip', row: 'Row', lists: 'New lists', message: 'Message', automation: 'Automation', change: 'Change' }
 
 /* ------------------------------------------------------------------ links and answers */
 

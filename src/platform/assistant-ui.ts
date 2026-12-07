@@ -154,7 +154,7 @@ export function answerText(el: AskElement, a: AskAnswer): string {
 
 /* ------------------------------------------------------------------ approval: the item and what may be edited */
 
-export type ItemKind = 'task' | 'note' | 'clip' | 'row' | 'lists' | 'message' | 'change'
+export type ItemKind = 'task' | 'note' | 'clip' | 'row' | 'lists' | 'message' | 'automation' | 'change'
 export interface ItemField { path: string; label: string; value: string; editable: boolean; multiline?: boolean; options?: string[]; kind?: 'text' | 'date' | 'number' }
 export interface ApprovalItem { kind: ItemKind; fields: ItemField[] }
 
@@ -174,6 +174,7 @@ const SHAPES: Record<string, ToolShape> = {
   // edited on its own card (PlanCard): the whole plan comes back as JSON and is checked again on the server
   set_up_lists: { kind: 'lists', labels: { lists: 'Lists' }, editable: ['lists'], json: ['lists'] },
   send_message: { kind: 'message', labels: { to: 'To', text: 'Message' }, editable: ['text'], multiline: ['text'] },
+  set_up_automation: { kind: 'automation', labels: { recipe: 'Kind', table: 'List', name_column: 'Named by', amount_column: 'Amount', minus_column: 'Minus', every: 'Every', on: 'On', time: 'Time' }, editable: ['every', 'on', 'time'], options: { every: ['day', 'week', 'month'] } },
   send_email: { kind: 'message', labels: { from: 'From', to: 'To', subject: 'Subject', text: 'E-mail' }, editable: ['to', 'subject', 'text'], multiline: ['text'] },
 }
 const show = (v: unknown): string => (v === null || v === undefined ? '' : typeof v === 'string' ? v : JSON.stringify(v))
@@ -258,6 +259,7 @@ export function receiptFor(tool: string, result: unknown): LinkTo | null {
     case 'set_up_lists': return { title: `Lists${name('title')}`, href: '#tables' }
     case 'create_row': case 'update_row': case 'delete_row': case 'add_to_row': return { title: `List${name('title') || name('table')}`, href: '#tables' }
     case 'send_message': return { title: `Message${name('to')}`, href: '#u-community' }
+    case 'set_up_automation': return { title: `Automation${name('title')}`, href: '#flows' }
     case 'send_email': return { title: `E-mail${name('subject')}`, href: '#u-mail' }
     // a web page the person asked to see: opened in the in-app browser (the page knows http addresses are web pages)
     case 'open_web_page': return typeof r.opened === 'string' && /^https?:\/\//.test(r.opened) ? { title: `Web page${name('host')}`, href: r.opened } : null
