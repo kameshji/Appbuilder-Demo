@@ -427,7 +427,8 @@ export function Shell({ route, mode, canSwitch, onModeChange, activeTab, hidden,
           </nav>
         )}
         {/* the page: one step quieter than the menu; cards sit on it with hairline borders */}
-        <main className={cn('relative min-w-0 flex-1 overflow-hidden bg-canvas', personal && 'pa-canvas')}>
+        {/* isolate: the page's own layers (side panes that open over it) stay under the menu when it opens over the page */}
+        <main className={cn('relative isolate min-w-0 flex-1 overflow-hidden bg-canvas', personal && 'pa-canvas')}>
           <div ref={pageRef} data-testid="page-area" className={cn('absolute inset-0 overflow-auto', appTab && 'hidden')}>
             {/* full-bleed pages (the data model designer's canvas, PA Studio's notes with their side panes, its assistant with the message box at the bottom) fill the area themselves */}
             {/* PA Studio below 640 px: no padding and no max width; a page made of a Screen (kit.tsx) fills it, other

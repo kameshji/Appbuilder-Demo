@@ -7,8 +7,8 @@
  * Presentation only: what a person may do is decided on the server (the edition gate: server/core/personal/edition.ts).
  */
 import {
-  Archive, Bot, Cable, Mail, CheckSquare, ClipboardList, Cloud, Globe, Home, LayoutDashboard, LayoutGrid, LayoutTemplate, Network, PenLine,
-  LifeBuoy, Smartphone, Store, StickyNote, Table2, UsersRound, Workflow, type LucideIcon,
+  Archive, BotMessageSquare, Cable, Mail, ListChecks, ClipboardList, Cloud, Globe, Home, LayoutDashboard, LayoutGrid, LayoutTemplate, Network, Presentation,
+  LifeBuoy, Smartphone, Store, NotebookPen, Table2, UsersRound, Workflow, type LucideIcon,
 } from 'lucide-react'
 import type { Route } from '@/router'
 import { moduleByKey } from '../modules'
@@ -46,11 +46,11 @@ const GROUPS: PersonalNavGroup[] = [
   {
     key: 'work', label: 'My work', items: [
       { key: 'home', label: 'Today', icon: Home, route: { page: 'home' }, active: 'home' },
-      { key: 'assistant', label: 'Chat', icon: Bot, route: { page: 'u', id: 'assistant' }, active: 'assistant' },
+      { key: 'assistant', label: 'Chat', icon: BotMessageSquare, route: { page: 'u', id: 'assistant' }, active: 'assistant' },
       { key: 'mailboxes', label: 'Mail', icon: Mail, route: { page: 'u', id: 'mail' }, active: 'mail' },
-      { key: 'tasks', label: 'Tasks', icon: CheckSquare, route: { page: 'u', id: 'tasks' }, active: 'tasks' },
-      { key: 'notes', label: 'Notes', icon: StickyNote, route: { page: 'u', id: 'notes' }, active: 'notes' },
-      { key: 'whiteboards', label: 'Whiteboards', icon: PenLine, route: { page: 'u', id: 'whiteboards' }, active: 'whiteboards' },
+      { key: 'tasks', label: 'Tasks', icon: ListChecks, route: { page: 'u', id: 'tasks' }, active: 'tasks' },
+      { key: 'notes', label: 'Notes', icon: NotebookPen, route: { page: 'u', id: 'notes' }, active: 'notes' },
+      { key: 'whiteboards', label: 'Whiteboards', icon: Presentation, route: { page: 'u', id: 'whiteboards' }, active: 'whiteboards' },
       { key: 'clipboard', label: 'Clipboard', icon: ClipboardList, route: { page: 'u', id: 'clipboard' }, active: 'clipboard' },
       { key: 'browser', label: 'Browser', icon: Globe, route: { page: 'u', id: 'browser' }, active: 'browser' },
     ],

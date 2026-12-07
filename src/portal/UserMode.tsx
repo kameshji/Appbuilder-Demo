@@ -1,9 +1,10 @@
-import { useEffect, useMemo } from 'react'
-import { AppWindow, ChevronDown, Clock, ExternalLink, LayoutGrid, MonitorPlay, PanelTop, Play, Smartphone, Tablet, X } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { AppWindow, ChevronDown, Clock, ExternalLink, LayoutGrid, Minimize2, MonitorPlay, PanelTop, Play, Smartphone, Tablet, X } from 'lucide-react'
 import { usePlatform, type AppMeta } from '@/platform'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { RunApp } from '@/runtime/RunApp'
 import { deviceOf } from '@/runtime/sizes'
 import { go } from '@/router'
@@ -199,9 +200,13 @@ export function TabStrip({ activeId }: { activeId: string | null }) {
   const tabs = useWorkspace((s) => s.tabs)
   const apps = usePlatform((s) => s.apps)
   const inWindow = useOpenInWindow()
+  // closing an app asks first: close it, or minimise it (it keeps running in its tab) and go Home
+  const [closing, setClosing] = useState<string | null>(null)
+  const askClose = (id: string) => setClosing(id)
   return (
     <>
-    <PhoneTabSwitcher activeId={activeId} />
+    <CloseAppDialog id={closing} activeId={activeId} onDone={() => setClosing(null)} />
+    <PhoneTabSwitcher activeId={activeId} onClose={askClose} />
     <div role="tablist" aria-label="Open apps" data-testid="tab-strip" className="hidden h-10 shrink-0 items-center gap-1 overflow-x-auto border-b border-border bg-background px-2 md:flex">
       <button
         type="button"
@@ -233,7 +238,7 @@ export function TabStrip({ activeId }: { activeId: string | null }) {
               if (e.key === 'Enter' || e.key === ' ') {
                 e.preventDefault()
                 go({ page: 'u', id })
-              } else if (e.key === 'Delete') closeAppTab(id, activeId)
+              } else if (e.key === 'Delete') askClose(id)
             }}
             onMouseDown={(e) => {
               if (e.button === 1) e.preventDefault() // no autoscroll on middle-click
@@ -241,7 +246,7 @@ export function TabStrip({ activeId }: { activeId: string | null }) {
             onAuxClick={(e) => {
               if (e.button === 1) {
                 e.preventDefault()
-                closeAppTab(id, activeId)
+                askClose(id)
               }
             }}
             className={cn(
@@ -271,7 +276,7 @@ export function TabStrip({ activeId }: { activeId: string | null }) {
               data-testid={`app-tab-close-${id}`}
               onClick={(e) => {
                 e.stopPropagation()
-                closeAppTab(id, activeId)
+                askClose(id)
               }}
               className="grid size-5 shrink-0 place-items-center rounded hover:bg-muted hover:text-foreground"
             >
@@ -285,11 +290,40 @@ export function TabStrip({ activeId }: { activeId: string | null }) {
   )
 }
 
+/** the question when an open app is closed: close it, minimise it and go Home (it stays open in its tab), or keep it */
+function CloseAppDialog({ id, activeId, onDone }: { id: string | null; activeId: string | null; onDone(): void }) {
+  const apps = usePlatform((s) => s.apps)
+  const name = (id && apps.find((a) => a.id === id)?.name) || 'this app'
+  return (
+    <AlertDialog open={id !== null} onOpenChange={(o) => { if (!o) onDone() }}>
+      <AlertDialogContent className="sm:max-w-md" data-testid="close-app-dialog">
+        <AlertDialogHeader>
+          <AlertDialogTitle>Close {name}?</AlertDialogTitle>
+          <AlertDialogDescription>
+            Closing it ends what you were doing in it. Minimise it instead to keep it as it is in its tab, and go Home.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter className="gap-2 sm:justify-between">
+          <AlertDialogCancel data-testid="close-app-cancel">Keep open</AlertDialogCancel>
+          <div className="flex flex-col-reverse gap-2 sm:flex-row">
+            <Button variant="outline" data-testid="close-app-minimise" onClick={() => { onDone(); go({ page: 'home' }) }}>
+              <Minimize2 /> Minimise and go Home
+            </Button>
+            <Button variant="destructive" data-testid="close-app-confirm" onClick={() => { if (id) closeAppTab(id, activeId); onDone() }}>
+              <X /> Close app
+            </Button>
+          </div>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  )
+}
+
 /**
  * P2-A phones (below md): the tab strip becomes one row with a switcher: the shown app's name opens a list of the open
  * apps (and My apps), each with a close button. The apps stay mounted as with tabs.
  */
-function PhoneTabSwitcher({ activeId }: { activeId: string | null }) {
+function PhoneTabSwitcher({ activeId, onClose }: { activeId: string | null; onClose(id: string): void }) {
   const tabs = useWorkspace((s) => s.tabs)
   const apps = usePlatform((s) => s.apps)
   const current = activeId ? apps.find((a) => a.id === activeId) : null
@@ -326,7 +360,7 @@ function PhoneTabSwitcher({ activeId }: { activeId: string | null }) {
                   onClick={(e) => {
                     e.preventDefault()
                     e.stopPropagation()
-                    closeAppTab(id, activeId)
+                    onClose(id)
                   }}
                 >
                   <X className="size-4" />

@@ -13,7 +13,7 @@
  * and a send arrow (AssistantBits.tsx). PA Studio AI is shown only by that name: no address, key or model name.
  */
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { Activity, ArrowUp, BookOpen, Bot, Cpu, Download, ListChecks, MessageSquare, Plus, RefreshCw, Settings2, Sparkles, Trash2, Wrench, List, Footprints } from 'lucide-react'
+import { ArrowUp, Bot, History, Library, MessagesSquare, Cpu, Download, ListChecks, Plus, RefreshCw, Settings2, Sparkles, Trash2, Wrench, List, Footprints } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -150,9 +150,9 @@ const Row = ({ label, hint, children }: { label: string; hint?: string; children
 const PARTS: { value: Part; label: string; icon: typeof Bot }[] = [
   { value: 'skills', label: 'Skills', icon: Sparkles },
   { value: 'tools', label: 'Tools', icon: Wrench },
-  { value: 'knowledge', label: 'Knowledge', icon: BookOpen },
+  { value: 'knowledge', label: 'Knowledge', icon: Library },
   { value: 'settings', label: 'Model and limits', icon: Settings2 },
-  { value: 'activity', label: 'Activity', icon: Activity },
+  { value: 'activity', label: 'Activity', icon: History },
 ]
 const PART_TEXT: Record<Part, string> = {
   skills: 'Ways of working the assistant follows: when to use each, how to do it, and which tools it needs. Choose one for a message with the + button.',
@@ -306,7 +306,7 @@ export function AssistantPage() {
       </div>
       <nav className="relative grid gap-0.5 px-3" aria-label="Parts of the assistant">
         <LiquidMark selector='[data-testid="assistant-part"][aria-current="page"]' selected={tab} color={appTint('assistant', 14)} testId="assistant-part-liquid" />
-        {partButton({ value: 'chat', label: 'Chat', icon: MessageSquare }, folded)}
+        {partButton({ value: 'chat', label: 'Chat', icon: MessagesSquare }, folded)}
         {!device && PARTS.map((p) => partButton(p, folded))}
       </nav>
       <div className={cn('flex min-h-0 flex-1 flex-col', fade(folded), folded && 'pointer-events-none')} inert={folded}>

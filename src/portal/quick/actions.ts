@@ -8,8 +8,7 @@
  */
 import { create } from 'zustand'
 import {
-  Bot, CheckSquare, ClipboardList, Globe, Home, LayoutGrid, LifeBuoy, ListPlus, MessageCircle, NotebookPen, PenLine, Search, Settings, Smartphone, StickyNote,
-  SunMoon, Table2, UsersRound, Workflow, type LucideIcon,
+  BotMessageSquare, ListChecks, ClipboardList, Globe, Home, LayoutGrid, LifeBuoy, ListPlus, MessageCircle, NotebookPen, Presentation, Search, Settings, Smartphone, SunMoon, Table2, UsersRound, Workflow, type LucideIcon,
 } from 'lucide-react'
 import { go, type Route } from '@/router'
 import { usePrefs } from '@/platform/preferences'
@@ -36,12 +35,12 @@ export const QUICK_ACTIONS: readonly QuickAction[] = [
   { id: 'theme', label: 'Light or dark', hint: 'Switches between the light and the dark theme.', icon: SunMoon, group: 'Do' },
   { id: 'settings', label: 'Settings', hint: 'Opens Settings.', icon: Settings, group: 'Go to' },
   page('home', 'Home', Home),
-  page('tasks', 'Tasks', CheckSquare),
-  page('notes', 'Notes', StickyNote),
-  page('whiteboards', 'Whiteboards', PenLine),
+  page('tasks', 'Tasks', ListChecks),
+  page('notes', 'Notes', NotebookPen),
+  page('whiteboards', 'Whiteboards', Presentation),
   page('clipboard', 'Clipboard', ClipboardList),
   page('browser', 'Browser', Globe),
-  page('assistant', 'Assistant', Bot),
+  page('assistant', 'Assistant', BotMessageSquare),
   page('apps', 'Apps', LayoutGrid),
   page('tables', 'Tables', Table2),
   page('flows', 'Automations', Workflow),

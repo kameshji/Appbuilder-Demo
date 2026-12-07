@@ -2,17 +2,17 @@
  * The app launcher in the header (AppLauncher.tsx): the everyday pages as shortcuts, the three a person uses most and
  * most recently first. Use is counted on this device only (localStorage), by the shell when a page opens.
  */
-import { Bot, CheckSquare, ClipboardList, Globe, Mail, PenLine, StickyNote, type LucideIcon } from 'lucide-react'
+import { BotMessageSquare, ListChecks, ClipboardList, Globe, Mail, Presentation, NotebookPen, type LucideIcon } from 'lucide-react'
 import type { Route } from '@/router'
 
 export interface LaunchApp { key: string; label: string; icon: LucideIcon; route: Route }
 /** the shortcuts, in the order of the all-apps grid; key: the shell's activeNav value of the page */
 export const LAUNCH_APPS: LaunchApp[] = [
-  { key: 'assistant', label: 'Chat', icon: Bot, route: { page: 'u', id: 'assistant' } },
+  { key: 'assistant', label: 'Chat', icon: BotMessageSquare, route: { page: 'u', id: 'assistant' } },
   { key: 'mail', label: 'Mail', icon: Mail, route: { page: 'u', id: 'mail' } },
-  { key: 'tasks', label: 'Tasks', icon: CheckSquare, route: { page: 'u', id: 'tasks' } },
-  { key: 'notes', label: 'Notes', icon: StickyNote, route: { page: 'u', id: 'notes' } },
-  { key: 'whiteboards', label: 'Whiteboard', icon: PenLine, route: { page: 'u', id: 'whiteboards' } },
+  { key: 'tasks', label: 'Tasks', icon: ListChecks, route: { page: 'u', id: 'tasks' } },
+  { key: 'notes', label: 'Notes', icon: NotebookPen, route: { page: 'u', id: 'notes' } },
+  { key: 'whiteboards', label: 'Whiteboard', icon: Presentation, route: { page: 'u', id: 'whiteboards' } },
   { key: 'browser', label: 'Browser', icon: Globe, route: { page: 'u', id: 'browser' } },
   { key: 'clipboard', label: 'Clipboard', icon: ClipboardList, route: { page: 'u', id: 'clipboard' } },
 ]
