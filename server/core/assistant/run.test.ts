@@ -48,21 +48,21 @@ const lastTool = (s: ChatState) => [...s.log].reverse().find((e) => e.kind === '
 
 describe('which model answers', () => {
   it('a thinking model whose answer was all thinking is asked once more with room; nothing else is retried', async () => {
-    const w = world([{ text: '', thinking: 'hmm '.repeat(200), tokensOut: 800 }, { text: 'Ho gaya.', tokensOut: 1200 }])
+    const w = world([{ text: '', thinking: 'hmm '.repeat(200), tokensOut: 3000 }, { text: 'Ho gaya.', tokensOut: 1200 }])
     const rooms: number[] = []
     const chat = w.deps.chat
     w.deps.chat = (req) => { rooms.push(req.maxTokens ?? 0); return chat(req) }
     await w.ask('Kal yaad dilana')
     expect(w.answers()).toEqual(['Ho gaya.'])
-    expect(rooms).toEqual([800, 3200])
-    expect(w.audit.filter((e) => e.kind === 'turn').map((e) => e.tokensOut)).toEqual([2000])
+    expect(rooms).toEqual([3000, 8000])
+    expect(w.audit.filter((e) => e.kind === 'turn').map((e) => e.tokensOut)).toEqual([4200])
     // a tool call cut in half as text (seen live): asked again, and the larger room stays for the rest of the request
-    const u = world([{ text: '<invoke name="create_task"><subject>Ra', tokensOut: 800 }, { toolCalls: [call('search_notes', { query: 'Ravi' })] }, { text: 'Found.' }])
+    const u = world([{ text: '<invoke name="create_task"><subject>Ra', tokensOut: 3000 }, { toolCalls: [call('search_notes', { query: 'Ravi' })] }, { text: 'Found.' }])
     const uRooms: number[] = []
     const uChat = u.deps.chat
     u.deps.chat = (req) => { uRooms.push(req.maxTokens ?? 0); return uChat(req) }
     await u.ask('Ravi')
-    expect(uRooms).toEqual([800, 3200, 3200])
+    expect(uRooms).toEqual([3000, 8000, 8000])
     expect(u.answers()).toEqual(['Found.'])
     // a short empty answer (not cut off) is not retried
     const v = world([{ text: '', tokensOut: 30 }])

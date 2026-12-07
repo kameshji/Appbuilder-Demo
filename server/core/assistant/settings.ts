@@ -64,7 +64,7 @@ export const OLLAMA_URL = 'http://127.0.0.1:11434/v1'
 export const DEFAULTS: AssistantSettings = {
   provider: { kind: 'ollama', baseUrl: OLLAMA_URL, hasKey: false, hasPriorityKey: false },
   models: { small: { id: '', inPrice: 0, outPrice: 0 }, large: { id: '', inPrice: 0, outPrice: 0 } },
-  budgets: { requestTokens: 30_000, dayTokens: 300_000, requestCost: 0, dayCost: 0, maxSteps: 12, escalateAfterSteps: 6, answerTokens: 800 },
+  budgets: { requestTokens: 30_000, dayTokens: 300_000, requestCost: 0, dayCost: 0, maxSteps: 12, escalateAfterSteps: 6, answerTokens: 3000 },
   tools: {},
   skills: {},
   knowledge: { notes: true, tasks: true, clips: true, tables: [], embeddingModel: '', results: 6 },
