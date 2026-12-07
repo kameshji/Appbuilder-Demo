@@ -811,7 +811,7 @@ export const TOOL_LIST: ToolEntry[] = [
   },
   {
     name: 'make_bill', title: 'Make a bill', class: 'read',
-    description: 'Makes a simple bill (not a GST tax invoice) for a customer, shown in the chat with Print or save as PDF and Share on WhatsApp; nothing is saved or sent by it. Either items (what was sold: item, qty and rate, or amount), or a list to take it from: table, find (the customer, default to), amount_column, minus_column for what was paid, item_column for the line text. to: the customer. from: the business name if the person said it. phone: the customer\'s number, from their list when it is there. To e-mail it, use send_email with the bill\'s text.',
+    description: 'Makes a simple bill (not a GST tax invoice) for a customer, shown in the chat with Print or save as PDF and Share on WhatsApp; nothing is saved or sent by it. Either items (what was sold: item, qty and rate, or amount), or a list to take it from: table, find (the customer, default to), amount_column, minus_column for what was paid, item_column for the line text. to: the customer. from: the business name if the person said it. phone: the number the person gave, if any. When the person names the items, call this at once with items: do not look in lists first. Use a list only when they ask for the bill from it (what someone bought or owes). To e-mail it, use send_email with the bill\'s text.',
     parameters: obj({
       to: { type: 'string', maxLength: 100 }, from: { type: 'string', maxLength: 100 }, phone: { type: 'string', maxLength: 40 }, note: { type: 'string', maxLength: 500 },
       items: { type: 'array', maxItems: 30, items: { type: 'object', properties: { item: { type: 'string', maxLength: 100 }, qty: { type: 'number' }, rate: { type: 'number' }, amount: { type: 'number' } }, required: ['item'] } },
@@ -856,7 +856,7 @@ export const TOOL_LIST: ToolEntry[] = [
   },
   {
     name: 'draft_whatsapp', title: 'Write a WhatsApp message', class: 'read',
-    description: 'Writes a WhatsApp message for the person to send themselves: it shows the text with an "Open in WhatsApp" button, and nothing is sent until they press send in WhatsApp. Use it when they want to message a customer or anyone on WhatsApp (a payment reminder, an order update). phone: the number with the country code if you know it (a 10-digit Indian mobile number is fine), from their lists when it is there; leave it out to let them pick the chat. to: the name, for the title.',
+    description: 'Writes a WhatsApp message for the person to send themselves: it shows the text with an "Open in WhatsApp" button, and nothing is sent until they press send in WhatsApp. Use it when they want to message a customer or anyone on WhatsApp (a payment reminder, an order update). phone: the number with the country code if you know it (a 10-digit Indian mobile number is fine); leave it out to let them pick the chat. When the person says who and what, call this at once: do not look in lists, notes or connections first. to: the name, for the title.',
     parameters: obj({ text: { type: 'string', maxLength: WHATSAPP_MAX }, phone: { type: 'string', maxLength: 40 }, to: { type: 'string', maxLength: 100 } }, ['text']),
     run: async (_c, a) => {
       const text = str(a.text).trim()

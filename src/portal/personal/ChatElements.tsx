@@ -62,6 +62,14 @@ function Blocks({ blocks }: { blocks: Block[] }) {
         if (b.t === 'p') return <p key={i} className="break-words">{<Inlines c={b.c} />}</p>
         if (b.t === 'h') return <p key={i} className="font-semibold">{<Inlines c={b.c} />}</p>
         if (b.t === 'pre') return <pre key={i} className="overflow-x-auto rounded bg-background p-2 font-mono text-[12px]">{b.v}</pre>
+        if (b.t === 'table') return (
+          <div key={i} className="overflow-x-auto">
+            <table className="w-full border-collapse text-xs" data-testid="assistant-md-table">
+              <thead><tr className="border-b border-border text-left text-muted-foreground">{b.head.map((c, j) => <th key={j} className="px-1.5 py-1 font-medium"><Inlines c={c} /></th>)}</tr></thead>
+              <tbody>{b.rows.map((r, j) => <tr key={j} className="border-b border-border/60 last:border-0">{r.map((c, k) => <td key={k} className="px-1.5 py-1 tabular-nums"><Inlines c={c} /></td>)}</tr>)}</tbody>
+            </table>
+          </div>
+        )
         const L = b.t === 'ul' ? 'ul' : 'ol'
         return <L key={i} className={cn('space-y-0.5 pl-5', b.t === 'ul' ? 'list-disc' : 'list-decimal')}>{b.items.map((it, j) => <li key={j} className="break-words"><Inlines c={it} /></li>)}</L>
       })}

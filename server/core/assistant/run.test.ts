@@ -47,6 +47,20 @@ function world(script: Step[], o: { settings?: Partial<Record<keyof AssistantSet
 const lastTool = (s: ChatState) => [...s.log].reverse().find((e) => e.kind === 'tool') as Extract<ChatState['log'][number], { kind: 'tool' }>
 
 describe('which model answers', () => {
+  it('a thinking model whose answer was all thinking is asked once more with room; nothing else is retried', async () => {
+    const w = world([{ text: '', thinking: 'hmm '.repeat(200), tokensOut: 800 }, { text: 'Ho gaya.', tokensOut: 1200 }])
+    const rooms: number[] = []
+    const chat = w.deps.chat
+    w.deps.chat = (req) => { rooms.push(req.maxTokens ?? 0); return chat(req) }
+    await w.ask('Kal yaad dilana')
+    expect(w.answers()).toEqual(['Ho gaya.'])
+    expect(rooms).toEqual([800, 3200])
+    expect(w.audit.filter((e) => e.kind === 'turn').map((e) => e.tokensOut)).toEqual([2000])
+    // a short empty answer (not cut off) is not retried
+    const v = world([{ text: '', tokensOut: 30 }])
+    await v.ask('Hi')
+    expect(v.answers()).toEqual(['(The model gave no answer.)'])
+  })
   it('a plain request stays on the small model, also with tool steps', async () => {
     const w = world([{ toolCalls: [call('search_notes', { query: 'milk' })] }, { text: 'You need milk and eggs.' }])
     await w.ask('What do I need to buy?')

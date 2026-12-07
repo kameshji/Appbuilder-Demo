@@ -430,6 +430,8 @@ export type Block =
   | { t: 'h'; c: Inline[] }
   | { t: 'ul' | 'ol'; items: Inline[][] }
   | { t: 'pre'; v: string }
+  /** a markdown table (seen live with MiniMax M3): at most 20 rows of 8 cells */
+  | { t: 'table'; head: Inline[][]; rows: Inline[][][] }
 
 const TRAIL = /[.,;:!?)\]]+$/
 /** one line's inline marks; a link that is not a help topic or a web address stays text */
@@ -468,7 +470,7 @@ export function inlineMd(s: string): Inline[] {
   return out
 }
 
-/** an answer as blocks: paragraphs, headings (shown as bold lines), lists, code */
+/** an answer as blocks: paragraphs, headings (shown as bold lines), lists, code, tables */
 export function parseMd(src: string): Block[] {
   const lines = src.replace(/\r\n?/g, '\n').split('\n')
   const out: Block[] = []
@@ -481,6 +483,17 @@ export function parseMd(src: string): Block[] {
       const code: string[] = []
       for (i++; i < lines.length && !/^\s*```/.test(lines[i]!); i++) code.push(lines[i]!)
       out.push({ t: 'pre', v: code.join('\n') })
+      continue
+    }
+    // a table: a | row, then a |---| line
+    if (/^\s*\|.*\|\s*$/.test(l) && /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(lines[i + 1] ?? '')) {
+      flush()
+      const cells = (row: string): Inline[][] => row.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').slice(0, 8).map((c) => inlineMd(c.trim()))
+      const head = cells(l)
+      const rows: Inline[][][] = []
+      for (i += 2; i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i]!); i++) if (rows.length < 20) rows.push(cells(lines[i]!))
+      i--
+      out.push({ t: 'table', head, rows })
       continue
     }
     const h = /^\s{0,3}#{1,6}\s+(.*)$/.exec(l)

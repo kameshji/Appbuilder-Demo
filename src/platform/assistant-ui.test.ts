@@ -151,6 +151,11 @@ describe('answers: a small, safe markdown', () => {
   it('paragraphs, lists, headings and code blocks', () => {
     expect(parseMd('# Steps\n1. Open Tasks\n2. Pick one\n\n- a\n- b\nText\nmore\n\n```\ncode <b>\n```').map((b) => b.t)).toEqual(['h', 'ol', 'ul', 'p', 'pre'])
     expect(parseMd('```\n<script>x</script>\n```')).toEqual([{ t: 'pre', v: '<script>x</script>' }])
+    // a table (seen live with MiniMax M3); a lone | line stays text
+    const tb = parseMd('Totals:\n\n| Status | Amount |\n|---|---:|\n| Shipped | **7,510** |\n| New | 4,350 |\n\nDone.')
+    expect(tb.map((b) => b.t)).toEqual(['p', 'table', 'p'])
+    expect(tb[1]).toEqual({ t: 'table', head: [[{ t: 'text', v: 'Status' }], [{ t: 'text', v: 'Amount' }]], rows: [[[{ t: 'text', v: 'Shipped' }], [{ t: 'strong', v: '7,510' }]], [[{ t: 'text', v: 'New' }], [{ t: 'text', v: '4,350' }]]] })
+    expect(parseMd('| just a line |').map((b) => b.t)).toEqual(['p'])
   })
 })
 
