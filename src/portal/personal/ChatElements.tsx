@@ -4,7 +4,7 @@
  * element is built from a structured answer checked by src/platform/assistant-ui.ts (and again by the server), never
  * from free text; an element this page does not know is shown as plain text. Quiet surfaces, the app's own colours.
  */
-import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { AlertTriangle, BookOpen, Check, CheckCheck, CheckCircle2, ClipboardList, ExternalLink, FileText, Globe, ListChecks, MessageSquare, Pencil, Table2, Undo2, X } from 'lucide-react'
 import { go } from '@/router'
 import { Button } from '@/components/ui/button'
@@ -14,8 +14,8 @@ import { cn } from '@/lib/utils'
 import { ANSWER_MAX, approvalItem, checkAnswer, parseMd, type AskAnswer, type AskElement, type Block, type Inline, type ItemKind, type LinkTo } from '@/platform/assistant-ui'
 
 const CARD = 'w-full max-w-md rounded-lg border border-border bg-background p-3 text-sm'
-const KIND_ICON: Record<ItemKind, typeof FileText> = { task: ListChecks, note: FileText, clip: ClipboardList, row: Table2, message: MessageSquare, change: Pencil }
-const KIND_NAME: Record<ItemKind, string> = { task: 'Task', note: 'Note', clip: 'Clip', row: 'Row', message: 'Message', change: 'Change' }
+const KIND_ICON: Record<ItemKind, typeof FileText> = { task: ListChecks, note: FileText, clip: ClipboardList, row: Table2, lists: Table2, message: MessageSquare, change: Pencil }
+const KIND_NAME: Record<ItemKind, string> = { task: 'Task', note: 'Note', clip: 'Clip', row: 'Row', lists: 'New lists', message: 'Message', change: 'Change' }
 
 /* ------------------------------------------------------------------ links and answers */
 
@@ -184,6 +184,89 @@ export function ApprovalCard({ p, busy, onApprove, onApproveAll, onCancel }: { p
     </section>
   )
 }
+
+/* ------------------------------------------------------------------ the plan of new lists (set_up_lists) */
+
+type PlanColumn = { name: string; type: string; choices?: string[] }
+type PlanList = { name: string; columns: PlanColumn[] }
+const PLAN_TYPES: [string, string][] = [['text', 'Text'], ['multiline', 'Long text'], ['phone', 'Phone'], ['email', 'E-mail'], ['number', 'Number'], ['currency', 'Amount'], ['date', 'Date'], ['boolean', 'Yes / no'], ['choice', 'Choice']]
+const typeWord = (t: string) => PLAN_TYPES.find((x) => x[0] === t)?.[1] ?? 'Text'
+function planOf(args: string): PlanList[] {
+  const a = parseArgs(args) as { lists?: unknown } | null
+  if (!a || !Array.isArray(a.lists)) return []
+  return a.lists.filter((l): l is Record<string, unknown> => !!l && typeof l === 'object').map((l) => ({
+    name: String(l.name ?? ''),
+    columns: (Array.isArray(l.columns) ? l.columns : []).filter((c): c is Record<string, unknown> => !!c && typeof c === 'object').map((c) => ({ name: String(c.name ?? ''), type: String(c.type ?? 'text'), ...(Array.isArray(c.choices) ? { choices: c.choices.map(String) } : {}) })),
+  }))
+}
+
+/**
+ * New lists the assistant proposes: each list with its columns. Nothing is made before Approve; Edit renames, changes
+ * a type, adds or removes a column or a list. The edited plan is checked again on the server (setup.ts checkPlan).
+ */
+export function PlanCard({ p, busy, onApprove, onCancel }: { p: PendingCall; busy: boolean; onApprove(edits?: Record<string, string>): void; onCancel(): void }) {
+  const first = useMemoPlan(p.args)
+  const [plan, setPlan] = useState<PlanList[]>(first)
+  const [editing, setEditing] = useState(false)
+  const head = useId()
+  const approve = useRef<HTMLButtonElement>(null)
+  useEffect(() => { approve.current?.focus() }, [p.callId])
+  const changed = JSON.stringify(plan) !== JSON.stringify(first)
+  const setList = (i: number, l: PlanList | null) => setPlan(plan.flatMap((x, j) => (j !== i ? [x] : l ? [l] : [])))
+  const setCol = (i: number, k: number, c: PlanColumn | null) => setList(i, { ...plan[i]!, columns: plan[i]!.columns.flatMap((x, j) => (j !== k ? [x] : c ? [c] : [])) })
+  const field = 'h-7 rounded-md border border-input bg-background px-2 text-xs'
+  return (
+    <section role="group" aria-labelledby={head} className={cn(CARD, 'max-w-xl border-primary/30')} data-testid="assistant-pending" data-element="plan">
+      <div className="mb-2 flex items-start gap-2">
+        <span className="mt-0.5 rounded-md bg-muted p-1 text-muted-foreground"><Table2 className="size-4" aria-hidden /></span>
+        <div className="min-w-0 flex-1">
+          <h3 id={head} className="font-medium">{plan.length === 1 ? 'A new list' : `${plan.length} new lists`}</h3>
+          <p className="text-xs text-muted-foreground">What the assistant would set up. You can change it first.</p>
+        </div>
+        <span className="shrink-0 rounded-full border border-border px-2 py-0.5 text-[11px] text-muted-foreground">New lists</span>
+      </div>
+      <div className="mb-2 grid gap-2">
+        {plan.map((l, i) => (
+          <div key={i} className="rounded-md border border-border p-2" data-testid="assistant-plan-list">
+            {editing ? (
+              <div className="mb-1.5 flex items-center gap-1.5">
+                <Input className="h-7 text-sm font-medium" value={l.name} aria-label="List name" onChange={(e) => setList(i, { ...l, name: e.target.value })} data-testid="assistant-plan-list-name" />
+                {plan.length > 1 && <Button size="icon-sm" variant="ghost" aria-label={`Remove the list ${l.name}`} title="Remove this list" onClick={() => setList(i, null)}><X /></Button>}
+              </div>
+            ) : <p className="mb-1 text-sm font-medium">{l.name}</p>}
+            {editing ? (
+              <ul className="grid gap-1">
+                {l.columns.map((c, k) => (
+                  <li key={k} className="flex flex-wrap items-center gap-1.5">
+                    <input className={cn(field, 'min-w-0 flex-1')} value={c.name} aria-label="Column name" onChange={(e) => setCol(i, k, { ...c, name: e.target.value })} data-testid="assistant-plan-col-name" />
+                    <select className={field} value={c.type} aria-label={`Type of ${c.name}`} onChange={(e) => setCol(i, k, { name: c.name, type: e.target.value, ...(e.target.value === 'choice' ? { choices: c.choices ?? [] } : {}) })} data-testid="assistant-plan-col-type">
+                      {PLAN_TYPES.map(([v, w]) => <option key={v} value={v}>{w}</option>)}
+                    </select>
+                    {c.type === 'choice' && <input className={cn(field, 'w-40')} value={(c.choices ?? []).join(', ')} placeholder="Choices, with commas" aria-label={`Choices of ${c.name}`} onChange={(e) => setCol(i, k, { ...c, choices: e.target.value.split(',').map((x) => x.trimStart()) })} />}
+                    {l.columns.length > 1 && <Button size="icon-sm" variant="ghost" aria-label={`Remove the column ${c.name}`} title="Remove this column" onClick={() => setCol(i, k, null)}><X /></Button>}
+                  </li>
+                ))}
+                <li><Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => setList(i, { ...l, columns: [...l.columns, { name: '', type: 'text' }] })} data-testid="assistant-plan-col-add">Add a column</Button></li>
+              </ul>
+            ) : (
+              <p className="flex flex-wrap gap-1">
+                {l.columns.map((c, k) => <span key={k} className="rounded-full border border-border bg-muted/40 px-2 py-0.5 text-[11px]">{c.name}{typeWord(c.type).toLowerCase() !== c.name.trim().toLowerCase() || c.choices?.length ? <span className="text-muted-foreground"> {typeWord(c.type)}{c.choices?.length ? `: ${c.choices.join(' / ')}` : ''}</span> : null}</span>)}
+              </p>
+            )}
+          </div>
+        ))}
+      </div>
+      <p className="mb-2 text-xs text-muted-foreground">Nothing has been made yet. After this you can make an app for these lists with one click.</p>
+      <div className="flex flex-wrap gap-2">
+        <Button ref={approve} size="sm" disabled={busy || !plan.length} onClick={() => onApprove(changed ? { lists: JSON.stringify(plan.map((l) => ({ ...l, columns: l.columns.map((c) => (c.choices ? { ...c, choices: c.choices.map((x) => x.trim()).filter(Boolean) } : c)) }))) } : undefined)} data-testid="assistant-approve"><Check /> {changed ? (plan.length === 1 ? 'Make it with my changes' : 'Make them with my changes') : plan.length === 1 ? 'Make this list' : 'Make these lists'}</Button>
+        {!editing && <Button size="sm" variant="outline" disabled={busy} onClick={() => setEditing(true)} data-testid="assistant-edit"><Pencil /> Edit</Button>}
+        {editing && <Button size="sm" variant="outline" disabled={busy} onClick={() => { setEditing(false); setPlan(first) }} data-testid="assistant-edit-undo">Undo edits</Button>}
+        <Button size="sm" variant="ghost" disabled={busy} onClick={onCancel} data-testid="assistant-reject"><X /> Cancel</Button>
+      </div>
+    </section>
+  )
+}
+const useMemoPlan = (args: string): PlanList[] => useMemo(() => planOf(args), [args])
 
 /** a delete or a send: what happens, the consequence in one line, and the word typed to confirm (every time) */
 export function ConfirmCard({ p, busy, onConfirm, onCancel }: { p: PendingCall; busy: boolean; onConfirm(word: string): void; onCancel(): void }) {

@@ -59,6 +59,17 @@ const A = (): string => `${schema()}."ab_assistant_audit"`
 const iso = (v: unknown): string => (v instanceof Date ? v.toISOString() : new Date(String(v)).toISOString())
 const notFound = () => new HttpError(404, 'not-found', 'Chat not found.')
 
+/**
+ * Phase 3 (docs/plan/ai-first-restructure.md): the person's business kept by talking. Short, so it costs little with
+ * every call; the tools' own descriptions say the details.
+ */
+export const RECORDS_PROMPT = [
+  `Keeping the business by talking: the person's lists (tables) hold their customers, stock, bills and the like.`,
+  '- A sentence about money or stock ("Ramesh ne 500 diye", "50 kg chawal aaya", "Asha bought 2 shirts for 900") is an entry: find the list (list_tables), find the row with read_rows find, then add_to_row for a running number or create_row for a new entry. If the person or item is not there, offer to add them. Never guess between two rows: ask.',
+  '- A question about numbers ("kis kis ka paisa baaki hai", "is mahine kitna becha") is answered with summarize_table or read_rows with filters, so the person sees a chart or a table; then say the answer in one or two sentences with the total.',
+  '- When they describe their business or something new to keep track of and no list fits, propose lists with set_up_lists; keep it small and in their words.',
+].join('\n')
+
 export function assistantRoutes(router: Router, services: CoreServices): void {
   const knowledge = createKnowledge(services)
   // proactive notices in the bell (no model): the job, and in PA Studio its schedule
@@ -145,6 +156,7 @@ export function assistantRoutes(router: Router, services: CoreServices): void {
       settings.provider.kind === 'relay' ? RELAY_SYSTEM : BASE_SYSTEM,
       `Today is ${new Date().toISOString().slice(0, 10)}. The person is ${ctx.user!.user.name || 'the owner of this workspace'}.`,
       businessPrompt(settings.business),
+      tools.some((t) => t.name === 'set_up_lists' || t.name === 'add_to_row') ? RECORDS_PROMPT : '',
       tools.some((t) => t.name === 'use_skill') ? skillsPrompt(skills) : '',
       picked ? `The person chose this skill for the request. Follow it:\n${skillText(picked)}` : '',
       state.web && tools.some((t) => t.name === 'web_search') ? 'The person asked you to search the web for this request: use web_search, then read_web_page where needed, and name the pages you used.' : '',

@@ -3,8 +3,14 @@
  * small table, a card or a bar chart. Built only from the tool's own result (viewFor in platform/assistant-ui.ts), never
  * from the model's text, so what the person sees is what the app holds.
  */
-import { BarChart3, ExternalLink, Table2, FileText } from 'lucide-react'
+import { useState } from 'react'
+import { BarChart3, ExternalLink, Table2, FileText, LayoutGrid, ListPlus } from 'lucide-react'
+import { platform } from '@/platform'
 import type { View } from '@/platform/assistant-ui'
+import { Button } from '@/components/ui/button'
+import { createAutoApp } from '@/autoapp/create'
+import { errMsg, useToast } from '../kit'
+import { openAppTab } from '../workspace'
 
 const BOX = 'w-full max-w-2xl overflow-hidden rounded-lg border border-border bg-background text-sm'
 const fmt = (n: number) => n.toLocaleString('en-IN', { maximumFractionDigits: 2 })
@@ -24,7 +30,51 @@ function Head({ icon: Icon, title, href, note }: { icon: typeof Table2; title: s
   )
 }
 
+/** lists the assistant just made: their columns, and one click to make an app for them (the same generator as Today's kits) */
+function ListsView({ view }: { view: Extract<View, { type: 'lists' }> }) {
+  const { toast } = useToast()
+  const [busy, setBusy] = useState(false)
+  const [made, setMade] = useState<string | null>(null)
+  const make = async () => {
+    setBusy(true)
+    try {
+      await platform.tables.refreshDefs?.()
+      const known = new Set(platform.getState().tables.map((t) => t.name))
+      const tables = view.lists.map((l) => l.table).filter((t) => known.has(t))
+      if (!tables.length) throw new Error('These lists are not here any more.')
+      const name = view.lists.length === 1 ? `${view.lists[0]!.title} app` : `${view.lists.slice(0, 3).map((l) => l.title).join(', ')} app`
+      const { meta } = await createAutoApp({ name, device: 'desktop', width: 1280, height: 800, tables })
+      setMade(meta.id)
+      openAppTab(meta.id)
+    } catch (e) {
+      toast(errMsg(e), 'error')
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <section className={BOX} data-testid="assistant-view" data-view="lists">
+      <Head icon={ListPlus} title={view.title} href="#tables" />
+      <ul className="grid gap-1.5 px-3 py-2">
+        {view.lists.map((l) => (
+          <li key={l.table} className="text-xs" data-testid="assistant-view-list" data-table={l.table}>
+            <span className="font-medium">{l.title}</span>
+            <span className="text-muted-foreground">: {l.columns.join(', ')}</span>
+          </li>
+        ))}
+      </ul>
+      <div className="flex flex-wrap items-center gap-2 border-t border-border px-3 py-2">
+        {made
+          ? <Button size="sm" variant="outline" onClick={() => openAppTab(made)} data-testid="assistant-open-app"><LayoutGrid /> Open the app</Button>
+          : <Button size="sm" disabled={busy} onClick={() => void make()} data-testid="assistant-make-app"><LayoutGrid /> {busy ? 'Making the app...' : view.lists.length === 1 ? 'Make an app for it' : 'Make an app for them'}</Button>}
+        <span className="text-[11px] text-muted-foreground">Or tell the assistant the first entries.</span>
+      </div>
+    </section>
+  )
+}
+
 export function ViewBlock({ view }: { view: View }) {
+  if (view.type === 'lists') return <ListsView view={view} />
   if (view.type === 'table') {
     return (
       <section className={BOX} data-testid="assistant-view" data-view="table">
@@ -84,6 +134,7 @@ export function ViewBlock({ view }: { view: View }) {
           })}
         </ul>
       )}
+      {view.total !== undefined && view.labels.length > 1 && <p className="border-t border-border px-3 py-1.5 text-xs" data-testid="assistant-view-total">Total: <span className="font-medium tabular-nums">{fmt(view.total)}</span></p>}
     </section>
   )
 }

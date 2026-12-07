@@ -241,7 +241,7 @@ describe.skipIf(!PG_URL)('tools across the apps, and the notices (PostgreSQL, a 
     for (const args of [{ table: 'Deliveries', id: rowId }, { table: 'Activities', id: 'x' }]) {
       r = await k.one(chat, 'again', { name: 'delete_row', args })
       expect(r.data.pending).toBeNull()
-      expect(k.tools(r).at(-1)).toMatchObject({ outcome: 'error', note: expect.stringMatching(/no row with the id|no table called "Activities"/) })
+      expect(k.tools(r).at(-1)).toMatchObject({ outcome: 'error', note: expect.stringMatching(/no row with the id|no (table|list) called "Activities"/) })
     }
   })
 
@@ -295,6 +295,65 @@ describe.skipIf(!PG_URL)('tools across the apps, and the notices (PostgreSQL, a 
     expect(u.status).toBe(409)
     expect(JSON.stringify(u.data)).toMatch(/changed again/)
     expect(await entry('up2')).toMatchObject({ undo: 'can' })
+  })
+
+  it('phase 3: lists from a plan the person changed; "Ramesh ne 500 diye" adds to his row; what is still due as a chart', async () => {
+    const chat = await k.newChat()
+    type Full = Entry & { callId?: string; undo?: string; view?: { type: string; labels?: string[]; values?: number[]; total?: number; lists?: { table: string; columns: string[] }[]; rows?: string[][] } }
+    const log = async () => (await h.admin.get(`/assistant/chats/${chat}`)).data.log as Full[]
+    const entry = async (callId: string) => (await log()).find((e) => e.kind === 'tool' && e.callId === callId)
+    const plan = [{ name: 'Khata', columns: [{ name: 'Customer', type: 'text' }, { name: 'Amount', type: 'currency' }, { name: 'Paid', type: 'currency' }, { name: 'Note', type: 'multiline' }] }]
+    // the plan waits; the person removes the Note column and approves; the lists are made only then
+    let r = await k.wait(chat, 'mera kirana hai, udhaar rakhna hai', { id: 'p1', name: 'set_up_lists', args: { lists: plan } })
+    expect(r.data.pending?.preview).toBe('Make a new list: Khata (Customer: text, Amount: amount, Paid: amount, Note: long text).')
+    const tablesNow = () => runInEnvironment('default', () => h.app.services.meta.tables.list())
+    expect((await tablesNow()).some((t) => t.displayName === 'Khata')).toBe(false)
+    fake.script.push({ text: 'Ready.' })
+    r = await h.admin.post(`/assistant/chats/${chat}/decision`, { callId: 'p1', decision: 'approve', edits: { lists: JSON.stringify([{ ...plan[0], columns: plan[0]!.columns.slice(0, 3) }]) } }) as Res
+    expect(r.status, JSON.stringify(r.data)).toBe(200)
+    expect(await entry('p1')).toMatchObject({ outcome: 'ok', view: { type: 'lists', lists: [{ table: 'Khata', columns: ['Customer', 'Amount', 'Paid'] }] } })
+    const khata = (await tablesNow()).find((t) => t.displayName === 'Khata')!
+    expect(khata.columns.map((c) => c.displayName)).toEqual(expect.arrayContaining(['Customer', 'Amount', 'Paid']))
+    expect(khata.columns.map((c) => c.displayName)).not.toContain('Note')
+    // a list of that name exists now: a second plan for it is refused without asking
+    r = await k.one(chat, 'again', { name: 'set_up_lists', args: { lists: plan } })
+    expect([r.data.pending, k.tools(r).at(-1)?.note]).toEqual([null, expect.stringMatching(/already a list called "Khata"/)])
+
+    for (const [id, v] of [['k1', { Customer: 'Ramesh', Amount: 1200, Paid: 200 }], ['k2', { Customer: 'Asha', Amount: 500, Paid: 500 }], ['k3', { Customer: 'Ravi', Amount: 300, Paid: 0 }]] as const) {
+      await k.wait(chat, 'log', { id, name: 'create_row', args: { table: 'khata', values: v } })
+      fake.script.push({ text: 'ok' })
+      await k.decide(chat, id, 'approve')
+    }
+    // find by name in the main column; a loose list name ("khata") is the same list
+    await k.one(chat, 'Ramesh ne 500 diye', { name: 'read_rows', args: { table: 'KHATA', find: 'rame' } })
+    const found = k.lastResult()
+    expect(found).toContain('Ramesh')
+    expect(found).not.toContain('Asha')
+    const rowId = /"id":"([^"]+)"/.exec(found)![1]!
+    r = await k.wait(chat, 'add it', { id: 'a1', name: 'add_to_row', args: { table: 'Khata', id: rowId, column: 'paid', amount: 500 } })
+    expect(r.data.pending?.preview).toBe('Add 500 to Paid of "Ramesh" in Khata: 200 becomes 700.')
+    fake.script.push({ text: 'Done.' })
+    await k.decide(chat, 'a1', 'approve')
+    expect(await entry('a1')).toMatchObject({ outcome: 'ok', undo: 'can' })
+    // the card shows the person's own fields only, never id, owner or dates the app keeps
+    expect(((await entry('a1')) as unknown as { view: { fields: [string, string][] } }).view.fields.map((f) => f[0])).toEqual(['Customer', 'Amount', 'Paid'])
+    expect(k.lastResult()).toContain('"Paid":700')
+
+    // who still owes: amount minus paid per customer; those at zero are left out; the total says it all
+    await k.one(chat, 'kis kis ka paisa baaki hai', { id: 'q1', name: 'summarize_table', args: { table: 'Khata', group_by: 'Customer', sum: 'Amount', minus: 'Paid' } })
+    expect((await entry('q1'))?.view).toMatchObject({ type: 'chart', labels: ['Ramesh', 'Ravi'], values: [500, 300], total: 800 })
+    // this month: every row was made today; last month: nothing
+    await k.one(chat, 'is mahine', { id: 'q2', name: 'read_rows', args: { table: 'Khata', period: 'this_month', date_column: 'createdOn' } })
+    expect((await entry('q2'))?.view?.rows).toHaveLength(3)
+    await k.one(chat, 'pichle mahine', { id: 'q3', name: 'summarize_table', args: { table: 'Khata', group_by: 'Customer', period: 'last_month', date_column: 'createdOn' } })
+    expect(k.lastResult()).toContain('"found":"nothing"')
+    await k.one(chat, 'more than 400', { id: 'q4', name: 'read_rows', args: { table: 'Khata', where: [{ column: 'Amount', op: 'more_than', value: '400' }] } })
+    expect((await entry('q4'))?.view?.rows?.map((x) => x[0]).sort()).toEqual(['Asha', 'Ramesh'])
+
+    // the amount added is taken back by Undo
+    expect((await h.admin.post(`/assistant/chats/${chat}/undo`, { callId: 'a1' })).status).toBe(200)
+    await k.one(chat, 'check', { name: 'read_rows', args: { table: 'Khata', find: 'Ramesh' } })
+    expect(k.lastResult()).toContain('"Paid":200')
   })
 
   it('every new tool call is written down with the person\'s decision', async () => {

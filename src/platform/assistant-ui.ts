@@ -154,11 +154,11 @@ export function answerText(el: AskElement, a: AskAnswer): string {
 
 /* ------------------------------------------------------------------ approval: the item and what may be edited */
 
-export type ItemKind = 'task' | 'note' | 'clip' | 'row' | 'message' | 'change'
+export type ItemKind = 'task' | 'note' | 'clip' | 'row' | 'lists' | 'message' | 'change'
 export interface ItemField { path: string; label: string; value: string; editable: boolean; multiline?: boolean; options?: string[]; kind?: 'text' | 'date' | 'number' }
 export interface ApprovalItem { kind: ItemKind; fields: ItemField[] }
 
-interface ToolShape { kind: ItemKind; labels: Record<string, string>; editable: string[]; multiline?: string[]; options?: Record<string, string[]>; dates?: string[]; hidden?: string[]; editValues?: boolean }
+interface ToolShape { kind: ItemKind; labels: Record<string, string>; editable: string[]; multiline?: string[]; options?: Record<string, string[]>; dates?: string[]; hidden?: string[]; editValues?: boolean; numbers?: string[]; json?: string[] }
 /** per changing tool: what the item is, the field labels, which fields the person may edit before approving */
 const SHAPES: Record<string, ToolShape> = {
   create_task: { kind: 'task', labels: { subject: 'Subject', due: 'Due', priority: 'Priority', description: 'Description' }, editable: ['subject', 'due', 'priority', 'description'], multiline: ['description'], options: { priority: ACTIVITY_PRIORITIES }, dates: ['due'] },
@@ -170,6 +170,9 @@ const SHAPES: Record<string, ToolShape> = {
   create_row: { kind: 'row', labels: { table: 'Table' }, editable: [], editValues: true },
   update_row: { kind: 'row', labels: { table: 'Table' }, editable: [], editValues: true, hidden: ['id'] },
   delete_row: { kind: 'row', labels: { table: 'Table' }, editable: [], hidden: ['id'] },
+  add_to_row: { kind: 'row', labels: { table: 'List', column: 'Column', amount: 'Amount' }, editable: ['amount'], numbers: ['amount'], hidden: ['id'] },
+  // edited on its own card (PlanCard): the whole plan comes back as JSON and is checked again on the server
+  set_up_lists: { kind: 'lists', labels: { lists: 'Lists' }, editable: ['lists'], json: ['lists'] },
   send_message: { kind: 'message', labels: { to: 'To', text: 'Message' }, editable: ['text'], multiline: ['text'] },
 }
 const show = (v: unknown): string => (v === null || v === undefined ? '' : typeof v === 'string' ? v : JSON.stringify(v))
@@ -189,7 +192,7 @@ export function approvalItem(tool: string, args: unknown): ApprovalItem | null {
       continue
     }
     const label = s.labels[k] ?? k
-    fields.push({ path: k, label, value: show(v), editable: s.editable.includes(k) && (typeof v === 'string' || v === undefined), ...(s.multiline?.includes(k) ? { multiline: true } : {}), ...(s.options?.[k] ? { options: s.options[k] } : {}), ...(s.dates?.includes(k) ? { kind: 'date' as const } : {}) })
+    fields.push({ path: k, label, value: show(v), editable: s.editable.includes(k) && (typeof v === 'string' || v === undefined || (!!s.numbers?.includes(k) && typeof v === 'number')), ...(s.numbers?.includes(k) ? { kind: 'number' as const } : {}), ...(s.multiline?.includes(k) ? { multiline: true } : {}), ...(s.options?.[k] ? { options: s.options[k] } : {}), ...(s.dates?.includes(k) ? { kind: 'date' as const } : {}) })
   }
   // an editable field the model left out can still be filled in (a due date, a priority)
   for (const k of s.editable) if (!(k in args) && s.labels[k]) fields.push({ path: k, label: s.labels[k]!, value: '', editable: true, ...(s.multiline?.includes(k) ? { multiline: true } : {}), ...(s.options?.[k] ? { options: s.options[k] } : {}), ...(s.dates?.includes(k) ? { kind: 'date' as const } : {}) })
@@ -219,6 +222,18 @@ export function applyEdits(tool: string, args: unknown, edits: unknown): { ok: t
       } else vals[col] = v
       continue
     }
+    if (s?.json?.includes(path)) {
+      let parsed: unknown
+      try { parsed = JSON.parse(v) } catch { return { ok: false, problem: `${path} is not readable.` } }
+      if (!Array.isArray(parsed)) return { ok: false, problem: `${path} must be a list.` }
+      out[path] = parsed
+      continue
+    }
+    if (s?.numbers?.includes(path)) {
+      if (!/^\s*-?\d+(\.\d+)?\s*$/.test(v)) return { ok: false, problem: `${s.labels[path] ?? path} must be a number.` }
+      out[path] = Number(v)
+      continue
+    }
     if (!s || !s.editable.includes(path) || (path in args && typeof args[path] !== 'string')) return { ok: false, problem: `${path} cannot be edited here.` }
     // an optional field emptied is left out
     if (!v.trim() && !(path in args)) continue
@@ -239,7 +254,8 @@ export function receiptFor(tool: string, result: unknown): LinkTo | null {
     case 'create_task': case 'update_task': case 'complete_task': return { title: `Task${name('subject')}`, href: '#u-tasks' }
     case 'write_note': case 'append_to_note': return { title: `Note${name('title')}`, href: '#u-notes' }
     case 'add_clip': return { title: 'Clipboard', href: '#u-clipboard' }
-    case 'create_row': case 'update_row': case 'delete_row': return { title: `Table${name('title') || name('table')}`, href: '#tables' }
+    case 'set_up_lists': return { title: `Lists${name('title')}`, href: '#tables' }
+    case 'create_row': case 'update_row': case 'delete_row': case 'add_to_row': return { title: `List${name('title') || name('table')}`, href: '#tables' }
     case 'send_message': return { title: `Message${name('to')}`, href: '#u-community' }
     // a web page the person asked to see: opened in the in-app browser (the page knows http addresses are web pages)
     case 'open_web_page': return typeof r.opened === 'string' && /^https?:\/\//.test(r.opened) ? { title: `Web page${name('host')}`, href: r.opened } : null
@@ -257,7 +273,9 @@ export function receiptFor(tool: string, result: unknown): LinkTo | null {
 export type View =
   | { type: 'table'; title: string; columns: string[]; rows: string[][]; more: boolean; href?: string }
   | { type: 'card'; title: string; fields: [string, string][]; href?: string }
-  | { type: 'chart'; title: string; labels: string[]; values: number[]; measure: string; href?: string }
+  | { type: 'chart'; title: string; labels: string[]; values: number[]; measure: string; total?: number; href?: string }
+  /** lists just made (set_up_lists): their columns, and the button that makes an app for them */
+  | { type: 'lists'; title: string; lists: { table: string; title: string; columns: string[] }[] }
 export const VIEW_LIMITS = { rows: 20, columns: 8, cell: 80, fields: 10, bars: 12 } as const
 
 const cell = (v: unknown): string => {
@@ -291,7 +309,13 @@ export function viewFor(tool: string, result: unknown): View | null {
   if (tool === 'summarize_table' && Array.isArray(r.groups)) {
     const g = r.groups.filter(isObj).filter((x) => typeof x.value === 'number' && Number.isFinite(x.value)).slice(0, VIEW_LIMITS.bars)
     if (!g.length) return null
-    return { type: 'chart', title: strOf(r.title) || strOf(r.table), labels: g.map((x) => cell(x.label) || '(empty)'), values: g.map((x) => x.value as number), measure: strOf(r.measure) || 'Count', href: '#tables' }
+    return { type: 'chart', title: strOf(r.title) || strOf(r.table), labels: g.map((x) => cell(x.label) || '(empty)'), values: g.map((x) => x.value as number), measure: strOf(r.measure) || 'Count', ...(typeof r.total === 'number' && Number.isFinite(r.total) ? { total: r.total } : {}), href: '#tables' }
+  }
+  if (tool === 'set_up_lists' && Array.isArray(r.lists)) {
+    const lists = r.lists.filter(isObj).filter((l) => typeof l.table === 'string' && l.table).slice(0, 6)
+      .map((l) => ({ table: strOf(l.table), title: cell(l.title) || strOf(l.table), columns: (Array.isArray(l.columns) ? l.columns : []).slice(0, 12).map(cell) }))
+    if (!lists.length) return null
+    return { type: 'lists', title: lists.length === 1 ? 'New list' : `${lists.length} new lists`, lists }
   }
   if (Array.isArray(r.record)) {
     const fields = r.record.filter((f): f is [string, unknown] => Array.isArray(f) && f.length === 2 && typeof f[0] === 'string').slice(0, VIEW_LIMITS.fields).map(([k, v]) => [k, cell(v)] as [string, string])

@@ -390,7 +390,7 @@ describe.skipIf(!PG_URL)('the assistant in Appbuilder Personal (PostgreSQL, a sc
     fake.script.push({ calls: [{ id: 'bad1', name: 'create_row', args: { table: 'Expenses', values: { Colour: 'red' } } }] }, { calls: [{ name: 'read_rows', args: { table: 'Activities' } }] }, { text: 'I cannot.' })
     const bad = await say(chat, 'Add a colour')
     expect(bad.data.pending).toBeNull()
-    expect(of(bad, 'tool').filter((e) => e.outcome === 'error').map((e) => e.note)).toEqual([expect.stringMatching(/has no column "Colour"/), expect.stringMatching(/no table called "Activities"/)])
+    expect(of(bad, 'tool').filter((e) => e.outcome === 'error').map((e) => e.note)).toEqual([expect.stringMatching(/has no column "Colour"/), expect.stringMatching(/no list called "Activities"/)])
   }, 60_000)
 
   it('the knowledge index: notes, tasks and clips are found by words; private clips never; what is deleted or changed follows', async () => {

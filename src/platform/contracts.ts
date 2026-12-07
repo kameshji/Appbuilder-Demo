@@ -625,6 +625,8 @@ export interface PlatformApi {
 
   tables: {
     create(input: { displayName: string; name?: string; description?: string; columns?: Partial<ColumnDef>[]; connectionId?: string }): Promise<TableDef>
+    /** server mode: read the table definitions again (tables made on the server by someone else, e.g. the assistant) */
+    refreshDefs?(): Promise<void>
     update(id: string, patch: Partial<Pick<TableDef, 'displayName' | 'description' | 'primaryColumn' | 'teamOwnership' | 'sharing' | 'recycleDays'>>): Promise<void>
     /** dropSource (server mode, default false): also drop the physical table; only for tables Appbuilder created (`managed`) */
     remove(id: string, opts?: { dropSource?: boolean }): Promise<void>

@@ -25,7 +25,7 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/
 import { Empty, PageHeader, Panel, PhoneBar, Screen, Segmented, downloadText, errMsg, usePageBar, useToast } from '../kit'
 import type { AskAnswer, AskElement, LinkTo, View } from '@/platform/assistant-ui'
 import { ViewBlock } from './ChatViews'
-import { Answer, ApprovalCard, AskCard, ConfirmCard, Receipt, openWebPage, type PendingCall } from './ChatElements'
+import { Answer, ApprovalCard, AskCard, ConfirmCard, PlanCard, Receipt, openWebPage, type PendingCall } from './ChatElements'
 import { takeHandoff } from './business'
 import { BusinessSettings } from './BusinessSettings'
 import { Composer, DislikeDialog, FeedbackBar, Folded, LocalPrompt, ThinkingIcon, dismissLocal, dismissedLocal, pinEffort, pinnedEffort, type Effort, type FeedbackKind, type LocalServer } from './AssistantBits'
@@ -486,6 +486,8 @@ export function ChatTab({ ov, onUsed, compact, topLine, chats: shared, onManage,
       {chat?.log.length ? <LogView chat={chat} busy={s.busy} relay={relay} onWork={s.work} onFeedback={feedback} onDislike={setDislikeAt} /> : null}
       {chat?.pending && !chat.pending.ask && (chat.pending.confirmWord
         ? <ConfirmCard key={chat.pending.callId} p={chat.pending} busy={s.busy} onConfirm={(word) => void s.work(() => api.decide(chat.id, chat.pending!.callId, 'approve', { confirm: word }))} onCancel={() => void s.work(() => api.decide(chat.id, chat.pending!.callId, 'reject'))} />
+        : chat.pending.name === 'set_up_lists'
+        ? <PlanCard key={chat.pending.callId} p={chat.pending} busy={s.busy} onApprove={(edits) => void s.work(() => api.decide(chat.id, chat.pending!.callId, 'approve', { edits }))} onCancel={() => void s.work(() => api.decide(chat.id, chat.pending!.callId, 'reject'))} />
         : <ApprovalCard key={chat.pending.callId} p={chat.pending} busy={s.busy} onApprove={(edits) => void s.work(() => api.decide(chat.id, chat.pending!.callId, 'approve', { edits }))} onApproveAll={() => void s.work(() => api.decide(chat.id, chat.pending!.callId, 'approve', { all: true }))} onCancel={() => void s.work(() => api.decide(chat.id, chat.pending!.callId, 'reject'))} />)}
       {s.busy && <p className="flex items-center gap-2 text-sm text-muted-foreground" data-testid="assistant-busy"><span className="size-1.5 animate-pulse rounded-full bg-muted-foreground" aria-hidden />Thinking...</p>}
       <div ref={end} />

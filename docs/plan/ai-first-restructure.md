@@ -150,6 +150,14 @@ Sizes are rough guesses, to be firmed up per phase.
 - **Done means confirmed**: a change that failed shows "Not done: reason" in red; when the person approved some changes and some failed or were turned down, a last line says "Changes: X done, Y not done, Z turned down by you."
 - Checked in the trial copy with a scripted model (no real model): Approve all, Undo, Undone, the tasks table.
 
+### Phase 3 as built (2026-12-07)
+
+- **Set up lists from a sentence** (`server/core/assistant/setup.ts`, tool `set_up_lists`): the model proposes lists and their columns; the chat shows them as a plan card (PlanCard) where the person renames, changes a type, adds or removes a column or a list. Only after Approve are the lists made, through the same route as New table (its checks, names and audit). Under the new lists, "Make an app for it" builds the app with the same generator as Today's kits and opens it. At most 6 lists of 12 columns; a list that exists already is refused without asking.
+- **Entries by talking:** lists and columns are found by a loose name ("khata", "customer" for Customers), never a guess between two. `read_rows` gets `find` (looks in the main column); the new `add_to_row` adds to or takes off a number ("Ramesh ne 500 diye": Paid 200 becomes 700, shown before Approve, with Undo). A short prompt tells the model how to treat such sentences.
+- **Questions with filters:** `read_rows` and `summarize_table` take up to 3 filters (is, more than, contains, empty...) and a period (today, this week, this month, last month, this year). `summarize_table` takes `minus` for what is still due (Amount minus Paid per customer, those at zero left out) and gives the total, shown under the chart.
+- Tables and cards in chat no longer show system fields (id, created on, owner). Receipts say "List", not "Table".
+- Checked in the trial copy with a scripted model: kirana sentence, plan edited, list made, app made and opened, three entries with Approve all, "Ramesh ne 500 diye", "kis kis ka paisa baaki hai" as a chart with the total.
+
 ## Decisions for the owner
 
 1. **New installs:** start at the Ask level, with Build one click away (proposed), or ask on first run?

@@ -38,6 +38,7 @@ import { findSkill, skillText, type Skill } from './skills.ts'
 import type { Preview, ToolClass, ToolDef } from './run.ts'
 import { ASK_SPEC } from '../../../src/platform/assistant-ui.ts'
 import { readPage, webAddress, webSearch, type WebDeps } from './web.ts'
+import { LIST_TYPES, PLAN_LIMITS, checkPlan, makeLists, planText } from './setup.ts'
 
 /** how the web tools reach the web (tests set their own) */
 export const webDeps: WebDeps = {}
@@ -67,13 +68,96 @@ const escapeHtml = (s: string): string => s.replace(/[&<>"']/g, (c) => ({ '&': '
 const paragraphs = (text: string): string => text.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean).map((p) => `<p>${escapeHtml(p).replace(/\n/g, '<br>')}</p>`).join('')
 const quote = (s: string, max = 80): string => `"${s.length > max ? s.slice(0, max - 1) + '…' : s}"`
 
+/** a word without case, spaces or a plural ending: "Customers", "customer" and "CUSTOMER " are one */
+export const looseWord = (s: string): string => s.trim().toLowerCase().replace(/[\s_-]+/g, '').replace(/(ies)$/, 'y').replace(/(es|s)$/, '')
+/**
+ * One of `items` by its name or display name: exact first, then the same word without plural or spaces ("customer" for
+ * Customers), then the only one that contains it. Never a guess between two.
+ */
+export function pickByName<T extends { name: string; displayName: string }>(items: T[], wanted: string): T | undefined {
+  const k = wanted.trim().toLowerCase()
+  if (!k) return undefined
+  const exact = items.find((x) => x.name.toLowerCase() === k || x.displayName.toLowerCase() === k)
+  if (exact) return exact
+  const w = looseWord(k)
+  const loose = items.filter((x) => looseWord(x.name) === w || looseWord(x.displayName) === w)
+  if (loose.length === 1) return loose[0]
+  if (w.length < 3) return undefined
+  const part = items.filter((x) => looseWord(x.displayName).includes(w) || looseWord(x.name).includes(w))
+  return part.length === 1 ? part[0] : undefined
+}
 /** the person's own tables (never the system's), by name or display name */
 async function userTable(c: ToolContext, name: unknown): Promise<TableDef> {
-  const k = str(name).trim().toLowerCase()
-  const t = (await c.services.meta.tables.list()).find((x) => !x.system && (x.name.toLowerCase() === k || x.displayName.toLowerCase() === k))
-  if (!t) throw new Error(`There is no table called "${str(name)}". Use list_tables to see the tables.`)
+  const own = (await c.services.meta.tables.list()).filter((x) => !x.system)
+  const t = pickByName(own, str(name))
+  if (!t) throw new Error(`There is no list called "${str(name)}". The lists: ${own.slice(0, 30).map((x) => x.displayName).join(', ') || 'none yet'}.`)
   return t
 }
+/** a column of a table by its name or display name (as pickByName) */
+function colOf(t: TableDef, name: unknown) {
+  const col = pickByName(t.columns, str(name))
+  if (!col) throw new Error(`The list ${t.displayName} has no column "${str(name)}". Its columns: ${t.columns.filter((x) => !SYSTEM_COLS.has(x.name)).map((x) => x.displayName || x.name).join(', ')}.`)
+  return col
+}
+const SYSTEM_COLS = new Set(['id', 'createdOn', 'modifiedOn', 'createdBy', 'modifiedBy', 'owner'])
+const NUMERIC = new Set(['number', 'decimal', 'currency'])
+const TEXTUAL = new Set(['text', 'multiline', 'email', 'url', 'phone'])
+
+/* filters for questions ("this month", "more than 500", "not paid") */
+export const FILTER_OPS = ['is', 'is_not', 'contains', 'more_than', 'less_than', 'at_least', 'at_most', 'empty', 'not_empty'] as const
+export const PERIODS = ['today', 'this_week', 'this_month', 'last_month', 'this_year', 'last_year'] as const
+const FILTER_SCHEMA = {
+  where: { type: 'array', maxItems: 3, items: obj({ column: { type: 'string', maxLength: 100 }, op: { type: 'string', enum: [...FILTER_OPS] }, value: { type: 'string', maxLength: 200 } }, ['column', 'op']) },
+  period: { type: 'string', enum: [...PERIODS] },
+  date_column: { type: 'string', maxLength: 100 },
+}
+const FILTER_TEXT = `where: up to 3 filters {column, op, value} (op: ${FILTER_OPS.join(', ')}). period with date_column: only rows whose date falls in it (${PERIODS.join(', ')}).`
+const ymd = (d: Date): string => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+/** the first day of a period and the first day after it, on this computer's calendar */
+export function periodRange(p: (typeof PERIODS)[number], now: Date): [string, string] {
+  const y = now.getFullYear(), m = now.getMonth(), d = now.getDate()
+  switch (p) {
+    case 'today': return [ymd(new Date(y, m, d)), ymd(new Date(y, m, d + 1))]
+    case 'this_week': { const from = new Date(y, m, d - ((now.getDay() + 6) % 7)); return [ymd(from), ymd(new Date(from.getFullYear(), from.getMonth(), from.getDate() + 7))] }
+    case 'this_month': return [ymd(new Date(y, m, 1)), ymd(new Date(y, m + 1, 1))]
+    case 'last_month': return [ymd(new Date(y, m - 1, 1)), ymd(new Date(y, m, 1))]
+    case 'this_year': return [ymd(new Date(y, 0, 1)), ymd(new Date(y + 1, 0, 1))]
+    case 'last_year': return [ymd(new Date(y - 1, 0, 1)), ymd(new Date(y, 0, 1))]
+  }
+}
+/** the conditions of where and period, each value in its column's type; a problem is said in a sentence */
+export function filtersOf(t: TableDef, a: Record<string, unknown>, now: Date): Condition[] {
+  const out: Condition[] = []
+  for (const f of Array.isArray(a.where) ? a.where : []) {
+    const o = (f && typeof f === 'object' ? f : {}) as Record<string, unknown>
+    const col = colOf(t, o.column)
+    const op = str(o.op) as (typeof FILTER_OPS)[number]
+    if (op === 'empty') { out.push({ col: col.name, op: 'isBlank' }); continue }
+    if (op === 'not_empty') { out.push({ col: col.name, op: 'notBlank' }); continue }
+    const raw = str(o.value).trim()
+    if (!raw) throw new Error(`Give a value for the filter on ${col.displayName || col.name}.`)
+    let v: QueryValue = raw
+    if (NUMERIC.has(col.type)) {
+      const n = Number(raw.replace(/,/g, ''))
+      if (!Number.isFinite(n)) throw new Error(`${col.displayName || col.name} holds numbers: give a number.`)
+      v = n
+    } else if (col.type === 'boolean') v = /^(true|yes|haan|ha|1)$/i.test(raw)
+    const map = { is: 'eq', is_not: 'ne', contains: 'contains', more_than: 'gt', less_than: 'lt', at_least: 'ge', at_most: 'le' } as const
+    if (!(op in map)) throw new Error(`Unknown filter "${op}".`)
+    if (op === 'contains' && !TEXTUAL.has(col.type)) throw new Error(`"contains" works on text columns; ${col.displayName || col.name} is not text.`)
+    out.push({ col: col.name, op: map[op as keyof typeof map], value: v })
+  }
+  if (a.period !== undefined) {
+    const p = str(a.period) as (typeof PERIODS)[number]
+    if (!(PERIODS as readonly string[]).includes(p)) throw new Error(`Unknown period "${p}".`)
+    const dc = str(a.date_column).trim() ? colOf(t, a.date_column) : t.columns.find((x) => (x.type === 'date' || x.type === 'datetime') && !SYSTEM_COLS.has(x.name)) ?? t.columns.find((x) => x.name === 'createdOn')
+    if (!dc || (dc.type !== 'date' && dc.type !== 'datetime')) throw new Error(`Give date_column: a date column of ${t.displayName}.`)
+    const [from, to] = periodRange(p, now)
+    out.push({ col: dc.name, op: 'ge', value: from }, { col: dc.name, op: 'lt', value: to })
+  }
+  return out
+}
+const whereOf = (conds: Condition[]): Condition | undefined => (conds.length === 0 ? undefined : conds.length === 1 ? conds[0] : { and: conds })
 const activities = async (c: ToolContext): Promise<TableDef> => {
   const t = (await c.services.meta.tables.list()).find((x) => x.id === SYS.activities)
   if (!t) throw new Error('Tasks and notes are not available in this workspace.')
@@ -84,8 +168,7 @@ function rowValues(t: TableDef, values: unknown): Record<string, string | number
   if (!values || typeof values !== 'object' || Array.isArray(values)) throw new Error('values must be an object of column names and values.')
   const out: Record<string, string | number | boolean | null> = {}
   for (const [k, v] of Object.entries(values as Record<string, unknown>)) {
-    const col = t.columns.find((x) => x.name.toLowerCase() === k.toLowerCase() || x.displayName.toLowerCase() === k.toLowerCase())
-    if (!col) throw new Error(`The table ${t.displayName} has no column "${k}". Its columns: ${t.columns.map((x) => x.name).join(', ')}.`)
+    const col = colOf(t, k)
     if (v !== null && !['string', 'number', 'boolean'].includes(typeof v)) throw new Error(`The value of "${k}" must be text, a number, true, false or null.`)
     out[col.name] = v as string | number | boolean | null
   }
@@ -105,7 +188,20 @@ const rowName = (t: TableDef, r: Record<string, QueryValue>): string => {
 }
 
 /** a row as a card: the first columns of the table by their display names (chat views, assistant-ui.ts viewFor) */
-const recordOf = (t: TableDef, r: Record<string, QueryValue>): [string, QueryValue][] => t.columns.slice(0, 10).map((c) => [c.displayName || c.name, r[c.name] ?? null])
+const recordOf = (t: TableDef, r: Record<string, QueryValue>): [string, QueryValue][] => t.columns.filter((c) => !SYSTEM_COLS.has(c.name)).slice(0, 10).map((c) => [c.displayName || c.name, r[c.name] ?? null])
+const fmtNum = (n: number): string => n.toLocaleString('en-IN', { maximumFractionDigits: 2 })
+/** add_to_row: the list, the number column, the row, and the number before and after */
+async function addTo(c: ToolContext, a: Record<string, unknown>) {
+  const t = await userTable(c, a.table)
+  const col = colOf(t, a.column)
+  if (!NUMERIC.has(col.type)) throw new Error(`${col.displayName || col.name} does not hold numbers. Use update_row to change it.`)
+  const amount = Number(a.amount)
+  if (!Number.isFinite(amount) || amount === 0) throw new Error('Give an amount other than 0.')
+  const row = await rowById(c, t, str(a.id))
+  if (!row) throw new Error(`There is no row with the id "${str(a.id)}" in ${t.displayName}. Use read_rows with find to get it.`)
+  const from = Number(row[col.name] ?? 0) || 0
+  return { t, col, row, from, to: Math.round((from + amount) * 100) / 100 }
+}
 const taskRecord = (r: Record<string, QueryValue>): [string, QueryValue][] => [['Task', r.Subject ?? ''], ['Due', str(r.DueOn).slice(0, 10)], ['Status', r.Status ?? ''], ['Priority', r.Priority ?? '']]
 /**
  * How a change is taken back (the Undo on its receipt: undo.ts). Kept by the run loop, never sent to the model or the
@@ -195,41 +291,41 @@ const CLIPS = (): string => `"${currentEnvironment().schema}"."ab_clips"`
 
 export const SUMMARY_GROUPS = 12
 export const SUMMARY_ROWS_MAX = 5000
-const column = (t: TableDef, name: unknown) => {
-  const k = str(name).trim().toLowerCase()
-  const col = t.columns.find((x) => x.name.toLowerCase() === k || x.displayName.toLowerCase() === k)
-  if (!col) throw new Error(`The table ${t.displayName} has no column "${str(name)}". Its columns: ${t.columns.map((x) => x.name).join(', ')}.`)
-  return col
-}
 /** rows of one table grouped by a column (dates by month), counted or a number column added up; the largest groups */
 async function summarize(c: ToolContext, a: Record<string, unknown>) {
   const t = await userTable(c, a.table)
-  const by = column(t, a.group_by)
-  const sum = str(a.sum).trim() ? column(t, a.sum) : null
-  if (sum && !['number', 'decimal', 'currency'].includes(sum.type)) throw new Error(`${sum.name} does not hold numbers, so it cannot be added up. Leave sum out to count rows.`)
+  const by = colOf(t, a.group_by)
+  const sum = str(a.sum).trim() ? colOf(t, a.sum) : null
+  if (sum && !NUMERIC.has(sum.type)) throw new Error(`${sum.displayName || sum.name} does not hold numbers, so it cannot be added up. Leave sum out to count rows.`)
+  // what is still due: sum minus another number column per group (amount minus paid); groups at zero are left out
+  const minus = str(a.minus).trim() ? colOf(t, a.minus) : null
+  if (minus && (!sum || !NUMERIC.has(minus.type))) throw new Error('minus needs sum, and both must be number columns (for example sum Amount, minus Paid).')
+  const where = whereOf(filtersOf(t, a, new Date()))
   const totals = new Map<string, number>()
   let read = 0
   for (let skip = 0; skip < SUMMARY_ROWS_MAX; skip += 500) {
-    const res = await c.services.data.query(c.user, t, { select: [by.name, ...(sum ? [sum.name] : [])], top: 500, skip })
+    const res = await c.services.data.query(c.user, t, { select: [by.name, ...(sum ? [sum.name] : []), ...(minus ? [minus.name] : [])], ...(where ? { where } : {}), top: 500, skip })
     for (const r of res.rows) {
       const raw = r[by.name]
       let label = str(raw).trim()
       if (label && (by.type === 'date' || by.type === 'datetime')) label = label.slice(0, 7)
       if (!label) label = '(empty)'
-      const n = sum ? Number(r[sum.name] ?? 0) : 1
+      const n = sum ? Number(r[sum.name] ?? 0) - (minus ? Number(r[minus.name] ?? 0) : 0) : 1
       totals.set(label, (totals.get(label) ?? 0) + (Number.isFinite(n) ? n : 0))
     }
     read += res.rows.length
     if (res.rows.length < 500) break
   }
   const dated = by.type === 'date' || by.type === 'datetime'
-  const all = [...totals.entries()].map(([label, value]) => ({ label, value: Math.round(value * 100) / 100 }))
+  const all = [...totals.entries()].map(([label, value]) => ({ label, value: Math.round(value * 100) / 100 })).filter((x) => !minus || x.value !== 0)
   // months in order; other groups largest first, the rest added up as "Other"
   all.sort(dated ? (x, y) => x.label.localeCompare(y.label) : (x, y) => y.value - x.value)
   const shown = dated ? all.slice(-SUMMARY_GROUPS) : all.slice(0, SUMMARY_GROUPS)
   const rest = dated ? [] : all.slice(SUMMARY_GROUPS)
   if (rest.length) shown[shown.length - 1] = { label: 'Other', value: Math.round((shown.at(-1)!.value + rest.reduce((n, x) => n + x.value, 0)) * 100) / 100 }
-  return { table: t.name, title: `${t.displayName} by ${by.displayName || by.name}`, measure: sum ? `Total ${sum.displayName || sum.name}` : 'Count', groups: shown, rows: read, ...(read >= SUMMARY_ROWS_MAX ? { cut: `Only the first ${SUMMARY_ROWS_MAX} rows were counted.` } : {}) }
+  const measure = sum ? (minus ? `${sum.displayName || sum.name} minus ${minus.displayName || minus.name}` : `Total ${sum.displayName || sum.name}`) : 'Count'
+  const total = Math.round(all.reduce((n, x) => n + x.value, 0) * 100) / 100
+  return { table: t.name, title: `${t.displayName} by ${by.displayName || by.name}${a.period ? ` (${str(a.period).replace('_', ' ')})` : ''}`, measure, groups: shown, total, rows: read, ...(all.length === 0 ? { found: 'nothing' } : {}), ...(read >= SUMMARY_ROWS_MAX ? { cut: `Only the first ${SUMMARY_ROWS_MAX} rows were counted.` } : {}) }
 }
 
 export const TOOL_LIST: ToolEntry[] = [
@@ -265,15 +361,20 @@ export const TOOL_LIST: ToolEntry[] = [
   },
   {
     name: 'read_rows', title: 'Read rows of a table', class: 'read',
-    description: `Reads rows of one table, a page at a time (at most ${ROWS_MAX} rows). Use skip for the next page. To find rows, give column and value: text matches when the column contains it, other values when equal.`,
-    parameters: obj({ table: { type: 'string', maxLength: 100 }, top: { type: 'integer', minimum: 1, maximum: ROWS_MAX }, skip: { type: 'integer', minimum: 0, maximum: 1_000_000 }, column: { type: 'string', maxLength: 100 }, value: { type: 'string', maxLength: 200 } }, ['table']),
+    description: `Reads rows of one list, a page at a time (at most ${ROWS_MAX} rows); shown to the person as a table. Use skip for the next page. find: a name or word looked for in the list's main column (to find "Ramesh" before changing his row). Or column and value: text matches when the column contains it, other values when equal. ${FILTER_TEXT}`,
+    parameters: obj({ table: { type: 'string', maxLength: 100 }, top: { type: 'integer', minimum: 1, maximum: ROWS_MAX }, skip: { type: 'integer', minimum: 0, maximum: 1_000_000 }, find: { type: 'string', maxLength: 200 }, column: { type: 'string', maxLength: 100 }, value: { type: 'string', maxLength: 200 }, ...FILTER_SCHEMA }, ['table']),
     run: async (c, a) => {
       const t = await userTable(c, a.table)
       const top = typeof a.top === 'number' ? a.top : 20
+      const conds = filtersOf(t, a, new Date())
+      if (str(a.find).trim()) {
+        const main = t.columns.find((x) => x.name === t.primaryColumn) ?? t.columns.find((x) => TEXTUAL.has(x.type) && !SYSTEM_COLS.has(x.name))
+        if (!main) throw new Error(`${t.displayName} has no main text column to look in: give column and value.`)
+        conds.push({ col: main.name, op: 'contains', value: str(a.find).trim() })
+      }
       let where: Condition | undefined
       if (str(a.column)) {
-        const col = t.columns.find((x) => x.name.toLowerCase() === str(a.column).toLowerCase() || x.displayName.toLowerCase() === str(a.column).toLowerCase())
-        if (!col) throw new Error(`The table ${t.displayName} has no column "${str(a.column)}". Its columns: ${t.columns.map((x) => x.name).join(', ')}.`)
+        const col = colOf(t, a.column)
         const v = str(a.value).trim()
         if (!v) throw new Error('Give value with column.')
         if (col.type === 'number' || col.type === 'decimal' || col.type === 'currency') {
@@ -283,14 +384,16 @@ export const TOOL_LIST: ToolEntry[] = [
         else if (['text', 'multiline', 'email', 'url', 'phone'].includes(col.type)) where = { col: col.name, op: 'contains', value: v }
         else where = { col: col.name, op: 'eq', value: v }
       }
-      const res = await c.services.data.query(c.user, t, { ...(where ? { where } : {}), top: top + 1, skip: typeof a.skip === 'number' ? a.skip : 0 })
-      return { table: t.name, title: t.displayName, columns: t.columns.slice(0, 8).map((x) => ({ name: x.name, title: x.displayName || x.name })), rows: res.rows.slice(0, top), more: res.rows.length > top }
+      if (where) conds.push(where)
+      const all = whereOf(conds)
+      const res = await c.services.data.query(c.user, t, { ...(all ? { where: all } : {}), top: top + 1, skip: typeof a.skip === 'number' ? a.skip : 0 })
+      return { table: t.name, title: t.displayName, columns: t.columns.filter((x) => !SYSTEM_COLS.has(x.name)).slice(0, 8).map((x) => ({ name: x.name, title: x.displayName || x.name })), rows: res.rows.slice(0, top), more: res.rows.length > top }
     },
   },
   {
     name: 'summarize_table', title: 'Add up a table', class: 'read',
-    description: `Groups the rows of one table by a column and counts them, or adds up a number column (sum), for questions like "sales per month" or "how much each customer owes". Dates group by month. Shown to the person as a chart; the largest ${SUMMARY_GROUPS} groups.`,
-    parameters: obj({ table: { type: 'string', maxLength: 100 }, group_by: { type: 'string', maxLength: 100 }, sum: { type: 'string', maxLength: 100 } }, ['table', 'group_by']),
+    description: `Groups the rows of one list by a column and counts them, or adds up a number column (sum), for questions like "sales per month", "is mahine kitna becha" or "how much each customer owes". Dates group by month. minus: a number column taken off sum per group, for what is still due ("kis kis ka paisa baaki hai": group_by the customer, sum the amount, minus what was paid); groups at zero are left out. ${FILTER_TEXT} Shown to the person as a chart with the total; the largest ${SUMMARY_GROUPS} groups.`,
+    parameters: obj({ table: { type: 'string', maxLength: 100 }, group_by: { type: 'string', maxLength: 100 }, sum: { type: 'string', maxLength: 100 }, minus: { type: 'string', maxLength: 100 }, ...FILTER_SCHEMA }, ['table', 'group_by']),
     run: async (c, a) => summarize(c, a),
   },
   {
@@ -487,6 +590,31 @@ export const TOOL_LIST: ToolEntry[] = [
       const t = await userTable(c, a.table)
       const row = await c.services.data.insert(c.user, t, rowValues(t, a.values))
       return { created: 'row', table: t.name, title: t.displayName, id: str(row.id), record: recordOf(t, row), _undo: { op: 'delete', table: t.id, id: str(row.id) } satisfies UndoPlan }
+    },
+  },
+  {
+    name: 'add_to_row', title: 'Add to a number in a row', class: 'write',
+    description: `Adds an amount to a number column of one row (a negative amount takes it off), for "Ramesh ne 500 diye" (add 500 to Paid of Ramesh's row) or "5 packet bik gaye" (add -5 to Quantity). Find the row first with read_rows (find). The person sees the number before and after.`,
+    parameters: obj({ table: { type: 'string', maxLength: 100 }, id: { type: 'string', maxLength: 100 }, column: { type: 'string', maxLength: 100 }, amount: { type: 'number' } }, ['table', 'id', 'column', 'amount']),
+    preview: async (c, a) => {
+      const { t, col, row, from, to } = await addTo(c, a)
+      return `${Number(a.amount) < 0 ? 'Take' : 'Add'} ${fmtNum(Math.abs(Number(a.amount)))} ${Number(a.amount) < 0 ? 'off' : 'to'} ${col.displayName || col.name} of ${rowName(t, row)} in ${t.displayName}: ${fmtNum(from)} becomes ${fmtNum(to)}.`
+    },
+    run: async (c, a) => {
+      const { t, col, row, to } = await addTo(c, a)
+      const changed = await c.services.data.update(c.user, t, str(row.id), { [col.name]: to })
+      return { changed: 'row', table: t.name, title: t.displayName, id: str(changed.id), [col.name]: to, record: recordOf(t, changed), _undo: { op: 'restore', table: t.id, id: str(changed.id), values: before(row, [col.name]), modifiedOn: str(changed.modifiedOn) } satisfies UndoPlan }
+    },
+  },
+  {
+    name: 'set_up_lists', title: 'Set up new lists', class: 'write',
+    description: `Makes new lists (tables) for the person's business, each with its columns, when they describe what they want to keep track of ("I run a kirana shop, I want stock and udhaar") and no fitting list exists (check list_tables first). Keep it small and in the person's own words: 1 to 4 lists, 3 to 8 columns each, the first column the name of each item (Customer, Item). Column types: ${LIST_TYPES.join(', ')} (currency for money; choice needs choices). At most ${PLAN_LIMITS.lists} lists. The person sees the plan, may change it, and the lists are made only after they approve; then they can make an app for them with one click.`,
+    parameters: obj({ lists: { type: 'array', maxItems: PLAN_LIMITS.lists, items: obj({ name: { type: 'string', maxLength: PLAN_LIMITS.name }, columns: { type: 'array', maxItems: PLAN_LIMITS.columns, items: obj({ name: { type: 'string', maxLength: PLAN_LIMITS.name }, type: { type: 'string', enum: [...LIST_TYPES] }, choices: { type: 'array', maxItems: PLAN_LIMITS.choices, items: { type: 'string', maxLength: 60 } } }, ['name', 'type']) } }, ['name', 'columns']) } }, ['lists']),
+    preview: async (c, a) => planText(checkPlan(a.lists, await c.services.meta.tables.list())),
+    run: async (c, a) => {
+      const plan = checkPlan(a.lists, await c.services.meta.tables.list())
+      const made = await makeLists(c.services, c.user, plan)
+      return { created: 'lists', title: made.map((t) => t.displayName).join(', '), lists: made.map((t) => ({ table: t.name, title: t.displayName, columns: t.columns.filter((x) => !SYSTEM_COLS.has(x.name)).map((x) => x.displayName || x.name) })), next: 'Tell the person the lists are ready, and that they can make an app for them with the button under the lists, or add the first entries by telling you.' }
     },
   },
   {

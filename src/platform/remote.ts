@@ -1081,6 +1081,8 @@ export function createRemotePlatform(options: RemotePlatformOptions = {}): Platf
 
   const tablesApi: PlatformApi['tables'] = {
     update: tablesUpdate,
+    // tables made elsewhere (the assistant's set_up_lists): the definitions read again
+    refreshDefs: () => refresh(),
     async create(input) {
       const def = await call<TableDef>('POST', '/tables', { json: input })
       await refresh()

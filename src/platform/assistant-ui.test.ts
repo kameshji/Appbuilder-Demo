@@ -116,8 +116,8 @@ describe('receipts, help topics and links', () => {
     expect(receiptFor('create_task', { created: 'task', id: 'a1', subject: 'Call the bank' })).toEqual({ title: 'Task: Call the bank', href: '#u-tasks' })
     expect(receiptFor('write_note', { title: 'Ideas' })).toEqual({ title: 'Note: Ideas', href: '#u-notes' })
     expect(receiptFor('search_knowledge', {})).toBeNull()
-    expect(receiptFor('delete_row', { deleted: 'row', table: 'PeopleIKnow', title: 'People I know', id: 'r1' })).toEqual({ title: 'Table: People I know', href: '#tables' })
-    expect(receiptFor('create_row', { created: 'row', table: 'Contacts', id: 'r2' })).toEqual({ title: 'Table: Contacts', href: '#tables' })
+    expect(receiptFor('delete_row', { deleted: 'row', table: 'PeopleIKnow', title: 'People I know', id: 'r1' })).toEqual({ title: 'List: People I know', href: '#tables' })
+    expect(receiptFor('create_row', { created: 'row', table: 'Contacts', id: 'r2' })).toEqual({ title: 'List: Contacts', href: '#tables' })
   })
 
   it('help: the topic the question is about, or none', () => {
@@ -181,5 +181,26 @@ describe('views in the chat: built only from what a tool returned', () => {
     expect(viewFor('create_task', { subject: 'Call', record: [['Task', 'Call'], ['Due', '2026-12-09'], ['bad']] })).toEqual({ type: 'card', title: 'Task', fields: [['Task', 'Call'], ['Due', '2026-12-09']], href: '#u-tasks' })
     expect(viewFor('search_notes', ['a'])).toBeNull()
     expect(viewFor('create_task', 'done')).toBeNull()
+  })
+})
+
+describe('phase 3: new lists, amounts and totals', () => {
+  it('lists just made become a lists view; a summary keeps its total', () => {
+    expect(viewFor('set_up_lists', { created: 'lists', lists: [{ table: 'Udhaar', title: 'Udhaar', columns: ['Customer', 'Amount'] }, { title: 'no table' }] })).toEqual({ type: 'lists', title: 'New list', lists: [{ table: 'Udhaar', title: 'Udhaar', columns: ['Customer', 'Amount'] }] })
+    expect(viewFor('summarize_table', { title: 'Udhaar', measure: 'Amount minus Paid', total: 700, groups: [{ label: 'Ramesh', value: 500 }, { label: 'Asha', value: 200 }] })).toMatchObject({ type: 'chart', total: 700 })
+    expect(receiptFor('set_up_lists', { title: 'Udhaar, Stock' })).toEqual({ title: 'Lists: Udhaar, Stock', href: '#tables' })
+  })
+  it('an amount can be edited as a number; the plan of lists comes back whole and must be a list', () => {
+    expect(approvalItem('add_to_row', { table: 'Udhaar', id: 'r1', column: 'Paid', amount: 500 })?.fields).toEqual([
+      { path: 'table', label: 'List', value: 'Udhaar', editable: false },
+      { path: 'column', label: 'Column', value: 'Paid', editable: false },
+      { path: 'amount', label: 'Amount', value: '500', editable: true, kind: 'number' },
+    ])
+    expect(applyEdits('add_to_row', { table: 'Udhaar', id: 'r1', column: 'Paid', amount: 500 }, { amount: '450' })).toEqual({ ok: true, args: { table: 'Udhaar', id: 'r1', column: 'Paid', amount: 450 } })
+    expect(applyEdits('add_to_row', { amount: 500 }, { amount: 'five' })).toEqual({ ok: false, problem: 'Amount must be a number.' })
+    expect(applyEdits('add_to_row', { amount: 500, column: 'Paid' }, { column: 'Amount' })).toMatchObject({ ok: false })
+    const lists = [{ name: 'Stock', columns: [{ name: 'Item', type: 'text' }] }]
+    expect(applyEdits('set_up_lists', { lists: [] }, { lists: JSON.stringify(lists) })).toEqual({ ok: true, args: { lists } })
+    expect(applyEdits('set_up_lists', { lists: [] }, { lists: '{"a":1}' })).toMatchObject({ ok: false })
   })
 })
