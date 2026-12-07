@@ -3,11 +3,12 @@
  * small table, a card or a bar chart. Built only from the tool's own result (viewFor in platform/assistant-ui.ts), never
  * from the model's text, so what the person sees is what the app holds.
  */
-import { useState } from 'react'
-import { BarChart3, ExternalLink, Table2, FileText, LayoutGrid, ListPlus, MessageCircle, Printer, ReceiptText } from 'lucide-react'
+import { useMemo, useState } from 'react'
+import { BarChart3, ExternalLink, Table2, FileText, LayoutGrid, ListPlus, MessageCircle, Printer, ReceiptText, Share2 } from 'lucide-react'
 import { platform } from '@/platform'
 import { billText, whatsappLink, type View } from '@/platform/assistant-ui'
 import { Button } from '@/components/ui/button'
+import { phoneShare } from '@/phone/app-bridge'
 import { createAutoApp } from '@/autoapp/create'
 import { errMsg, useToast } from '../kit'
 import { openAppTab } from '../workspace'
@@ -75,6 +76,7 @@ function ListsView({ view }: { view: Extract<View, { type: 'lists' }> }) {
 
 /** a WhatsApp message to send: the text, and the link that opens WhatsApp with it written (sending stays the person's tap) */
 function ShareView({ view }: { view: Extract<View, { type: 'share' }> }) {
+  const share = useMemo(phoneShare, [])
   return (
     <section className={`${BOX} max-w-md`} data-testid="assistant-view" data-view="share">
       <Head icon={MessageCircle} title={view.title} note={view.phone ? `+${view.phone}` : undefined} />
@@ -83,6 +85,7 @@ function ShareView({ view }: { view: Extract<View, { type: 'share' }> }) {
         <Button size="sm" asChild>
           <a href={whatsappLink(view.text, view.phone)} target="_blank" rel="noopener noreferrer" data-testid="assistant-share-whatsapp"><MessageCircle /> Open in WhatsApp</a>
         </Button>
+        {share && <Button size="sm" variant="outline" onClick={() => share(view.text)} data-testid="assistant-share-phone"><Share2 /> Share</Button>}
         <span className="text-[11px] text-muted-foreground">{view.phone ? 'You send it from WhatsApp.' : 'Pick the chat in WhatsApp, then send.'}</span>
       </div>
     </section>
@@ -120,6 +123,7 @@ ${b.note ? `<p class="note">${esc(b.note)}</p>` : ''}</body></html>`
 
 /** a bill to print or share: what the assistant read or was told, added up here */
 function BillView({ view }: { view: Bill }) {
+  const share = useMemo(phoneShare, [])
   return (
     <section className={`${BOX} max-w-md`} data-testid="assistant-view" data-view="bill">
       <Head icon={ReceiptText} title={view.title} note={view.date} />
@@ -141,7 +145,10 @@ function BillView({ view }: { view: Bill }) {
         {view.note && <p className="mt-1.5 whitespace-pre-wrap text-xs text-muted-foreground">{view.note}</p>}
       </div>
       <div className="flex flex-wrap items-center gap-2 border-t border-border px-3 py-2">
-        <Button size="sm" variant="outline" onClick={() => printBill(view)} data-testid="assistant-bill-print"><Printer /> Print or save PDF</Button>
+        {/* the phone app's WebView cannot print: there, the phone's share menu */}
+        {share
+          ? <Button size="sm" variant="outline" onClick={() => share(billText(view))} data-testid="assistant-bill-share"><Share2 /> Share</Button>
+          : <Button size="sm" variant="outline" onClick={() => printBill(view)} data-testid="assistant-bill-print"><Printer /> Print or save PDF</Button>}
         <Button size="sm" asChild>
           <a href={whatsappLink(billText(view), view.phone)} target="_blank" rel="noopener noreferrer" data-testid="assistant-bill-whatsapp"><MessageCircle /> Share on WhatsApp</a>
         </Button>

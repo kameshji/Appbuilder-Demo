@@ -3,10 +3,10 @@
  * nothing of it exists in a plain browser.
  */
 import { afterEach, describe, expect, it } from 'vitest'
-import { asPhoneKey, injectedKey, offerKey, phoneApp } from './app-bridge'
+import { asPhoneKey, injectedKey, offerKey, phoneApp, phoneListen, phoneShare } from './app-bridge'
 import { createPlatformFacade } from '@/platform'
 
-type W = { AppbuilderPhone?: unknown; __appbuilderPhoneBoot?: unknown; __appbuilderOfferKey?: () => string }
+type W = { AppbuilderPhone?: unknown; __appbuilderPhoneBoot?: unknown; __appbuilderOfferKey?: () => string; __appbuilderSpeech?: (t: string | null) => void }
 const g = globalThis as unknown as { window?: W }
 const KEY = { userId: 'usr_1', key: 'k'.repeat(43), epoch: 2 }
 afterEach(() => { delete g.window })
@@ -51,5 +51,36 @@ describe('the phone app as the pages see it', () => {
     g.window = { __appbuilderPhoneBoot: KEY }
     await createPlatformFacade({ probe: async () => false, makeDemo: fake('demo'), makeRemote: fake('server') }).init()
     expect(made).toEqual(['demo', 'server', 'server'])
+  })
+})
+
+describe('the phone app: its own speech input and share menu (phase 5)', () => {
+  it('outside the app, or an older app without them, there is neither', () => {
+    expect(phoneListen()).toBeNull()
+    expect(phoneShare()).toBeNull()
+    g.window = { AppbuilderPhone: { reconnect() {} } }
+    expect(phoneListen()).toBeNull()
+    expect(phoneShare()).toBeNull()
+  })
+  it('the words the app hears come back once; nothing heard is null', () => {
+    const asked: string[] = []
+    g.window = { AppbuilderPhone: { listen: (l: string) => asked.push(l) } }
+    const got: (string | null)[] = []
+    phoneListen()!('hi-IN', (t) => got.push(t))
+    expect(asked).toEqual(['hi-IN'])
+    g.window.__appbuilderSpeech!('kal 500 diye')
+    expect(got).toEqual(['kal 500 diye'])
+    expect(g.window.__appbuilderSpeech).toBeUndefined()
+    phoneListen()!('en-IN', (t) => got.push(t))
+    g.window.__appbuilderSpeech!(null)
+    phoneListen()!('en-IN', (t) => got.push(t))
+    g.window.__appbuilderSpeech!('   ')
+    expect(got).toEqual(['kal 500 diye', null, null])
+  })
+  it('share hands the text to the app', () => {
+    const shared: string[] = []
+    g.window = { AppbuilderPhone: { share: (t: string) => shared.push(t) } }
+    phoneShare()!('Bill for Ramesh')
+    expect(shared).toEqual(['Bill for Ramesh'])
   })
 })

@@ -12,7 +12,8 @@
  */
 export interface PhoneKey { userId: string; key: string; epoch: number }
 interface PhoneWindow {
-  AppbuilderPhone?: { reconnect?: unknown }
+  AppbuilderPhone?: { reconnect?: unknown; listen?: unknown; share?: unknown }
+  __appbuilderSpeech?: (text: string | null) => void
   __appbuilderPhoneBoot?: unknown
   __appbuilderOfferKey?: () => string
 }
@@ -49,4 +50,27 @@ let offlineStart = false
 export const startedOffline = (): boolean => offlineStart
 export function markStartedOffline(): void {
   offlineStart = true
+}
+
+/**
+ * The phone's own speech input (AI-first plan, phase 5), or null outside the app (or an older app without it). The app
+ * shows Android's speech screen and hands the words back once; null: nothing was heard or there is no speech input.
+ */
+export function phoneListen(): ((lang: string, done: (text: string | null) => void) => void) | null {
+  const win = w()
+  const a = win?.AppbuilderPhone
+  if (!win || !a || typeof a.listen !== 'function') return null
+  return (lang, done) => {
+    win.__appbuilderSpeech = (text) => {
+      win.__appbuilderSpeech = undefined
+      done(typeof text === 'string' && text.trim() ? text : null)
+    }
+    ;(a.listen as (l: string) => void).call(a, lang)
+  }
+}
+
+/** the phone's share menu with a text (WhatsApp, SMS, mail...), or null outside the app */
+export function phoneShare(): ((text: string) => void) | null {
+  const a = w()?.AppbuilderPhone
+  return a && typeof a.share === 'function' ? (text) => (a.share as (t: string) => void).call(a, text) : null
 }

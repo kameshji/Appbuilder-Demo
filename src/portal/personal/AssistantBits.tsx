@@ -5,7 +5,7 @@
  * the app's own colours (AssistantPage.tsx puts them together).
  */
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { ArrowUp, Brain, Check, ChevronRight, Copy, Cpu, Gauge, Globe, MessageCircle, Mic, MicOff, Pin, Plus, Sparkles, ThumbsDown, ThumbsUp, Wrench, X } from 'lucide-react'
+import { ArrowUp, Brain, Check, ChevronRight, Copy, Cpu, Gauge, Globe, MessageCircle, Mic, MicOff, Pin, Plus, Share2, Sparkles, ThumbsDown, ThumbsUp, Wrench, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import {
@@ -14,6 +14,7 @@ import {
 import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
 import { whatsappLink } from '@/platform/assistant-ui'
+import { phoneListen, phoneShare } from '@/phone/app-bridge'
 
 /* ------------------------------------------------------------------ effort */
 
@@ -132,18 +133,29 @@ const VOICE_PROBLEM: Record<string, string> = {
 /** speak instead of typing: the words go into the box (in the device's language), and the person still presses send */
 function MicButton({ text, onText, disabled }: { text: string; onText(t: string): void; disabled: boolean }) {
   const Klass = useMemo(recognizerClass, [])
+  /** inside the phone app: Android's own speech screen (the WebView has no Web Speech) */
+  const native = useMemo(() => (Klass ? null : phoneListen()), [Klass])
   const rec = useRef<Recognizer | null>(null)
   const [on, setOn] = useState(false)
   const [problem, setProblem] = useState('')
   useEffect(() => () => rec.current?.abort(), [])
-  if (!Klass) return null
+  if (!Klass && !native) return null
   const start = () => {
     setProblem('')
+    const before = text.trim() ? text.trimEnd() + ' ' : ''
+    if (!Klass) {
+      setOn(true)
+      native!(navigator.language || 'en-IN', (said) => {
+        setOn(false)
+        if (said) onText((before + said).slice(0, 20000))
+        else setProblem('Nothing was heard. Try again or type instead.')
+      })
+      return
+    }
     const r = new Klass()
     r.lang = navigator.language || 'en-IN'
     r.interimResults = true
     r.continuous = false
-    const before = text.trim() ? text.trimEnd() + ' ' : ''
     r.onresult = (e) => {
       let said = ''
       for (let i = 0; i < e.results.length; i++) said += e.results[i]?.[0]?.transcript ?? ''
@@ -163,7 +175,7 @@ function MicButton({ text, onText, disabled }: { text: string; onText(t: string)
     <>
       {problem && <span className="truncate text-[11px] text-muted-foreground" role="status" data-testid="assistant-mic-problem">{problem}</span>}
       <button
-        type="button" disabled={disabled && !on} onClick={() => (on ? rec.current?.stop() : start())}
+        type="button" disabled={disabled && !on} onClick={() => (on ? (rec.current ? rec.current.stop() : setOn(false)) : start())}
         aria-label={on ? 'Stop listening' : 'Speak'} aria-pressed={on} title={on ? 'Listening... click to stop' : 'Speak instead of typing'}
         className={cn('inline-flex size-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-35', on && 'bg-destructive/10 text-destructive hover:bg-destructive/15 hover:text-destructive')}
         data-testid="assistant-mic" data-listening={on ? 'true' : 'false'}
@@ -271,6 +283,8 @@ export type FeedbackKind = 'like' | 'dislike'
  */
 export function FeedbackBar({ copyText, kind, busy, onFeedback, onDislike }: { copyText?: string; kind: FeedbackKind | null; busy?: boolean; onFeedback(k: FeedbackKind | 'none'): void; onDislike(): void }) {
   const [copied, setCopied] = useState(false)
+  /** in the phone app: the phone's own share menu (WhatsApp, SMS, mail...) instead of the WhatsApp link */
+  const share = useMemo(phoneShare, [])
   const btn = 'inline-flex size-7 items-center justify-center rounded-md text-muted-foreground/70 transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-40'
   return (
     <div className="mt-1 flex items-center gap-0.5" data-testid="assistant-feedback" data-feedback={kind ?? ''}>
@@ -280,7 +294,12 @@ export function FeedbackBar({ copyText, kind, busy, onFeedback, onDislike }: { c
           {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
         </button>
       )}
-      {copyText && (
+      {copyText && share && (
+        <button type="button" className={btn} aria-label="Share" title="Share" data-testid="assistant-share" onClick={() => share(copyText)}>
+          <Share2 className="size-3.5" />
+        </button>
+      )}
+      {copyText && !share && (
         <a href={whatsappLink(copyText)} target="_blank" rel="noopener noreferrer" className={btn} aria-label="Share on WhatsApp" title="Share on WhatsApp" data-testid="assistant-share">
           <MessageCircle className="size-3.5" />
         </a>

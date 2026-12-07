@@ -10,6 +10,7 @@ import android.net.http.SslError;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.speech.RecognizerIntent;
 import android.text.InputType;
 import android.view.View;
 import android.view.ViewGroup;
@@ -72,6 +73,9 @@ public class MainActivity extends Activity {
     private static final int FILES = 7;
     /** Android's own question for the camera, the microphone and the location (asked only when a page needs one) */
     private static final int DEVICE_PERMISSIONS = 8;
+    private static final int SPEECH = 9;
+    /** the pages that asked to listen (screen number); the words go back only to them */
+    private int speechFor = -1;
 
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     /** requests to the cloud gateway: on their own thread, so a slow internet never holds up the computer at home */
@@ -657,7 +661,7 @@ public class MainActivity extends Activity {
                 return true;
             }
         });
-        // the one thing a page can ask the app: open this phone's session again (asked by the connect screen of the
+        // what a page can ask the app. reconnect: open this phone's session again (asked by the connect screen of the
         // computer's pages when the session has ended). It returns nothing; the token never reaches a page.
         web.addJavascriptInterface(new Object() {
             @JavascriptInterface public void reconnect() {
@@ -666,6 +670,35 @@ public class MainActivity extends Activity {
             // "the main page has requests for the cloud": no arguments, no answer (takeCloudRequests)
             @JavascriptInterface public void cloud() {
                 ui.post(() -> takeCloudRequests(at));
+            }
+            // speak instead of typing (AI-first plan, phase 5): the phone's own speech input; the words go back to the main
+            // page as window.__appbuilderSpeech(text) (null: nothing was heard). lang: a language tag like hi-IN, or none
+            @JavascriptInterface public void listen(String lang) {
+                ui.post(() -> {
+                    if (at != screen) return;
+                    try {
+                        Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+                        if (lang != null && lang.matches("[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8}){0,2}")) i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang);
+                        speechFor = at;
+                        startActivityForResult(i, SPEECH);
+                    } catch (Exception e) {
+                        speechFor = at;
+                        said(null);
+                    }
+                });
+            }
+            // the phone's share menu (WhatsApp, SMS, mail...) with this text; the person picks where, and sends it there
+            @JavascriptInterface public void share(String text) {
+                if (text == null || text.isEmpty()) return;
+                String t = text.length() > 8000 ? text.substring(0, 8000) : text;
+                ui.post(() -> {
+                    if (at != screen) return;
+                    try {
+                        startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, t), null));
+                    } catch (Exception e) {
+                        // no app for it
+                    }
+                });
             }
         }, "AppbuilderPhone");
         setContentView(web);
@@ -716,9 +749,22 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** the words heard, to the pages that asked (still the same pages); null: nothing */
+    private void said(String text) {
+        int to = speechFor;
+        speechFor = -1;
+        if (web == null || to != screen) return;
+        web.evaluateJavascript("window.__appbuilderSpeech&&window.__appbuilderSpeech(" + (text == null ? "null" : JSONObject.quote(text)) + ")", null);
+    }
+
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (request == SPEECH) {
+            ArrayList<String> heard = result == RESULT_OK && data != null ? data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS) : null;
+            said(heard != null && !heard.isEmpty() ? heard.get(0) : null);
+            return;
+        }
         if (request != FILES || fileAnswer == null) return;
         Uri[] picked = null;
         if (result == RESULT_OK && data != null) {
