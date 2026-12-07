@@ -18,6 +18,11 @@ export const LAUNCH_APPS: LaunchApp[] = [
 ]
 const KEYS = new Set(LAUNCH_APPS.map((a) => a.key))
 
+/** a menu entry (personal/nav.ts key; the menu calls Mail "mailboxes") that the launcher opens, so the menu leaves it out from 768 px */
+export function inLauncher(navKey: string): boolean {
+  return KEYS.has(navKey === 'mailboxes' ? 'mail' : navKey)
+}
+
 /** per app: how often it was opened (weighted down as it ages) and when last */
 export type AppUses = Record<string, { n: number; at: number }>
 const STORE = 'pa-app-use'

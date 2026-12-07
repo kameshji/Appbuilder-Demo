@@ -2,7 +2,7 @@
  * The header's app launcher (launcher.ts): which three shortcuts the tray shows, from use on this device.
  */
 import { describe, expect, it } from 'vitest'
-import { LAUNCH_APPS, topApps, withUse, type AppUses } from './launcher'
+import { LAUNCH_APPS, inLauncher, topApps, withUse, type AppUses } from './launcher'
 
 const DAY = 86_400_000
 const keys = (u: AppUses, now: number) => topApps(u, now).map((a) => a.key)
@@ -32,6 +32,10 @@ describe('the app launcher: most used and recent first', () => {
     const later = 21 * DAY
     u = withUse(withUse(u, 'tasks', later), 'tasks', later)
     expect(keys(u, later)[0]).toBe('tasks')
+  })
+  it('the menu leaves out what the launcher opens, Today stays', () => {
+    expect(['assistant', 'mailboxes', 'tasks', 'notes', 'whiteboards', 'clipboard', 'browser'].every(inLauncher)).toBe(true)
+    expect(['home', 'apps', 'community'].some(inLauncher)).toBe(false)
   })
   it('a tie goes to the most recent', () => {
     let u: AppUses = {}

@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import {
-  Boxes, ChevronRight, Cloud, Cable, Database, FileSpreadsheet, Hammer, Home, HardDrive, LayoutGrid, Menu, Moon, PanelLeftClose, PanelLeftOpen, Search, Shapes, ShieldCheck, Sun, Table2, X,
+  Boxes, ChevronRight, Cloud, Cable, Database, FileSpreadsheet, Hammer, Home, HardDrive, LayoutGrid, Menu, Moon, Search, Shapes, ShieldCheck, Sun, Table2, X,
 } from 'lucide-react'
 import { usePlatform } from '@/platform'
 import { go, type Route } from '@/router'
@@ -28,9 +28,9 @@ import { useBusiness } from './personal/business'
 import { WelcomeSetup } from './personal/WelcomeSetup'
 import { QuickAssistant } from './quick/QuickAssistant'
 import { PhoneLinkBar } from './personal/PhoneLink'
-import { useFold } from './fold'
+import { PinButton, usePeek, usePinned } from './fold'
 import { AppLauncher } from './personal/AppLauncher'
-import { recordAppUse } from './personal/launcher'
+import { inLauncher, recordAppUse } from './personal/launcher'
 import { appColor } from './personal/appColors'
 
 /* ------------------------------------------------------------------ search context */
@@ -92,7 +92,7 @@ const allowedEntry = (m: ModuleEntry, caps: { isAdmin: boolean; isMaker: boolean
 
 /** rail: the main menu is folded to its icons (from 900 px; the drawer below that always shows the names) */
 const RAIL_ICON = 'min-[900px]:justify-center min-[900px]:gap-0 min-[900px]:px-0'
-function NavButton({ active, onClick, icon: Icon, label, testId, soon, dense, rail, color }: { active: boolean; onClick(): void; icon: typeof Home; label: string; testId: string; soon?: boolean; dense?: boolean; rail?: boolean; color?: string }) {
+function NavButton({ active, onClick, icon: Icon, label, testId, soon, dense, rail, color, className }: { active: boolean; onClick(): void; icon: typeof Home; label: string; testId: string; soon?: boolean; dense?: boolean; rail?: boolean; color?: string; className?: string }) {
   return (
     <button
       type="button"
@@ -105,6 +105,7 @@ function NavButton({ active, onClick, icon: Icon, label, testId, soon, dense, ra
         dense ? 'h-8' : 'h-9',
         active ? 'bg-accent font-medium text-accent-foreground' : 'text-muted-foreground hover:bg-muted hover:text-foreground',
         rail && RAIL_ICON,
+        className,
       )}
     >
       {/* the page's own colour (PA Studio), else the primary marks where you are */}
@@ -160,7 +161,8 @@ function PersonalNav({ edition, active, rail }: { edition: Edition; active: stri
         const holdsActive = g.items.some((n) => active === n.active)
         const open = !g.folded || (opened[g.key] ?? false) || holdsActive
         return (
-          <div key={g.key} className="flex flex-col gap-0.5" data-testid={`personal-nav-${g.key}`}>
+          // the everyday pages are in the header's app launcher from 768 px; the menu keeps Today and the rest
+          <div key={g.key} className={cn('flex flex-col gap-0.5', g.items.every((n) => inLauncher(n.key)) && 'md:hidden')} data-testid={`personal-nav-${g.key}`}>
             {g.folded ? (
               <button
                 type="button"
@@ -182,7 +184,7 @@ function PersonalNav({ edition, active, rail }: { edition: Edition; active: stri
               <div className={cn('mb-1 px-2.5 text-xs font-medium text-muted-foreground', i > 0 && 'mt-5')}>{g.label}</div>
             )}
             {open && g.items.map((n) => (
-              <NavButton key={n.key} rail={rail} color={appColor(n.key)} testId={`nav-${n.key}`} active={active === n.active} icon={n.icon} label={n.label} soon={n.soon} onClick={() => go(n.route)} />
+              <NavButton key={n.key} rail={rail} color={appColor(n.key)} testId={`nav-${n.key}`} active={active === n.active} icon={n.icon} label={n.label} soon={n.soon} onClick={() => go(n.route)} className={inLauncher(n.key) ? 'md:hidden' : undefined} />
             ))}
           </div>
         )
@@ -262,8 +264,13 @@ export function Shell({ route, mode, canSwitch, onModeChange, activeTab, hidden,
   // screen; from 900 px up it sits beside the page
   const [navOpen, setNavOpen] = useState(false)
   useEffect(() => { setNavOpen(false) }, [route])
-  // from 900 px the menu folds to a rail of icons; the choice is kept on this device (fold.tsx)
-  const [rail, setRail] = useFold('main-nav')
+  // from 900 px the menu is a rail of icons; resting the pointer on it opens it over the page, and its pin keeps it
+  // open beside the page (kept on this device: fold.tsx)
+  const [pinned, setPinned] = usePinned('main-nav')
+  const navPeek = usePeek()
+  const closePeek = navPeek.close
+  useEffect(() => { closePeek() }, [route, closePeek])
+  const rail = !pinned && !navPeek.peek
   useEffect(() => { if (personal) recordAppUse(active) }, [personal, active])
 
   return (
@@ -342,7 +349,16 @@ export function Shell({ route, mode, canSwitch, onModeChange, activeTab, hidden,
       {user && <TabStrip activeId={activeTab} />}
       <div className="flex min-h-0 flex-1">
         {!appTab && (
-          <nav aria-label="Main" data-testid={personal ? 'personal-nav' : user ? 'user-nav' : 'dev-nav'} data-rail={rail ? 'true' : 'false'} className={cn('w-56 shrink-0 flex-col overflow-hidden border-r border-border bg-background transition-[width] duration-200 ease-out motion-reduce:transition-none min-[900px]:flex', rail && 'min-[900px]:w-14', navOpen ? 'fixed top-12 bottom-0 left-0 z-40 flex shadow-lg min-[900px]:static min-[900px]:shadow-none' : 'hidden')}>
+          <nav
+            aria-label="Main" data-testid={personal ? 'personal-nav' : user ? 'user-nav' : 'dev-nav'} data-rail={rail ? 'true' : 'false'} data-pinned={pinned ? 'true' : 'false'}
+            {...navPeek.handlers}
+            onFocus={(e) => { if (!pinned && (e.target as HTMLElement).matches(':focus-visible')) navPeek.open() }}
+            onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) navPeek.close() }}
+            onKeyDown={(e) => { if (e.key === 'Escape') navPeek.close() }}
+            className={cn('relative z-20 w-56 shrink-0 flex-col border-r border-border bg-background transition-[width] duration-200 ease-out motion-reduce:transition-none min-[900px]:flex min-[900px]:border-r-0', !pinned && 'min-[900px]:w-14', navOpen ? 'fixed top-12 bottom-0 left-0 z-40 flex shadow-lg min-[900px]:static min-[900px]:shadow-none' : 'hidden')}
+          >
+            {/* from 900 px the menu's own box: a rail in the nav's room, or opened over the page while the pointer rests on it */}
+            <div className={cn('flex h-full min-h-0 w-full flex-col bg-background min-[900px]:absolute min-[900px]:inset-y-0 min-[900px]:left-0 min-[900px]:border-r min-[900px]:border-border min-[900px]:transition-[width,box-shadow] min-[900px]:duration-200 min-[900px]:ease-out motion-reduce:transition-none', rail ? 'min-[900px]:w-14' : 'min-[900px]:w-56', !pinned && navPeek.peek && 'min-[900px]:shadow-xl')}>
             {/* the entries scroll; the line about where the data is and Settings stay in sight under them */}
             <div className={cn('flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto overflow-x-hidden p-3 pt-4', rail && 'min-[900px]:px-2')}>
             {canSwitch && !personal && <div className="mb-2 min-[900px]:hidden"><ModeSwitch mode={mode} onChange={onModeChange} /></div>}
@@ -362,7 +378,7 @@ export function Shell({ route, mode, canSwitch, onModeChange, activeTab, hidden,
               </>
             )}
             </div>
-            <div className={cn('flex min-w-0 shrink-0 flex-col gap-3 p-3 pt-3', rail && 'min-[900px]:px-2')}>
+            <div className={cn('flex min-w-0 shrink-0 flex-col gap-3 overflow-hidden p-3 pt-3', rail && 'min-[900px]:px-2')}>
               {personal && (
                 <div className={cn('flex items-start gap-2 px-2.5 text-xs leading-snug text-muted-foreground', rail && 'min-[900px]:hidden')} data-testid="personal-data-note">
                   <HardDrive className="mt-px size-3.5 shrink-0" aria-hidden />
@@ -375,22 +391,15 @@ export function Shell({ route, mode, canSwitch, onModeChange, activeTab, hidden,
                 </div>
               )}
               <div className="flex flex-col gap-1 border-t border-border pt-2">
-                {/* fold or open the menu (not in the drawer below 900 px) */}
-                <button
-                  type="button" onClick={() => setRail(!rail)} aria-expanded={!rail} data-testid="nav-rail-toggle"
-                  title={rail ? 'Show the menu names' : 'Fold the menu to icons'}
-                  className={cn('hidden h-8 items-center gap-2.5 rounded-md px-2.5 text-left text-xs text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40 min-[900px]:flex', rail && RAIL_ICON)}
-                >
-                  {rail ? <PanelLeftOpen className="size-4 shrink-0" aria-hidden /> : <PanelLeftClose className="size-4 shrink-0" aria-hidden />}
-                  <span className={cn('truncate', rail && 'min-[900px]:sr-only')}>{rail ? 'Show the menu names' : 'Fold the menu'}</span>
-                </button>
                 <SettingsEntry compact={rail} />
               </div>
+            </div>
+            {!rail && <PinButton pinned={pinned} onToggle={() => { if (pinned) navPeek.open(); setPinned(!pinned) }} label="the menu" className="hidden min-[900px]:grid" testId="nav-pin" />}
             </div>
           </nav>
         )}
         {/* the page: one step quieter than the menu; cards sit on it with hairline borders */}
-        <main className="relative min-w-0 flex-1 overflow-hidden bg-canvas">
+        <main className={cn('relative min-w-0 flex-1 overflow-hidden bg-canvas', personal && 'pa-canvas')}>
           <div className={cn('absolute inset-0 overflow-auto', appTab && 'hidden')}>
             {/* full-bleed pages (the data model designer's canvas, PA Studio's notes with their side panes, its assistant with the message box at the bottom) fill the area themselves */}
             {/* PA Studio below 640 px: no padding and no max width; a page made of a Screen (kit.tsx) fills it, other
