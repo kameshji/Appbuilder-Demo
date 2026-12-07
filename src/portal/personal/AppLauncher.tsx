@@ -1,0 +1,94 @@
+/**
+ * The app launcher beside the theme button: a menu icon that, on hover (or keyboard focus), slides out the three
+ * shortcuts used most and most recently (launcher.ts); a click opens all the shortcuts as a grid.
+ */
+import { useEffect, useRef, useState } from 'react'
+import { go } from '@/router'
+import { cn } from '@/lib/utils'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { LAUNCH_APPS, onAppUse, readUses, topApps, type LaunchApp } from './launcher'
+
+/** three lines; while the grid is open they turn into a cross */
+function MenuMark({ open }: { open: boolean }) {
+  const line = 'absolute left-1/2 h-[1.5px] -translate-x-1/2 rounded-full bg-current transition-all duration-200 ease-out motion-reduce:transition-none'
+  return (
+    <span className="relative block size-4" aria-hidden>
+      <span className={cn(line, 'w-4', open ? 'top-1/2 -translate-y-1/2 rotate-45' : 'top-[3px] group-hover/launch:w-3')} />
+      <span className={cn(line, 'top-1/2 w-4 -translate-y-1/2', open && 'w-0 opacity-0')} />
+      <span className={cn(line, 'w-4', open ? 'top-1/2 -translate-y-1/2 -rotate-45' : 'top-[11.5px] group-hover/launch:w-2.5')} />
+    </span>
+  )
+}
+
+export function AppLauncher() {
+  const [top, setTop] = useState<LaunchApp[]>(() => topApps(readUses(), Date.now()))
+  const [tray, setTray] = useState(false)
+  const [grid, setGrid] = useState(false)
+  const closing = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useEffect(() => onAppUse(() => setTop(topApps(readUses(), Date.now()))), [])
+  useEffect(() => () => { if (closing.current) clearTimeout(closing.current) }, [])
+
+  const show = () => { if (closing.current) clearTimeout(closing.current); setTray(true) }
+  // a short wait, so moving the pointer from the icon to the tray does not close it
+  const hide = () => { if (closing.current) clearTimeout(closing.current); closing.current = setTimeout(() => setTray(false), 180) }
+  const open = (a: LaunchApp) => { setTray(false); setGrid(false); go(a.route) }
+  const trayOpen = tray && !grid
+
+  return (
+    <div
+      className="group/launch relative hidden items-center md:flex"
+      onMouseEnter={show} onMouseLeave={hide}
+      onFocus={show} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) hide() }}
+      onKeyDown={(e) => { if (e.key === 'Escape') setTray(false) }}
+      data-testid="app-launcher"
+    >
+      {/* the tray slides out to the left of the icon, over the header's empty middle */}
+      <div
+        role="group" aria-label="Recent apps" data-testid="app-launcher-tray" data-open={trayOpen ? 'true' : 'false'}
+        className={cn(
+          'absolute right-full top-1/2 mr-1 flex -translate-y-1/2 items-center gap-0.5 rounded-full border border-border bg-background p-0.5 shadow-sm transition-all duration-200 ease-out motion-reduce:transition-none',
+          trayOpen ? 'translate-x-0 opacity-100' : 'pointer-events-none translate-x-2 opacity-0',
+        )}
+        aria-hidden={!trayOpen}
+      >
+        {top.map((a, i) => (
+          <button
+            key={a.key} type="button" onClick={() => open(a)} tabIndex={trayOpen ? 0 : -1}
+            aria-label={a.label} title={a.label} data-testid={`app-launcher-recent-${a.key}`}
+            style={{ transitionDelay: trayOpen ? `${(top.length - 1 - i) * 45}ms` : '0ms' }}
+            className={cn(
+              'inline-flex size-7 items-center justify-center rounded-full text-muted-foreground outline-none transition-all duration-200 ease-out hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40 motion-reduce:transition-none',
+              trayOpen ? 'scale-100 opacity-100' : 'scale-75 opacity-0',
+            )}
+          >
+            <a.icon className="size-4" aria-hidden />
+          </button>
+        ))}
+      </div>
+      <Popover open={grid} onOpenChange={(o) => { setGrid(o); if (o) setTray(false) }}>
+        <PopoverTrigger asChild>
+          <button
+            type="button" aria-label="All apps" title="All apps" aria-expanded={grid} data-testid="app-launcher-button"
+            className={cn('inline-flex size-8 items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40', grid && 'bg-muted text-foreground')}
+          >
+            <MenuMark open={grid} />
+          </button>
+        </PopoverTrigger>
+        <PopoverContent align="end" sideOffset={8} className="pa-pop w-[17.5rem] rounded-xl p-2" aria-label="All apps" data-testid="app-launcher-grid">
+          <div className="grid grid-cols-3 gap-1">
+            {LAUNCH_APPS.map((a, i) => (
+              <button
+                key={a.key} type="button" onClick={() => open(a)} data-testid={`app-launcher-app-${a.key}`}
+                style={{ animationDelay: `${30 + i * 25}ms` }}
+                className="pa-pop flex flex-col items-center gap-1.5 rounded-lg px-1 py-3 text-xs text-foreground outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/40"
+              >
+                <span className="grid size-10 place-items-center rounded-full bg-muted text-muted-foreground"><a.icon className="size-[18px]" aria-hidden /></span>
+                <span className="truncate">{a.label}</span>
+              </button>
+            ))}
+          </div>
+        </PopoverContent>
+      </Popover>
+    </div>
+  )
+}

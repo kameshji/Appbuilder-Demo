@@ -31,6 +31,7 @@ import {
 import { MarkdownView } from './MarkdownView'
 import { NotesTree, type TreeItem } from './NotesTree'
 import { NotesGraph } from './NotesGraph'
+import { FoldPane } from '../../fold'
 import '@/notes/notes.css'
 
 function useMedia(q: string): boolean {
@@ -245,7 +246,7 @@ function Vault() {
 
   return (
     <div className="flex h-full min-h-0 bg-background" data-testid="notes-page" data-layout={wide ? 'wide' : 'narrow'}>
-      {wide && <aside className="flex w-64 shrink-0 flex-col border-r border-border bg-background" aria-label="Folders and notes">{treeEl}</aside>}
+      {wide && <FoldPane name="notes-tree" label="Folders and notes" width="w-64" testId="notes-tree-pane">{treeEl}</FoldPane>}
       <section className="flex min-w-0 flex-1 flex-col" aria-label="Note">
         {!online && (
           <div className="flex items-center gap-2 border-b border-border bg-background px-4 py-2 text-sm text-muted-foreground" data-testid="notes-offline">
@@ -283,7 +284,7 @@ function Vault() {
         )}
         {data?.truncated && <p className="border-t border-border px-4 py-1.5 text-xs text-muted-foreground">Only the 5,000 most recent notes are in the tree and the graph.</p>}
       </section>
-      {wide && <aside className="flex w-80 shrink-0 flex-col border-l border-border bg-background" aria-label="Graph of notes">{graphEl}</aside>}
+      {wide && <FoldPane name="notes-graph" label="Graph of notes" side="right" width="w-80" testId="notes-graph-pane">{graphEl}</FoldPane>}
 
       {!wide && (
         <>

@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import {
-  Boxes, ChevronRight, Cloud, Cable, Database, FileSpreadsheet, Hammer, Home, HardDrive, LayoutGrid, Menu, Moon, Search, Shapes, ShieldCheck, Sun, Table2, X,
+  Boxes, ChevronRight, Cloud, Cable, Database, FileSpreadsheet, Hammer, Home, HardDrive, LayoutGrid, Menu, Moon, PanelLeftClose, PanelLeftOpen, Search, Shapes, ShieldCheck, Sun, Table2, X,
 } from 'lucide-react'
 import { usePlatform } from '@/platform'
 import { go, type Route } from '@/router'
@@ -28,6 +28,9 @@ import { useBusiness } from './personal/business'
 import { WelcomeSetup } from './personal/WelcomeSetup'
 import { QuickAssistant } from './quick/QuickAssistant'
 import { PhoneLinkBar } from './personal/PhoneLink'
+import { useFold } from './fold'
+import { AppLauncher } from './personal/AppLauncher'
+import { recordAppUse } from './personal/launcher'
 
 /* ------------------------------------------------------------------ search context */
 
@@ -86,28 +89,32 @@ export const DEV_PAGES: ReadonlySet<PortalRoute['page']> = new Set(['home', 'app
 
 const allowedEntry = (m: ModuleEntry, caps: { isAdmin: boolean; isMaker: boolean }) => !m.need || (m.need === 'admin' ? caps.isAdmin : caps.isMaker)
 
-function NavButton({ active, onClick, icon: Icon, label, testId, soon, dense }: { active: boolean; onClick(): void; icon: typeof Home; label: string; testId: string; soon?: boolean; dense?: boolean }) {
+/** rail: the main menu is folded to its icons (from 900 px; the drawer below that always shows the names) */
+const RAIL_ICON = 'min-[900px]:justify-center min-[900px]:gap-0 min-[900px]:px-0'
+function NavButton({ active, onClick, icon: Icon, label, testId, soon, dense, rail }: { active: boolean; onClick(): void; icon: typeof Home; label: string; testId: string; soon?: boolean; dense?: boolean; rail?: boolean }) {
   return (
     <button
       type="button"
       data-testid={testId}
       aria-current={active ? 'page' : undefined}
       onClick={onClick}
+      title={rail ? label : undefined}
       className={cn(
         'flex shrink-0 items-center gap-2.5 rounded-md px-2.5 text-left text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/40',
         dense ? 'h-8' : 'h-9',
         active ? 'bg-accent font-medium text-accent-foreground' : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+        rail && RAIL_ICON,
       )}
     >
       {/* the primary marks where you are */}
       <Icon className={cn('size-4 shrink-0', active && 'text-primary')} />
-      <span className="min-w-0 flex-1 truncate">{label}</span>
-      {soon && <SoonBadge />}
+      <span className={cn('min-w-0 flex-1 truncate', rail && 'min-[900px]:sr-only')}>{label}</span>
+      {soon && <span className={cn('contents', rail && 'min-[900px]:hidden')}><SoonBadge /></span>}
     </button>
   )
 }
 
-function ModuleNav({ mode, active, caps }: { mode: ShellMode; active: string; caps: { isAdmin: boolean; isMaker: boolean } }) {
+function ModuleNav({ mode, active, caps, rail }: { mode: ShellMode; active: string; caps: { isAdmin: boolean; isMaker: boolean }; rail?: boolean }) {
   const entries = modulesFor(mode).filter((m) => allowedEntry(m, caps))
   // live modules sit with the other pages; planned ones under "Coming soon"
   const live = entries.filter((m) => m.status === 'live')
@@ -115,13 +122,14 @@ function ModuleNav({ mode, active, caps }: { mode: ShellMode; active: string; ca
   return (
     <>
       {live.map((m) => (
-        <NavButton key={m.key} testId={`nav-${m.key}`} active={active === m.key} icon={m.icon} label={m.label} onClick={() => (m.action === 'chat' ? openChat() : go(moduleRoute(m)))} />
+        <NavButton key={m.key} rail={rail} testId={`nav-${m.key}`} active={active === m.key} icon={m.icon} label={m.label} onClick={() => (m.action === 'chat' ? openChat() : go(moduleRoute(m)))} />
       ))}
-      {mode === 'dev' && soon.length > 0 && <div className="mb-1 mt-5 px-2.5 text-xs font-medium text-muted-foreground">Coming soon</div>}
+      {mode === 'dev' && soon.length > 0 && <div className={cn('mb-1 mt-5 px-2.5 text-xs font-medium text-muted-foreground', rail && 'min-[900px]:mx-2 min-[900px]:mb-2 min-[900px]:h-px min-[900px]:overflow-hidden min-[900px]:bg-border min-[900px]:p-0 min-[900px]:text-transparent')}>Coming soon</div>}
       {soon.map((m) => (
         <NavButton
           key={m.key}
           dense={mode === 'dev'}
+          rail={rail}
           testId={`nav-soon-${m.key}`}
           active={active === `soon-${m.key}`}
           icon={m.icon}
@@ -139,7 +147,7 @@ function ModuleNav({ mode, active, caps }: { mode: ShellMode; active: string; ca
  * Ask level (the business profile, personal/business.ts) the builder and the less used pages are one line each that
  * opens; the person's choice to open one is kept on this device, and a group holding the page in view is open.
  */
-function PersonalNav({ edition, active }: { edition: Edition; active: string }) {
+function PersonalNav({ edition, active, rail }: { edition: Edition; active: string; rail?: boolean }) {
   // a paired phone lists what it can use; the server refuses the rest
   const device = usePlatform((s) => s.session?.device === true)
   const level = useBusiness()?.level ?? 'build'
@@ -158,16 +166,22 @@ function PersonalNav({ edition, active }: { edition: Edition; active: string }) 
                 data-testid={`nav-fold-${g.key}`}
                 aria-expanded={open}
                 onClick={() => toggle(g.key, !open)}
-                className={cn('mb-1 flex items-center gap-1 rounded-md px-2.5 text-left text-xs font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40', i > 0 && 'mt-5')}
+                title={rail ? g.label : undefined}
+                className={cn('mb-1 flex items-center gap-1 rounded-md px-2.5 text-left text-xs font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40', i > 0 && 'mt-5', rail && 'min-[900px]:mt-3 min-[900px]:h-6 min-[900px]:justify-center min-[900px]:px-0')}
               >
-                <span className="flex-1">{g.label}</span>
+                <span className={cn('flex-1', rail && 'min-[900px]:sr-only')}>{g.label}</span>
                 <ChevronRight className={cn('size-3.5 transition-transform', open && 'rotate-90')} aria-hidden />
               </button>
+            ) : rail ? (
+              <>
+                <div className={cn('mb-1 px-2.5 text-xs font-medium text-muted-foreground min-[900px]:hidden', i > 0 && 'mt-5')}>{g.label}</div>
+                {i > 0 && <div className="mx-2 mb-2 mt-3 hidden h-px bg-border min-[900px]:block" aria-hidden />}
+              </>
             ) : (
               <div className={cn('mb-1 px-2.5 text-xs font-medium text-muted-foreground', i > 0 && 'mt-5')}>{g.label}</div>
             )}
             {open && g.items.map((n) => (
-              <NavButton key={n.key} testId={`nav-${n.key}`} active={active === n.active} icon={n.icon} label={n.label} soon={n.soon} onClick={() => go(n.route)} />
+              <NavButton key={n.key} rail={rail} testId={`nav-${n.key}`} active={active === n.active} icon={n.icon} label={n.label} soon={n.soon} onClick={() => go(n.route)} />
             ))}
           </div>
         )
@@ -247,6 +261,9 @@ export function Shell({ route, mode, canSwitch, onModeChange, activeTab, hidden,
   // screen; from 900 px up it sits beside the page
   const [navOpen, setNavOpen] = useState(false)
   useEffect(() => { setNavOpen(false) }, [route])
+  // from 900 px the menu folds to a rail of icons; the choice is kept on this device (fold.tsx)
+  const [rail, setRail] = useFold('main-nav')
+  useEffect(() => { if (personal) recordAppUse(active) }, [personal, active])
 
   return (
     <div data-testid="portal-root" data-mode={mode} data-product={personal ? 'personal' : undefined} data-edition={personal ? product.edition : undefined} hidden={hidden} className={cn('flex h-full flex-col overflow-hidden bg-background text-foreground', hidden && 'hidden')}>
@@ -304,6 +321,7 @@ export function Shell({ route, mode, canSwitch, onModeChange, activeTab, hidden,
               </TooltipContent>
             </Tooltip>
           )}
+          {personal && <AppLauncher />}
           <Button variant="ghost" size="icon-sm" className="hidden md:inline-flex" onClick={toggle} data-testid="portal-theme-toggle" aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'} title={theme === 'dark' ? 'Light theme' : 'Dark theme'}>
             {theme === 'dark' ? <Sun /> : <Moon />}
           </Button>
@@ -323,39 +341,50 @@ export function Shell({ route, mode, canSwitch, onModeChange, activeTab, hidden,
       {user && <TabStrip activeId={activeTab} />}
       <div className="flex min-h-0 flex-1">
         {!appTab && (
-          <nav aria-label="Main" data-testid={personal ? 'personal-nav' : user ? 'user-nav' : 'dev-nav'} className={cn('w-56 shrink-0 flex-col overflow-hidden border-r border-border bg-background min-[900px]:flex', navOpen ? 'fixed top-12 bottom-0 left-0 z-40 flex shadow-lg min-[900px]:static min-[900px]:shadow-none' : 'hidden')}>
+          <nav aria-label="Main" data-testid={personal ? 'personal-nav' : user ? 'user-nav' : 'dev-nav'} data-rail={rail ? 'true' : 'false'} className={cn('w-56 shrink-0 flex-col overflow-hidden border-r border-border bg-background transition-[width] duration-200 ease-out motion-reduce:transition-none min-[900px]:flex', rail && 'min-[900px]:w-14', navOpen ? 'fixed top-12 bottom-0 left-0 z-40 flex shadow-lg min-[900px]:static min-[900px]:shadow-none' : 'hidden')}>
             {/* the entries scroll; the line about where the data is and Settings stay in sight under them */}
-            <div className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto p-3 pt-4">
+            <div className={cn('flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto overflow-x-hidden p-3 pt-4', rail && 'min-[900px]:px-2')}>
             {canSwitch && !personal && <div className="mb-2 min-[900px]:hidden"><ModeSwitch mode={mode} onChange={onModeChange} /></div>}
             {personal ? (
-              <PersonalNav edition={product.edition} active={active} />
+              <PersonalNav edition={product.edition} active={active} rail={rail} />
             ) : user ? (
               <>
-                <NavButton testId="nav-my-apps" active={active === 'u'} icon={LayoutGrid} label="My apps" onClick={() => go({ page: 'u' })} />
-                <ModuleNav mode="user" active={active} caps={caps} />
+                <NavButton testId="nav-my-apps" rail={rail} active={active === 'u'} icon={LayoutGrid} label="My apps" onClick={() => go({ page: 'u' })} />
+                <ModuleNav mode="user" active={active} caps={caps} rail={rail} />
               </>
             ) : (
               <>
                 {NAV.filter((n) => !n.need || (n.need === 'admin' ? caps.isAdmin : caps.isMaker)).map((n) => (
-                  <NavButton key={n.page} testId={`nav-${n.page}`} active={active === n.page} icon={n.icon} label={n.label} onClick={() => goPortal(n.page)} />
+                  <NavButton key={n.page} rail={rail} testId={`nav-${n.page}`} active={active === n.page} icon={n.icon} label={n.label} onClick={() => goPortal(n.page)} />
                 ))}
-                <ModuleNav mode="dev" active={active} caps={caps} />
+                <ModuleNav mode="dev" active={active} caps={caps} rail={rail} />
               </>
             )}
             </div>
-            <div className="flex min-w-0 shrink-0 flex-col gap-3 p-3 pt-3">
+            <div className={cn('flex min-w-0 shrink-0 flex-col gap-3 p-3 pt-3', rail && 'min-[900px]:px-2')}>
               {personal && (
-                <div className="flex items-start gap-2 px-2.5 text-xs leading-snug text-muted-foreground" data-testid="personal-data-note">
+                <div className={cn('flex items-start gap-2 px-2.5 text-xs leading-snug text-muted-foreground', rail && 'min-[900px]:hidden')} data-testid="personal-data-note">
                   <HardDrive className="mt-px size-3.5 shrink-0" aria-hidden />
                   <span>Your data is stored on this device.</span>
                 </div>
               )}
               {!user && !personal && (
-                <div className="px-2.5 text-xs leading-snug text-muted-foreground">
+                <div className={cn('px-2.5 text-xs leading-snug text-muted-foreground', rail && 'min-[900px]:hidden')}>
                   {caps.server ? 'Your data lives in the default database of this environment. Data files and device-only connections stay on this machine.' : 'Everything lives in your workspace in this browser. Export a package to share it.'}
                 </div>
               )}
-              <div className="border-t border-border pt-2"><SettingsEntry /></div>
+              <div className="flex flex-col gap-1 border-t border-border pt-2">
+                {/* fold or open the menu (not in the drawer below 900 px) */}
+                <button
+                  type="button" onClick={() => setRail(!rail)} aria-expanded={!rail} data-testid="nav-rail-toggle"
+                  title={rail ? 'Show the menu names' : 'Fold the menu to icons'}
+                  className={cn('hidden h-8 items-center gap-2.5 rounded-md px-2.5 text-left text-xs text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40 min-[900px]:flex', rail && RAIL_ICON)}
+                >
+                  {rail ? <PanelLeftOpen className="size-4 shrink-0" aria-hidden /> : <PanelLeftClose className="size-4 shrink-0" aria-hidden />}
+                  <span className={cn('truncate', rail && 'min-[900px]:sr-only')}>{rail ? 'Show the menu names' : 'Fold the menu'}</span>
+                </button>
+                <SettingsEntry compact={rail} />
+              </div>
             </div>
           </nav>
         )}

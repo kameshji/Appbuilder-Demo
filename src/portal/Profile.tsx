@@ -172,7 +172,8 @@ export function ProfileAvatar() {
 /* ------------------------------------------------------------------ Settings entry (sidebar bottom) */
 
 /** bottom-left of the sidebar, like a desktop app: avatar, name, gear; opens Settings */
-export function SettingsEntry() {
+/** compact: the folded main menu (from 900 px) shows only the picture */
+export function SettingsEntry({ compact }: { compact?: boolean } = {}) {
   const { user, demo } = useMe()
   return (
     <button
@@ -180,14 +181,14 @@ export function SettingsEntry() {
       data-testid="settings-entry"
       onClick={() => openSettings()}
       title="Settings"
-      className="flex w-full shrink-0 items-center gap-2.5 rounded-md px-2 py-1.5 text-left outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/40"
+      className={cn('flex w-full shrink-0 items-center gap-2.5 rounded-md px-2 py-1.5 text-left outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/40', compact && 'min-[900px]:justify-center min-[900px]:px-0')}
     >
       <UserAvatar user={user} size={26} />
-      <span className="min-w-0 flex-1">
+      <span className={cn('min-w-0 flex-1', compact && 'min-[900px]:hidden')}>
         <span className="block truncate text-sm font-medium">{user?.name ?? 'Not signed in'}</span>
         <span className="block truncate text-[11px] text-muted-foreground">{demo ? 'Demo mode' : user?.email}</span>
       </span>
-      <Gear className="size-4 shrink-0 text-muted-foreground" />
+      <Gear className={cn('size-4 shrink-0 text-muted-foreground', compact && 'min-[900px]:hidden')} />
     </button>
   )
 }

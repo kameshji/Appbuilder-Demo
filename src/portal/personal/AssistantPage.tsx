@@ -28,6 +28,7 @@ import { ViewBlock } from './ChatViews'
 import { Answer, ApprovalCard, AskCard, ConfirmCard, PlanCard, Receipt, openWebPage, type PendingCall } from './ChatElements'
 import { takeHandoff } from './business'
 import { BusinessSettings } from './BusinessSettings'
+import { FoldPane } from '../fold'
 import { Composer, DislikeDialog, FeedbackBar, Folded, LocalPrompt, ThinkingIcon, dismissLocal, dismissedLocal, pinEffort, pinnedEffort, type Effort, type FeedbackKind, type LocalServer } from './AssistantBits'
 
 interface ModelSetting { id: string; inPrice: number; outPrice: number }
@@ -301,12 +302,27 @@ export function AssistantPage() {
       </nav>
       <p className="px-5 pb-1.5 pt-5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Chats</p>
       <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-3 pb-3"><ChatList s={chats} onPick={() => { setTab('chat'); setSheet(false) }} /></div>
-      <p className="border-t border-border px-5 py-3 text-xs text-muted-foreground" data-testid="assistant-usage">{usageText(ov.today)}</p>
+    </>
+  )
+  const usage = <p className="truncate px-2 text-xs text-muted-foreground" data-testid="assistant-usage">{usageText(ov.today)}</p>
+  // the rail folded (fold.tsx): new chat and the parts as icons
+  const stripButton = (label: string, Icon: typeof Bot, onClick: () => void, current = false, testId?: string) => (
+    <button key={label} type="button" onClick={onClick} aria-label={label} title={label} aria-current={current ? 'page' : undefined} data-testid={testId}
+      className={cn('inline-flex size-8 items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40', current && 'bg-muted text-foreground')}>
+      <Icon className="size-4" aria-hidden />
+    </button>
+  )
+  const strip = (
+    <>
+      {stripButton('New chat', Plus, startNew, false, 'assistant-new-chat-icon')}
+      <span className="my-1 h-px w-5 bg-border" aria-hidden />
+      {stripButton('Chat', MessageSquare, () => setTab('chat'), tab === 'chat')}
+      {!device && PARTS.map((p) => stripButton(p.label, p.icon, () => setTab(p.value), tab === p.value))}
     </>
   )
   return (
     <div data-testid="assistant-page" data-tab={tab} className="flex h-full min-h-0">
-      <aside className="hidden w-64 shrink-0 flex-col border-r border-border bg-background/50 md:flex" data-testid="assistant-rail">{rail}</aside>
+      <FoldPane name="assistant-rail" label="Chats" width="w-64" className="hidden bg-background/50 md:flex" testId="assistant-rail" strip={strip} footer={usage}>{rail}</FoldPane>
       <section className="flex min-w-0 flex-1 flex-col">
         {/* 640 to 768 px: no rail; its parts and chats open in a side sheet */}
         <div className="flex items-center gap-1 border-b border-border px-3 py-2 md:hidden">
@@ -318,7 +334,7 @@ export function AssistantPage() {
           <SheetContent side="left" className="w-72 gap-0 p-0" data-testid="assistant-chats-sheet">
             <SheetTitle className="sr-only">Assistant</SheetTitle>
             <SheetDescription className="sr-only">The parts of the assistant and your chats.</SheetDescription>
-            <div className="flex h-full min-h-0 flex-col pt-8">{rail}</div>
+            <div className="flex h-full min-h-0 flex-col pt-8">{rail}<div className="border-t border-border px-3 py-3">{usage}</div></div>
           </SheetContent>
         </Sheet>
         {tab === 'chat'
