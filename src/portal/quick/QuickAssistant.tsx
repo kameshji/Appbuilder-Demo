@@ -33,6 +33,8 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '
 import { errMsg, useToast } from '../kit'
 import { PaStudioIcon } from '../personal/PaStudioIcon'
 import { ChatTab, loadAssistantOverview, type Overview } from '../personal/AssistantPage'
+import { useAppChat } from '../personal/AppChat'
+import { useWorkspace } from '../workspace'
 import { useOnPhone } from '../personal/useOnPhone'
 import { useStriker } from './useStriker'
 import { actionById, runQuickAction, useQuick } from './actions'
@@ -69,7 +71,11 @@ export function QuickAssistant() {
 
   // on the Assistant page the chat is on screen already (full height at every width) and the button would cover its send button
   const onAssistant = route.page === 'u' && 'id' in route && route.id === 'assistant'
-  const shown = personal && !!userId && !NO_BUTTON.has(route.page) && !onAssistant
+  // the same beside an open app with its "Change with AI" chat (AppChat.tsx)
+  const appChatOpen = useAppChat((st) => st.open)
+  const tabs = useWorkspace((st) => st.tabs)
+  const besideApp = appChatOpen && route.page === 'u' && 'id' in route && !!route.id && tabs.includes(route.id)
+  const shown = personal && !!userId && !NO_BUTTON.has(route.page) && !onAssistant && !besideApp
   const pickerOn = shown && wide && !onPhone
   // leaving for a designer or Settings closes the side chat
   useEffect(() => { if (!shown) setChatOpen(false) }, [shown, setChatOpen])

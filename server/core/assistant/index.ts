@@ -274,7 +274,13 @@ export function assistantRoutes(router: Router, services: CoreServices): void {
       // the index follows what the person wrote since the last request
       const { settings, raw } = await settingsOf(d)
       await knowledge.refreshIfStale(d, ctx.user!, settings, providerOf(settings, raw))
-      startRequest(state, deps, text, { large: b.large === true, effort: state.effort })
+      // app: the app open beside the chat (its "Change with AI" pane): "this app" means it
+      let context: string | undefined
+      if (typeof b.app === 'string' && b.app) {
+        const open = await services.meta.apps.get(b.app)
+        if (open) context = `The person has the app "${open.meta.name}" open beside this chat; "this app" or "the app" means it. To change it, read it (read_app) and change it (change_app); the open app shows a change at once.`
+      }
+      startRequest(state, deps, text, { large: b.large === true, effort: state.effort, ...(context ? { context } : {}) })
       // the first exchange names the chat (title.ts): a short title from the person's words or what was done
       let title = row.title
       try {

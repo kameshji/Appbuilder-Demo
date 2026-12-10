@@ -42,6 +42,8 @@ import { LIST_TYPES, PLAN_LIMITS, checkPlan, makeLists, planText } from './setup
 import { civilIn, describeRecurrence, parseRecurrence } from '../../../src/platform/recurrence.ts'
 import { T as MAIL_T, sendMail, syncSoon, type AccountRow } from '../mail/service.ts'
 import { validAddress } from '../identity/smtp.ts'
+import { ADDABLE, APP_LIMITS, CHANGE_KINDS, UNDO_MAX, appByName, appOutline, applyChanges, makeApp, planApp, saveApp } from './apps.ts'
+import type { AppDef } from '../../../src/contracts.ts'
 import { EVERY, RECIPES, automationFlow, automationName, automationText, makeAutomation, timeOf, weekdayOf, type AutoPlan, type Every, type Recipe } from './automate.ts'
 
 /** how the web tools reach the web (tests set their own) */
@@ -222,6 +224,8 @@ export type UndoPlan =
   | { op: 'restore'; table: string; id: string; values: Record<string, QueryValue>; modifiedOn: string }
   /** an automation the assistant set up: deleted (automate.ts) */
   | { op: 'flow'; table: ''; id: string }
+  /** an app the assistant made (before: null, deleted) or changed (its previous definition put back): apps.ts undoApp */
+  | { op: 'app'; table: ''; id: string; before: AppDef | null; modifiedOn: string }
 const before = (row: Record<string, QueryValue>, cols: string[]): Record<string, QueryValue> => Object.fromEntries(cols.map((c) => [c, row[c] ?? null]))
 
 /* ---------------------------------------------------------------- tasks and notes */
@@ -445,6 +449,31 @@ async function summarize(c: ToolContext, a: Record<string, unknown>) {
   const measure = sum ? (minus ? `${sum.displayName || sum.name} minus ${minus.displayName || minus.name}` : `Total ${sum.displayName || sum.name}`) : 'Count'
   const total = Math.round(all.reduce((n, x) => n + x.value, 0) * 100) / 100
   return { table: t.name, title: `${t.displayName} by ${by.displayName || by.name}${a.period ? ` (${str(a.period).replace('_', ' ')})` : ''}`, measure, groups: shown, total, rows: read, ...(all.length === 0 ? { found: 'nothing' } : {}), ...(read >= SUMMARY_ROWS_MAX ? { cut: `Only the first ${SUMMARY_ROWS_MAX} rows were counted.` } : {}) }
+}
+
+
+/* ---------------------------------------------------------------- apps (apps.ts) */
+
+async function appPlanOf(c: ToolContext, a: Record<string, unknown>) {
+  const name = str(a.name).trim().slice(0, 100)
+  if (!name) throw new Error('Give the app a name.')
+  const lists = Array.isArray(a.lists) ? a.lists : []
+  if (!lists.length) throw new Error('Give lists: the lists the app is for.')
+  const tables: TableDef[] = []
+  for (const l of lists) {
+    const t = await userTable(c, l)
+    if (!tables.includes(t)) tables.push(t)
+  }
+  const device: 'desktop' | 'phone' = a.device === 'phone' ? 'phone' : 'desktop'
+  const all = await c.services.meta.tables.list()
+  return { name, tables, device, all, plan: planApp(all, name, tables, device) }
+}
+async function appChangeOf(c: ToolContext, a: Record<string, unknown>) {
+  const got = await appByName(c.services, pickByName, str(a.app))
+  const tables = (await c.services.meta.tables.list()).map((t) => t.name)
+  let n = 0
+  const { def, said } = applyChanges(got.definition, a.changes, tables, () => `ai${Date.now().toString(36)}${(n++).toString(36)}${Math.random().toString(36).slice(2, 6)}`)
+  return { got, def, said }
 }
 
 export const TOOL_LIST: ToolEntry[] = [
@@ -879,6 +908,59 @@ export const TOOL_LIST: ToolEntry[] = [
       const r = await sendMail(c.services, c.db, { account: m.account, to: m.to, cc: [], bcc: [], subject: m.subject, text: m.text })
       syncSoon(c.services, m.account.id, 300)
       return { sent: 'email', from: m.account.email, to: m.to.join(', '), subject: m.subject, ...(r.copy === 'failed' ? { note: 'Sent, but its copy could not be saved in Sent.' } : {}) }
+    },
+  },
+  {
+    name: 'list_apps', title: 'List apps', class: 'read',
+    description: 'Lists the person\'s apps: name, screens, design size and when each was last changed. Use it before read_app or change_app when you do not know the app\'s exact name.',
+    parameters: obj({}),
+    run: async (c) => {
+      const apps = (await c.services.meta.apps.list()).slice(0, APP_LIMITS.apps)
+      return Promise.all(apps.map(async (a) => {
+        const d = (await c.services.meta.apps.get(a.id))?.definition
+        return { app: a.name, id: a.id, screens: d ? d.screens.map((s) => s.name) : [], size: `${a.width} x ${a.height}`, changed: a.modifiedOn }
+      }))
+    },
+  },
+  {
+    name: 'read_app', title: 'Read an app', class: 'read',
+    description: 'Reads one app as an outline: its screens, and on each its UI components with type, place (X,Y,Width,Height) and every property that is set, as formulas. Read it before change_app, so you use the real names. screen: only that screen (for a big app).',
+    parameters: obj({ app: { type: 'string', maxLength: 120 }, screen: { type: 'string', maxLength: 100 } }, ['app']),
+    run: async (c, a) => {
+      const got = await appByName(c.services, pickByName, str(a.app))
+      return { app: got.meta.name, id: got.meta.id, outline: appOutline(got.definition, str(a.screen) || undefined) }
+    },
+  },
+  {
+    name: 'make_app', title: 'Make an app', class: 'write',
+    description: 'Makes a new app over lists (tables) that exist: a screen listing each list\'s entries with search, a form to add and change one, and a home screen when there are several lists. When the lists the app needs do not exist yet, make them first with set_up_lists, then call this. device: desktop (the default) or phone. The person sees what will be made and approves; then the app opens beside the chat, and they can ask you for changes (change_app).',
+    parameters: obj({ name: { type: 'string', maxLength: 100 }, lists: { type: 'array', minItems: 1, maxItems: 6, items: { type: 'string', maxLength: 100 } }, device: { type: 'string', enum: ['desktop', 'phone'] } }, ['name', 'lists']),
+    preview: async (c, a) => {
+      const p = await appPlanOf(c, a)
+      return `Make the app "${p.name}" for ${p.tables.map((t) => t.displayName).join(', ')} (${p.device}), with the screens ${p.plan.screens.join(', ')}.${p.plan.issues.length ? ` Not included: ${p.plan.issues.slice(0, 3).join(' ')}` : ''}`
+    },
+    run: async (c, a) => {
+      const p = await appPlanOf(c, a)
+      const made = await makeApp(c.services, c.user, p.all, p.name, p.tables, p.device)
+      return { created: 'app', app: made.meta.id, title: made.meta.name, screens: made.screens, changes: [`made with the screens ${made.screens.join(', ')}`], next: 'Tell the person the app is ready and open beside the chat, and that they can ask you to change it (colours, texts, new fields, buttons).', _undo: { op: 'app', table: '', id: made.meta.id, before: null, modifiedOn: made.meta.modifiedOn } satisfies UndoPlan }
+    },
+  },
+  {
+    name: 'change_app', title: 'Change an app', class: 'write',
+    description: `Changes an app the person has; an app that is open shows the change at once. Read the app first (read_app) and use its real names. changes, in order (at most ${APP_LIMITS.changes}): {do: "set", target, property, formula} sets a property of a UI component, a screen or "App" (Text, Fill, Color, Size, Visible, OnSelect, X, Y, Width, Height...); {do: "add", type, screen, inside?, name?, props?} adds a UI component (type: ${Object.keys(ADDABLE).join(', ')}; inside: a Container or Gallery; props: property -> formula, without a place it goes under what is there); {do: "remove", target} removes one (change the formulas that name it first); {do: "add_screen", name, formula?} adds a screen (formula: its Fill). Formulas are Power Fx: a text in double quotes ("Total"), a colour RGBA(79, 70, 229, 1) or Color.Red, a number 16, an action Navigate(Screen2) or Notify("Saved").`,
+    parameters: obj({
+      app: { type: 'string', maxLength: 120 },
+      changes: { type: 'array', minItems: 1, maxItems: APP_LIMITS.changes, items: obj({ do: { type: 'string', enum: [...CHANGE_KINDS] }, target: { type: 'string', maxLength: 100 }, property: { type: 'string', maxLength: 60 }, formula: { type: 'string', maxLength: APP_LIMITS.formula }, type: { type: 'string', maxLength: 40 }, screen: { type: 'string', maxLength: 100 }, inside: { type: 'string', maxLength: 100 }, name: { type: 'string', maxLength: APP_LIMITS.name }, props: { type: 'object' } }, ['do']) },
+    }, ['app', 'changes']),
+    preview: async (c, a) => {
+      const x = await appChangeOf(c, a)
+      return `In the app "${x.got.meta.name}": ${x.said.join('; ')}.`
+    },
+    run: async (c, a) => {
+      const x = await appChangeOf(c, a)
+      const meta = await saveApp(c.services, c.user, x.got.meta.id, x.def)
+      const undo: UndoPlan | undefined = JSON.stringify(x.got.definition).length <= UNDO_MAX ? { op: 'app', table: '', id: meta.id, before: x.got.definition, modifiedOn: meta.modifiedOn } : undefined
+      return { changed: 'app', app: meta.id, title: meta.name, changes: x.said, ...(undo ? { _undo: undo } : {}) }
     },
   },
 ]

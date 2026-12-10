@@ -4,7 +4,7 @@
  * from the model's text, so what the person sees is what the app holds.
  */
 import { useMemo, useState } from 'react'
-import { BarChart3, ExternalLink, Table2, FileText, LayoutGrid, ListPlus, MessageCircle, Printer, ReceiptText, Share2 } from 'lucide-react'
+import { AppWindow, BarChart3, ExternalLink, Table2, FileText, LayoutGrid, ListPlus, MessageCircle, Printer, ReceiptText, Share2 } from 'lucide-react'
 import { platform } from '@/platform'
 import { billText, whatsappLink, type View } from '@/platform/assistant-ui'
 import { Button } from '@/components/ui/button'
@@ -12,6 +12,7 @@ import { phoneShare } from '@/phone/app-bridge'
 import { createAutoApp } from '@/autoapp/create'
 import { errMsg, useToast } from '../kit'
 import { openAppTab } from '../workspace'
+import { setAppChatOpen } from './AppChat'
 
 const BOX = 'w-full max-w-2xl overflow-hidden rounded-lg border border-border bg-background text-sm'
 const fmt = (n: number) => n.toLocaleString('en-IN', { maximumFractionDigits: 2 })
@@ -69,6 +70,35 @@ function ListsView({ view }: { view: Extract<View, { type: 'lists' }> }) {
           ? <Button size="sm" variant="outline" onClick={() => openAppTab(made)} data-testid="assistant-open-app"><LayoutGrid /> Open the app</Button>
           : <Button size="sm" disabled={busy} onClick={() => void make()} data-testid="assistant-make-app"><LayoutGrid /> {busy ? 'Making the app...' : view.lists.length === 1 ? 'Make an app for it' : 'Make an app for them'}</Button>}
         <span className="text-[11px] text-muted-foreground">Or tell the assistant the first entries.</span>
+      </div>
+    </section>
+  )
+}
+
+/** an app the assistant made or changed: what was done, and the button that opens it with the chat beside it */
+function AppView({ view }: { view: Extract<View, { type: 'app' }> }) {
+  const { toast } = useToast()
+  const open = async () => {
+    try {
+      await platform.tables.refreshDefs?.()
+      if (!platform.getState().apps.some((a) => a.id === view.app)) throw new Error('This app is not there any more.')
+      setAppChatOpen(true)
+      openAppTab(view.app)
+    } catch (e) {
+      toast(errMsg(e), 'error')
+    }
+  }
+  return (
+    <section className={BOX} data-testid="assistant-view" data-view="app" data-app={view.app}>
+      <Head icon={AppWindow} title={view.made ? `New app: ${view.title}` : view.title} note={view.made ? undefined : 'changed'} />
+      {view.changes.length > 0 && (
+        <ul className="grid gap-1 px-3 py-2 text-xs" data-testid="assistant-app-changes">
+          {view.changes.map((c, i) => <li key={i} className="flex gap-1.5"><span aria-hidden className="text-muted-foreground">•</span><span className="min-w-0">{c}</span></li>)}
+        </ul>
+      )}
+      <div className="flex flex-wrap items-center gap-2 border-t border-border px-3 py-2">
+        <Button size="sm" variant={view.made ? 'default' : 'outline'} onClick={() => void open()} data-testid="assistant-open-app"><AppWindow /> Open the app</Button>
+        <span className="text-[11px] text-muted-foreground">It opens with this chat beside it; ask for more changes there.</span>
       </div>
     </section>
   )
@@ -160,6 +190,7 @@ function BillView({ view }: { view: Bill }) {
 export function ViewBlock({ view }: { view: View }) {
   if (view.type === 'bill') return <BillView view={view} />
   if (view.type === 'lists') return <ListsView view={view} />
+  if (view.type === 'app') return <AppView view={view} />
   if (view.type === 'share') return <ShareView view={view} />
   if (view.type === 'table') {
     return (

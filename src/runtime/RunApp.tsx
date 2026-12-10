@@ -21,6 +21,7 @@ import { schemaFor } from './delegation'
 import { DraftScope, type DraftScopeValue } from '@/phone/drafts'
 import { setAppManifest } from '@/phone/pwa'
 import { startPlan } from './startparams'
+import { onAppChange } from './appEvents'
 
 /**
  * `#run-<id>`: the player. Without a Studio it runs the saved app. When the Studio of the same app
@@ -136,6 +137,14 @@ function Player({ appId, embedded, onBack }: { appId: string; embedded: boolean;
       store.getState().setRunSurface(false)
     }
   }, [appId, store, embedded])
+
+  // the assistant changed this app (src/runtime/appEvents.ts): the new definition at once, keeping data and variables
+  useEffect(() => onAppChange((id) => {
+    if (id !== appId) return
+    platform.apps.load(appId).then((def) => {
+      if (def && store.getState().appId === appId) store.getState().replaceDefinition(def)
+    }, () => {})
+  }), [appId, store])
 
   // P3-D: an address can name a screen (and values for Param()): honoured when the app has just loaded and again whenever
   // the address changes while it is open (a drill-through from a dashboard into an app that is already open)

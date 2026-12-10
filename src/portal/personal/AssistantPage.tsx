@@ -19,7 +19,9 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { cn } from '@/lib/utils'
-import { usePlatform } from '@/platform'
+import { platform, usePlatform } from '@/platform'
+import { announceAppChange } from '@/runtime/appEvents'
+import { openAppTab } from '../workspace'
 import { idCall } from '../identityApi'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { Empty, PageHeader, Panel, PhoneBar, Screen, Segmented, downloadText, errMsg, usePageBar, useToast } from '../kit'
@@ -70,7 +72,7 @@ const api = {
   newChat: () => idCall<Chat>('POST', '/assistant/chats', {}),
   chat: (id: string) => idCall<Chat>('GET', `/assistant/chats/${encodeURIComponent(id)}`),
   deleteChat: (id: string) => idCall<{ ok: true }>('DELETE', `/assistant/chats/${encodeURIComponent(id)}`),
-  say: (id: string, text: string, o: { skill: string; effort: Effort; web: boolean }) => idCall<Chat>('POST', `/assistant/chats/${encodeURIComponent(id)}/messages`, { text, ...(o.skill ? { skill: o.skill } : {}), ...(o.effort !== 'balanced' ? { effort: o.effort } : {}), ...(o.web ? { web: true } : {}) }),
+  say: (id: string, text: string, o: { skill: string; effort: Effort; web: boolean; app?: string }) => idCall<Chat>('POST', `/assistant/chats/${encodeURIComponent(id)}/messages`, { text, ...(o.skill ? { skill: o.skill } : {}), ...(o.effort !== 'balanced' ? { effort: o.effort } : {}), ...(o.web ? { web: true } : {}), ...(o.app ? { app: o.app } : {}) }),
   decide: (id: string, callId: string, decision: 'approve' | 'reject', o: { confirm?: string; edits?: Record<string, string>; all?: boolean } = {}) => idCall<Chat>('POST', `/assistant/chats/${encodeURIComponent(id)}/decision`, { callId, decision, ...(o.confirm !== undefined ? { confirm: o.confirm } : {}), ...(o.edits ? { edits: o.edits } : {}), ...(o.all ? { all: true } : {}) }),
   undo: (id: string, callId: string) => idCall<Chat>('POST', `/assistant/chats/${encodeURIComponent(id)}/undo`, { callId }),
   answer: (id: string, callId: string, answer: AskAnswer | null) => idCall<Chat>('POST', `/assistant/chats/${encodeURIComponent(id)}/answer`, answer === null ? { callId, skip: true } : { callId, answer }),
@@ -174,7 +176,8 @@ export interface Chats {
   startNew(): void
   remove(id: string): void
 }
-export function useChats(onUsed: () => void, enabled = true): Chats {
+/** resume: open the chat used last (the Assistant page and the side chat); an app's own chat starts empty */
+export function useChats(onUsed: () => void, enabled = true, resume = true): Chats {
   const { toast } = useToast()
   const [chats, setChats] = useState<ChatSummary[]>([])
   const [chat, setChat] = useState<Chat | null>(null)
@@ -183,8 +186,8 @@ export function useChats(onUsed: () => void, enabled = true): Chats {
   used.current = onUsed
   const loadChats = useCallback(() => (enabled ? api.chats().then((r) => setChats(r.chats), () => {}) : Promise.resolve()), [enabled])
   useEffect(() => { void loadChats() }, [loadChats])
-  useEffect(() => { if (enabled && lastChatId) api.chat(lastChatId).then(setChat, () => { lastChatId = null }) }, [enabled])
-  useEffect(() => { if (chat) lastChatId = chat.id }, [chat])
+  useEffect(() => { if (enabled && resume && lastChatId) api.chat(lastChatId).then(setChat, () => { lastChatId = null }) }, [enabled, resume])
+  useEffect(() => { if (chat && resume) lastChatId = chat.id }, [chat, resume])
   const work = useCallback(async (fn: () => Promise<Chat>) => {
     setBusy(true)
     try {
@@ -200,7 +203,7 @@ export function useChats(onUsed: () => void, enabled = true): Chats {
   return {
     chats, chat, setChat, busy, work,
     open: (id) => void work(() => api.chat(id)),
-    startNew: () => { lastChatId = null; setChat(null) },
+    startNew: () => { if (resume) lastChatId = null; setChat(null) },
     remove: (id) => void api.deleteChat(id).then(() => { if (lastChatId === id) lastChatId = null; setChat((c) => (c?.id === id ? null : c)); void loadChats() }, (e) => toast(errMsg(e), 'error')),
   }
 }
@@ -362,7 +365,7 @@ type Run = <R>(fn: () => Promise<R>, done?: string) => Promise<R | null>
  * compact: the narrow side chat of the assistant button (one column, the list of chats kept short). full: the page on
  * a computer (the greeting and the message box in the middle of an empty chat; the rail is the page's).
  */
-export function ChatTab({ ov, onUsed, compact, topLine, chats: shared, onManage, hint, full, device }: {
+export function ChatTab({ ov, onUsed, compact, topLine, chats: shared, onManage, hint, full, device, app, fresh, placeholder }: {
   ov: Overview; onUsed(): void; compact?: boolean
   /** phone width: the provider line and the usage, at the top of the log */
   topLine?: ReactNode
@@ -372,9 +375,14 @@ export function ChatTab({ ov, onUsed, compact, topLine, chats: shared, onManage,
   hint?: ReactNode
   full?: boolean
   device?: boolean
+  /** the app open beside this chat ("Change with AI"): sent with each message, and a new app made here opens in its place */
+  app?: string
+  /** start empty instead of the chat used last */
+  fresh?: boolean
+  placeholder?: string
 }) {
   const { toast } = useToast()
-  const own = useChats(onUsed, !shared)
+  const own = useChats(onUsed, !shared, !fresh)
   const s = shared ?? own
   const chat = s.chat
   // below 640 px: no card; the page's chat list is a side sheet opened from the bar, the composer is the bottom bar
@@ -424,6 +432,25 @@ export function ChatTab({ ov, onUsed, compact, topLine, chats: shared, onManage,
     }
   }, [chat])
 
+  // an app made or changed here, or such a change undone: an open app shows it at once; one made beside an app opens in its place
+  const apps = useRef<{ chat: string | null; seen: Set<string> }>({ chat: null, seen: new Set() })
+  useEffect(() => {
+    if (!chat) return
+    const done = chat.log.filter((e): e is Extract<LogEntry, { kind: 'tool' }> => e.kind === 'tool' && e.outcome === 'ok' && e.view?.type === 'app')
+    const key = (e: Extract<LogEntry, { kind: 'tool' }>) => `${e.callId}:${e.undo ?? ''}`
+    if (apps.current.chat !== chat.id) {
+      apps.current = { chat: chat.id, seen: new Set(done.map(key)) }
+      return
+    }
+    for (const e of done) {
+      if (apps.current.seen.has(key(e)) || e.view?.type !== 'app') continue
+      apps.current.seen.add(key(e))
+      const v = e.view
+      if (v.made && e.undo !== 'done' && app) void platform.tables.refreshDefs?.().then(() => openAppTab(v.app), () => openAppTab(v.app))
+      else announceAppChange(v.app)
+    }
+  }, [chat, app])
+
   const send = (e: FormEvent) => {
     e.preventDefault()
     const t = text.trim()
@@ -439,7 +466,7 @@ export function ChatTab({ ov, onUsed, compact, topLine, chats: shared, onManage,
       const c = (fresh ? null : chat) ?? (await api.newChat())
       // shown at once, before the answer is there
       s.setChat({ ...c, log: [...c.log, { kind: 'user', text: t, at: new Date().toISOString() }] })
-      return api.say(c.id, t, { skill, effort, web: w })
+      return api.say(c.id, t, { skill, effort, web: w, ...(app ? { app } : {}) })
     })
   }
   // a question asked on Today (business.ts askAssistant): sent once, in a new chat, when the page opens
@@ -483,7 +510,7 @@ export function ChatTab({ ov, onUsed, compact, topLine, chats: shared, onManage,
   const composer = (large = false) => (
     <Composer
       text={text} onText={setText} onSend={send} disabled={s.busy || !!chat?.pending} canSend={!s.busy && !!text.trim() && !chat?.pending}
-      placeholder={chat?.pending ? 'Answer the question above first.' : empty ? 'Ask anything, or ask for something to be written down, logged or planned' : 'Reply to the assistant'}
+      placeholder={chat?.pending ? 'Answer the question above first.' : empty ? (placeholder ?? 'Ask anything, or ask for something to be written down, logged or planned') : 'Reply to the assistant'}
       skills={ov.skills.filter((x) => x.enabled)} skill={skill} onSkill={setSkill}
       tools={ov.tools.filter((t) => t.name !== 'use_skill').map((t) => ({ name: t.name, title: t.title, enabled: t.enabled }))}
       web={web} onWeb={setWeb} effort={effort} pinned={pinned}

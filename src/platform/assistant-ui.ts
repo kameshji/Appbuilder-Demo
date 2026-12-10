@@ -175,6 +175,9 @@ const SHAPES: Record<string, ToolShape> = {
   set_up_lists: { kind: 'lists', labels: { lists: 'Lists' }, editable: ['lists'], json: ['lists'] },
   send_message: { kind: 'message', labels: { to: 'To', text: 'Message' }, editable: ['text'], multiline: ['text'] },
   set_up_automation: { kind: 'automation', words: { recipe: { dues_reminder: 'Who still owes', new_entry_alert: 'Tell me about new entries', daily_brief: 'Morning brief', totals: 'Totals' } }, labels: { recipe: 'Kind', table: 'List', name_column: 'Named by', amount_column: 'Amount', minus_column: 'Minus', every: 'Every', on: 'On', time: 'Time' }, editable: ['every', 'on', 'time'], options: { every: ['day', 'week', 'month'] } },
+  // the changes are said in words by the preview; their JSON is not shown
+  make_app: { kind: 'change', labels: { name: 'App', lists: 'Lists', device: 'For' }, editable: ['name'] },
+  change_app: { kind: 'change', labels: { app: 'App' }, editable: [], hidden: ['changes'] },
   send_email: { kind: 'message', labels: { from: 'From', to: 'To', subject: 'Subject', text: 'E-mail' }, editable: ['to', 'subject', 'text'], multiline: ['text'] },
 }
 const show = (v: unknown): string => (v === null || v === undefined ? '' : typeof v === 'string' ? v : JSON.stringify(v))
@@ -196,7 +199,9 @@ export function approvalItem(tool: string, args: unknown): ApprovalItem | null {
     const label = s.labels[k] ?? k
     // a fixed value in plain words (not editable, so the model's own value is never replaced)
     const word = typeof v === 'string' && !s.editable.includes(k) ? s.words?.[k]?.[v] : undefined
-    fields.push({ path: k, label, value: word ?? show(v), editable: s.editable.includes(k) && (typeof v === 'string' || v === undefined || (!!s.numbers?.includes(k) && typeof v === 'number')), ...(s.numbers?.includes(k) ? { kind: 'number' as const } : {}), ...(s.multiline?.includes(k) ? { multiline: true } : {}), ...(s.options?.[k] ? { options: s.options[k] } : {}), ...(s.dates?.includes(k) ? { kind: 'date' as const } : {}) })
+    // a list of names (make_app's lists) as words; a list edited as JSON stays JSON
+    const words = Array.isArray(v) && v.every((x) => typeof x === 'string') && !s.json?.includes(k) ? v.join(', ') : undefined
+    fields.push({ path: k, label, value: word ?? words ?? show(v), editable: s.editable.includes(k) && (typeof v === 'string' || v === undefined || (!!s.numbers?.includes(k) && typeof v === 'number')), ...(s.numbers?.includes(k) ? { kind: 'number' as const } : {}), ...(s.multiline?.includes(k) ? { multiline: true } : {}), ...(s.options?.[k] ? { options: s.options[k] } : {}), ...(s.dates?.includes(k) ? { kind: 'date' as const } : {}) })
   }
   // an editable field the model left out can still be filled in (a due date, a priority)
   for (const k of s.editable) if (!(k in args) && s.labels[k]) fields.push({ path: k, label: s.labels[k]!, value: '', editable: true, ...(s.multiline?.includes(k) ? { multiline: true } : {}), ...(s.options?.[k] ? { options: s.options[k] } : {}), ...(s.dates?.includes(k) ? { kind: 'date' as const } : {}) })
@@ -282,6 +287,8 @@ export type View =
   | { type: 'chart'; title: string; labels: string[]; values: number[]; measure: string; total?: number; href?: string }
   /** lists just made (set_up_lists): their columns, and the button that makes an app for them */
   | { type: 'lists'; title: string; lists: { table: string; title: string; columns: string[] }[] }
+  /** an app the assistant made or changed (make_app, change_app): what was done, and the button that opens it */
+  | { type: 'app'; title: string; app: string; made: boolean; changes: string[] }
   /** a WhatsApp message drafted for the person to send themselves (draft_whatsapp): nothing leaves until they tap */
   | { type: 'share'; title: string; text: string; phone: string; to: string }
   /** a bill made from a list's entries or the items said (make_bill): printed or shared by the person */
@@ -352,6 +359,10 @@ export function viewFor(tool: string, result: unknown): View | null {
       .map((l) => ({ table: strOf(l.table), title: cell(l.title) || strOf(l.table), columns: (Array.isArray(l.columns) ? l.columns : []).slice(0, 12).map(cell) }))
     if (!lists.length) return null
     return { type: 'lists', title: lists.length === 1 ? 'New list' : `${lists.length} new lists`, lists }
+  }
+  if ((tool === 'make_app' || tool === 'change_app') && typeof r.app === 'string' && r.app) {
+    const changes = (Array.isArray(r.changes) ? r.changes : []).filter((x): x is string => typeof x === 'string').slice(0, 20).map((x) => (x.length > 160 ? x.slice(0, 159) + '…' : x))
+    return { type: 'app', title: cell(r.title) || 'App', app: r.app, made: tool === 'make_app', changes }
   }
   if (tool === 'make_bill' && Array.isArray(r.lines) && typeof r.total === 'number') {
     const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null)

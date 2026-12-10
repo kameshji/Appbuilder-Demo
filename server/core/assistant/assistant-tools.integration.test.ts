@@ -356,6 +356,66 @@ describe.skipIf(!PG_URL)('tools across the apps, and the notices (PostgreSQL, a 
     expect(k.lastResult()).toContain('"Paid":200')
   })
 
+  it('apps by chat: made over a list after Approve, read, changed live, a change that does not fit refused without asking, undone', async () => {
+    const t = await h.admin.post('/tables', { displayName: 'Stock', columns: [{ displayName: 'Item', type: 'text' }, { displayName: 'Qty', type: 'number' }] })
+    expect(t.status, JSON.stringify(t.data)).toBe(200)
+    const chat = await k.newChat()
+    type Full = Entry & { callId?: string; undo?: string; view?: { type: string; app?: string; made?: boolean; changes?: string[] } }
+    const entry = async (callId: string) => ((await h.admin.get(`/assistant/chats/${chat}`)).data.log as Full[]).find((e) => e.kind === 'tool' && e.callId === callId)
+    const apps = () => runInEnvironment('default', () => h.app.services.meta.apps.list())
+    const before = (await apps()).length
+
+    // made only after Approve; the preview names the lists and the screens
+    let r = await k.wait(chat, 'stock ke liye app bana do', { id: 'a1', name: 'make_app', args: { name: 'Stock app', lists: ['stock'] } })
+    expect(r.data.pending?.preview).toMatch(/^Make the app "Stock app" for Stock \(desktop\), with the screens /)
+    expect((await apps()).length).toBe(before)
+    fake.script.push({ text: 'Ready.' })
+    r = await k.decide(chat, 'a1', 'approve')
+    expect(r.status, JSON.stringify(r.data)).toBe(200)
+    const made = await entry('a1')
+    expect(made).toMatchObject({ outcome: 'ok', undo: 'can', view: { type: 'app', made: true } })
+    const appId = made!.view!.app!
+    const saved = await runInEnvironment('default', () => h.app.services.meta.apps.get(appId))
+    expect(saved?.meta.name).toBe('Stock app')
+
+    // the app beside the chat is told to the model with the message (not shown in the person's log)
+    fake.script.push({ calls: [{ name: 'read_app', args: { app: 'stock app' } }] }, { text: 'ok' })
+    r = await k.say(chat, 'is app ko dikhao', { app: appId })
+    expect(fake.requests.at(-2)!.messages.filter((m) => m.role === 'user').at(-1)!.content).toMatch(/has the app "Stock app" open beside this chat/)
+    expect(r.data.log.filter((e) => e.kind === 'user').at(-1)).toMatchObject({ text: 'is app ko dikhao' })
+    const screen = saved!.definition.screens[0]!.name
+    expect(k.lastResult()).toContain(`Screen ${screen}`)
+
+    // a change: asked first, saved, with what was done in words; then undone
+    r = await k.wait(chat, 'title blue karo', { id: 'c1', name: 'change_app', args: { app: 'Stock app', changes: [{ do: 'add', type: 'Label', screen, name: 'Hello', props: { Text: '"Namaste"' } }] } })
+    expect(r.data.pending?.preview).toBe(`In the app "Stock app": add Label Hello on ${screen}.`)
+    fake.script.push({ text: 'ok' })
+    await k.decide(chat, 'c1', 'approve')
+    expect(await entry('c1')).toMatchObject({ outcome: 'ok', undo: 'can', view: { type: 'app', made: false, changes: [`add Label Hello on ${screen}`] } })
+    const hasHello = async () => JSON.stringify((await runInEnvironment('default', () => h.app.services.meta.apps.get(appId)))!.definition).includes('"Hello"')
+    expect(await hasHello()).toBe(true)
+
+    // a formula that does not parse: refused without asking, nothing saved
+    r = await k.one(chat, 'broken', { name: 'change_app', args: { app: 'Stock app', changes: [{ do: 'set', target: 'Hello', property: 'Text', formula: '"open' }] } })
+    expect([r.data.pending, k.tools(r).at(-1)?.note]).toEqual([null, expect.stringMatching(/does not work/)])
+
+    let u = await h.admin.post(`/assistant/chats/${chat}/undo`, { callId: 'c1' })
+    expect(u.status, JSON.stringify(u.data)).toBe(200)
+    expect(await hasHello()).toBe(false)
+    // the made app was changed since: its Undo does not delete it
+    u = await h.admin.post(`/assistant/chats/${chat}/undo`, { callId: 'a1' })
+    expect(u.status).toBe(409)
+    expect((await apps()).some((a) => a.id === appId)).toBe(true)
+    // one made and not changed since: Undo deletes it
+    await k.wait(chat, 'phone app bhi', { id: 'a2', name: 'make_app', args: { name: 'Stock phone', lists: ['Stock'], device: 'phone' } })
+    fake.script.push({ text: 'ok' })
+    await k.decide(chat, 'a2', 'approve')
+    const phone = (await entry('a2'))!.view!.app!
+    u = await h.admin.post(`/assistant/chats/${chat}/undo`, { callId: 'a2' })
+    expect(u.status, JSON.stringify(u.data)).toBe(200)
+    expect((await apps()).some((a) => a.id === phone)).toBe(false)
+  })
+
   it('phase 4: a reminder that comes back every week; e-mail refused plainly without an account; a WhatsApp draft is only shown', async () => {
     const chat = await k.newChat()
     type Full = Entry & { callId?: string; view?: unknown }

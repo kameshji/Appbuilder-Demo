@@ -10,6 +10,8 @@ import type { QueryValue } from '../../../src/platform/http.ts'
 import { APP_NOTE, type ChatState } from './run.ts'
 import type { UndoPlan } from './tools.ts'
 import { removeAutomation } from './automate.ts'
+import { undoApp } from './apps.ts'
+import type { AppDef } from '../../../src/contracts.ts'
 
 export class UndoProblem extends Error {}
 
@@ -17,6 +19,7 @@ const isPlan = (v: unknown): v is UndoPlan => {
   if (!v || typeof v !== 'object') return false
   const p = v as Record<string, unknown>
   if (typeof p.table !== 'string' || typeof p.id !== 'string') return false
+  if (p.op === 'app') return typeof p.modifiedOn === 'string' && (p.before === null || (!!p.before && typeof p.before === 'object'))
   return p.op === 'delete' || p.op === 'flow' || (p.op === 'restore' && !!p.values && typeof p.values === 'object' && typeof p.modifiedOn === 'string')
 }
 
@@ -36,6 +39,12 @@ export async function undoCall(state: ChatState, services: CoreServices, user: U
   try {
     if (plan.op === 'flow') {
       await removeAutomation(services, user, plan.id)
+    } else if (plan.op === 'app') {
+      try {
+        await undoApp(services, user, plan.id, plan.before as AppDef | null, plan.modifiedOn)
+      } catch (e) {
+        throw new UndoProblem(e instanceof Error ? e.message : 'It could not be undone.')
+      }
     } else if (plan.op === 'delete') {
       const t = await tableOf(services, plan.table)
       const n = await services.data.delete(user, t, [plan.id])

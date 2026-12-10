@@ -18,6 +18,7 @@ import { PinnedTiles } from './dashboards/PinnedTiles'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { ShareToChatButton } from '@/chat/share'
 import { useOnePerson } from '@/portal/personal/onePerson'
+import { AppChatButton, AppChatPane, useAppChat } from '@/portal/personal/AppChat'
 
 /* ------------------------------------------------------------------ helpers */
 
@@ -206,6 +207,7 @@ export function TabStrip({ activeId, away = false }: { activeId: string | null; 
   // closing an app asks first: close it, or minimise it (it keeps running in its tab) and go Home
   const [closing, setClosing] = useState<string | null>(null)
   const askClose = (id: string) => setClosing(id)
+  const onePerson = useOnePerson()
   return (
     <>
     <CloseAppDialog id={closing} activeId={activeId} onDone={() => setClosing(null)} />
@@ -288,6 +290,7 @@ export function TabStrip({ activeId, away = false }: { activeId: string | null; 
           </div>
         )
       })}
+      {onePerson && activeId && <AppChatButton className="ml-auto" />}
     </div>
     </>
   )
@@ -330,6 +333,7 @@ function PhoneTabSwitcher({ activeId, onClose }: { activeId: string | null; onCl
   const tabs = useWorkspace((s) => s.tabs)
   const apps = usePlatform((s) => s.apps)
   const current = activeId ? apps.find((a) => a.id === activeId) : null
+  const onePerson = useOnePerson()
   if (tabs.length === 0 && !activeId) return null
   return (
     <div className="flex h-11 shrink-0 items-center gap-1 border-b border-border bg-muted/50 px-2 md:hidden" data-testid="tab-switcher">
@@ -373,6 +377,7 @@ function PhoneTabSwitcher({ activeId, onClose }: { activeId: string | null; onCl
           })}
         </DropdownMenuContent>
       </DropdownMenu>
+      {onePerson && activeId && <AppChatButton compact className="h-9" />}
     </div>
   )
 }
@@ -385,13 +390,18 @@ export function AppTabPanes({ activeId }: { activeId: string | null }) {
   const tabs = useWorkspace((s) => s.tabs)
   // P2-A: "Add to Home screen" while an app is shown adds that app (its own manifest)
   useEffect(() => setAppManifest(activeId), [activeId])
+  // PA Studio: "Change with AI" beside the shown app (src/portal/personal/AppChat.tsx); the app keeps running beside it
+  const onePerson = useOnePerson()
+  const chatOpen = useAppChat((s) => s.open)
+  const chat = onePerson && !!activeId && chatOpen
   return (
     <>
       {tabs.map((id) => (
-        <div key={id} role="tabpanel" data-testid={`tab-pane-${id}`} aria-hidden={id !== activeId} className={cn('absolute inset-0', id === activeId ? 'block' : 'hidden')}>
+        <div key={id} role="tabpanel" data-testid={`tab-pane-${id}`} aria-hidden={id !== activeId} className={cn('absolute inset-y-0 left-0', chat ? 'right-0 md:right-[380px]' : 'right-0', id === activeId ? 'block' : 'hidden', chat && 'max-md:hidden')}>
           <ErrorBoundary scope={`app-tab:${id}`} resetKeys={[activeId]}><RunApp appId={id} embedded onBack={() => go({ page: 'u' })} /></ErrorBoundary>
         </div>
       ))}
+      {chat && activeId && <div className="absolute inset-y-0 right-0 z-10 w-full md:w-[380px]"><AppChatPane appId={activeId} /></div>}
     </>
   )
 }

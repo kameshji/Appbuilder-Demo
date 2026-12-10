@@ -33,7 +33,13 @@ const anchor = (h: A, v: A = 'Start') => ({ AnchorH: `=Anchor.${h}`, AnchorV: `=
 
 /** Builds the UI component tree with unique names and fresh ids. */
 class Builder {
-  constructor(readonly names: Names, private readonly newId: () => string) {}
+  // no parameter properties: the server loads this file with Node's type stripping, which does not support them
+  readonly names: Names
+  private readonly newId: () => string
+  constructor(names: Names, newId: () => string) {
+    this.names = names
+    this.newId = newId
+  }
   node(base: string, type: string, props: Record<string, string>, children: ControlNode[] = []): ControlNode {
     return { id: this.newId(), name: this.names.take(base), type, props, children }
   }

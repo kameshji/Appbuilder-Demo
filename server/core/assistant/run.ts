@@ -233,12 +233,15 @@ const notice = (state: ChatState, deps: RunDeps, text: string): void => push(sta
 const shortArgs = (args: string, tool?: ToolDef): string => (!tool?.alwaysAsk && args.length > AUDIT_ARGS_MAX ? args.slice(0, AUDIT_ARGS_MAX) + '...' : args)
 
 /** a new message of the person: the start of a request */
-export function startRequest(state: ChatState, deps: RunDeps, text: string, o: { large?: boolean; effort?: Effort } = {}): void {
+/** context: what the page tells the model with this message (the app open beside the chat); not in the person's log */
+export function startRequest(state: ChatState, deps: RunDeps, text: string, o: { large?: boolean; effort?: Effort; context?: string } = {}): void {
   if (state.pending) throw new Error('A tool call is waiting for your answer first.')
   // high effort starts on the large model; low effort stays on the small one unless it fails
   const large = (!!o.large || o.effort === 'high') && hasLarge(deps.settings)
   state.request = { tokens: 0, cost: 0, steps: 0, tier: large ? 'large' : 'small', badArgs: 0, escalation: large ? 'asked' : '' }
-  state.messages.push({ role: 'user', content: text })
+  state.messages.push({ role: 'user', content: o.context ? `${APP_NOTE} ${o.context}
+
+${text}` : text })
   push(state, { kind: 'user', text, at: stamp(deps) })
 }
 
