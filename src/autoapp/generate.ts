@@ -162,32 +162,102 @@ function openRecord(n: TableNames, record: string, readOnly: boolean): string {
 
 /* ------------------------------------------------------------------ home */
 
+/** an icon for a table, from its name (lucide names; the StatCard shows it in a tinted square) */
+function iconOf(name: string): string {
+  const n = name.toLowerCase()
+  const pick: [RegExp, string][] = [
+    [/order|sale|booking/, 'ShoppingBag'], [/customer|client|contact|people|member|patient|student/, 'Users'],
+    [/product|stock|item|inventory/, 'Package'], [/bill|invoice|payment|expense|receipt/, 'Receipt'],
+    [/staff|employee|worker|team/, 'UserRound'], [/task|todo|job/, 'ListChecks'], [/event|appointment|visit/, 'Calendar'],
+  ]
+  return pick.find(([re]) => re.test(n))?.[1] ?? 'Table'
+}
+
+/** "Orders" -> "order" (button text: "+ New order") */
+function singular(display: string): string {
+  const d = display.trim().toLowerCase()
+  if (/ies$/.test(d)) return d.slice(0, -3) + 'y'
+  if (/(ss|us)$/.test(d)) return d
+  return d.replace(/s$/, '')
+}
+
+const isMoney = (c: ColumnDef) => !c.system && (c.type === 'currency' || c.type === 'decimal' || c.type === 'number')
+
+/** money cards of a table: the total of its first amount column, and "Still due" when it has an amount and a paid column */
+function moneyCards(p: TablePlan): { label: string; value: string; icon: string }[] {
+  const t = ident(p.table.name)
+  const money = p.table.columns.filter(isMoney)
+  const paid = money.find((c) => /paid|received|advance/i.test(c.name + ' ' + (c.displayName ?? '')))
+  const amount = money.find((c) => c !== paid && /price|amount|total|value|fee|charge/i.test(c.name + ' ' + (c.displayName ?? '')))
+    ?? money.find((c) => c !== paid && c.type === 'currency')
+  if (!amount) return []
+  const label = (c: ColumnDef) => c.displayName || c.name
+  const out = [{ label: `${label(amount)}, in all`, value: `=Text(Sum(${t}, ${ident(amount.name)}), "#,##0")`, icon: 'Wallet' }]
+  if (paid) out.push({ label: 'Still due', value: `=Text(Sum(${t}, ${ident(amount.name)} - ${ident(paid.name)}), "#,##0")`, icon: 'Receipt' })
+  return out
+}
+
 function homeScreen(b: Builder, plan: AutoAppPlan, tn: Map<string, TableNames>, name: string, W: number, wide: boolean): ControlNode {
-  const kids: ControlNode[] = [header(b, 'HomeHeader', W, wide), headerTitle(b, 'HomeTitle', `=${str(plan.name)}`, wide ? 24 : 16, W - (wide ? 48 : 32), wide)]
-  const top = wide ? 96 : 72
-  const pad = wide ? 24 : 16
-  const cols = wide ? Math.min(4, plan.tables.length) : 1
-  const gap = wide ? 24 : 12
-  const tileW = wide ? Math.min(400, (W - pad * 2 - gap * (cols - 1)) / cols) : W - pad * 2
-  const tileH = wide ? 120 : 64
-  const countH = 26
-  plan.tables.forEach((p, i) => {
-    const n = tn.get(p.table.name)!
-    const s = stemOf(p.table.name)
-    const x = pad + (i % cols) * (tileW + gap)
-    const y = top + Math.floor(i / cols) * (tileH + countH + gap)
-    const h = wide ? 'Start' : 'Stretch'
-    kids.push(b.node(`${s}Tile`, 'Button', {
-      ...geo({ x, y, w: tileW, h: tileH }), ...anchor(h),
-      Text: `=${str(p.table.displayName)}`, Style: '=ButtonStyle.Outline', Size: wide ? '=20' : '=17', Radius: '=12',
-      OnSelect: `=Navigate(${n.list})`,
-    }))
-    // the row count (a count query; the cheap dashboard of the home screen)
-    kids.push(b.node(`${s}Count`, 'Label', {
-      ...geo({ x, y: y + tileH + 4, w: tileW, h: 20 }), ...anchor(h),
-      Text: `=Text(CountRows(${ident(p.table.name)})) & ${str(' records')}`, Size: '=13', Color: MUTED, Align: '=Align.Center',
-    }))
-  })
+  const pad = wide ? 32 : 16
+  const headH = wide ? 150 : 124
+  const kids: ControlNode[] = [
+    b.node('HomeHeader', 'Rectangle', { ...geo({ x: 0, y: 0, w: W, h: headH }), ...anchor('Stretch'), Fill: BRAND, Radius: '=0', BorderWidth: '=0' }),
+    b.node('HomeTitle', 'Label', { ...geo({ x: pad, y: wide ? 30 : 20, w: W - pad * 2, h: wide ? 42 : 34 }), ...anchor('Stretch'), Text: `=${str(plan.name)}`, Size: wide ? '=28' : '=22', FontWeight: '=FontWeight.Bold', Color: WHITE }),
+    b.node('HomeDate', 'Label', { ...geo({ x: pad, y: wide ? 74 : 56, w: W - pad * 2, h: 24 }), ...anchor('Stretch'), Text: '=Text(Today(), "dddd, d mmmm yyyy")', Size: wide ? '=15' : '=14', Color: '=RGBA(255, 255, 255, 0.8)' }),
+  ]
+
+  // the numbers: a count per list, then the money of the first list (its total, what is still due)
+  const main = plan.tables[0]!
+  const cards = [
+    ...plan.tables.slice(0, 3).map((p) => ({ label: p.table.displayName, value: `=CountRows(${ident(p.table.name)})`, icon: iconOf(p.table.name), stem: stemOf(p.table.name) })),
+    ...moneyCards(main).map((c, i) => ({ ...c, stem: i ? 'Due' : 'Total' })),
+  ].slice(0, 4)
+  const cols = wide ? cards.length : 2
+  const gap = wide ? 20 : 12
+  const cardW = (W - pad * 2 - gap * (cols - 1)) / cols
+  const cardH = wide ? 104 : 88
+  const cardTop = headH - (wide ? 44 : 36)
+  // a grid: the cards share the width the app has (the Change with AI pane, a phone, a small window)
+  const rows = Math.ceil(cards.length / cols)
+  kids.push(b.node('HomeStats', 'Grid', {
+    ...geo({ x: pad, y: cardTop, w: W - pad * 2, h: rows * cardH + (rows - 1) * gap }), ...anchor('Stretch'),
+    LayoutMode: '=Layout.Grid', Columns: `=${cols}`, Gap: `=${gap}`,
+  }, cards.map((c) => b.node(`${c.stem}Stat`, 'StatCard', {
+    ...geo({ x: 0, y: 0, w: cardW, h: cardH }),
+    Label: `=${str(c.label)}`, Value: c.value, Delta: '=""', Icon: `=${str(c.icon)}`, Radius: '=14',
+  }))))
+  let y = cardTop + Math.ceil(cards.length / cols) * (cardH + gap) + (wide ? 12 : 4)
+
+  // a button per list: open it; "+ New ..." for the first list
+  let x = pad
+  const bh = 40
+  const btn = (base: string, text: string, onSelect: string, style: string) => {
+    const w = Math.min(wide ? 240 : W - pad * 2, text.length * 9 + 44)
+    if (!wide && x + w > W - pad) { x = pad; y += bh + 10 }
+    kids.push(b.node(base, 'Button', { ...geo({ x, y, w, h: bh }), ...anchor('Start'), Text: `=${str(text)}`, Style: `=ButtonStyle.${style}`, Radius: '=10', OnSelect: `=${onSelect}` }))
+    x += w + 12
+  }
+  const mn = tn.get(main.table.name)!
+  if (!main.readOnly) btn(`${stemOf(main.table.name)}NewHome`, `+ New ${singular(main.table.displayName)}`, `Set(${mn.record}, Blank()); NewForm(${mn.form}); Navigate(${mn.detail})`, 'Primary')
+  for (const p of plan.tables) btn(`${stemOf(p.table.name)}Tile`, `Open ${p.table.displayName}`, `Navigate(${tn.get(p.table.name)!.list})`, 'Outline')
+  y += bh + (wide ? 28 : 20)
+
+  // the latest records of the first list
+  kids.push(b.node('RecentTitle', 'Label', { ...geo({ x: pad, y, w: W - pad * 2, h: 28 }), ...anchor('Stretch'), Text: `=${str(`Latest ${main.table.displayName.toLowerCase()}`)}`, Size: '=18', FontWeight: '=FontWeight.Semibold' }))
+  y += 36
+  const t = ident(main.table.name)
+  const recent = b.names.take(`${stemOf(main.table.name)}Recent`)
+  kids.push(b.named(recent, 'DataTable', {
+    ...geo({ x: pad, y, w: W - pad * 2, h: Math.max(160, plan.height - y - (wide ? 24 : 12)) }), ...anchor('Stretch', 'Stretch'),
+    Items: main.sortNewest ? `=FirstN(Sort(${t}, createdOn, SortOrder.Descending), 8)` : `=FirstN(${t}, 8)`,
+    Columns: columnList(main.listColumns),
+    CardColumns: fieldList(main.cardColumns),
+    Searchable: '=false',
+    Sortable: '=false',
+    SelectionMode: '=SelectionMode.Single',
+    EmptyText: `=${str(main.readOnly ? 'Nothing here yet.' : `Nothing here yet. Select + New ${singular(main.table.displayName)} to add one.`)}`,
+    OnSelect: `=${openRecord(mn, `${recent}.Selected`, main.readOnly)}`,
+  }))
   return b.named(name, 'Screen', { Fill: PAGE }, kids)
 }
 
