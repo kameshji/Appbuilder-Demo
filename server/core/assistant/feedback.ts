@@ -53,6 +53,11 @@ export async function saveFeedback(db: SqlDb, schema: string, o: { id: string; c
   )
 }
 
+/** a chat was taken back to an earlier message: the feedback on the messages taken away goes with them */
+export async function dropFeedbackFrom(db: SqlDb, schema: string, chatId: string, from: number): Promise<void> {
+  await db.exec(`DELETE FROM ${T(schema)} WHERE chat_id = $1 AND message_index >= $2`, [chatId, from])
+}
+
 /** the feedback given in a chat, by message number */
 export async function feedbackOf(db: SqlDb, schema: string, chatId: string): Promise<Record<number, FeedbackKind>> {
   const rows = await db.query<{ message_index: number; kind: string }>(`SELECT message_index, kind FROM ${T(schema)} WHERE chat_id = $1`, [chatId])

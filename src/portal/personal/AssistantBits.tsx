@@ -81,7 +81,7 @@ export function Composer(p: ComposerProps) {
   }, [p.text])
   const chosen = p.skills.find((s) => s.name === p.skill)
   return (
-    <form onSubmit={p.onSend} className={cn('rounded-2xl border border-border bg-card px-3 pb-2 pt-2.5 shadow-xs transition-colors focus-within:border-ring/60', p.className)} data-testid="assistant-composer">
+    <form onSubmit={p.onSend} className={cn('rounded-[28px] border border-border bg-card px-4 pb-2.5 pt-3 shadow-[0_10px_40px_-18px_oklch(0.4_0.15_277/0.45)] transition-shadow focus-within:ring-2 focus-within:ring-ring/40 dark:bg-[oklch(0.22_0.02_270)] dark:shadow-none', p.className)} data-testid="assistant-composer">
       {(chosen || p.web) && (
         <div className="mb-1.5 flex flex-wrap gap-1.5 px-1">
           {chosen && <Chip icon={Sparkles} onRemove={() => p.onSkill('')} testId="assistant-skill-chip" label={`Skill: ${chosen.name}`} />}

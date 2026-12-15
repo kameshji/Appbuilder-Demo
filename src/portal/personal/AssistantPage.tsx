@@ -13,7 +13,7 @@
  * and a send arrow (AssistantBits.tsx). PA Studio AI is shown only by that name: no address, key or model name.
  */
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { ArrowUp, Bot, History, Library, MessagesSquare, Cpu, Download, ListChecks, Plus, RefreshCw, Settings2, Sparkles, Trash2, Wrench, List, Footprints } from 'lucide-react'
+import { ArrowUp, Bot, Check, Copy, History, Library, MessagesSquare, Cpu, Download, ListChecks, Pencil, Plus, RefreshCw, Rewind, Settings2, Sparkles, Trash2, Wrench, List, Footprints } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -75,6 +75,7 @@ const api = {
   say: (id: string, text: string, o: { skill: string; effort: Effort; web: boolean; app?: string }) => idCall<Chat>('POST', `/assistant/chats/${encodeURIComponent(id)}/messages`, { text, ...(o.skill ? { skill: o.skill } : {}), ...(o.effort !== 'balanced' ? { effort: o.effort } : {}), ...(o.web ? { web: true } : {}), ...(o.app ? { app: o.app } : {}) }),
   decide: (id: string, callId: string, decision: 'approve' | 'reject', o: { confirm?: string; edits?: Record<string, string>; all?: boolean } = {}) => idCall<Chat>('POST', `/assistant/chats/${encodeURIComponent(id)}/decision`, { callId, decision, ...(o.confirm !== undefined ? { confirm: o.confirm } : {}), ...(o.edits ? { edits: o.edits } : {}), ...(o.all ? { all: true } : {}) }),
   undo: (id: string, callId: string) => idCall<Chat>('POST', `/assistant/chats/${encodeURIComponent(id)}/undo`, { callId }),
+  rewind: (id: string, index: number, to: 'answer' | 'before') => idCall<Chat>('POST', `/assistant/chats/${encodeURIComponent(id)}/rewind`, { index, to }),
   answer: (id: string, callId: string, answer: AskAnswer | null) => idCall<Chat>('POST', `/assistant/chats/${encodeURIComponent(id)}/answer`, answer === null ? { callId, skip: true } : { callId, answer }),
   feedback: (id: string, b: { index: number; kind: FeedbackKind | 'none'; expected?: string; got?: string }) => idCall<{ ok: true; feedback: Record<number, FeedbackKind> }>('POST', `/assistant/chats/${encodeURIComponent(id)}/feedback`, b),
   deleteSkill: (id: string) => idCall<{ ok: true }>('DELETE', `/assistant/skills/${encodeURIComponent(id)}`),
@@ -255,7 +256,7 @@ export function AssistantPage() {
   const ready = !!ov.settings.models.small.id
   const relay = ov.settings.provider.kind === 'relay'
   const hint = !ready && tab === 'chat' && (
-    <p className="rounded-xl border border-border bg-muted/60 px-4 py-2.5 text-sm max-sm:m-0 max-sm:rounded-none max-sm:border-0 max-sm:border-b" data-testid="assistant-setup-hint">
+    <p className="rounded-2xl border border-border/70 bg-card/70 px-4 py-2.5 text-sm backdrop-blur max-sm:m-0 max-sm:rounded-none max-sm:border-0 max-sm:border-b" data-testid="assistant-setup-hint">
       {device ? 'No model is set yet. Choose one on the computer: Assistant, then "Model and limits".'
         : <>{relay ? 'PA Studio AI is not set up on this device yet. ' : 'No model is set yet. '}<button type="button" className="font-medium underline" onClick={() => setTab('settings')}>Choose a model</button>{relay ? ': one on this device, or your own key.' : ' first: one that runs on this device, or your own key for an OpenAI-compatible service.'}</>}
     </p>
@@ -321,7 +322,8 @@ export function AssistantPage() {
   const usage = <p className="truncate px-2 text-xs text-muted-foreground" data-testid="assistant-usage">{usageText(ov.today)}</p>
   return (
     <div data-testid="assistant-page" data-tab={tab} className="flex h-full min-h-0">
-      <FoldPane name="assistant-rail" label="Chats" width="w-64" className="hidden bg-background/50 md:flex" testId="assistant-rail" footer={usage}>{rail}</FoldPane>
+      {/* the chats float as a frosted card over the page's colours, like the menu island */}
+      <FoldPane name="assistant-rail" label="Chats" width="w-64" className="hidden md:mr-2 md:flex" box="pa-pane md:inset-y-3 md:left-2 md:rounded-[22px] md:border md:border-border/70 md:bg-card/75 md:backdrop-blur-xl md:shadow-[0_10px_30px_-18px_oklch(0.35_0.1_277/0.45)]" testId="assistant-rail" footer={usage}>{rail}</FoldPane>
       <section className="flex min-w-0 flex-1 flex-col">
         {/* 640 to 768 px: no rail; its parts and chats open in a side sheet */}
         <div className="flex items-center gap-1 border-b border-border px-3 py-2 md:hidden">
@@ -469,6 +471,16 @@ export function ChatTab({ ov, onUsed, compact, topLine, chats: shared, onManage,
       return api.say(c.id, t, { skill, effort, web: w, ...(app ? { app } : {}) })
     })
   }
+  /** an edited message: the chat goes back to before it (later messages leave), and the new text is sent in its place */
+  const resend = (index: number, t: string) => {
+    if (!chat || s.busy) return
+    const id = chat.id
+    void s.work(async () => {
+      const c = await api.rewind(id, index, 'before')
+      s.setChat({ ...c, log: [...c.log, { kind: 'user', text: t, at: new Date().toISOString() }] })
+      return api.say(id, t, { skill, effort, web: false, ...(app ? { app } : {}) })
+    })
+  }
   // a question asked on Today (business.ts askAssistant): sent once, in a new chat, when the page opens
   const handed = useRef(false)
   useEffect(() => {
@@ -522,7 +534,7 @@ export function ChatTab({ ov, onUsed, compact, topLine, chats: shared, onManage,
 
   const log = (
     <>
-      {chat?.log.length ? <LogView chat={chat} busy={s.busy} relay={relay} onWork={s.work} onFeedback={feedback} onDislike={setDislikeAt} /> : null}
+      {chat?.log.length ? <LogView chat={chat} busy={s.busy} relay={relay} onWork={s.work} onFeedback={feedback} onDislike={setDislikeAt} onResend={resend} /> : null}
       {chat?.pending && !chat.pending.ask && (chat.pending.confirmWord
         ? <ConfirmCard key={chat.pending.callId} p={chat.pending} busy={s.busy} onConfirm={(word) => void s.work(() => api.decide(chat.id, chat.pending!.callId, 'approve', { confirm: word }))} onCancel={() => void s.work(() => api.decide(chat.id, chat.pending!.callId, 'reject'))} />
         : chat.pending.name === 'set_up_lists'
@@ -549,7 +561,7 @@ export function ChatTab({ ov, onUsed, compact, topLine, chats: shared, onManage,
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto" data-testid="assistant-start">
         <div className="m-auto flex w-full max-w-2xl flex-col gap-5 px-6 py-10">
           <div className="text-center">
-            <h1 className="text-[26px] font-semibold tracking-tight" data-testid="assistant-greeting">{greeting()}. What can I help with?</h1>
+            <h1 className="text-[30px] font-semibold tracking-tight" data-testid="assistant-greeting">{greeting()}. <span className="pa-name">What can I help with?</span></h1>
             <p className="mt-1.5 text-sm text-muted-foreground" data-testid="assistant-provider-line">{providerText(ov.settings)}</p>
           </div>
           {hint}
@@ -625,12 +637,14 @@ export function ChatTab({ ov, onUsed, compact, topLine, chats: shared, onManage,
 }
 
 /** the log: the person's messages on the right; answers with their thinking folded; steps that only read folded together */
-function LogView({ chat, busy, relay, onWork, onFeedback, onDislike }: {
+function LogView({ chat, busy, relay, onWork, onFeedback, onDislike, onResend }: {
   chat: Chat; busy: boolean; relay: boolean
   onWork(fn: () => Promise<Chat>): Promise<void>
+  onResend(index: number, text: string): void
   onFeedback(index: number, kind: FeedbackKind | 'none'): Promise<boolean>
   onDislike(index: number): void
 }) {
+  const lastUser = chat.log.findLastIndex((e) => e.kind === 'user')
   const shown = chat.log.map((e, i) => ({ e, i })).filter(({ e }) => !(e.kind === 'tool' && e.outcome === 'waiting' && chat.pending?.callId === e.callId))
   // a run of steps that only read (no receipt, no question for the person) becomes one folded line
   const blocks: ({ step: false; e: LogEntry; i: number } | { step: true; items: { e: Extract<LogEntry, { kind: 'tool' }>; i: number }[] })[] = []
@@ -653,6 +667,12 @@ function LogView({ chat, busy, relay, onWork, onFeedback, onDislike }: {
           )
         }
         const { e, i } = b
+        if (e.kind === 'user') return (
+          <UserMessage key={i} e={e} busy={busy} index={i}
+            onResend={(t) => onResend(i, t)}
+            // nothing to go back from after the last message of the person
+            onRewind={i < lastUser ? () => void onWork(() => api.rewind(chat.id, i, 'answer')) : undefined} />
+        )
         return (
           <Entry key={i} e={e} live={!!chat.pending?.ask && e.kind === 'ask' && e.callId === chat.pending.callId} busy={busy} relay={relay}
             feedback={chat.feedback?.[i] ?? null}
@@ -662,6 +682,78 @@ function LogView({ chat, busy, relay, onWork, onFeedback, onDislike }: {
         )
       })}
     </>
+  )
+}
+
+/** when a message was sent: the time today, the day and time before that (the full date in its title) */
+function sentAt(at: string): { short: string; full: string } {
+  const d = new Date(at)
+  if (Number.isNaN(d.getTime())) return { short: '', full: '' }
+  const time = d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+  const today = new Date().toDateString() === d.toDateString()
+  return { short: today ? time : `${d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}, ${time}`, full: d.toLocaleString() }
+}
+
+/**
+ * A message of the person: a card on the right; under it (on hover or focus; always on a phone) when it was sent, Copy,
+ * Edit (change it and send it again: later messages leave the chat) and Go back to here (the chat returns to this
+ * message and its answer). Neither takes back changes already made to the data; the chat says so before going back.
+ */
+function UserMessage({ e, busy, index, onResend, onRewind }: {
+  e: Extract<LogEntry, { kind: 'user' }>; busy: boolean; index: number
+  onResend(text: string): void; onRewind?(): void
+}) {
+  const [editing, setEditing] = useState(false)
+  const [draft, setDraft] = useState(e.text)
+  const [asking, setAsking] = useState(false)
+  const [copied, setCopied] = useState(false)
+  const when = sentAt(e.at)
+  const btn = 'inline-flex size-7 items-center justify-center rounded-md text-muted-foreground/80 transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-40'
+  const card = 'rounded-2xl rounded-br-md border border-border/70 bg-card/85 shadow-[0_6px_20px_-14px_oklch(0.35_0.1_277/0.5)] backdrop-blur'
+  if (editing) {
+    const t = draft.trim()
+    const send = () => { if (!t || busy) return; setEditing(false); if (t !== e.text.trim()) onResend(t) }
+    return (
+      <div className={cn('ml-auto w-full max-w-[85%] p-2', card)} data-testid="assistant-entry" data-kind="user" data-editing="true">
+        <textarea autoFocus value={draft} onChange={(x) => setDraft(x.target.value)} rows={Math.min(8, Math.max(2, draft.split('\n').length))}
+          onKeyDown={(x) => { if (x.key === 'Enter' && !x.shiftKey) { x.preventDefault(); send() } if (x.key === 'Escape') { x.preventDefault(); setEditing(false); setDraft(e.text) } }}
+          aria-label="Edit your message" data-testid="assistant-edit-text"
+          className="block w-full resize-none bg-transparent px-2 py-1 text-sm outline-none" />
+        <div className="mt-1 flex items-center gap-2 px-1">
+          <span className="flex-1 text-[11px] text-muted-foreground">Sending it again removes the messages after it.</span>
+          <Button size="sm" variant="ghost" onClick={() => { setEditing(false); setDraft(e.text) }}>Cancel</Button>
+          <Button size="sm" disabled={!t || busy} onClick={send} data-testid="assistant-edit-send">Send</Button>
+        </div>
+      </div>
+    )
+  }
+  return (
+    <div className="group ml-auto flex w-fit max-w-[85%] flex-col items-end" data-testid="assistant-entry" data-kind="user" data-index={index}>
+      <div className={cn('whitespace-pre-wrap break-words px-4 py-2.5 text-sm', card)}>{e.text}</div>
+      {asking ? (
+        <div className="mt-1.5 flex max-w-sm flex-wrap items-center justify-end gap-2 rounded-xl border border-border/70 bg-card/85 px-3 py-2 text-xs backdrop-blur" role="group" aria-label="Go back to this message" data-testid="assistant-rewind-ask">
+          <span className="text-muted-foreground">Go back to here? The messages after this answer leave the chat. Changes already made stay.</span>
+          <Button size="sm" variant="ghost" onClick={() => setAsking(false)}>Cancel</Button>
+          <Button size="sm" disabled={busy} onClick={() => { setAsking(false); onRewind?.() }} data-testid="assistant-rewind-yes">Go back</Button>
+        </div>
+      ) : (
+        <div className="mt-0.5 flex items-center gap-0.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 max-sm:opacity-100" data-testid="assistant-user-actions">
+          {when.short && <time dateTime={e.at} title={when.full} className="px-1.5 text-[11px] text-muted-foreground/80" data-testid="assistant-sent-at">{when.short}</time>}
+          <button type="button" className={btn} aria-label={copied ? 'Copied' : 'Copy'} title={copied ? 'Copied' : 'Copy'} data-testid="assistant-user-copy"
+            onClick={() => { void navigator.clipboard?.writeText(e.text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500) }, () => {}) }}>
+            {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+          </button>
+          <button type="button" className={btn} disabled={busy} aria-label="Edit and send again" title="Edit and send again" data-testid="assistant-user-edit" onClick={() => { setDraft(e.text); setEditing(true) }}>
+            <Pencil className="size-3.5" />
+          </button>
+          {onRewind && (
+            <button type="button" className={btn} disabled={busy} aria-label="Go back to here" title="Go back to here" data-testid="assistant-user-rewind" onClick={() => setAsking(true)}>
+              <Rewind className="size-3.5" />
+            </button>
+          )}
+        </div>
+      )}
+    </div>
   )
 }
 
@@ -678,7 +770,7 @@ function Entry({ e, live, busy, relay, feedback, onFeedback, onDislike, onAnswer
   e: LogEntry; live: boolean; busy: boolean; relay: boolean; feedback: FeedbackKind | null
   onFeedback(k: FeedbackKind | 'none'): void; onDislike(): void; onAnswer(callId: string, a: AskAnswer | null): void; onUndo?(callId: string): void
 }) {
-  if (e.kind === 'user') return <div className="ml-auto w-fit max-w-[85%] whitespace-pre-wrap break-words rounded-2xl rounded-br-md bg-muted px-4 py-2.5 text-sm" data-testid="assistant-entry" data-kind="user">{e.text}</div>
+  if (e.kind === 'user') return <div className="ml-auto w-fit max-w-[85%] whitespace-pre-wrap break-words rounded-2xl rounded-br-md border border-border/70 bg-card/85 px-4 py-2.5 text-sm shadow-[0_6px_20px_-14px_oklch(0.35_0.1_277/0.5)] backdrop-blur" data-testid="assistant-entry" data-kind="user">{e.text}</div>
   if (e.kind === 'assistant') {
     const label = modelLabel(e, relay)
     return (

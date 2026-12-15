@@ -245,6 +245,37 @@ ${text}` : text })
   push(state, { kind: 'user', text, at: stamp(deps) })
 }
 
+/**
+ * Takes the chat back to one of the person's messages (log index `index`, an entry of kind user). to: 'answer' keeps
+ * that message and what came of it, up to the person's next message; 'before' takes that message away too (an edited
+ * message is then sent again). The model's conversation is cut at the same place (its user turns match the log's user
+ * entries one to one). A question waiting after the cut is dropped. Changes already made to the data stay: only the chat
+ * goes back. Returns the first log index that was taken away (the log's length when nothing was).
+ */
+export function rewindTo(state: ChatState, index: number, to: 'answer' | 'before'): number {
+  const entry = state.log[index]
+  if (!entry || entry.kind !== 'user') throw new Error('Only a message of yours can be gone back to.')
+  const userAt = (log: LogEntry[], from: number) => log.findIndex((e, i) => i >= from && e.kind === 'user')
+  const cut = to === 'before' ? index : (() => { const n = userAt(state.log, index + 1); return n < 0 ? state.log.length : n })()
+  if (cut >= state.log.length) return cut
+  // the number of the person's turns kept, and where the model's conversation keeps that many
+  const keptTurns = state.log.slice(0, cut).filter((e) => e.kind === 'user').length
+  let turns = 0
+  let mcut = state.messages.length
+  for (let i = 0; i < state.messages.length; i++) {
+    if (state.messages[i]!.role !== 'user') continue
+    if (turns === keptTurns) { mcut = i; break }
+    turns++
+  }
+  const gone = state.log.slice(cut)
+  state.log = state.log.slice(0, cut)
+  state.messages = state.messages.slice(0, mcut)
+  for (const e of gone) if (e.kind === 'tool' && state.undo) delete state.undo[e.callId]
+  state.pending = null
+  state.request = null
+  return cut
+}
+
 function escalate(state: ChatState, deps: RunDeps, why: RequestState['escalation'], say: string): boolean {
   const r = state.request!
   if (r.tier === 'large' || !hasLarge(deps.settings)) return false

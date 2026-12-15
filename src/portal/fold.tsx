@@ -77,11 +77,14 @@ export function PinButton({ pinned, onToggle, label, side = 'left', className, t
  * is a thin strip (an open button and optional icons) and the pane's own content is revealed as it widens, without
  * moving (the notes tree and graph).
  */
-export function FoldPane({ name, label, side = 'left', width, strip, footer, className, testId, children }: {
+export function FoldPane({ name, label, side = 'left', width, strip, footer, className, box, testId, children }: {
   name: string; label: string; side?: 'left' | 'right'; width: string; strip?: ReactNode
   /** the pane's last line */
   footer?: ReactNode
-  className?: string; testId?: string; children: ReactNode | ((folded: boolean) => ReactNode)
+  className?: string
+  /** classes for the pane's own box (PA Studio floats it as a card) */
+  box?: string
+  testId?: string; children: ReactNode | ((folded: boolean) => ReactNode)
 }) {
   const [pinned, setPinned] = usePinned(name)
   const { peek, open, close, handlers } = usePeek()
@@ -109,7 +112,7 @@ export function FoldPane({ name, label, side = 'left', width, strip, footer, cla
       className={cn('relative z-20 flex shrink-0 flex-col transition-[width]', ease, pinned ? width : folded, !expanded && 'cursor-pointer', className)}
     >
       {/* the pane's box: as wide as the pane when pinned, over the page while it peeks */}
-      <div className={cn('absolute inset-y-0 z-30 flex flex-col overflow-hidden bg-background transition-[width,box-shadow]', ease, left ? 'left-0 border-r border-border' : 'right-0 border-l border-border', expanded ? width : folded, peek && !pinned && 'shadow-xl')}>
+      <div className={cn('absolute inset-y-0 z-30 flex flex-col overflow-hidden bg-background transition-[width,box-shadow]', ease, left ? 'left-0 border-r border-border' : 'right-0 border-l border-border', expanded ? width : folded, peek && !pinned && 'shadow-xl', box)}>
         {unified ? (
           <>
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden">{children(!expanded)}</div>

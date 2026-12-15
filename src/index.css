@@ -201,7 +201,9 @@ html.reduce-motion *::after {
    the assistant's striker rests (useStriker docks it there). Folded, the cradle takes the top of the strip; opened, it
    is the island's top left corner. The outline and the soft shadow follow the cut (drop-shadow on the wrapper). */
 @media (min-width: 900px) {
+  /* 15% of the height clear above and below; it never gets shorter than 440 px (or what the window has room for) */
   .pa-island {
+    top: max(34px, 15%); bottom: 15%; min-height: min(440px, calc(100% - max(34px, 15%) - 8px));
     border-radius: 12px 12px 22px 22px;
     -webkit-mask: radial-gradient(circle at 36px 0, transparent 31.5px, #000 32.25px);
     mask: radial-gradient(circle at 36px 0, transparent 31.5px, #000 32.25px);
@@ -209,9 +211,6 @@ html.reduce-motion *::after {
   .pa-island.pa-island-open { border-radius: 12px 22px 22px 22px; }
   .pa-island-wrap { filter: drop-shadow(0 0 0.5px oklch(0.72 0.01 265)) drop-shadow(0 8px 18px oklch(0.3 0.04 270 / 0.08)); }
   .dark .pa-island-wrap { filter: drop-shadow(0 0 0.5px oklch(0.45 0.015 265)) drop-shadow(0 8px 18px oklch(0 0 0 / 0.35)); }
-  /* the collar round the cradle: a ring of the island's surface (centre 44,34 in the nav: the island's left 8 + 36, its top) */
-  .pa-collar { position: absolute; z-index: 1; left: 2px; top: -8px; width: 84px; height: 84px; border-radius: 9999px; pointer-events: none;
-    background: radial-gradient(circle, transparent 31.5px, var(--card) 32.25px); }
 }
 /* PA Studio: icons drawn a little heavier */
 [data-product=personal] svg.lucide { stroke-width: 2.4; }
@@ -255,3 +254,13 @@ html.reduce-motion *::after {
 ::view-transition-group(pa-ask) { animation-duration: 720ms; animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1); }
 ::view-transition-old(pa-ask), ::view-transition-new(pa-ask) { height: 100%; animation-duration: 720ms; }
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 260ms; }
+
+/* PA Studio from 900 px: the strip of open apps lies on the page's colours, with no bar under it */
+@media (min-width: 900px) { [data-product=personal] [data-testid=tab-strip] { background: transparent; border-color: transparent; } }
+
+/* PA Studio from 900 px: a side pane floating beside the menu island (the assistant's chats) keeps the island's room above
+   and below. The pane sits in the page area, which starts 48 px under the island's own top line, so with H the island's
+   height of room: its 15% of H from the top is 15% + 7.2px - 48px here, and from the bottom 15% + 7.2px */
+@media (min-width: 900px) {
+  .pa-pane { top: max(8px, calc(15% - 40.8px)); bottom: calc(15% + 7.2px); min-height: min(440px, calc(100% - max(8px, calc(15% - 40.8px)) - 8px)); }
+}

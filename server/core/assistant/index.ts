@@ -22,6 +22,8 @@
  *                                                  word of a delete or a message, required to approve those); all: true
  *                                                  also runs the same changes listed with it (pending.same)
  *   POST   /api/v1/assistant/chats/:id/undo       { callId } takes back one change of this chat once (undo.ts)
+ *   POST   /api/v1/assistant/chats/:id/rewind     { index, to: answer | before } takes the chat back to one of the
+ *                                                  person's messages (run.ts rewindTo); data changes already made stay
  *   GET    /api/v1/assistant/audit?limit=         every model call and tool call, newest first
  *
  * Changing the settings, the skills and the index is done on the computer (pass: 'full'): a paired phone chats, approves
@@ -37,8 +39,8 @@ import { UndoProblem, undoCall } from './undo.ts'
 import { ProviderError, type Provider } from './provider.ts'
 import { RELAY_SYSTEM } from './relay.ts'
 import { assistantDayUsage, assistantProviderOf, assistantSettingsOf, storedAssistantSettings } from './access.ts'
-import { AnswerProblem, BASE_SYSTEM, EFFORTS, advance, answerAsk, decide, newChatState, startRequest, withEffort, type AuditEntry, type ChatState, type Effort, type RunDeps } from './run.ts'
-import { checkFeedback, feedbackOf, saveFeedback } from './feedback.ts'
+import { AnswerProblem, BASE_SYSTEM, EFFORTS, advance, answerAsk, decide, newChatState, rewindTo, startRequest, withEffort, type AuditEntry, type ChatState, type Effort, type RunDeps } from './run.ts'
+import { checkFeedback, dropFeedbackFrom, feedbackOf, saveFeedback } from './feedback.ts'
 import { chatTitle, DEFAULT_TITLE } from './title.ts'
 import { checkDevice, findLocalServers } from './local.ts'
 import { TOOL_LIST, toolInfo, toolsFor } from './tools.ts'
@@ -330,6 +332,23 @@ export function assistantRoutes(router: Router, services: CoreServices): void {
         if (e instanceof UndoProblem) throw new HttpError(409, 'conflict', e.message)
         throw e
       }
+      await saveChat(d, row.id, row.title, state)
+      return view(d, row, state)
+    })
+  }, { auth: 'user' })
+
+  router.add('POST', '/assistant/chats/:id/rewind', async (ctx) => {
+    const d = db()
+    const b = body(ctx)
+    if (typeof b.index !== 'number' || !Number.isInteger(b.index) || (b.to !== 'answer' && b.to !== 'before')) throw new HttpError(422, 'invalid', 'Give index (a message of yours) and to ("answer" or "before").')
+    return withChat(d, ctx.params.id, async (row, state) => {
+      let cut: number
+      try {
+        cut = rewindTo(state, b.index as number, b.to as 'answer' | 'before')
+      } catch (e) {
+        throw new HttpError(422, 'invalid', e instanceof Error ? e.message : 'This message cannot be gone back to.', 'index')
+      }
+      await dropFeedbackFrom(d, schema(), row.id, cut)
       await saveChat(d, row.id, row.title, state)
       return view(d, row, state)
     })

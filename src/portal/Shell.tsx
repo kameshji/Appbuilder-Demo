@@ -304,7 +304,9 @@ export function Shell({ route, mode, canSwitch, onModeChange, activeTab, hidden,
   useEffect(() => { if (personal) recordAppUse(active) }, [personal, active])
 
   return (
-    <div data-testid="portal-root" data-mode={mode} data-product={personal ? 'personal' : undefined} data-edition={personal ? product.edition : undefined} hidden={hidden} className={cn('relative flex h-full flex-col overflow-hidden bg-background text-foreground', hidden && 'hidden')}>
+    <div data-testid="portal-root" data-mode={mode} data-product={personal ? 'personal' : undefined} data-edition={personal ? product.edition : undefined} hidden={hidden} className={cn('relative flex h-full flex-col overflow-hidden bg-background text-foreground', personal && 'pa-canvas isolate', hidden && 'hidden')}>
+      {/* PA Studio: colour orbs drifting slowly behind the menu, the open apps' strip and every page, blurred (index.css .pa-sky) */}
+      {personal && <div aria-hidden className="pa-sky"><i /><i /><i /><i /><i /></div>}
       {/* the header and the menu share one quiet surface, a shade off the page; hairlines part them (index.css) */}
       {personal && <PhoneLinkBar onPhone={phoneSession} />}
       {/* PA Studio at phone width (below 640 px): this is the one bar of the page. The page's title, back arrow and
@@ -379,9 +381,7 @@ export function Shell({ route, mode, canSwitch, onModeChange, activeTab, hidden,
       {personal && <UpdateBanner />}
       {/* PA Studio: the open apps stay in sight on every page (a minimised app is one click away) */}
       {(user || (personal && openTabs > 0)) && <TabStrip activeId={user ? activeTab : null} away={!user} />}
-      <div className={cn('flex min-h-0 flex-1', personal && 'pa-canvas relative isolate')}>
-        {/* PA Studio: colour orbs drifting slowly behind the menu and every page, blurred (index.css .pa-sky) */}
-        {personal && <div aria-hidden className="pa-sky"><i /><i /><i /><i /><i /></div>}
+      <div className="flex min-h-0 flex-1">
         {!appTab && (
           <nav
             aria-label="Main" data-testid={personal ? 'personal-nav' : user ? 'user-nav' : 'dev-nav'} data-rail={rail ? 'true' : 'false'} data-pinned={pinned ? 'true' : 'false'}
@@ -394,13 +394,12 @@ export function Shell({ route, mode, canSwitch, onModeChange, activeTab, hidden,
             className={cn('relative z-20 w-56 shrink-0 flex-col border-r border-border bg-background transition-[width] duration-300 ease-fluid motion-reduce:transition-none min-[900px]:flex min-[900px]:border-r-0', !pinned && 'min-[900px]:w-14', personal && (pinned ? 'pa-island-wrap min-[900px]:w-[248px] min-[900px]:bg-transparent' : 'pa-island-wrap min-[900px]:w-[88px] min-[900px]:bg-transparent'), rail && 'min-[900px]:cursor-pointer', navOpen ? 'fixed top-12 bottom-0 left-0 z-40 flex shadow-lg min-[900px]:static min-[900px]:shadow-none' : 'hidden')}
           >
             {/* from 900 px the menu's own box: a rail in the nav's room, or opened over the page while the pointer rests on it */}
-            {/* PA Studio: an island with a round cradle at its top, where the assistant's striker rests (data-fab-dock: useStriker);
-                a collar of the island's surface rings the cradle, so the island's top reads as a socket the striker sits in */}
-            {personal && <i aria-hidden className="pa-collar hidden min-[900px]:block" />}
+            {/* PA Studio: an island with a round cradle cut into its top, like the open end of a spanner, where the assistant's
+                striker rests (data-fab-dock: useStriker); it keeps 15% of the height clear above and below it (index.css) */}
             <div
               data-fab-dock={personal ? '' : undefined} data-dock-x={personal ? DOCK.x : undefined} data-dock-y={personal ? DOCK.y : undefined}
               className={cn('flex h-full min-h-0 w-full flex-col bg-background min-[900px]:absolute min-[900px]:inset-y-0 min-[900px]:left-0 min-[900px]:border-r min-[900px]:border-border min-[900px]:transition-[width,box-shadow] min-[900px]:duration-300 min-[900px]:ease-fluid motion-reduce:transition-none', rail ? 'min-[900px]:w-14' : 'min-[900px]:w-56', !pinned && navPeek.peek && 'min-[900px]:shadow-xl',
-                personal && cn('pa-island min-[900px]:h-auto min-[900px]:bottom-2 min-[900px]:left-2 min-[900px]:top-[34px] min-[900px]:border-r-0 min-[900px]:bg-card min-[900px]:shadow-none', rail ? 'min-[900px]:w-[72px]' : 'min-[900px]:w-[232px] pa-island-open'))}>
+                personal && cn('pa-island min-[900px]:h-auto min-[900px]:left-2 min-[900px]:border-r-0 min-[900px]:bg-card min-[900px]:shadow-none', rail ? 'min-[900px]:w-[72px]' : 'min-[900px]:w-[232px] pa-island-open'))}>
             {/* the entries scroll; the line about where the data is and Settings stay in sight under them */}
             <div className={cn('relative flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto overflow-x-hidden p-3 pt-4', personal && 'min-[900px]:px-[19px] min-[900px]:pt-[40px]')}>
             {canSwitch && !personal && <div className="mb-2 min-[900px]:hidden"><ModeSwitch mode={mode} onChange={onModeChange} /></div>}
