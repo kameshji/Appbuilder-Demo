@@ -46,6 +46,11 @@ const cssText = fs.readFileSync(path.join(here, 'assets', 'site.css'), 'utf8').r
 const cssName = `site.${createHash('sha256').update(cssText).digest('hex').slice(0, 10)}.css`
 // the one script (scroll reveals, tabs that move on by themselves); the page works without it
 const jsName = `site.${createHash('sha256').update(fs.readFileSync(path.join(here, 'assets', 'site.js'))).digest('hex').slice(0, 10)}.js`
+// the home page has its own look (the carrom board and the pinball story, 15 Dec 2026): its own stylesheet and script,
+// after GSAP, ScrollTrigger and anime.js, kept here under their version numbers (the CSP allows only our own scripts)
+const homeCssName = `home.${createHash('sha256').update(fs.readFileSync(path.join(here, 'assets', 'home.css'))).digest('hex').slice(0, 10)}.css`
+const homeJsName = `home.${createHash('sha256').update(fs.readFileSync(path.join(here, 'assets', 'home.js'))).digest('hex').slice(0, 10)}.js`
+const VENDOR = ['vendor/gsap-3.15.1.min.js', 'vendor/ScrollTrigger-3.15.1.min.js', 'vendor/anime-5.0.1.umd.min.js']
 
 /** the parts every page shares; `base` is the way back to the site's top from the page ("" or "../") */
 function shared(base, current) {
@@ -88,6 +93,7 @@ const values = {
   heroMonthly: unset(cfg.prices?.hero) ? '' : esc(money((Number(cfg.prices.hero) / 24).toFixed(2))),
   superheroExtra: unset(cfg.prices?.hero) || unset(cfg.prices?.superhero) ? '' : esc(money(Math.round(Number(cfg.prices.superhero) - Number(cfg.prices.hero)))),
   heroCheckout: typeof cfg.checkout?.hero === 'string' && cfg.checkout.hero.startsWith('https://') ? esc(cfg.checkout.hero) : '#editions',
+  superheroCheckout: typeof cfg.checkout?.superhero === 'string' && cfg.checkout.superhero.startsWith('https://') ? esc(cfg.checkout.superhero) : '#editions',
   heroPrice: price('hero', 'Hero'), superheroPrice: price('superhero', 'Super Hero'), priceNote: 'One-time price, no subscription',
   heroBuy: esc(hero.href), heroBuyLabel: esc(hero.label), superheroBuy: esc(superhero.href), superheroBuyLabel: esc(superhero.label),
   salesEmail: esc(cfg.salesEmail),
@@ -98,6 +104,9 @@ const values = {
 }
 function render(template, out, base, current) {
   const all = { ...values, ...shared(base, current) }
+  all.homeHead = all.head
+    .replace(`<link rel="stylesheet" href="${base}assets/${cssName}">`, `<link rel="preload" href="${base}assets/fonts/BricolageGrotesque-var.woff2" as="font" type="font/woff2" crossorigin>\n<link rel="stylesheet" href="${base}assets/${homeCssName}">`)
+    .replace(`<script src="${base}assets/${jsName}" defer></script>`, [...VENDOR, homeJsName].map((f) => `<script src="${base}assets/${f}" defer></script>`).join('\n'))
   const html = fs.readFileSync(path.join(here, template), 'utf8').replace(/\{\{(\w+)\}\}/g, (m, k) => {
     if (!(k in all)) throw new Error(`${template} asks for {{${k}}}, which the build does not know.`)
     return all[k]
@@ -114,6 +123,8 @@ fs.writeFileSync(path.join(dist, 'assets', cssName), cssText)
 // the icons under their hashed names; icon.svg stays too, for anything that still asks for it
 for (const [plain, name] of Object.entries(ICONS)) fs.copyFileSync(path.join(here, 'assets', plain), path.join(dist, 'assets', name))
 fs.renameSync(path.join(dist, 'assets', 'site.js'), path.join(dist, 'assets', jsName))
+fs.renameSync(path.join(dist, 'assets', 'home.css'), path.join(dist, 'assets', homeCssName))
+fs.renameSync(path.join(dist, 'assets', 'home.js'), path.join(dist, 'assets', homeJsName))
 render('index.template.html', path.join(dist, 'index.html'), '', 'home')
 render('docs.template.html', path.join(dist, 'docs', 'index.html'), '../', 'docs')
 render('security.template.html', path.join(dist, 'security', 'index.html'), '../', 'security')
