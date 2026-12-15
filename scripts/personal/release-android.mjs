@@ -4,7 +4,7 @@
  * the owner's host (decision D91). Run by the OWNER: it needs his app signing key and his release key.
  *
  *   node scripts/personal/release-android.mjs --version 1.0.0 --version-code 2 --key <release key file> --notes <notes.txt>
- *        [--out release-personal/android] [--security] [--publish]
+ *        [--out release-personal/android] [--security] [--publish | --publish-only]
  *
  * 1. Builds phone/android with Gradle: `assembleRelease`, signed with the app signing key named in
  *    phone/android/keystore.properties (never committed: storeFile, storePassword, keyAlias, keyPassword), with the
@@ -13,6 +13,8 @@
  * 2. Checks the APK's signature with Android's apksigner when it is found (ANDROID_HOME build-tools).
  * 3. Writes appbuilder-personal-<version>.apk and latest.json (signed with the release key) into --out.
  * 4. --publish: uploads the APK, then latest.json, to <remoteDir>/updates/personal/android/ by FTP.
+ *    --publish-only uploads the release made before (in --out) without building or signing again, e.g. after an
+ *    upload broke off.
  *
  * --version-code must be higher than the one before (Android refuses to update to a lower one). The first install on
  * a phone is this APK too (from the download page); later ones come through the app's update notice.
@@ -51,6 +53,19 @@ const ask = (q) => new Promise((resolve) => {
   rl._writeToOutput = (s) => { if (s.includes(q)) process.stdout.write(s) }
   rl.question(q, (v) => { rl.close(); process.stdout.write('\n'); resolve(v) })
 })
+const publishOnly = has('publish-only')
+let name
+if (publishOnly) {
+  // the release made before: its APK and the signed latest.json in --out, for this version
+  const manifestFile = path.join(out, 'latest.json')
+  if (!fs.existsSync(manifestFile)) die(`${manifestFile} is missing: make the release first (without --publish-only).`)
+  const manifest = JSON.parse(Buffer.from(JSON.parse(fs.readFileSync(manifestFile, 'utf8')).manifest, 'base64').toString('utf8'))
+  if (manifest.version !== version || manifest.versionCode !== versionCode) die(`${manifestFile} is version ${manifest.version} (${manifest.versionCode}), not ${version} (${versionCode}).`)
+  name = manifest.file.name
+  const apkFile = path.join(out, name)
+  if (!fs.existsSync(apkFile) || fs.statSync(apkFile).size !== manifest.file.size) die(`${apkFile} is missing or not the size latest.json names.`)
+  console.log(`Release ${version} (${versionCode}) made before: ${apkFile}`)
+} else {
 const passphrase = process.env.APPBUILDER_RELEASE_KEY_PASSPHRASE ?? await ask('Passphrase of the release key: ')
 const key = createPrivateKey({ key: fs.readFileSync(keyFile, 'utf8'), passphrase })
 const keyId = keyIdOf(createPublicKey(key))
@@ -82,7 +97,7 @@ if (apksigner) {
 }
 
 fs.mkdirSync(out, { recursive: true })
-const name = `pa-studio-${version}.apk`
+name = `pa-studio-${version}.apk`
 const apk = fs.readFileSync(built)
 fs.writeFileSync(path.join(out, name), apk)
 const manifest = {
@@ -93,6 +108,7 @@ const bytes = Buffer.from(JSON.stringify(manifest), 'utf8')
 fs.writeFileSync(path.join(out, 'latest.json'), JSON.stringify({ alg: 'ed25519', keyId, manifest: bytes.toString('base64'), signature: sign(null, bytes, key).toString('base64') }, null, 2) + '\n')
 console.log(`Release ${version} (${versionCode}): ${path.join(out, name)}, ${Math.round(apk.length / 1024)} KB; update address built in: ${updateUrl}`)
 if (!has('publish')) { console.log('Not published. Add --publish to upload it.'); process.exit(0) }
+}
 
 const remoteDir = '/' + deploy.remoteDir.replace(/^\/+|\/+$/g, '') + '/updates/personal/android'
 const port = Number.isInteger(deploy.port) ? deploy.port : 21
