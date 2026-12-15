@@ -19,6 +19,7 @@ import {
   STORAGE_KEY, STRIKER, aimPath, clamp, defaultPosition, dragStarted, estimateVelocity, fromFraction, isTap, nudge, parseStored, pullToShot, serialize,
   shouldSlide, step, toFraction, usableBounds, zoneAt, type Bounds, type Fraction, type Insets, type Point, type Sample, type Shot, type SlideState,
 } from '@/phone/striker'
+import { blackHolePull, nextPull, type Pull } from './blackHole'
 
 type StrikerState = 'rest' | 'held' | 'drag' | 'slide' | 'aim'
 
@@ -74,7 +75,7 @@ function drawAim(svg: SVGSVGElement | null, from: Point, pointer: Point, shot: S
     const pts = a.points.slice(0, end + 1).filter((_, i, l) => i % 2 === 0 || i === l.length - 1).map((q) => `${Math.round((q.x + half) * 10) / 10},${Math.round((q.y + half) * 10) / 10}`).join(' ')
     parts.push(`<polyline data-aim="path" points="${pts}" fill="none" stroke="var(--foreground)" stroke-opacity="${0.25 + 0.3 * shot.power}" stroke-width="2" stroke-dasharray="1 7" stroke-linecap="round" stroke-linejoin="round" />`)
     for (const i of a.bounces.slice(0, 2)) { const q = a.points[i]!; parts.push(`<circle data-aim="bounce" cx="${q.x + half}" cy="${q.y + half}" r="3.5" fill="var(--muted-foreground)" fill-opacity="0.6" />`) }
-    if (end === a.points.length - 1) parts.push(`<rect data-aim="rest" x="${a.rest.x}" y="${a.rest.y}" width="${STRIKER.SIZE}" height="${STRIKER.SIZE}" rx="${STRIKER.SIZE * 0.22}" fill="none" stroke="var(--muted-foreground)" stroke-opacity="0.5" stroke-width="1.5" stroke-dasharray="3 4" />`)
+    if (end === a.points.length - 1) parts.push(`<rect data-aim="rest" x="${a.rest.x}" y="${a.rest.y}" width="${STRIKER.SIZE}" height="${STRIKER.SIZE}" rx="${STRIKER.SIZE / 2}" fill="none" stroke="var(--muted-foreground)" stroke-opacity="0.5" stroke-width="1.5" stroke-dasharray="3 4" />`)
     svg.setAttribute('data-power', String(Math.round(shot.power * 100) / 100))
     svg.setAttribute('data-bounces', String(a.bounces.length))
     svg.setAttribute('data-rest', `${Math.round(a.rest.x)},${Math.round(a.rest.y)}`)
@@ -85,6 +86,33 @@ function drawAim(svg: SVGSVGElement | null, from: Point, pointer: Point, shot: S
   }
   svg.innerHTML = parts.join('')
   return svg
+}
+
+/** PA Studio's menu island has a cradle for the striker (Shell.tsx, data-fab-dock): its home. Let go near it and it
+ * settles there; the choice is kept (DOCK_KEY: '1' at home, '0' where it was put down) */
+const DOCK_KEY = 'pa.fab.docked.v1'
+/** the cradle's field: within three of the striker's radii of its edge (centre to centre: 4 radii) the cradle pulls */
+const SNAP = STRIKER.SIZE * 2
+/** how hard the field pulls a dragged striker toward the cradle: nothing at its edge, strongest near the middle */
+function pulled(p: Point, home: Point): Point {
+  const d = Math.hypot(p.x - home.x, p.y - home.y)
+  if (d >= SNAP || d === 0) return p
+  const k = 0.85 * (1 - d / SNAP) ** 1.6
+  return { x: p.x + (home.x - p.x) * k, y: p.y + (home.y - p.y) * k }
+}
+const near = (p: Point, home: Point) => Math.hypot(p.x - home.x, p.y - home.y) < SNAP
+function dockPoint(): Point | null {
+  const el = document.querySelector<HTMLElement>('[data-fab-dock]')
+  const r = el?.getBoundingClientRect()
+  if (!el || !r || r.width === 0 || r.height === 0) return null
+  const half = STRIKER.SIZE / 2
+  return { x: r.left + Number(el.dataset.dockX || 0) - half, y: r.top + Number(el.dataset.dockY || 0) - half }
+}
+function readDocked(): boolean {
+  try { return localStorage.getItem(DOCK_KEY) !== '0' } catch { return true }
+}
+function writeDocked(v: boolean) {
+  try { localStorage.setItem(DOCK_KEY, v ? '1' : '0') } catch { /* private mode */ }
 }
 
 function readStored(): Fraction | null {
@@ -102,7 +130,8 @@ function measure(rightTaken: number): { now: Bounds | null; rest: Bounds | null 
   const kb = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--kb')) || 0
   const header = document.querySelector('[data-fab-top]')
   const hr = header?.getBoundingClientRect()
-  const top = hr && hr.height > 0 ? Math.max(0, hr.bottom - insets.top) : 0
+  // a bar across the top (not PA Studio's icons standing in the open at the top right, which are a floating group)
+  const top = hr && hr.height > 0 && header && getComputedStyle(header).position !== 'absolute' ? Math.max(0, hr.bottom - insets.top) : 0
   // a composer at the bottom of the screen (not one that only happens to be marked, higher up)
   const floor = vh - Math.max(insets.bottom, kb)
   let bottom = 0
@@ -125,20 +154,29 @@ export function useStriker(seat: RefObject<HTMLDivElement | null>, button: RefOb
   const raf = useRef(0)
   const swallowUntil = useRef(0)
   const transitionTimer = useRef(0)
+  const docked = useRef(true)
+  const pullTimer = useRef(0)
+  const pull = useRef<Pull | null>(null)
 
   const setState = useCallback((s: StrikerState) => {
     state.current = s
     seat.current?.setAttribute('data-state', s)
   }, [seat])
+  const setDocked = useCallback((v: boolean) => {
+    docked.current = v
+    seat.current?.toggleAttribute('data-docked', v)
+  }, [seat])
 
-  const write = useCallback((p: Point, animate = false) => {
+  const write = useCallback((p: Point, animate: boolean | 'spring' = false) => {
     pos.current = p
     const el = seat.current
     if (!el) return
     window.clearTimeout(transitionTimer.current)
     if (animate && !o.current.reduced) {
-      el.style.transition = 'transform 200ms ease-out'
-      transitionTimer.current = window.setTimeout(() => { el.style.transition = '' }, 230)
+      // 'spring': pulled into the cradle, a little past it and back (an elastic settle)
+      const spring = animate === 'spring'
+      el.style.transition = spring ? 'transform 620ms cubic-bezier(0.34, 1.7, 0.5, 1)' : 'transform 200ms ease-out'
+      transitionTimer.current = window.setTimeout(() => { el.style.transition = '' }, spring ? 660 : 230)
     } else el.style.transition = ''
     el.style.transform = `translate3d(${Math.round(p.x * 100) / 100}px, ${Math.round(p.y * 100) / 100}px, 0)`
   }, [seat])
@@ -148,16 +186,54 @@ export function useStriker(seat: RefObject<HTMLDivElement | null>, button: RefOb
     raf.current = 0
   }, [])
 
-  /** it came to rest: remember the place */
+  /** it came to rest: near the cradle it settles in it; elsewhere the place is remembered */
   const rest = useCallback(() => {
     stopSlide()
     setState('rest')
+    const home = dockPoint()
+    if (home && pos.current && near(pos.current, home)) {
+      write(home, 'spring')
+      setDocked(true)
+      writeDocked(true)
+      window.clearTimeout(pullTimer.current)
+      return
+    }
+    if (home) { setDocked(false); writeDocked(false); schedulePull.current() }
     const b = restBounds.current ?? bounds.current
     if (pos.current && b) {
       remembered.current = toFraction(pos.current, b)
       writeStored(remembered.current)
     }
-  }, [setState, stopSlide])
+  }, [setState, setDocked, stopSlide, write])
+
+  /** away from home, at a random moment a black hole opens in the cradle and pulls the striker back (blackHole.ts) */
+  const schedulePull = useRef(() => {})
+  schedulePull.current = () => {
+    window.clearTimeout(pullTimer.current)
+    if (docked.current || o.current.reduced || !o.current.active) return
+    pullTimer.current = window.setTimeout(() => {
+      const home = dockPoint()
+      const btn = button.current
+      const svg = btn?.querySelector('svg')
+      if (!home || !pos.current || !btn || !svg || docked.current) return
+      if (state.current !== 'rest' || o.current.disabled || document.hidden || o.current.reduced) { schedulePull.current(); return }
+      setState('slide')
+      svg.style.transition = 'none'
+      pull.current = blackHolePull({
+        from: pos.current, home, size: STRIKER.SIZE,
+        move: (p) => write(p),
+        spin: (deg, sc) => { svg.style.transform = deg || sc !== 1 ? `rotate(${deg}deg) scale(${sc})` : '' },
+        done: () => { pull.current = null; svg.style.transition = ''; rest() },
+      })
+    }, nextPull())
+  }
+  const stopPull = useCallback(() => {
+    if (!pull.current) return
+    pull.current.cancel()
+    pull.current = null
+    const svg = button.current?.querySelector('svg')
+    if (svg) svg.style.transition = ''
+  }, [button])
 
   /** the area changed (or the first time): put it where it belongs, without changing the remembered place */
   const relayout = useCallback((first = false) => {
@@ -173,7 +249,9 @@ export function useStriker(seat: RefObject<HTMLDivElement | null>, button: RefOb
       return
     }
     if (state.current === 'slide') return // the next step keeps it inside
-    const target = remembered.current && m.rest ? clamp(fromFraction(remembered.current, m.rest), m.now) : defaultPosition(m.now)
+    const home = dockPoint()
+    seat.current?.toggleAttribute('data-docked', !!home && docked.current)
+    const target = home && docked.current ? home : remembered.current && m.rest ? clamp(fromFraction(remembered.current, m.rest), m.now) : defaultPosition(m.now)
     const cur = pos.current
     if (!cur || Math.abs(cur.x - target.x) > 0.5 || Math.abs(cur.y - target.y) > 0.5) write(target, !first && !!cur)
   }, [seat, write])
@@ -182,9 +260,11 @@ export function useStriker(seat: RefObject<HTMLDivElement | null>, button: RefOb
   useLayoutEffect(() => {
     if (!opts.active) return
     remembered.current = readStored()
+    docked.current = readDocked()
     pos.current = null
     setState('rest')
     relayout(true)
+    if (!docked.current) schedulePull.current()
   }, [opts.active, relayout, setState])
 
   useEffect(() => { if (opts.active) seat.current?.toggleAttribute('data-reduced', opts.reduced) }, [opts.active, opts.reduced, seat])
@@ -252,6 +332,9 @@ export function useStriker(seat: RefObject<HTMLDivElement | null>, button: RefOb
       setState('slide')
       let s: SlideState = { x: pos.current.x, y: pos.current.y, vx: v.vx, vy: v.vy, t: 0 }
       let last = performance.now()
+      // a shot out of the cradle is not caught on its way out: only once it has left the field
+      const start = dockPoint()
+      let armed = !(start && near(pos.current, start))
       const frame = (now: number) => {
         const b = bounds.current
         if (!b) { rest(); return }
@@ -259,12 +342,17 @@ export function useStriker(seat: RefObject<HTMLDivElement | null>, button: RefOb
         last = now
         s = r
         write({ x: r.x, y: r.y })
-        if (r.done) { raf.current = 0; rest() } else raf.current = requestAnimationFrame(frame)
+        // a slide that passes through the cradle's field is caught by it
+        const home = dockPoint()
+        const inField = !!home && near({ x: r.x, y: r.y }, home)
+        if (!inField) armed = true
+        if (r.done || (armed && inField)) { raf.current = 0; rest() } else raf.current = requestAnimationFrame(frame)
       }
       raf.current = requestAnimationFrame(frame)
     }
     const end = (e: PointerEvent, cancelled: boolean) => {
       if (!g || e.pointerId !== g.id) return
+      host.removeAttribute('data-near-dock')
       const was = g
       g = null
       window.clearTimeout(was.timer)
@@ -312,6 +400,8 @@ export function useStriker(seat: RefObject<HTMLDivElement | null>, button: RefOb
       swallowUntil.current = 0
       // a press catches a sliding button: it stops at once, and this press is a drag (or, on the ring, an aim)
       const caught = state.current === 'slide'
+      stopPull()
+      window.clearTimeout(pullTimer.current)
       stopSlide()
       if (!pos.current) relayout(true)
       const p = pos.current ?? { x: 0, y: 0 }
@@ -353,10 +443,14 @@ export function useStriker(seat: RefObject<HTMLDivElement | null>, button: RefOb
         g.dragging = true
         window.clearTimeout(g.timer)
         setState('drag')
+        seat.current?.removeAttribute('data-docked')
       }
       const b = bounds.current
       if (!b) return
-      const p = clamp({ x: e.clientX - g.gx, y: e.clientY - g.gy }, b)
+      const raw = clamp({ x: e.clientX - g.gx, y: e.clientY - g.gy }, b)
+      const home = dockPoint()
+      const p = home ? pulled(raw, home) : raw
+      host.toggleAttribute('data-near-dock', !!home && near(raw, home))
       write(p)
       g.samples.push({ t: e.timeStamp, x: p.x, y: p.y })
       if (g.samples.length > 32) g.samples.splice(0, g.samples.length - 32)
@@ -375,7 +469,8 @@ export function useStriker(seat: RefObject<HTMLDivElement | null>, button: RefOb
       swallowUntil.current = 0
       const b = bounds.current
       if (!b || !pos.current) return
-      const p = nudge(pos.current, e.key, e.shiftKey, b)
+      const home = e.key === 'Home' ? dockPoint() : null
+      const p = home ?? nudge(pos.current, e.key, e.shiftKey, b)
       if (!p) return
       e.preventDefault()
       stopSlide()
@@ -407,9 +502,9 @@ export function useStriker(seat: RefObject<HTMLDivElement | null>, button: RefOb
       btn.removeEventListener('keydown', onKey)
       stopSlide()
     }
-  }, [opts.active, button, seat, relayout, rest, setState, stopSlide, write])
+  }, [opts.active, button, seat, relayout, rest, setState, stopSlide, stopPull, write])
 
-  useEffect(() => () => { stopSlide(); window.clearTimeout(transitionTimer.current) }, [stopSlide])
+  useEffect(() => () => { stopSlide(); stopPull(); window.clearTimeout(transitionTimer.current); window.clearTimeout(pullTimer.current) }, [stopSlide, stopPull])
 
   return { swallowClick: () => performance.now() < swallowUntil.current }
 }

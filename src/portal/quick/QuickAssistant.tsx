@@ -41,7 +41,11 @@ import { actionById, runQuickAction, useQuick } from './actions'
 import { HOLD_IDLE, HOLD_MS, arrowDelta, followAnchor, holdStep, indexFromVector, itemAngle, stepIndex, type HoldEvent, type HoldState } from './logic'
 
 /** pages where the button is not shown: full-window designers and pages outside the Shell */
-const NO_BUTTON = new Set(['studio', 'settings', 'run', 'chat', 'flow', 'datamodel', 'printtemplate'])
+// pages with no striker at all (an app run on its own, with no menu around it)
+const NO_BUTTON = new Set(['run'])
+// pages where the striker stays (it is the menu's first item, resting in the island's cradle) but opens no side chat:
+// the designers and Settings have their own panes, and the Assistant page is the chat already; a tap there opens the Assistant page
+const NO_SIDE_CHAT = new Set(['studio', 'settings', 'chat', 'flow', 'datamodel', 'printtemplate'])
 
 function subscribeWide(cb: () => void) {
   const m = window.matchMedia('(min-width: 768px)')
@@ -75,10 +79,11 @@ export function QuickAssistant() {
   const appChatOpen = useAppChat((st) => st.open)
   const tabs = useWorkspace((st) => st.tabs)
   const besideApp = appChatOpen && route.page === 'u' && 'id' in route && !!route.id && tabs.includes(route.id)
-  const shown = personal && !!userId && !NO_BUTTON.has(route.page) && !onAssistant && !besideApp
+  const shown = personal && !!userId && !NO_BUTTON.has(route.page)
+  const sideChat = shown && !NO_SIDE_CHAT.has(route.page) && !onAssistant && !besideApp
   const pickerOn = shown && wide && !onPhone
   // leaving for a designer or Settings closes the side chat
-  useEffect(() => { if (!shown) setChatOpen(false) }, [shown, setChatOpen])
+  useEffect(() => { if (!sideChat) setChatOpen(false) }, [sideChat, setChatOpen])
 
   const fab = useRef<HTMLButtonElement>(null)
   const seat = useRef<HTMLDivElement>(null)
@@ -86,7 +91,7 @@ export function QuickAssistant() {
   const reduced = useReducedMotion()
   const sm = useSm()
   // the button moves like a carrom striker; the open side chat (448 px from 640 px) is taken off the right
-  const striker = useStriker(seat, fab, { active: shown, disabled: picker.open, reduced, rightTaken: chatOpen && sm ? 448 : 0, onTap: () => setChatOpen(!chatOpen) })
+  const striker = useStriker(seat, fab, { active: shown, disabled: picker.open, reduced, rightTaken: chatOpen && sm ? 448 : 0, onTap: () => { if (sideChat) setChatOpen(!chatOpen); else if (!onAssistant) go({ page: 'u', id: 'assistant' }) } })
 
   if (!shown) return null
   return (
@@ -111,11 +116,11 @@ export function QuickAssistant() {
           onClick={() => { if (!striker.swallowClick()) setChatOpen(!chatOpen) }}
           style={picker.fabStyle}
           className={cn(
-            'pointer-events-auto grid size-12 cursor-grab place-items-center rounded-[22%] shadow-lg outline-none active:cursor-grabbing',
+            'pointer-events-auto grid size-12 cursor-grab place-items-center rounded-full shadow-lg outline-none active:cursor-grabbing',
             'focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background',
           )}
         >
-          <PaStudioIcon className="size-full" />
+          <PaStudioIcon round className="size-full" />
         </button>
         <span id="assistant-fab-hint" className="sr-only">{MOVE_HINT}</span>
       </div>
@@ -325,7 +330,7 @@ function usePicker(enabled: boolean, fab: React.RefObject<HTMLButtonElement | nu
   useLayoutEffect(() => { if (open) menuRef.current?.focus({ preventScroll: true }) }, [open])
 
   const fabStyle: CSSProperties | undefined = open
-    ? { transform: glide ? `translate(${glide.x}px, ${glide.y}px) scale(1.15)` : undefined, transition: reduced ? 'none' : 'transform 260ms cubic-bezier(.2,.8,.2,1)' }
+    ? { transform: glide ? `translate(${glide.x}px, ${glide.y}px) scale(1.15)` : undefined, transition: reduced ? 'none' : 'transform 420ms cubic-bezier(0.22, 1, 0.36, 1)' }
     : undefined
 
   return { open, ids: ring, active, setActive, choose, cancel: close, fabStyle, reduced, menuRef }

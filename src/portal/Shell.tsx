@@ -99,6 +99,8 @@ const allowedEntry = (m: ModuleEntry, caps: { isAdmin: boolean; isMaker: boolean
  * liquid: the selected entry's mark is the menu's one LiquidMark (liquid.tsx), not its own background.
  */
 const RAIL_HIDE = 'min-[900px]:opacity-0'
+/** PA Studio's island: the middle of its cradle, from the island's top left (px); the striker rests there (useStriker) */
+const DOCK = { x: 36, y: 0 }
 function NavButton({ active, onClick, icon: Icon, label, testId, soon, dense, rail, color, className, liquid }: { active: boolean; onClick(): void; icon: typeof Home; label: string; testId: string; soon?: boolean; dense?: boolean; rail?: boolean; color?: string; className?: string; liquid?: boolean }) {
   return (
     <button
@@ -302,30 +304,31 @@ export function Shell({ route, mode, canSwitch, onModeChange, activeTab, hidden,
   useEffect(() => { if (personal) recordAppUse(active) }, [personal, active])
 
   return (
-    <div data-testid="portal-root" data-mode={mode} data-product={personal ? 'personal' : undefined} data-edition={personal ? product.edition : undefined} hidden={hidden} className={cn('flex h-full flex-col overflow-hidden bg-background text-foreground', hidden && 'hidden')}>
+    <div data-testid="portal-root" data-mode={mode} data-product={personal ? 'personal' : undefined} data-edition={personal ? product.edition : undefined} hidden={hidden} className={cn('relative flex h-full flex-col overflow-hidden bg-background text-foreground', hidden && 'hidden')}>
       {/* the header and the menu share one quiet surface, a shade off the page; hairlines part them (index.css) */}
       {personal && <PhoneLinkBar onPhone={phoneSession} />}
       {/* PA Studio at phone width (below 640 px): this is the one bar of the page. The page's title, back arrow and
           actions come into #page-bar (PageHeader, kit.tsx); the logo, the edition and the avatar give them the room.
           data-fab-top: the assistant button stays below it */}
-      <header data-fab-top="" className="flex h-12 shrink-0 items-center gap-2 border-b border-border bg-background px-2 md:gap-3 md:px-4">
+      {/* PA Studio from 900 px: no bar; its icons stand in the open at the top right of the page */}
+      <header data-fab-top="" className={cn('flex h-12 shrink-0 items-center gap-2 border-b border-border bg-background px-2 md:gap-3 md:px-4', personal && 'min-[900px]:absolute min-[900px]:right-3 min-[900px]:top-1.5 min-[900px]:z-40 min-[900px]:h-10 min-[900px]:border-0 min-[900px]:bg-transparent min-[900px]:px-0')}>
         {!appTab && (
           <Button variant="ghost" size="icon-sm" className={cn('min-[900px]:hidden', personal && 'max-sm:size-11')} aria-label="Menu" aria-expanded={navOpen} onClick={() => setNavOpen((v) => !v)} data-testid="nav-toggle">
             <Menu />
           </Button>
         )}
-        <button type="button" onClick={() => go(user && !personal ? { page: 'u' } : { page: 'home' })} title="Appbuilder home" data-bar-brand="" className="flex shrink-0 items-center gap-2 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring/40" aria-label="Appbuilder home">
+        <button type="button" onClick={() => go(user && !personal ? { page: 'u' } : { page: 'home' })} title="Appbuilder home" data-bar-brand="" className={cn('flex shrink-0 items-center gap-2 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring/40', personal && 'min-[900px]:hidden')} aria-label="Appbuilder home">
           {personal ? <PaStudioIcon className="size-7 shrink-0 rounded-lg" /> : <span className="grid size-7 place-items-center rounded-lg bg-primary text-primary-foreground shadow-xs"><Shapes className="size-4" /></span>}
           <span className="hidden text-[15px] font-semibold tracking-tight sm:inline" data-bar-brand-text={personal ? '' : undefined}>{personal ? 'PA Studio' : 'Appbuilder'}</span>
         </button>
         {personal && (
-          <button type="button" data-testid="edition-badge" onClick={() => go({ page: 'settings', id: 'edition' })} title="Edition and cloud features" className="hidden h-6 shrink-0 items-center rounded-md border border-border px-2 text-xs font-medium text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40 sm:inline-flex">
+          <button type="button" data-testid="edition-badge" onClick={() => go({ page: 'settings', id: 'edition' })} title="Edition and cloud features" className="hidden h-6 shrink-0 items-center rounded-md border border-border px-2 text-xs font-medium text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40 sm:inline-flex min-[900px]:!hidden">
             {EDITION_LABEL[product.edition]}
           </button>
         )}
         {canSwitch && !personal && <div className="hidden min-[900px]:block"><ModeSwitch mode={mode} onChange={onModeChange} /></div>}
         {personal && <div id="page-bar" className="flex h-full min-w-0 flex-1 items-center sm:hidden" data-testid="page-bar" />}
-        <div className="relative mx-auto hidden w-full max-w-lg md:block">
+        <div className={cn('relative mx-auto hidden w-full max-w-lg md:block', personal && 'min-[900px]:!hidden')}>
           <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <input
             type="search"
@@ -376,7 +379,9 @@ export function Shell({ route, mode, canSwitch, onModeChange, activeTab, hidden,
       {personal && <UpdateBanner />}
       {/* PA Studio: the open apps stay in sight on every page (a minimised app is one click away) */}
       {(user || (personal && openTabs > 0)) && <TabStrip activeId={user ? activeTab : null} away={!user} />}
-      <div className="flex min-h-0 flex-1">
+      <div className={cn('flex min-h-0 flex-1', personal && 'pa-canvas relative isolate')}>
+        {/* PA Studio: colour orbs drifting slowly behind the menu and every page, blurred (index.css .pa-sky) */}
+        {personal && <div aria-hidden className="pa-sky"><i /><i /><i /><i /><i /></div>}
         {!appTab && (
           <nav
             aria-label="Main" data-testid={personal ? 'personal-nav' : user ? 'user-nav' : 'dev-nav'} data-rail={rail ? 'true' : 'false'} data-pinned={pinned ? 'true' : 'false'}
@@ -386,12 +391,18 @@ export function Shell({ route, mode, canSwitch, onModeChange, activeTab, hidden,
             onKeyDown={(e) => { if (e.key === 'Escape') navPeek.close() }}
             // a click on the rail's empty space opens it (from 900 px; below that the menu is a drawer that shows the names)
             onClick={(e) => { if (rail && clickedEmpty(e) && window.matchMedia('(min-width: 900px)').matches) navPeek.open() }}
-            className={cn('relative z-20 w-56 shrink-0 flex-col border-r border-border bg-background transition-[width] duration-300 ease-fluid motion-reduce:transition-none min-[900px]:flex min-[900px]:border-r-0', !pinned && 'min-[900px]:w-14', rail && 'min-[900px]:cursor-pointer', navOpen ? 'fixed top-12 bottom-0 left-0 z-40 flex shadow-lg min-[900px]:static min-[900px]:shadow-none' : 'hidden')}
+            className={cn('relative z-20 w-56 shrink-0 flex-col border-r border-border bg-background transition-[width] duration-300 ease-fluid motion-reduce:transition-none min-[900px]:flex min-[900px]:border-r-0', !pinned && 'min-[900px]:w-14', personal && (pinned ? 'pa-island-wrap min-[900px]:w-[248px] min-[900px]:bg-transparent' : 'pa-island-wrap min-[900px]:w-[88px] min-[900px]:bg-transparent'), rail && 'min-[900px]:cursor-pointer', navOpen ? 'fixed top-12 bottom-0 left-0 z-40 flex shadow-lg min-[900px]:static min-[900px]:shadow-none' : 'hidden')}
           >
             {/* from 900 px the menu's own box: a rail in the nav's room, or opened over the page while the pointer rests on it */}
-            <div className={cn('flex h-full min-h-0 w-full flex-col bg-background min-[900px]:absolute min-[900px]:inset-y-0 min-[900px]:left-0 min-[900px]:border-r min-[900px]:border-border min-[900px]:transition-[width,box-shadow] min-[900px]:duration-300 min-[900px]:ease-fluid motion-reduce:transition-none', rail ? 'min-[900px]:w-14' : 'min-[900px]:w-56', !pinned && navPeek.peek && 'min-[900px]:shadow-xl')}>
+            {/* PA Studio: an island with a round cradle at its top, where the assistant's striker rests (data-fab-dock: useStriker);
+                a collar of the island's surface rings the cradle, so the island's top reads as a socket the striker sits in */}
+            {personal && <i aria-hidden className="pa-collar hidden min-[900px]:block" />}
+            <div
+              data-fab-dock={personal ? '' : undefined} data-dock-x={personal ? DOCK.x : undefined} data-dock-y={personal ? DOCK.y : undefined}
+              className={cn('flex h-full min-h-0 w-full flex-col bg-background min-[900px]:absolute min-[900px]:inset-y-0 min-[900px]:left-0 min-[900px]:border-r min-[900px]:border-border min-[900px]:transition-[width,box-shadow] min-[900px]:duration-300 min-[900px]:ease-fluid motion-reduce:transition-none', rail ? 'min-[900px]:w-14' : 'min-[900px]:w-56', !pinned && navPeek.peek && 'min-[900px]:shadow-xl',
+                personal && cn('pa-island min-[900px]:h-auto min-[900px]:bottom-2 min-[900px]:left-2 min-[900px]:top-[34px] min-[900px]:border-r-0 min-[900px]:bg-card min-[900px]:shadow-none', rail ? 'min-[900px]:w-[72px]' : 'min-[900px]:w-[232px] pa-island-open'))}>
             {/* the entries scroll; the line about where the data is and Settings stay in sight under them */}
-            <div className="relative flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto overflow-x-hidden p-3 pt-4">
+            <div className={cn('relative flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto overflow-x-hidden p-3 pt-4', personal && 'min-[900px]:px-[19px] min-[900px]:pt-[40px]')}>
             {canSwitch && !personal && <div className="mb-2 min-[900px]:hidden"><ModeSwitch mode={mode} onChange={onModeChange} /></div>}
             {personal ? (
               <PersonalNav edition={product.edition} active={active} rail={rail} />
@@ -409,7 +420,7 @@ export function Shell({ route, mode, canSwitch, onModeChange, activeTab, hidden,
               </>
             )}
             </div>
-            <div className="flex min-w-0 shrink-0 flex-col gap-3 overflow-hidden p-3 pt-3">
+            <div className={cn('flex min-w-0 shrink-0 flex-col gap-3 overflow-hidden p-3 pt-3', personal && 'min-[900px]:px-[19px]')}>
               {personal && (
                 <div className={cn('flex items-start gap-2 px-2.5 text-xs leading-snug text-muted-foreground', rail && 'min-[900px]:hidden')} data-testid="personal-data-note">
                   <HardDrive className="mt-px size-3.5 shrink-0" aria-hidden />
@@ -425,14 +436,14 @@ export function Shell({ route, mode, canSwitch, onModeChange, activeTab, hidden,
                 <SettingsEntry compact={rail} />
               </div>
             </div>
-            {!rail && <PinButton pinned={pinned} onToggle={() => { if (pinned) navPeek.open(); setPinned(!pinned) }} label="the menu" className="hidden min-[900px]:grid" testId="nav-pin" />}
+            {!rail && <PinButton pinned={pinned} onToggle={() => { if (pinned) navPeek.open(); setPinned(!pinned) }} label="the menu" className={cn('hidden min-[900px]:grid', personal && 'right-2 top-2')} testId="nav-pin" />}
             </div>
           </nav>
         )}
         {/* the page: one step quieter than the menu; cards sit on it with hairline borders */}
         {/* isolate: the page's own layers (side panes that open over it) stay under the menu when it opens over the page */}
-        <main className={cn('relative isolate min-w-0 flex-1 overflow-hidden bg-canvas', personal && 'pa-canvas')}>
-          <div ref={pageRef} data-testid="page-area" className={cn('absolute inset-0 overflow-auto', appTab && 'hidden')}>
+        <main className={cn('relative isolate min-w-0 flex-1 overflow-hidden', personal ? 'bg-transparent' : 'bg-canvas')}>
+          <div ref={pageRef} data-testid="page-area" className={cn('absolute inset-0 overflow-auto', personal && 'min-[900px]:top-12', appTab && 'hidden')}>
             {/* full-bleed pages (the data model designer's canvas, PA Studio's notes with their side panes, its assistant with the message box at the bottom) fill the area themselves */}
             {/* PA Studio below 640 px: no padding and no max width; a page made of a Screen (kit.tsx) fills it, other
                 pages get 16 px sides from phone.css */}

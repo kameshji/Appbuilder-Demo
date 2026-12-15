@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PA Studio make-up: sample (Today)</title>
+<!-- A design sample, not product code (15 Dec 2026). Same colours (indigo, cool greys at hue 265) and IBM Plex Sans;
+     what changes: a menu with words, larger type, a two-column Today, app cards that show the app, a quiet assistant button. -->
+<style>
+@font-face { font-family: Plex; src: url(../../../src/fonts/ibm-plex-sans-latin-wght-normal.woff2) format('woff2'); font-weight: 100 700 }
+:root {
+  --bg: oklch(1 0 0); --fg: oklch(0.21 0.02 265); --muted: oklch(0.52 0.02 265); --soft: oklch(0.965 0.005 265);
+  --line: oklch(0.915 0.006 265); --canvas: oklch(0.975 0.003 265); --primary: oklch(0.51 0.19 277); --accent: oklch(0.955 0.02 277); --accent-fg: oklch(0.36 0.13 277);
+  --app-home: oklch(.6 .15 50); --app-assistant: oklch(.6 .15 285); --app-mail: oklch(.6 .15 22); --app-tasks: oklch(.6 .15 150); --app-notes: oklch(.68 .15 85);
+  --app-wb: oklch(.6 .15 345); --app-apps: oklch(.6 .1 268); --app-tables: oklch(.6 .1 160); --app-dm: oklch(.6 .1 215); --app-flows: oklch(.6 .1 310); --app-dash: oklch(.6 .1 185); --app-print: oklch(.6 .1 240);
+}
+* { box-sizing: border-box }
+body { margin: 0; font: 400 14px/1.5 Plex, system-ui, sans-serif; color: var(--fg); background: var(--canvas); -webkit-font-smoothing: antialiased }
+.win { width: 1440px; height: 900px; display: grid; grid-template-rows: 48px 1fr; border: 1px solid var(--line); background: var(--canvas); overflow: hidden }
+svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round }
+
+/* header */
+.top { display: grid; grid-template-columns: 232px 1fr auto; align-items: center; background: var(--bg); border-bottom: 1px solid var(--line) }
+.brand { display: flex; align-items: center; gap: 9px; padding-left: 16px; font-weight: 600 }
+.brand i { width: 22px; height: 22px; border-radius: 6px; background: var(--primary); display: grid; place-items: center; color: #fff; font-style: normal; font-size: 12px }
+.brand small { font-weight: 500; font-size: 11px; color: var(--accent-fg); background: var(--accent); padding: 1px 7px; border-radius: 99px }
+.search { justify-self: center; width: 480px; display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; color: var(--muted); background: var(--canvas) }
+.search kbd { margin-left: auto; font: 500 11px Plex; border: 1px solid var(--line); border-radius: 5px; padding: 0 5px; background: var(--bg) }
+.tools { display: flex; align-items: center; gap: 4px; padding-right: 14px; color: var(--muted) }
+.tools b { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 7px }
+.ava { width: 28px; height: 28px; border-radius: 50%; background: oklch(.62 .12 50); color: #fff; display: grid; place-items: center; font-size: 11px; font-weight: 600; margin-left: 6px }
+
+/* menu */
+.body { display: grid; grid-template-columns: 232px 1fr; min-height: 0 }
+.menu { background: var(--bg); border-right: 1px solid var(--line); padding: 12px 10px; display: flex; flex-direction: column; gap: 18px; overflow: hidden }
+.grp p { margin: 0 0 4px 10px; font-size: 12px; font-weight: 500; color: var(--muted) }
+.item { display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 10px; border-radius: 7px; color: oklch(.32 .02 265) }
+.item .ic { width: 22px; height: 22px; border-radius: 6px; display: grid; place-items: center; color: var(--c) }
+.item .ic svg { width: 15px; height: 15px }
+.item.on { background: var(--accent); color: var(--accent-fg); font-weight: 600 }
+.item em { margin-left: auto; font-style: normal; font-size: 11px; font-weight: 600; color: var(--accent-fg); background: var(--accent); padding: 0 6px; border-radius: 99px }
+.item.on em { background: var(--bg) }
+.menu .foot { margin-top: auto; border-top: 1px solid var(--line); padding-top: 10px; font-size: 12px; color: var(--muted); display: flex; gap: 8px; align-items: center; padding-left: 10px }
+
+/* page */
+.page { overflow: hidden; padding: 28px 40px }
+.hello { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 18px }
+h1 { font-size: 26px; font-weight: 600; letter-spacing: -.015em; margin: 0 }
+.hello p { margin: 2px 0 0; color: var(--muted) }
+.date { color: var(--muted); font-size: 13px }
+.cols { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: 24px }
+.card { background: var(--bg); border: 1px solid var(--line); border-radius: 12px }
+.ask { padding: 14px 14px 10px }
+.ask .in { color: var(--muted); font-size: 15px; min-height: 44px }
+.ask .row { display: flex; align-items: center; gap: 6px }
+.chip { font-size: 12.5px; border: 1px solid var(--line); border-radius: 99px; padding: 3px 10px; color: oklch(.36 .02 265); background: var(--bg) }
+.send { margin-left: auto; width: 32px; height: 32px; border-radius: 8px; background: var(--primary); color: #fff; display: grid; place-items: center }
+h2 { font-size: 14px; font-weight: 600; margin: 24px 0 10px; display: flex; align-items: center; gap: 8px }
+h2 span { font-weight: 400; color: var(--muted); font-size: 13px }
+h2 a { margin-left: auto; font-weight: 500; font-size: 13px; color: var(--primary); text-decoration: none }
+.due { padding: 4px 0 }
+.due .r { display: grid; grid-template-columns: 18px 1fr auto auto; gap: 12px; align-items: center; padding: 9px 16px; border-top: 1px solid var(--line) }
+.due .r:first-child { border-top: 0 }
+.box { width: 16px; height: 16px; border: 1.6px solid oklch(.75 .02 265); border-radius: 5px }
+.due small { color: var(--muted); font-size: 12.5px }
+.tag { font-size: 11.5px; font-weight: 500; padding: 1px 8px; border-radius: 99px; background: var(--soft); color: oklch(.4 .02 265) }
+.tag.late { background: oklch(.96 .03 27); color: oklch(.5 .17 27) }
+.tag.app { display: inline-flex; align-items: center; gap: 5px }
+.tag.app i { width: 7px; height: 7px; border-radius: 2px; background: var(--c) }
+.jobs { display: grid; grid-template-columns: 1fr 1fr; gap: 12px }
+.job { padding: 14px; display: grid; grid-template-columns: 30px 1fr; gap: 4px 12px; align-items: start }
+.job .ic { width: 30px; height: 30px; border-radius: 8px; background: var(--soft); display: grid; place-items: center; color: oklch(.45 .02 265); grid-row: span 2 }
+.job b { font-weight: 600 }
+.job small { color: var(--muted); font-size: 12.5px; line-height: 1.45 }
+.job .go { grid-column: 2; margin-top: 6px; font-size: 12.5px; font-weight: 500; color: var(--primary) }
+
+/* apps that show themselves */
+.apps { display: grid; gap: 12px }
+.app { display: grid; grid-template-columns: 132px 1fr; gap: 14px; padding: 10px; align-items: center }
+.thumb { height: 82px; border-radius: 8px; background: var(--canvas); border: 1px solid var(--line); overflow: hidden; display: grid; grid-template-rows: 16px 1fr }
+.thumb .h { background: var(--c); }
+.thumb .k { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 5px }
+.thumb .k i { height: 18px; background: var(--bg); border: 1px solid var(--line); border-radius: 3px; position: relative }
+.thumb .k i::after { content: ""; position: absolute; left: 3px; top: 4px; width: 60%; height: 3px; border-radius: 2px; background: oklch(.85 .01 265) }
+.thumb .k i::before { content: ""; position: absolute; left: 3px; top: 10px; width: 35%; height: 4px; border-radius: 2px; background: var(--c); opacity: .7 }
+.thumb .l { grid-column: 1 / -1; height: 26px; background: var(--bg); border: 1px solid var(--line); border-radius: 3px; background-image: repeating-linear-gradient(180deg, transparent 0 5px, oklch(.93 .005 265) 5px 6px) }
+.app b { display: block; font-weight: 600 }
+.app small { color: var(--muted); font-size: 12.5px }
+.app .nums { display: flex; gap: 14px; margin: 6px 0 8px; font-size: 12.5px; color: var(--muted) }
+.app .nums strong { color: var(--fg); font-weight: 600; font-size: 14px; display: block }
+.btns { display: flex; gap: 6px }
+.btn { font: 500 12.5px Plex; height: 28px; padding: 0 12px; border-radius: 7px; display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--bg); color: var(--fg) }
+.btn.p { background: var(--primary); color: #fff; border-color: transparent }
+.new { border: 1px dashed oklch(.85 .01 265); border-radius: 12px; padding: 14px; color: var(--muted); display: flex; align-items: center; gap: 10px; font-size: 13px }
+.fab { position: absolute; right: 22px; bottom: 20px; display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 14px 0 12px; border-radius: 99px; background: var(--fg); color: #fff; font-weight: 500; font-size: 13px; box-shadow: 0 8px 24px -8px oklch(.2 .02 265 / .45) }
+.fab kbd { font: 500 11px Plex; color: oklch(.8 .02 265); border: 1px solid oklch(.4 .02 265); border-radius: 5px; padding: 0 5px }
+.wrap { position: relative; width: 1440px }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute"><defs>
+<symbol id="home" viewBox="0 0 24 24"><path d="M4 11 12 4.5 20 11M6 9.5v10h12v-10"/></symbol>
+<symbol id="chat" viewBox="0 0 24 24"><path d="M4.5 6.5A2.5 2.5 0 0 1 7 4h10a2.5 2.5 0 0 1 2.5 2.5v7A2.5 2.5 0 0 1 17 16h-6l-4.5 4v-4A2 2 0 0 1 4.5 14Z"/></symbol>
+<symbol id="mail" viewBox="0 0 24 24"><rect x="3.5" y="5.5" width="17" height="13" rx="2.5"/><path d="m4 7 8 6 8-6"/></symbol>
+<symbol id="check" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="m8.5 12 2.5 2.5 4.5-5"/></symbol>
+<symbol id="note" viewBox="0 0 24 24"><path d="M6 3.5h9l4 4v13H6z"/><path d="M9 11h7M9 15h5"/></symbol>
+<symbol id="board" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="12" rx="2"/><path d="M9 20.5h6M12 16.5v4"/></symbol>
+<symbol id="grid" viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></symbol>
+<symbol id="table" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M3.5 9.5h17M9.5 9.5v10"/></symbol>
+<symbol id="dm" viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="12" r="2.5"/><circle cx="6" cy="18" r="2.5"/><path d="M8.3 7.2 15.7 11M8.3 16.8l7.4-3.8"/></symbol>
+<symbol id="flow" viewBox="0 0 24 24"><path d="M13 3 5.5 13.5H11L10 21l8.5-10.5H13L13 3Z"/></symbol>
+<symbol id="chart" viewBox="0 0 24 24"><path d="M4 20h16"/><rect x="5.5" y="11" width="3" height="6" rx="1"/><rect x="10.5" y="7" width="3" height="10" rx="1"/><rect x="15.5" y="4" width="3" height="13" rx="1"/></symbol>
+<symbol id="print" viewBox="0 0 24 24"><path d="M7 8V3.5h10V8"/><rect x="4" y="8" width="16" height="8" rx="2"/><path d="M7 13.5h10v7H7z"/></symbol>
+<symbol id="search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></symbol>
+<symbol id="bell" viewBox="0 0 24 24"><path d="M6 16.5v-5a6 6 0 0 1 12 0v5l1.5 2h-15ZM10 21h4"/></symbol>
+<symbol id="moon" viewBox="0 0 24 24"><path d="M19 14.5A7.5 7.5 0 1 1 9.5 5a6 6 0 0 0 9.5 9.5Z"/></symbol>
+<symbol id="up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+<symbol id="drive" viewBox="0 0 24 24"><rect x="3.5" y="13" width="17" height="6" rx="2"/><path d="M5 13l2.5-7h9L19 13M16.5 16h.01"/></symbol>
+<symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-3.5 2.7-6 6-6s6 2.5 6 6M16 4.5a3.5 3.5 0 0 1 0 7M18 14c2 .7 3 2.8 3 6"/></symbol>
+<symbol id="bill" viewBox="0 0 24 24"><path d="M6 3.5h12v17l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></symbol>
+</defs></svg>
+
+<div class="wrap"><div class="win">
+  <header class="top">
+    <div class="brand"><i>P</i>PA Studio <small>Hero</small></div>
+    <div class="search"><svg><use href="#search"/></svg>Search apps, tables, notes<kbd>Ctrl K</kbd></div>
+    <div class="tools"><b><svg><use href="#grid"/></svg></b><b><svg><use href="#moon"/></svg></b><b><svg><use href="#bell"/></svg></b><span class="ava">AV</span></div>
+  </header>
+  <div class="body">
+    <nav class="menu">
+      <div class="grp"><p>My work</p>
+        <div class="item on" style="--c:var(--app-home)"><span class="ic"><svg><use href="#home"/></svg></span>Today<em>3</em></div>
+        <div class="item" style="--c:var(--app-assistant)"><span class="ic"><svg><use href="#chat"/></svg></span>Assistant</div>
+        <div class="item" style="--c:var(--app-mail)"><span class="ic"><svg><use href="#mail"/></svg></span>Mail<em>4</em></div>
+        <div class="item" style="--c:var(--app-tasks)"><span class="ic"><svg><use href="#check"/></svg></span>Tasks</div>
+        <div class="item" style="--c:var(--app-notes)"><span class="ic"><svg><use href="#note"/></svg></span>Notes</div>
+        <div class="item" style="--c:var(--app-wb)"><span class="ic"><svg><use href="#board"/></svg></span>Whiteboards</div>
+      </div>
+      <div class="grp"><p>Build</p>
+        <div class="item" style="--c:var(--app-apps)"><span class="ic"><svg><use href="#grid"/></svg></span>Apps</div>
+        <div class="item" style="--c:var(--app-tables)"><span class="ic"><svg><use href="#table"/></svg></span>Tables</div>
+        <div class="item" style="--c:var(--app-dm)"><span class="ic"><svg><use href="#dm"/></svg></span>Data model</div>
+        <div class="item" style="--c:var(--app-flows)"><span class="ic"><svg><use href="#flow"/></svg></span>Flows</div>
+        <div class="item" style="--c:var(--app-dash)"><span class="ic"><svg><use href="#chart"/></svg></span>Dashboards</div>
+        <div class="item" style="--c:var(--app-print)"><span class="ic"><svg><use href="#print"/></svg></span>Print templates</div>
+      </div>
+      <div class="foot"><svg><use href="#drive"/></svg>Your data is stored on this device.</div>
+    </nav>
+
+    <main class="page">
+      <div class="hello"><div><h1>Good afternoon, Asha</h1><p>3 things are due today. 2 bills are still unpaid.</p></div><div class="date">Monday, 15 December</div></div>
+      <div class="cols">
+        <div>
+          <div class="card ask">
+            <div class="in">Ask, or tell PA Studio what to note, remind or find</div>
+            <div class="row"><span class="chip">What do I have to do today?</span><span class="chip">Who still owes me money?</span><span class="chip">Note: 50 kg rice arrived</span><span class="send"><svg><use href="#up"/></svg></span></div>
+          </div>
+
+          <h2>Due today <span>3</span><a href="#">All tasks</a></h2>
+          <div class="card due">
+            <div class="r"><i class="box"></i><div>Call Rohan Mehta about the delivery<br><small>Mehta Traders &middot; 98930 44511</small></div><span class="tag app" style="--c:var(--app-apps)"><i></i>Client follow-ups</span><span class="tag late">1 day late</span></div>
+            <div class="r"><i class="box"></i><div>Send the revised quote to Priya Nair<br><small>Nair Interiors &middot; deal of 45,000</small></div><span class="tag app" style="--c:var(--app-apps)"><i></i>Client follow-ups</span><span class="tag">Today</span></div>
+            <div class="r"><i class="box"></i><div>Reorder brass buttons from Gupta Hardware<br><small>Stock is at 35, reorder level 50</small></div><span class="tag app" style="--c:var(--app-tables)"><i></i>Stock and reorder</span><span class="tag">Today</span></div>
+          </div>
+
+          <h2>For your business</h2>
+          <div class="jobs">
+            <div class="card job"><span class="ic"><svg><use href="#users"/></svg></span><b>Keep my customer list</b><small>Names, phone numbers, notes and the next follow-up date.</small><span class="go">See the plan</span></div>
+            <div class="card job"><span class="ic"><svg><use href="#bill"/></svg></span><b>Keep bills and payments</b><small>Who bought what, how much, what is paid and what is still due.</small><span class="go">See the plan</span></div>
+          </div>
+        </div>
+
+        <div>
+          <h2 style="margin-top:0">Your apps <span>5</span><a href="#">All apps</a></h2>
+          <div class="apps">
+            <div class="card app" style="--c:oklch(.55 .13 277)"><div class="thumb"><i class="h"></i><div class="k"><i></i><i></i><i></i><span class="l"></span></div></div>
+              <div><b>Client follow-ups</b><div class="nums"><span><strong>6</strong>clients</span><span><strong>₹3,68,000</strong>in deals</span></div><div class="btns"><span class="btn p">Open</span><span class="btn">Edit</span></div></div></div>
+            <div class="card app" style="--c:oklch(.58 .11 160)"><div class="thumb"><i class="h"></i><div class="k"><i></i><i></i><i></i><span class="l"></span></div></div>
+              <div><b>Stock and reorder</b><div class="nums"><span><strong>6</strong>items</span><span><strong>2</strong>to reorder</span></div><div class="btns"><span class="btn p">Open</span><span class="btn">Edit</span></div></div></div>
+            <div class="card app" style="--c:oklch(.6 .13 50)"><div class="thumb"><i class="h"></i><div class="k"><i></i><i></i><i></i><span class="l"></span></div></div>
+              <div><b>Field service log</b><div class="nums"><span><strong>5</strong>visits</span><span><strong>3</strong>scheduled</span></div><div class="btns"><span class="btn p">Open</span><span class="btn">Edit</span></div></div></div>
+            <div class="new"><svg><use href="#plus"/></svg>Ask for a new app, or start from a spreadsheet</div>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+<div class="fab"><svg><use href="#chat"/></svg>Ask PA Studio<kbd>Ctrl J</kbd></div>
+</div>
+</body>
+</html>

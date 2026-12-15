@@ -13,8 +13,24 @@
     {
       "name": "pastudio-site",
       "runtimeExecutable": "python",
-      "runtimeArgs": ["-m", "http.server", "8765", "--bind", "127.0.0.1", "--directory", "pastudio-site/dist"],
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8765",
+        "--bind",
+        "127.0.0.1",
+        "--directory",
+        "pastudio-site/dist"
+      ],
       "port": 8765
+    },
+    {
+      "name": "pa-sample",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "scripts/personal/dev-sample.mjs"
+      ],
+      "port": 5181
     }
   ]
 }

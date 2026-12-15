@@ -6,8 +6,8 @@
  * an app) and makes it only after "Make it"; a "sample" job adds one of the ready-made apps that come with PA Studio.
  * Nothing changes without the person pressing a button that says what will happen.
  */
-import { useEffect, useState, type FormEvent } from 'react'
-import { ArrowUp, CalendarClock, Database, FileUp, LayoutGrid, LayoutTemplate, ListChecks, MessageSquare, Package, Pencil, Sparkles } from 'lucide-react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { ArrowUp, ArrowUpRight, CalendarClock, Plus, Database, FileUp, LayoutGrid, LayoutTemplate, ListChecks, MessageSquare, Package, Pencil, Sparkles } from 'lucide-react'
 import { platform, usePlatform, type AppMeta } from '@/platform'
 import type { TaskItem } from '@/platform/collab-api'
 import { go } from '@/router'
@@ -23,6 +23,8 @@ import { openAppTab } from '../workspace'
 import { idCall } from '../identityApi'
 import { askAssistant, examplesFor, jobsFor, useBusiness, EMPTY_PROFILE, type Job, type Kit } from './business'
 import { appColor } from './appColors'
+import { personalNav, type Edition } from './nav'
+import { useReducedMotion } from '@/platform/preferences'
 
 function greeting(): string {
   const h = new Date().getHours()
@@ -33,31 +35,133 @@ function greeting(): string {
 export const columnName = (label: string): string => label.trim().replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'Column'
 
 /** the ask box: what the person types goes to the assistant as a new chat */
-function AskBox({ examples }: { examples: string[] }) {
+/** what the ask box finds as you type: the apps, the tables and the pages of the menu */
+interface Found { key: string; kind: 'App' | 'Table' | 'Page'; name: string; open(): void }
+const KIND_ORDER = { App: 0, Table: 1, Page: 2 } as const
+function findAssets(q: string, all: Found[]): Found[] {
+  const t = q.trim().toLowerCase()
+  // a sentence is a message for the assistant, not a search
+  if (t.length < 2 || t.split(/\s+/).length > 4) return []
+  const score = (n: string) => { const x = n.toLowerCase(); return x.startsWith(t) ? 0 : x.split(/[\s\-_]+/).some((w) => w.startsWith(t)) ? 1 : x.includes(t) ? 2 : -1 }
+  return all.map((f) => ({ f, s: score(f.name) })).filter((x) => x.s >= 0).sort((a, b) => a.s - b.s || KIND_ORDER[a.f.kind] - KIND_ORDER[b.f.kind] || a.f.name.localeCompare(b.f.name)).slice(0, 6).map((x) => x.f)
+}
+function useAssets(): Found[] {
+  const apps = usePlatform((s) => s.apps)
+  const tables = usePlatform((s) => s.tables)
+  const edition = usePlatform((s) => s.product?.edition) as Edition | undefined
+  const device = usePlatform((s) => s.session?.device === true)
+  const level = useBusiness()?.level ?? 'build'
+  const pages = edition ? personalNav(edition, device, level).flatMap((g) => g.items).filter((n) => !n.soon) : []
+  return [
+    ...apps.map((a): Found => ({ key: `app-${a.id}`, kind: 'App', name: a.name, open: () => openAppTab(a.id) })),
+    ...tables.filter((t) => !t.system).map((t): Found => ({ key: `table-${t.id}`, kind: 'Table', name: t.displayName, open: () => go({ page: 'table', id: t.id }) })),
+    ...pages.map((n): Found => ({ key: `page-${n.key}`, kind: 'Page', name: n.label, open: () => go(n.route) })),
+  ]
+}
+const FOUND_ICON = { App: LayoutGrid, Table: Database, Page: ArrowUpRight } as const
+
+/** the message goes to the chat: the box's card flies up into the conversation and parks there as the first message
+ * (a view transition: the box and the new message share a name for that moment) */
+function sendToChat(text: string, card: HTMLElement | null, reduced: boolean) {
+  const t = text.trim()
+  if (!t) return
+  const doc = document as Document & { startViewTransition?: (cb: () => Promise<void>) => { finished: Promise<void> } }
+  if (!card || reduced || !doc.startViewTransition) { askAssistant(t); return }
+  card.style.viewTransitionName = 'pa-ask'
+  let bubble: HTMLElement | null = null
+  const vt = doc.startViewTransition(async () => {
+    card.style.viewTransitionName = ''
+    askAssistant(t)
+    const until = performance.now() + 1500
+    while (performance.now() < until) {
+      // not requestAnimationFrame: the page is not drawn while a view transition prepares, so frames do not come
+      await new Promise((r) => setTimeout(r, 16))
+      bubble = [...document.querySelectorAll<HTMLElement>('[data-testid="assistant-entry"][data-kind="user"]')].find((b) => b.textContent?.trim() === t) ?? null
+      if (bubble) { bubble.style.viewTransitionName = 'pa-ask'; break }
+    }
+  })
+  void vt.finished.finally(() => { if (bubble) bubble.style.viewTransitionName = '' })
+}
+
+/** the ask box: one wide rounded field in the middle of the page. It also finds: what you type is looked up among
+ * the apps, tables and pages, and the matches drop down under it with the first one lit (Enter opens it, the arrows
+ * move); with nothing found, Enter sends the text to the assistant */
+function AskBox({ examples, onNewApp }: { examples: string[]; onNewApp?: () => void }) {
   const [text, setText] = useState('')
-  const send = (e?: FormEvent) => { e?.preventDefault(); askAssistant(text) }
+  const [lit, setLit] = useState(0)
+  const [shut, setShut] = useState(false)
+  const card = useRef<HTMLFormElement>(null)
+  const reduced = useReducedMotion()
+  const assets = useAssets()
+  const found = shut ? [] : findAssets(text, assets)
+  // the last row of the list sends the text to the assistant instead
+  const rows = found.length ? found.length + 1 : 0
+  const at = Math.min(lit, Math.max(0, rows - 1))
+  const send = () => sendToChat(text, card.current, reduced)
+  const pick = (i: number) => { if (i < found.length) found[i]!.open(); else send() }
+  const submit = (e?: FormEvent) => { e?.preventDefault(); if (rows) pick(at); else send() }
   return (
     <div>
-      <form onSubmit={send} className="flex items-end gap-2 rounded-2xl border border-border bg-card p-2 pl-4 shadow-sm focus-within:ring-2 focus-within:ring-ring/40">
-        <textarea
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send() } }}
-          rows={2}
-          placeholder="Ask, or tell PA Studio what to note, remind or find"
-          aria-label="Ask PA Studio"
-          data-testid="today-ask"
-          className="min-h-[44px] flex-1 resize-none bg-transparent py-2 text-[15px] outline-none placeholder:text-muted-foreground"
-        />
-        <Button size="icon" type="submit" disabled={!text.trim()} aria-label="Ask" data-testid="today-ask-send"><ArrowUp /></Button>
-      </form>
-      <div className="mt-2.5 flex flex-wrap gap-1.5" aria-label="Examples">
-        {examples.map((x) => (
-          <button key={x} type="button" onClick={() => askAssistant(x)} className="rounded-full border border-border px-3 py-1 text-xs text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40" data-testid="today-example">
-            {x}
-          </button>
-        ))}
+      <div className="relative">
+        <form ref={card} onSubmit={submit} className="rounded-[28px] border border-border bg-card px-5 pb-3 pt-4 shadow-[0_10px_40px_-18px_oklch(0.4_0.15_277/0.45)] transition-shadow focus-within:ring-2 focus-within:ring-ring/40 dark:bg-[oklch(0.22_0.02_270)] dark:shadow-none">
+          <textarea
+            value={text}
+            onChange={(e) => { setText(e.target.value); setLit(0); setShut(false) }}
+            onKeyDown={(e) => {
+              if (rows && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); setLit((at + (e.key === 'ArrowDown' ? 1 : rows - 1)) % rows); return }
+              if (rows && e.key === 'Escape') { e.preventDefault(); setShut(true); return }
+              if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit() }
+            }}
+            rows={2}
+            placeholder="Ask, find, or tell PA Studio what to note or remind"
+            aria-label="Ask or find"
+            aria-autocomplete="list"
+            aria-controls={rows ? 'today-ask-results' : undefined}
+            aria-activedescendant={rows ? `today-ask-result-${at}` : undefined}
+            data-testid="today-ask"
+            className="block min-h-[52px] w-full resize-none bg-transparent text-base outline-none placeholder:text-muted-foreground"
+          />
+          <div className="mt-1 flex items-center gap-1">
+            {onNewApp && (
+              <button type="button" onClick={onNewApp} className="inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-sm text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40" data-testid="today-ask-new-app">
+                <Plus className="size-4" aria-hidden /> New app
+              </button>
+            )}
+            <Button size="icon" type="button" onClick={send} disabled={!text.trim()} aria-label="Ask" data-testid="today-ask-send" className="ml-auto size-9 rounded-full"><ArrowUp /></Button>
+          </div>
+        </form>
+        {rows > 0 && (
+          <ul id="today-ask-results" role="listbox" aria-label="Found" data-testid="today-ask-results" className="absolute inset-x-3 top-[calc(100%-6px)] z-20 overflow-hidden rounded-b-2xl border border-t-0 border-border bg-popover py-1.5 shadow-lg">
+            {found.map((f, i) => {
+              const Icon = FOUND_ICON[f.kind]
+              return (
+                <li key={f.key} id={`today-ask-result-${i}`} role="option" aria-selected={i === at} data-testid="today-ask-result" onMouseEnter={() => setLit(i)} onMouseDown={(e) => { e.preventDefault(); pick(i) }}
+                  className={cn('flex cursor-pointer items-center gap-3 px-4 py-2 text-sm', i === at && 'bg-accent text-accent-foreground')}>
+                  <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                  <span className="min-w-0 flex-1 truncate">{f.name}</span>
+                  <span className="text-xs text-muted-foreground">{f.kind}</span>
+                  {i === at && <kbd className="rounded border border-border px-1 text-[10px] text-muted-foreground">Enter</kbd>}
+                </li>
+              )
+            })}
+            <li id={`today-ask-result-${found.length}`} role="option" aria-selected={at === found.length} data-testid="today-ask-result-chat" onMouseEnter={() => setLit(found.length)} onMouseDown={(e) => { e.preventDefault(); send() }}
+              className={cn('flex cursor-pointer items-center gap-3 border-t border-border px-4 py-2 text-sm text-muted-foreground', at === found.length && 'bg-accent text-accent-foreground')}>
+              <MessageSquare className="size-4 shrink-0" aria-hidden />
+              <span className="min-w-0 flex-1 truncate">Ask PA Studio: "{text.trim()}"</span>
+            </li>
+          </ul>
+        )}
       </div>
+      <ul className="mx-auto mt-6 flex w-fit flex-col gap-1" aria-label="Examples">
+        {examples.map((x) => (
+          <li key={x}>
+            <button type="button" onClick={() => sendToChat(x, card.current, reduced)} className="flex items-center gap-3 rounded-full px-3 py-1.5 text-sm text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40" data-testid="today-example">
+              <MessageSquare className="size-4 shrink-0" aria-hidden />
+              {x}
+            </button>
+          </li>
+        ))}
+      </ul>
     </div>
   )
 }
@@ -269,9 +373,17 @@ export function TodayHome() {
     <div data-testid="page-home" className="max-sm:h-full">
       <Screen pad>
         <div className="mx-auto w-full max-w-3xl">
-          <h1 className="text-2xl font-semibold leading-tight tracking-tight" data-testid="today-greeting">{greeting()}{me ? `, ${me.name.split(' ')[0]}` : ''}</h1>
-          <p className="mb-5 mt-1 text-sm text-muted-foreground">What do you need today?</p>
-          <AskBox examples={examplesFor(profile)} />
+          {/* the opening: a big greeting and the ask box in the middle, on a soft glow of the product's colours */}
+          <section aria-label="Ask" className="relative flex min-h-[min(60vh,560px)] flex-col justify-center pb-6 pt-10">
+            <div aria-hidden className="pa-glow pointer-events-none absolute left-1/2 top-1/2 h-[560px] w-[min(1100px,140%)] -translate-x-1/2 -translate-y-1/2" data-testid="today-glow"><i className="pa-orb pa-orb-1" /><i className="pa-orb pa-orb-2" /><i className="pa-orb pa-orb-3" /></div>
+            <div className="relative">
+              <h1 className="text-center text-[34px] font-normal leading-tight tracking-[-0.015em]" data-testid="today-greeting">
+                {greeting()}{me ? <>, <span className="pa-name">{me.name.split(' ')[0]}</span></> : ''}
+              </h1>
+              <p className="mb-7 mt-1.5 text-center text-lg text-muted-foreground">Where should we start?</p>
+              <AskBox examples={examplesFor(profile)} onNewApp={!device && profile.level === 'build' ? () => setDlg('data') : undefined} />
+            </div>
+          </section>
 
           <DueCard />
 
