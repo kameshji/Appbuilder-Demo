@@ -4,6 +4,15 @@ All notable changes to Appbuilder are recorded here. The format follows [Keep a 
 
 ## [Unreleased]
 
+### Personal 1.3.0 (released 15 Dec 2026, Windows and Android version code 5)
+AI first: ask for it in a sentence, and build apps by chatting.
+- **Apps by chat:** the assistant makes an app over the person's lists and changes it ("Change with AI" beside the open app); each change is checked before Approve, shows at once and has Undo.
+- **Today** replaces Home: the ask box, what is due, jobs for the business, the apps. Three first-start questions (business, focus, language; Settings > Your business).
+- **Chat:** lists from a sentence, entries by talking, questions with filters; tables, cards and charts in answers; Undo on every change and Approve all; e-mail from the person's own account, WhatsApp drafts, simple bills (not GST tax invoices), reminders and automations; voice input.
+- **Phone:** chat first, the phone's own microphone, answers, bills and drafts through the share menu.
+- **Look:** a menu with groups that fold, an app launcher in the header, a colour for each app; Templates and Print templates on one page; closing an open app asks first and open apps stay as tabs on every page; the notes graph drawn like marker and draggable; gentler motion.
+- **Fixes:** thinking models and longer assistant answers.
+
 ### Personal 1.1.1 (prepared 24 Nov 2026, Windows and Android)
 - **The PA Studio logo** (traced from the owner's artwork into `brand/`): the program's header and sign-in, the window and taskbar, the shortcuts and the entry in Windows' list of programs (`desktop/pa-studio.ico`; shortcuts of older versions are given the new icon at the next start), and the Android launcher (adaptive icon with a themed layer).
 - **Phone pairing by QR code:** the Android app scans the code on the computer's Phone page (Google's code scanner, no camera permission) and pins the scanned certificate at once. Typing still works.

@@ -85,6 +85,13 @@ try {
   await page.goto(state.origin + '/', { waitUntil: 'domcontentloaded' })
   await page.reload({ waitUntil: 'domcontentloaded' })
   if (!(await page.waitForSelector('[data-testid="portal-root"][data-product="personal"]', { timeout: 60_000 }).catch(() => null))) { await page.screenshot({ path: path.join(OUT, 'stuck.png') }); throw new Error('the portal did not open after activation') }
+  // since 1.3 the first start asks three questions: a services business that builds its own apps
+  if (await page.waitForSelector('[data-testid="welcome-setup"]', { timeout: 10_000 }).catch(() => null)) {
+    await page.evaluate(() => { const bs = [...document.querySelectorAll('[data-testid="welcome-setup"] button')]; for (const t of ['Services', 'Customers and follow-ups']) bs.find((x) => x.textContent.trim().startsWith(t))?.click() })
+    await sleep(300)
+    await click('[data-testid="welcome-start"]')
+    await page.waitForSelector('[data-testid="welcome-setup"]', { hidden: true, timeout: 10_000 })
+  }
   for (const a of APPS) {
     const t = await api('POST', '/tables/from-csv', { displayName: a.name, csv: a.csv })
     if (t.status !== 200) throw new Error(`table ${a.name}: ${t.status} ${JSON.stringify(t.data)}`)
