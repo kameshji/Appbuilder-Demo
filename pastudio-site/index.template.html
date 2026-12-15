@@ -15,21 +15,54 @@
     <a class="chip chip-link" href="#how">New in {{version}}: build apps by chatting</a>
     <h1>Say what your work needs. <span class="dim">{{short}} builds it.</span></h1>
     <p class="lead">An assistant and app builder for one person and a small business. Describe your work in a sentence; it sets up your lists and apps, shows you each change and waits for your yes. Everything stays on your own Windows computer.</p>
-    <div class="actions"><a class="btn btn-primary" href="{{signupUrl}}">Get the free edition &rarr;</a><a class="btn btn-outline" href="#how">See how it works</a></div>
+    <div class="actions"><a class="btn btn-primary btn-lg" href="{{signupUrl}}">Get the free edition</a><a class="btn btn-outline btn-lg" href="{{heroCheckout}}" data-edition="hero">Get Hero for {{heroPrice}} once</a></div>
+    <ul class="assure-line" aria-label="Good to know">
+      <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>Free edition, no card</li>
+      <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>Pay once, no subscription</li>
+      <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>14-day money-back promise</li>
+    </ul>
   </div>
 </section>
 
 <section class="band demo-band" style="padding-top:0"><div class="shell">
-  <div class="showcase">
-    <div class="frame desk"><div class="bar"><i></i><i></i><i></i><span>{{short}}</span></div><img src="assets/story-hero.jpg" width="2000" height="1250" alt="The assistant in {{short}}: asked to keep a tailoring shop's orders and dues, it proposes two lists with their columns and waits for Approve"></div>
-    <div class="device"><img src="assets/story-phone-bill.jpg" width="564" height="1220" alt="The phone: a bill made in the chat, with Print and WhatsApp buttons"></div>
-    <div class="pin pin-a" aria-hidden="true"><span class="pin-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg></span><span><b>Lists set up after your yes</b><small>Orders and Customers</small></span></div>
-    <div class="pin pin-c" aria-hidden="true"><span class="pin-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.9A8 8 0 1 1 21 12z"/></svg></span><span><b>Bill ready for WhatsApp</b><small>You press send</small></span></div>
+  <div class="carousel" data-carousel aria-roledescription="carousel" aria-label="Screens of {{short}}">
+    <div class="car-tabs" role="tablist" aria-label="Choose a screen">
+      <button type="button" role="tab" aria-selected="true" aria-controls="s1" data-go="0"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.9A8 8 0 1 1 21 12z"/></svg><span>Lists from a sentence</span><i class="prog"></i></button>
+      <button type="button" role="tab" aria-selected="false" aria-controls="s2" data-go="1"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h18M9 21V9"/></svg><span>An app for your work</span><i class="prog"></i></button>
+      <button type="button" role="tab" aria-selected="false" aria-controls="s3" data-go="2"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18"/><path d="M8 16v-5M13 16V7M18 16v-8"/></svg><span>Answers with charts</span><i class="prog"></i></button>
+      <button type="button" role="tab" aria-selected="false" aria-controls="s4" data-go="3"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><span>Today</span><i class="prog"></i></button>
+      <button type="button" role="tab" aria-selected="false" aria-controls="s5" data-go="4"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/></svg><span>On your phone</span><i class="prog"></i></button>
+      <button type="button" role="tab" aria-selected="false" aria-controls="s6" data-go="5"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h18M3 15h18M9 3v18"/></svg><span>From a spreadsheet</span><i class="prog"></i></button>
+    </div>
+    <div class="car-stage">
+      <div class="bar"><i></i><i></i><i></i><span data-car-title>{{short}}: the assistant</span></div>
+      <div class="car-track" tabindex="0" aria-live="off">
+        <figure class="slide" id="s1" role="tabpanel" aria-label="1 of 6" data-title="{{short}}: the assistant"><img src="assets/story-hero.jpg" width="2000" height="1250" alt="Asked to keep a tailoring shop's orders and dues, the assistant proposes two lists with their columns and waits for Approve">
+          <figcaption class="cap"><span class="cap-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg></span><span><b>Lists set up after your yes</b><small>Orders and Customers, with their columns</small></span></figcaption></figure>
+        <figure class="slide" id="s2" role="tabpanel" aria-label="2 of 6" data-title="Silai Studio: an app it made"><img src="assets/story-app.jpg" width="1600" height="1000" alt="The Silai Studio app: totals, what is still due, the latest orders, and the Change with AI chat beside it" loading="lazy">
+          <figcaption class="cap"><span class="cap-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/></svg></span><span><b>Change it by chatting</b><small>Each change shows at once; Undo takes it back</small></span></figcaption></figure>
+        <figure class="slide" id="s3" role="tabpanel" aria-label="3 of 6" data-title="{{short}}: who still owes me?"><img src="assets/story-owes.jpg" width="1600" height="1000" alt="Asked who still owes money, the assistant shows a chart of dues per customer and the total" loading="lazy">
+          <figcaption class="cap"><span class="cap-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18"/><path d="M8 16v-5M13 16V7M18 16v-8"/></svg></span><span><b>Ask, and get a chart</b><small>Answers from your own lists</small></span></figcaption></figure>
+        <figure class="slide" id="s4" role="tabpanel" aria-label="4 of 6" data-title="{{short}}: Today"><img src="assets/story-today.jpg" width="1600" height="1000" alt="Today: the ask box, what is due, jobs for the business and the apps" loading="lazy">
+          <figcaption class="cap"><span class="cap-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2"/></svg></span><span><b>One box for the whole day</b><small>What is due, and the jobs that suit your business</small></span></figcaption></figure>
+        <figure class="slide slide-phones" id="s5" role="tabpanel" aria-label="5 of 6" data-title="{{short}} on Android">
+          <div class="phones"><div class="device"><img src="assets/story-phone-today.jpg" width="564" height="1220" alt="The phone app opens on the same assistant" loading="lazy"></div><div class="device"><img src="assets/story-phone-bill.jpg" width="564" height="1220" alt="A bill made in the chat on the phone, with Print and WhatsApp buttons" loading="lazy"></div></div>
+          <figcaption class="cap"><span class="cap-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.9A8 8 0 1 1 21 12z"/></svg></span><span><b>Bill ready for WhatsApp</b><small>Made in the chat; you press send</small></span></figcaption></figure>
+        <figure class="slide slide-sheet" id="s6" role="tabpanel" aria-label="6 of 6" data-title="Client follow-ups, from clients.csv">
+          <div class="sheet-in"><span class="file"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/></svg>clients.csv</span><svg class="arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg><span class="file app"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h18M9 21V9"/></svg>An app</span></div>
+          <img src="assets/shot-app-clients.jpg" width="1600" height="608" alt="Client follow-ups: clients, next step, follow-up date, status and deal value" loading="lazy">
+          <figcaption class="cap"><span class="cap-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg></span><span><b>Bring the sheet you have</b><small>CSV or Excel becomes a working app</small></span></figcaption></figure>
+      </div>
+      <button type="button" class="car-nav prev" aria-label="Previous screen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+      <button type="button" class="car-nav next" aria-label="Next screen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+    </div>
+    <p class="small car-note">Real screens of {{short}} {{version}}. The shop, the names and the numbers are made up.</p>
   </div>
-  <div class="stats" data-reveal>
-    <div><b>Free</b><span>to start, no card needed</span></div>
-    <div><b>{{heroPrice}}</b><span>once for Hero, no subscription</span></div>
-    <div><b>Offline</b><span>your data stays on your computer</span></div>
+  <div class="assure" data-reveal>
+    <div><span class="a-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12v9H4v-9M2 7h20v5H2zM12 22V7M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7zM12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"/></svg></span><b>Free to start</b><span>No card, no trial clock</span></div>
+    <div><span class="a-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8a2 2 0 0 0 2-2h14a2 2 0 0 0 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 0-2 2H5a2 2 0 0 0-2-2v-2a2 2 0 0 0 0-4z"/></svg></span><b>{{heroPrice}} once</b><span>Hero, no monthly bill</span></div>
+    <div><span class="a-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg></span><b>14 days</b><span>to change your mind, full refund</span></div>
+    <div><span class="a-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg></span><b>Offline</b><span>your data stays on your computer</span></div>
   </div>
 </div></section>
 
@@ -78,6 +111,24 @@
         <li><b>No signal, no problem.</b> Entries wait on the phone and go through when it is back online.</li>
         <li><b>Away from home</b> (Hero and Super Hero), entries pass through our cloud sealed; only your devices can open them.</li>
       </ul>
+    </div>
+  </div>
+</div></section>
+
+<section class="band" id="free-or-hero" style="padding-top:0"><div class="shell">
+  <div class="upsell" data-reveal>
+    <div class="up-text">
+      <span class="chip">Free or Hero?</span>
+      <h2 style="margin-top:1.2rem">Start free. <span class="dim">Move to Hero when your work grows.</span></h2>
+      <p class="lead" style="margin-top:1.2rem">Free is a real edition, not a trial. Hero takes the limits away for {{heroPrice}}, paid once: about {{heroMonthly}} a month across its two years of updates. Everything you built in Free comes with you.</p>
+      <div class="actions left"><a class="btn btn-primary" href="{{heroCheckout}}" data-edition="hero">Get Hero for {{heroPrice}}</a><a class="btn btn-outline" href="#editions">Compare editions</a></div>
+    </div>
+    <div class="moments" role="table" aria-label="Free and Hero, side by side">
+      <div class="m-head" role="row"><span role="columnheader">When</span><span role="columnheader">Free</span><span role="columnheader" class="h">Hero</span></div>
+      <div class="m-row" role="row"><b role="rowheader">You need a 26th table</b><span role="cell">Stops at 25 tables and 10 automations</span><span role="cell" class="h">No limit</span></div>
+      <div class="m-row" role="row"><b role="rowheader">An order comes in at the customer&rsquo;s door</b><span role="cell">The phone works at home</span><span role="cell" class="h">Entries from anywhere, sealed on the way</span></div>
+      <div class="m-row" role="row"><b role="rowheader">A new version comes out</b><span role="cell">A week later</span><span role="cell" class="h">On the day, for 2 years</span></div>
+      <div class="m-row" role="row"><b role="rowheader">Cloud automations and backup arrive</b><span role="cell">Not included</span><span role="cell" class="h">Included, as a free update</span></div>
     </div>
   </div>
 </div></section>
@@ -141,20 +192,23 @@
       <ul><li>25 tables, 10 automations, 3 whiteboards</li><li>The assistant with your own key or Ollama</li><li>New versions a week after paid editions</li></ul>
       <div class="places" data-places="free"><div class="places-top"><svg class="ticket" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8a2 2 0 0 0 2-2h14a2 2 0 0 0 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 0-2 2H5a2 2 0 0 0-2-2v-2a2 2 0 0 0 0-4z"/><path d="M14 6v2M14 11v2M14 16v2"/></svg><span><b data-left>300</b> of 300 founding places left</span></div><span class="places-bar"><i data-bar style="width:0%"></i></span></div>
       <a class="btn btn-outline reserve-open" href="{{signupUrl}}" data-edition="free">Get it free</a>
+      <p class="tier-note">Move to Hero any time; what you built stays.</p>
     </div>
     <div data-reveal class="tier main">
-      <span class="label">Recommended</span><h3>Hero</h3><div class="amount">{{heroPrice}} <small>once</small></div>
+      <span class="label">Recommended</span><h3>Hero</h3><div class="amount">{{heroPrice}} <small>once</small></div><div class="per">About {{heroMonthly}} a month over its two years of updates</div>
       <p>One serious workspace with no limits, and your phone wherever you are.</p>
       <ul><li>No limit on tables, automations, whiteboards</li><li>Phone entries away from home</li><li>Updates for 2 years; your version keeps working</li></ul>
       <div class="places" data-places="hero"><div class="places-top"><svg class="ticket" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8a2 2 0 0 0 2-2h14a2 2 0 0 0 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 0-2 2H5a2 2 0 0 0-2-2v-2a2 2 0 0 0 0-4z"/><path d="M14 6v2M14 11v2M14 16v2"/></svg><span><b data-left>200</b> of 200 founding places left</span></div><span class="places-bar"><i data-bar style="width:0%"></i></span></div>
       {{heroButton}}
+      <p class="tier-note">14-day money-back promise</p>
     </div>
     <div data-reveal class="tier">
-      <span class="label">For good</span><h3>Super Hero</h3><div class="amount">{{superheroPrice}} <small>once</small></div>
+      <span class="label">For good</span><h3>Super Hero</h3><div class="amount">{{superheroPrice}} <small>once</small></div><div class="per">{{superheroExtra}} more than Hero buys updates for life</div>
       <p>Everything in Hero, with updates for life and new features first.</p>
       <ul><li>Updates for life</li><li>New features before anyone else</li><li>More cloud automations when they arrive</li></ul>
       <div class="places" data-places="superhero"><div class="places-top"><svg class="ticket" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8a2 2 0 0 0 2-2h14a2 2 0 0 0 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 0-2 2H5a2 2 0 0 0-2-2v-2a2 2 0 0 0 0-4z"/><path d="M14 6v2M14 11v2M14 16v2"/></svg><span><b data-left>100</b> of 100 founding places left</span></div><span class="places-bar"><i data-bar style="width:0%"></i></span></div>
       {{superheroButton}}
+      <p class="tier-note">14-day money-back promise</p>
     </div>
   </div>
 
@@ -193,6 +247,7 @@
       </div>
     </div>
   </div>
+  <div class="promise" data-reveal><span class="a-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg></span><p><b>14-day money-back promise.</b> If {{short}} is not right for you, write to us within 14 days of buying and get the full amount back. No reason needed. <a href="refunds/">How refunds work</a></p></div>
   <p class="small" style="margin:1.4rem auto 0;text-align:center">Prices in US dollars, paid once; tax is added at checkout where it applies. Paid securely through Kelviq, our reseller. Questions first: <a href="mailto:{{salesEmail}}">{{salesEmail}}</a>.</p>
   <div style="text-align:center">
   <details data-reveal class="compare"><summary>Compare every feature</summary>
@@ -223,6 +278,8 @@
   <div data-reveal class="band-head" style="margin:0"><span class="chip">Questions</span><h2>Questions, <span class="dim">answered.</span></h2></div>
   <div class="faq">
     <details data-reveal open><summary>Is it for me?</summary><p>If you want apps and automations shaped to your own work, yes. If you only want a private assistant for notes, money and plans, <a href="https://pothipath.com/">Life OS</a> is the simpler choice.</p></details>
+    <details data-reveal><summary>Can I start free and move to Hero later?</summary><p>Yes. Free has no time limit. When you buy Hero, your tables, apps and automations stay as they are; the limits simply go away.</p></details>
+    <details data-reveal><summary>What if it is not right for me?</summary><p>Ask for a refund within 14 days of buying Hero or Super Hero and you get the full amount back, no reason needed. Your data stays on your computer either way. <a href="refunds/">Refund terms</a>.</p></details>
     <details data-reveal><summary>Do I need to know how to build apps?</summary><p>No. Say what you want in the chat and the assistant builds it; the builder is there when you want to go further.</p></details>
     <details data-reveal><summary>Which languages does the assistant speak?</summary><p>English, Hinglish and Hindi, typed or spoken. You choose at the first start, and can change it later.</p></details>
     <details data-reveal><summary>Do I need the internet?</summary><p>To activate it, for a licence check at least once a week, and for updates. Everything else works offline.</p></details>
@@ -243,13 +300,24 @@
 </div></section>
 
 <section class="closing">
-  <div class="grid-bg" aria-hidden="true"></div>
   <div class="shell">
     <span class="chip">Start today</span>
     <h2>Tell it about your work. <span class="dim">Start free today.</span></h2>
-    <div class="actions"><a class="btn btn-primary" href="{{signupUrl}}">Get the free edition &rarr;</a><a class="btn btn-outline" href="docs/">Read the docs</a></div>
+    <p class="lead">Or take Hero at the founding price: {{heroPrice}} once, while founding places last. Later members will pay monthly.</p>
+    <div class="actions"><a class="btn btn-primary btn-lg" href="{{signupUrl}}">Get the free edition</a><a class="btn btn-light btn-lg" href="{{heroCheckout}}" data-edition="hero">Get Hero for {{heroPrice}} once</a></div>
+    <ul class="assure-line" aria-label="Good to know">
+      <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>Free edition, no card</li>
+      <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>Windows 10 and 11, Android 10+</li>
+      <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>14-day money-back promise</li>
+    </ul>
   </div>
 </section>
+<div class="nudge" data-nudge hidden><div class="nudge-in">
+  <svg class="ticket" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8a2 2 0 0 0 2-2h14a2 2 0 0 0 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 0-2 2H5a2 2 0 0 0-2-2v-2a2 2 0 0 0 0-4z"/><path d="M14 6v2M14 11v2M14 16v2"/></svg>
+  <p><b>Founding price:</b> Hero {{heroPrice}}, paid once. <span class="nudge-left"><b data-left-for="hero">200</b> of 200 places left</span></p>
+  <a class="btn btn-primary" href="{{heroCheckout}}" data-edition="hero">Get Hero</a>
+  <button type="button" class="nudge-x" aria-label="Hide this">&times;</button>
+</div></div>
 </main>
 {{footer}}
 </body>

@@ -15,6 +15,11 @@
         card.querySelector('[data-bar]').style.width = `${Math.round((p.taken / p.cap) * 100)}%`
         if (p.left === 0) card.classList.add('gone')
       }
+      // the same count wherever else it is quoted (the bar at the foot of the screen)
+      for (const el of document.querySelectorAll('[data-left-for]')) {
+        const p = data?.places?.[el.dataset.leftFor]
+        if (p) { el.textContent = String(p.left); if (p.left === 0) el.closest('[data-nudge]')?.remove() }
+      }
     })
     .catch(() => {})
 })()
@@ -210,4 +215,78 @@
       if (a?.state === 'sent') { form.reset(); form.classList.add('done') }
     })
   }
+})()
+
+// the hero's screens: a strip that snaps (it can be swiped without this script); the script adds the tabs' progress,
+// moves on when a tab's line is full, and stops for good once the reader picks a screen
+;(() => {
+  for (const car of document.querySelectorAll('[data-carousel]')) {
+    const track = car.querySelector('.car-track')
+    const slides = [...track.children]
+    const tabs = [...car.querySelectorAll('[data-go]')]
+    const title = car.querySelector('[data-car-title]')
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches
+    let at = 0
+    let lock = 0
+    car.classList.add('js')
+    if (!still) car.classList.add('auto')
+    const mark = (i) => {
+      at = i
+      tabs.forEach((t, k) => { t.setAttribute('aria-selected', String(k === i)); t.classList.toggle('on', k === i); t.tabIndex = k === i ? 0 : -1 })
+      if (title) title.textContent = slides[i].dataset.title || ''
+      const tab = tabs[i]
+      const strip = tab.parentElement
+      if (strip.scrollWidth > strip.clientWidth) strip.scrollTo({ left: tab.offsetLeft - (strip.clientWidth - tab.offsetWidth) / 2, behavior: still ? 'auto' : 'smooth' })
+    }
+    const go = (i) => {
+      i = (i + slides.length) % slides.length
+      lock = Date.now() + 900
+      mark(i)
+      track.scrollTo({ left: slides[i].offsetLeft, behavior: still ? 'auto' : 'smooth' })
+    }
+    const hold = () => car.classList.add('held')
+    tabs.forEach((t, k) => t.addEventListener('click', () => { hold(); go(k) }))
+    car.querySelector('.car-nav.prev').addEventListener('click', () => { hold(); go(at - 1) })
+    car.querySelector('.car-nav.next').addEventListener('click', () => { hold(); go(at + 1) })
+    car.querySelector('.car-tabs').addEventListener('keydown', (e) => {
+      if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return
+      e.preventDefault(); hold(); go(at + (e.key === 'ArrowRight' ? 1 : -1)); tabs[at].focus()
+    })
+    track.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); hold(); go(at + (e.key === 'ArrowRight' ? 1 : -1)) }
+    })
+    track.addEventListener('pointerdown', hold)
+    track.addEventListener('wheel', (e) => { if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) hold() }, { passive: true })
+    // a swipe: the slide that is mostly in view becomes the chosen one
+    const seen = new IntersectionObserver((entries) => {
+      if (Date.now() < lock) return
+      for (const e of entries) if (e.isIntersecting) mark(slides.indexOf(e.target))
+    }, { root: track, threshold: 0.6 })
+    for (const s of slides) seen.observe(s)
+    // the progress line runs only while the screens are on screen
+    new IntersectionObserver(([e]) => car.classList.toggle('run', e.isIntersecting), { threshold: 0.35 }).observe(car)
+    car.addEventListener('animationend', (e) => {
+      if (e.animationName !== 'car-progress' || car.classList.contains('held')) return
+      go(at + 1)
+    })
+    mark(0)
+  }
+})()
+
+// the founding-price bar at the foot of the screen: shown between the first screen and the editions, until hidden
+;(() => {
+  const bar = document.querySelector('[data-nudge]')
+  const hero = document.querySelector('.demo-band') || document.querySelector('.hero')
+  const editions = document.querySelector('#editions')
+  if (!bar || !hero || !('IntersectionObserver' in window)) return
+  try { if (sessionStorage.getItem('nudge-off')) { bar.remove(); return } } catch {}
+  let pastHero = false
+  let inEditions = false
+  const end = document.querySelector('.closing')
+  let atEnd = false
+  const update = () => { bar.hidden = !(pastHero && !inEditions && !atEnd) }
+  new IntersectionObserver(([e]) => { pastHero = !e.isIntersecting && e.boundingClientRect.top < 0; update() }).observe(hero)
+  if (editions) new IntersectionObserver(([e]) => { inEditions = e.isIntersecting; update() }, { threshold: 0.05 }).observe(editions)
+  if (end) new IntersectionObserver(([e]) => { atEnd = e.isIntersecting; update() }).observe(end)
+  bar.querySelector('.nudge-x').addEventListener('click', () => { bar.remove(); try { sessionStorage.setItem('nudge-off', '1') } catch {} })
 })()

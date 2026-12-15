@@ -84,6 +84,10 @@ const values = {
   name: esc(cfg.name), short: esc(cfg.short), tagline: esc(cfg.tagline), url: esc(cfg.url.replace(/\/+$/, '')), signupUrl: esc(cfg.signupUrl),
   version: esc(cfg.version), currency: esc(cfg.currency ?? ''),
   heroButton: editionButton('hero', 'Hero', true), superheroButton: editionButton('superhero', 'Super Hero', false),
+  // upsell arithmetic, from the prices: Hero spread over its two years of updates, and what Super Hero costs on top
+  heroMonthly: unset(cfg.prices?.hero) ? '' : esc(money((Number(cfg.prices.hero) / 24).toFixed(2))),
+  superheroExtra: unset(cfg.prices?.hero) || unset(cfg.prices?.superhero) ? '' : esc(money(Math.round(Number(cfg.prices.superhero) - Number(cfg.prices.hero)))),
+  heroCheckout: typeof cfg.checkout?.hero === 'string' && cfg.checkout.hero.startsWith('https://') ? esc(cfg.checkout.hero) : '#editions',
   heroPrice: price('hero', 'Hero'), superheroPrice: price('superhero', 'Super Hero'), priceNote: 'One-time price, no subscription',
   heroBuy: esc(hero.href), heroBuyLabel: esc(hero.label), superheroBuy: esc(superhero.href), superheroBuyLabel: esc(superhero.label),
   salesEmail: esc(cfg.salesEmail),

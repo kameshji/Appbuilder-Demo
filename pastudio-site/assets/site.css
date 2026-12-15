@@ -674,3 +674,210 @@ html.rsv-lock { overflow: hidden }
   .split.flip .phone-art { order: 2 }
   .phone-art .device { width: min(70%, 280px) }
 }
+
+/* ================================================================ design pass 3 (15 Dec 2026)
+ * Same paper, ink, violet and coral; finer components. Buttons with depth, a carousel of real screens in the hero,
+ * honest reasons to buy (pay once, money-back, founding places counted by the licence server), and one quiet bar
+ * at the foot of the screen with the founding price. */
+:root { --radius: 16px; --shadow-1: 0 1px 2px rgba(22,21,28,.05), 0 2px 6px rgba(22,21,28,.04); --shadow-2: 0 1px 2px rgba(22,21,28,.05), 0 12px 32px -12px rgba(22,21,28,.22);
+  --shadow-3: 0 2px 4px rgba(22,21,28,.04), 0 40px 80px -24px rgba(35,30,110,.32) }
+svg[viewBox="0 0 24 24"] { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round }
+
+/* buttons: a lit top edge, a coloured shadow, a small lift */
+.btn { font-weight: 550; letter-spacing: -.005em; padding: .8rem 1.25rem; transition: transform .15s var(--ease), box-shadow .2s, background .2s, border-color .2s, color .2s }
+.btn:active { transform: translateY(1px) }
+.btn-lg { padding: 1rem 1.5rem; font-size: 1rem }
+.btn-primary { background: linear-gradient(180deg, #6159F3 0%, #4F46E5 55%, #4338CA 100%); border-color: #3F37C4;
+  box-shadow: 0 1px 0 rgba(255,255,255,.28) inset, 0 -1px 0 rgba(0,0,0,.12) inset, 0 1px 2px rgba(41,33,140,.3), 0 10px 24px -8px rgba(79,70,229,.55) }
+.btn-primary:hover { background: linear-gradient(180deg, #5A52EE 0%, #463DDB 55%, #3B33B8 100%); transform: translateY(-1px);
+  box-shadow: 0 1px 0 rgba(255,255,255,.28) inset, 0 -1px 0 rgba(0,0,0,.12) inset, 0 2px 4px rgba(41,33,140,.3), 0 16px 30px -10px rgba(79,70,229,.6) }
+.btn-outline { background: #fff; border-color: rgba(22,21,28,.14); box-shadow: 0 1px 0 rgba(255,255,255,.9) inset, var(--shadow-1) }
+.btn-outline:hover { border-color: rgba(22,21,28,.28); transform: translateY(-1px); box-shadow: var(--shadow-2) }
+.btn-light { background: #fff; color: var(--ink); border-color: #fff; box-shadow: 0 10px 24px -10px rgba(0,0,0,.5) }
+.btn-light:hover { background: #F1F0FF; color: var(--ink); transform: translateY(-1px) }
+.btn:focus-visible, .car-tabs button:focus-visible, .car-nav:focus-visible, .car-track:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px }
+.actions.left { justify-content: flex-start }
+
+/* chips: a raised pill */
+.chip, .label { box-shadow: var(--shadow-1); padding: .42rem .75rem; font-weight: 550 }
+.chip-link { transition: border-color .2s, box-shadow .2s }
+.chip-link:hover { box-shadow: var(--shadow-2) }
+
+/* hero */
+.hero.paper { background-image: radial-gradient(ellipse 60% 55% at 50% 0%, rgba(79,70,229,.09), transparent 70%), radial-gradient(circle, rgba(22,21,28,.12) 1px, transparent 1.4px);
+  background-size: auto, 22px 22px; padding-bottom: clamp(2.5rem, 1.5rem + 3vw, 3.75rem) }
+.assure-line { list-style: none; padding: 0; margin: 1.5rem 0 0; display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem 1.4rem; font-size: .88rem; color: var(--ink-soft) }
+.assure-line li { display: inline-flex; align-items: center; gap: .4rem }
+.assure-line svg { width: 1rem; height: 1rem; color: #1F9D6B; stroke-width: 2.4 }
+.hero .assure-line { animation: hero-in .65s var(--ease) .65s both }
+
+/* the carousel */
+.carousel { max-width: 1080px; margin: 0 auto; animation: hero-in .9s var(--ease) .6s both }
+.car-tabs { display: flex; gap: .35rem; justify-content: center; margin: 0 auto 1.1rem; padding: .35rem; width: max-content; max-width: 100%; overflow-x: auto; scrollbar-width: none;
+  background: rgba(255,255,255,.7); border: 1px solid var(--line-strong); border-radius: 999px; box-shadow: var(--shadow-1); backdrop-filter: blur(6px) }
+.car-tabs::-webkit-scrollbar { display: none }
+.car-tabs button { position: relative; overflow: hidden; display: inline-flex; align-items: center; gap: .45rem; flex: none; font: 550 .86rem/1 var(--text); color: var(--ink-soft); background: transparent; border: 0; border-radius: 999px; padding: .62rem .95rem; cursor: pointer; transition: background .2s, color .2s, box-shadow .2s }
+.car-tabs button svg { width: 1rem; height: 1rem; color: var(--ink-quiet); transition: color .2s }
+.car-tabs button:hover { color: var(--ink) }
+.car-tabs button[aria-selected="true"] { background: var(--ink); color: #fff; box-shadow: 0 6px 16px -6px rgba(22,21,28,.5) }
+.car-tabs button[aria-selected="true"] svg { color: #FFB4A2 }
+.car-tabs .prog { position: absolute; left: 0; bottom: 0; height: 2px; width: 100%; background: #FFB4A2; transform: scaleX(0); transform-origin: left; pointer-events: none }
+.carousel.auto.run:not(.held) .car-tabs button.on .prog { animation: car-progress 5.5s linear forwards }
+.carousel.auto:hover .car-tabs .prog, .carousel.auto:focus-within .car-tabs .prog { animation-play-state: paused !important }
+@keyframes car-progress { from { transform: scaleX(0) } to { transform: scaleX(1) } }
+
+.car-stage { position: relative; background: #fff; border: 1px solid var(--line-strong); border-radius: 20px; padding: 8px; box-shadow: var(--shadow-3) }
+.car-stage .bar { position: relative; display: flex; align-items: center; gap: 6px; padding: 4px 8px 10px }
+.car-stage .bar i { width: 10px; height: 10px; border-radius: 50%; background: #E9E7EE }
+.car-stage .bar i:nth-child(1) { background: #F3A79B } .car-stage .bar i:nth-child(2) { background: #F2D08B } .car-stage .bar i:nth-child(3) { background: #A9D8B3 }
+.car-stage .bar span { position: absolute; left: 0; right: 0; text-align: center; font-size: .78rem; color: var(--ink-quiet); pointer-events: none }
+.car-track { position: relative; display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; border-radius: 12px; border: 1px solid var(--line); overscroll-behavior-x: contain }
+.car-track::-webkit-scrollbar { display: none }
+.slide { position: relative; flex: 0 0 100%; aspect-ratio: 16 / 10; margin: 0; scroll-snap-align: start; scroll-snap-stop: always; overflow: hidden; background: #F4F3F8 }
+.slide > img { width: 100%; height: 100%; object-fit: cover; object-position: top left }
+.cap { position: absolute; left: 1rem; bottom: 1rem; display: flex; align-items: center; gap: .7rem; max-width: calc(100% - 2rem); padding: .6rem .95rem .6rem .6rem; border-radius: 14px;
+  background: rgba(255,255,255,.92); backdrop-filter: blur(10px) saturate(1.4); border: 1px solid rgba(22,21,28,.08); box-shadow: 0 18px 40px -14px rgba(22,21,28,.35); font-size: .82rem; line-height: 1.3 }
+.cap b { display: block; color: var(--ink); font-weight: 600 }
+.cap small { color: var(--ink-quiet); font-size: .76rem }
+.cap-ico { width: 2rem; height: 2rem; flex: none; display: grid; place-items: center; border-radius: 9px; background: var(--pop-soft); color: var(--pop) }
+.cap-ico svg { width: 1rem; height: 1rem; stroke-width: 2.2 }
+.carousel.js .slide .cap { opacity: 0; transform: translateY(8px); transition: opacity .4s var(--ease) .25s, transform .5s var(--ease) .25s }
+.car-tabs:has(button[aria-controls="s1"][aria-selected="true"]) ~ .car-stage #s1 .cap,
+.car-tabs:has(button[aria-controls="s2"][aria-selected="true"]) ~ .car-stage #s2 .cap,
+.car-tabs:has(button[aria-controls="s3"][aria-selected="true"]) ~ .car-stage #s3 .cap,
+.car-tabs:has(button[aria-controls="s4"][aria-selected="true"]) ~ .car-stage #s4 .cap,
+.car-tabs:has(button[aria-controls="s5"][aria-selected="true"]) ~ .car-stage #s5 .cap,
+.car-tabs:has(button[aria-controls="s6"][aria-selected="true"]) ~ .car-stage #s6 .cap { opacity: 1; transform: none }
+.slide-phones { display: grid; place-items: center; background: radial-gradient(ellipse 70% 80% at 70% 30%, rgba(79,70,229,.16), transparent 70%), linear-gradient(160deg, #F6F5FB, #ECEAF6) }
+.slide-phones .phones { display: flex; gap: 7%; align-items: center; justify-content: center; width: 100%; padding-left: 8% }
+.slide-phones .device { width: 25%; padding: 7px; border-radius: 30px }
+.slide-phones .device:nth-child(1) { transform: translateY(-3%) rotate(-2deg) }
+.slide-phones .device:nth-child(2) { transform: translateY(4%) rotate(2deg) }
+.slide-phones .device img { border-radius: 24px; border-top-width: 20px }
+.slide-phones .device:before { top: 13px; height: 11px }
+.slide-sheet { display: flex; flex-direction: column; justify-content: center; gap: 1.2rem; padding: 0 5%; background: linear-gradient(160deg, #F6F5FB, #ECEAF6) }
+.slide-sheet > img { height: auto; border-radius: 10px; border: 1px solid var(--line-strong); box-shadow: 0 24px 50px -20px rgba(22,21,28,.35); object-fit: contain }
+.sheet-in { display: flex; align-items: center; justify-content: center; gap: 1rem; font-size: .9rem; font-weight: 550; color: var(--ink) }
+.sheet-in .file { display: inline-flex; align-items: center; gap: .45rem; background: #fff; border: 1px solid var(--line-strong); border-radius: 10px; padding: .5rem .8rem; box-shadow: var(--shadow-1) }
+.sheet-in .file svg { width: 1.05rem; height: 1.05rem; color: #1F9D6B }
+.sheet-in .file.app svg { color: var(--accent) }
+.sheet-in .arrow { width: 1.4rem; height: 1.4rem; color: var(--ink-quiet) }
+.car-nav { position: absolute; top: 55%; width: 2.6rem; height: 2.6rem; border-radius: 50%; display: grid; place-items: center; background: #fff; color: var(--ink); border: 1px solid var(--line-strong); box-shadow: var(--shadow-2); cursor: pointer; transition: transform .15s var(--ease), box-shadow .2s; z-index: 2 }
+.car-nav svg { width: 1.15rem; height: 1.15rem; stroke-width: 2.2 }
+.car-nav:hover { transform: scale(1.06); box-shadow: var(--shadow-3) }
+.car-nav.prev { left: -1.3rem } .car-nav.next { right: -1.3rem }
+.carousel:not(.js) .car-nav { display: none }
+.car-note { text-align: center; margin: 1rem auto 0 }
+
+/* four reasons under the screens */
+.assure { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; max-width: 1080px; margin: clamp(2.5rem, 2rem + 2vw, 3.5rem) auto 0 }
+.assure > div { display: grid; grid-template-columns: auto 1fr; column-gap: .8rem; align-items: center; background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 1rem 1.1rem; box-shadow: var(--shadow-1) }
+.assure b { font-size: 1.05rem; font-weight: 600; letter-spacing: -.02em; color: var(--ink) }
+.assure span:not(.a-ico) { grid-column: 2; font-size: .84rem; color: var(--ink-quiet); line-height: 1.35 }
+.a-ico { grid-row: span 2; width: 2.4rem; height: 2.4rem; border-radius: 11px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent) }
+.a-ico svg { width: 1.2rem; height: 1.2rem }
+
+/* frames and cards: softer edge, deeper shadow */
+.frame { border-radius: 18px; border-color: rgba(22,21,28,.1); box-shadow: var(--shadow-3) }
+.frame img { border-radius: 10px }
+.card { border-color: rgba(22,21,28,.08); box-shadow: var(--shadow-1) }
+.ico { border-radius: 12px; background: linear-gradient(160deg, rgba(79,70,229,.14), rgba(79,70,229,.06)); box-shadow: 0 0 0 1px rgba(79,70,229,.12) inset }
+.step { width: 2.3rem; height: 2.3rem; background: linear-gradient(180deg, #fff, #F7F6FB); box-shadow: var(--shadow-1); font-size: .9rem }
+.asks li { box-shadow: var(--shadow-1) }
+.asks li:before { content: "\201C"; color: var(--pop); font-weight: 700; margin-right: .15rem }
+
+/* Free or Hero: the moments a limit is met */
+.upsell { display: grid; grid-template-columns: 1fr 1.15fr; gap: clamp(1.75rem, 1rem + 3vw, 4rem); align-items: center; background: #fff; border: 1px solid var(--line); border-radius: 24px; padding: clamp(1.5rem, 1rem + 2.5vw, 3rem); box-shadow: var(--shadow-2) }
+.upsell .actions { margin-top: 1.6rem }
+.moments { border: 1px solid var(--line); border-radius: 16px; overflow: hidden; font-size: .92rem }
+.m-head, .m-row { display: grid; grid-template-columns: 1.25fr 1fr 1fr }
+.m-head span { padding: .75rem 1rem; font-size: .78rem; font-weight: 600; color: var(--ink-quiet); background: #FAFAF8 }
+.m-row > * { padding: .9rem 1rem; border-top: 1px solid var(--line) }
+.m-row b { font-weight: 600; color: var(--ink) }
+.m-row span { color: var(--ink-quiet) }
+.moments .h { background: var(--accent-soft); color: var(--ink) }
+.m-head .h { color: var(--accent); background: rgba(79,70,229,.1) }
+.m-row .h { font-weight: 550; position: relative; padding-left: 2.1rem }
+.m-row .h:before { content: ""; position: absolute; left: 1rem; top: 1.25rem; width: .65rem; height: .35rem; border-left: 2px solid var(--accent); border-bottom: 2px solid var(--accent); transform: rotate(-45deg) }
+
+/* editions */
+.founding { box-shadow: var(--shadow-1); border-color: rgba(239,106,75,.28); background: linear-gradient(90deg, rgba(239,106,75,.07), #fff 60%) }
+.tier { border-color: rgba(22,21,28,.09); box-shadow: var(--shadow-2); border-radius: 20px; padding: 2rem }
+.tier .amount { font-size: 2.8rem; font-weight: 600; letter-spacing: -.05em }
+.per { font-size: .85rem; color: #C2492C; font-weight: 550; margin: -.1rem 0 .9rem }
+.tier.main .per { color: #FFB4A2 }
+.tier li { padding-left: 1.9rem }
+.tier li:before { left: .3rem }
+.tier li:after { content: ""; position: absolute; left: 0; top: .52rem; width: 1.25rem; height: 1.25rem; border-radius: 50%; background: var(--pop-soft); z-index: -1 }
+.tier li { z-index: 0 }
+.tier.main li:after { background: rgba(255,180,162,.14) }
+.tier-note { margin: .8rem 0 0; font-size: .8rem; text-align: center; color: var(--ink-quiet) }
+.tier.main .tier-note { color: #9F9DB5 }
+.tier.main { border-radius: 22px }
+.tier.main .btn-primary { background: linear-gradient(180deg, #fff, #EEEDFB); color: var(--ink); border-color: #fff; box-shadow: 0 1px 0 #fff inset, 0 14px 30px -10px rgba(0,0,0,.55) }
+.tier.main .btn-primary:hover { background: #fff; color: var(--ink) }
+.promise { display: flex; gap: 1rem; align-items: center; max-width: 46rem; margin: 2.2rem auto 0; padding: 1.1rem 1.3rem; background: #fff; border: 1px solid rgba(31,157,107,.25); border-radius: 16px; box-shadow: var(--shadow-1) }
+.promise .a-ico { background: rgba(31,157,107,.1); color: #1F9D6B; flex: none }
+.promise p { margin: 0; font-size: .95rem }
+.promise b { color: var(--ink) }
+details.compare summary { box-shadow: var(--shadow-1); font-weight: 550 }
+.editions-wrap { box-shadow: var(--shadow-1); border-radius: 18px }
+
+/* questions as quiet cards */
+.faq details { background: #fff; border: 1px solid rgba(22,21,28,.08); border-radius: 14px; padding: 1.05rem 1.2rem; margin-bottom: .6rem; box-shadow: var(--shadow-1); transition: box-shadow .2s }
+.faq details:first-child { padding-top: 1.05rem }
+.faq details[open] { box-shadow: var(--shadow-2) }
+.faq summary:after { content: ""; width: 1.6rem; height: 1.6rem; flex: none; border-radius: 50%; background: var(--accent-soft) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%234F46E5' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M12 6v12M6 12h12'/%3E%3C/svg%3E") center / .85rem no-repeat; transition: transform .25s var(--ease) }
+.faq details[open] summary:after { content: ""; transform: rotate(45deg) }
+
+/* closing: the one dark ending */
+.closing { background: var(--night); color: #C9C8D3; border-top: 0 }
+.closing:before { content: ""; position: absolute; left: 50%; top: -40%; width: 1100px; height: 720px; transform: translateX(-50%); background: radial-gradient(closest-side, rgba(79,70,229,.38), transparent); pointer-events: none }
+.closing h2 { color: #F4F3FA; margin-bottom: 1.2rem }
+.closing h2 .dim { color: #7D7C8F }
+.closing .lead { color: #A9A8B8; margin: 0 auto 2rem; max-width: 36rem }
+.closing .chip { background: rgba(255,255,255,.05); border-color: var(--night-line); color: #C9C8D3; box-shadow: none }
+.closing .assure-line { color: #A9A8B8 }
+.closing .assure-line svg { color: #6EE7B7 }
+
+/* the founding-price bar */
+.nudge { position: fixed; left: 50%; bottom: 1rem; z-index: 30; transform: translateX(-50%); width: min(calc(100% - 1.5rem), 640px); animation: nudge-in .5s var(--ease) both }
+.nudge[hidden] { display: none }
+.nudge-in { display: flex; align-items: center; gap: .8rem; padding: .55rem .55rem .55rem 1rem; background: rgba(22,21,28,.94); backdrop-filter: blur(10px); color: #DAD9E6; border-radius: 999px; box-shadow: 0 20px 50px -12px rgba(0,0,0,.5), 0 0 0 1px rgba(255,255,255,.06) inset; font-size: .88rem }
+.nudge-in .ticket { width: 1.3rem; height: 1.3rem; color: #FFB4A2; flex: none }
+.nudge-in p { margin: 0; color: inherit; flex: 1; line-height: 1.35 }
+.nudge-in p b { color: #fff; font-weight: 600 }
+.nudge-left { color: #A9A8B8; white-space: nowrap }
+.nudge-left b { font-variant-numeric: tabular-nums }
+.nudge .btn { padding: .6rem 1rem; font-size: .88rem }
+.nudge-x { width: 2rem; height: 2rem; flex: none; border-radius: 50%; border: 0; background: rgba(255,255,255,.08); color: #C9C8D3; font-size: 1.15rem; line-height: 1; cursor: pointer }
+.nudge-x:hover { background: rgba(255,255,255,.16); color: #fff }
+@keyframes nudge-in { from { opacity: 0; transform: translate(-50%, 1rem) } }
+
+@media (max-width: 960px) {
+  .assure { grid-template-columns: repeat(2, 1fr) }
+  .upsell { grid-template-columns: 1fr }
+  .car-nav { display: none !important }
+}
+@media (max-width: 680px) {
+  .car-tabs { justify-content: flex-start; border-radius: 16px }
+  .car-tabs button { padding: .55rem .8rem; font-size: .82rem }
+  .car-stage { border-radius: 14px; padding: 5px }
+  .car-stage .bar { padding: 2px 6px 7px }
+  .car-stage .bar span { font-size: .7rem }
+  .slide { aspect-ratio: 4 / 3 }
+  .cap { left: .5rem; bottom: .5rem; padding: .4rem .65rem .4rem .4rem; font-size: .74rem }
+  .cap small { display: none }
+  .cap-ico { width: 1.6rem; height: 1.6rem }
+  .slide-sheet .sheet-in { font-size: .78rem; gap: .5rem }
+  .assure { grid-template-columns: 1fr }
+  .m-head, .m-row { grid-template-columns: 1fr 1fr }
+  .m-head span:first-child { display: none }
+  .m-row b { grid-column: 1 / -1; background: #FAFAF8 }
+  .m-row > span { border-top: 0 }
+  .nudge-in { border-radius: 18px }
+  .nudge-left { display: block }
+}
+@media (prefers-reduced-motion: reduce) { .carousel, .nudge, .hero .assure-line { animation: none } .carousel.js .slide .cap { transition: none } }
+.upsell h2 { font-size: clamp(1.8rem, 1.3rem + 1.8vw, 2.5rem); text-wrap: balance }
+.upsell .lead { font-size: 1.05rem }
