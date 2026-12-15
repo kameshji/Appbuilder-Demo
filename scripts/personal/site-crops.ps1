@@ -29,3 +29,15 @@ function Save-Crop($name, $out, $x, $y, $w, $h, $outW) {
 Save-Crop 'd-home' 'shot-home.jpg' 0 0 2880 1800 2000
 Save-Crop 'p-u' 'shot-phone-apps.jpg' 0 0 1128 2440 564
 foreach ($a in 'clients', 'stock', 'service', 'production') { Save-Crop "d-run-$a" "shot-app-$a.jpg" 0 16 2000 760 1600 }
+
+# the story of the landing page (scripts/personal/story-shots.mjs)
+$src = Join-Path $root '.sandbox\story'
+if (Test-Path $src) {
+  Save-Crop 'd-chat-lists' 'story-hero.jpg' 0 0 2880 1800 2000
+  Save-Crop 'd-chat-lists' 'story-lists.jpg' 780 190 1560 975 1600
+  Save-Crop 'd-app-change' 'story-app.jpg' 0 0 2880 1800 1600
+  Save-Crop 'd-chat-owes' 'story-owes.jpg' 780 190 1560 975 1600
+  Save-Crop 'd-today' 'story-today.jpg' 640 180 2176 1360 1600
+  Save-Crop 'p-chat-bill' 'story-phone-bill.jpg' 0 0 1170 2532 564
+  Save-Crop 'p-today' 'story-phone-today.jpg' 0 0 1170 2532 564
+}

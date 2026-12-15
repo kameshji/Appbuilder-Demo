@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 {{head}}
-<title>{{short}} by Pothipath: build your own apps and automations, on your own computer</title>
+<title>{{short}} by Pothipath: say what your work needs, and the assistant builds the app</title>
 <meta name="description" content="{{short}} is an app builder and automation studio for one person. Ask for an app in a sentence and change it by chatting, turn a spreadsheet into an app, let automations run the routine steps, and use your apps on your Android phone. Everything stays on your Windows computer. Free to start; Hero is {{heroPrice}} once.">
 <link rel="canonical" href="{{url}}/">
 </head>
@@ -10,52 +10,97 @@
 {{header}}
 <main>
 
-<section class="hero wb">
-  <div class="wb-board" aria-hidden="true">
-      {{sketches}}
-  </div>
+<section class="hero paper">
   <div class="shell">
-    <div class="wb-sel">
-      <h1>Build the software <em>your work needs.</em></h1>
-      <span class="wb-marquee" aria-hidden="true"></span>
-      <span class="wb-box" aria-hidden="true"><i class="h tl"></i><i class="h tr"></i><i class="h bl"></i><i class="h br"></i><i class="h tm"></i><i class="h bm"></i><i class="h ml"></i><i class="h mr"></i><i class="rot"></i></span>
-      <span class="wb-cursor" aria-hidden="true"><b>You</b></span>
-    </div>
-    <p class="lead">Ask for an app in a sentence and change it by chatting, or start from a spreadsheet. Let automations do the routine steps, and use it on your phone. {{short}} runs on your own Windows computer: no code, no server, nobody else&rsquo;s cloud.</p>
-    <div class="actions"><a class="btn btn-primary" href="{{signupUrl}}">Get the free edition &rarr;</a><a class="btn btn-outline" href="#editions">Editions from {{heroPrice}} once</a></div>
+    <a class="chip chip-link" href="#how">New in {{version}}: build apps by chatting</a>
+    <h1>Say what your work needs. <span class="dim">{{short}} builds it.</span></h1>
+    <p class="lead">An assistant and app builder for one person and a small business. Describe your work in a sentence; it sets up your lists and apps, shows you each change and waits for your yes. Everything stays on your own Windows computer.</p>
+    <div class="actions"><a class="btn btn-primary" href="{{signupUrl}}">Get the free edition &rarr;</a><a class="btn btn-outline" href="#how">See how it works</a></div>
   </div>
 </section>
 
 <section class="band demo-band" style="padding-top:0"><div class="shell">
   <div class="showcase">
-    <div class="frame desk"><div class="bar"><i></i><i></i><i></i><span>{{short}}</span></div><img src="assets/shot-home.jpg" width="2000" height="1250" alt="{{short}} on the computer: Today, with the ask box, jobs for your business and the apps you made"></div>
-    <div class="device"><img src="assets/shot-phone-apps.jpg" width="564" height="1220" alt="The phone app: My apps, the apps you made on the computer"></div>
-    <div class="pin pin-a" aria-hidden="true"><span class="pin-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 4v16"/></svg></span><span><b>jobs.csv became a table</b><small>5 rows, 7 columns, one click</small></span></div>
-    <div class="pin pin-b" aria-hidden="true"><span class="pin-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg></span><span><b>Automation ran</b><small>Reminder made: reorder buttons</small></span><i class="live"></i></div>
-    <div class="pin pin-c" aria-hidden="true"><span class="pin-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg></span><span><b>Saved on the phone</b><small>Sent when it is back online</small></span></div>
+    <div class="frame desk"><div class="bar"><i></i><i></i><i></i><span>{{short}}</span></div><img src="assets/story-hero.jpg" width="2000" height="1250" alt="The assistant in {{short}}: asked to keep a tailoring shop's orders and dues, it proposes two lists with their columns and waits for Approve"></div>
+    <div class="device"><img src="assets/story-phone-bill.jpg" width="564" height="1220" alt="The phone: a bill made in the chat, with Print and WhatsApp buttons"></div>
+    <div class="pin pin-a" aria-hidden="true"><span class="pin-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg></span><span><b>Lists set up after your yes</b><small>Orders and Customers</small></span></div>
+    <div class="pin pin-c" aria-hidden="true"><span class="pin-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.9A8 8 0 1 1 21 12z"/></svg></span><span><b>Bill ready for WhatsApp</b><small>You press send</small></span></div>
   </div>
-    <div class="stats" data-reveal>
-      <div><b>Free</b><span>to start, no card needed</span></div>
-      <div><b>{{heroPrice}}</b><span>once for Hero, no subscription</span></div>
-      <div><b>Offline</b><span>your data stays on your computer</span></div>
-    </div>
-
+  <div class="stats" data-reveal>
+    <div><b>Free</b><span>to start, no card needed</span></div>
+    <div><b>{{heroPrice}}</b><span>once for Hero, no subscription</span></div>
+    <div><b>Offline</b><span>your data stays on your computer</span></div>
+  </div>
 </div></section>
 
-<section class="band" id="new" style="padding-top:0"><div class="shell">
-  <div data-reveal class="band-head"><span class="chip">New in {{version}}</span><h2>Ask for it in a sentence. <span class="dim">The assistant builds it, and waits for your yes.</span></h2></div>
-  <div class="bento">
-    <div data-reveal class="card w3"><h3>Build apps by chat</h3><p>&ldquo;Make me an app for my clients&rdquo; gives you a working app over your lists. Open it and choose <b>Change with AI</b>: each change shows in the app at once, and <b>Undo</b> takes it back.</p></div>
-    <div data-reveal class="card w3"><h3>A Today page</h3><p>Ask anything from the box at the top. Below it: what is due today, jobs suited to your business, and the apps you use most.</p></div>
-    <div data-reveal class="card w2"><h3>Lists from a sentence</h3><p>&ldquo;I run a shop, I want to track stock and who owes me&rdquo; sets up the lists. Add entries by talking, and ask questions of them.</p></div>
-    <div data-reveal class="card w2"><h3>Answers you can read</h3><p>Tables, cards and charts right in the chat. Every change has Undo, and <b>Approve all</b> takes several at once.</p></div>
-    <div data-reveal class="card w2"><h3>Mail, WhatsApp, bills</h3><p>E-mail from your own account, WhatsApp messages you send yourself, simple bills to print, and reminders, all from the chat.</p></div>
+<section class="band" id="how"><div class="shell">
+  <div data-reveal class="band-head"><span class="chip">How it goes</span><h2>From a sentence to an app. <span class="dim">In one conversation.</span></h2></div>
+  <div class="story">
+    <div class="story-row" data-reveal>
+      <div class="story-text"><span class="step">1</span><h3>Say what you keep track of</h3><p>Tell it about your work in your own words, in English, Hinglish or Hindi. It proposes the lists and their columns: orders, customers, stock, who owes what. Change anything before you approve.</p></div>
+      <figure class="frame"><img src="assets/story-lists.jpg" width="1600" height="1000" alt="The assistant's plan: an Orders list and a Customers list, each with its columns, and Approve" loading="lazy"></figure>
+    </div>
+    <div class="story-row flip" data-reveal>
+      <div class="story-text"><span class="step">2</span><h3>Ask for an app</h3><p>It makes a working app over your lists: a screen for each, with search and a form. Open it and choose <b>Change with AI</b> to keep shaping it by chatting. Each change shows at once, and <b>Undo</b> takes it back.</p></div>
+      <figure class="frame"><img src="assets/story-app.jpg" width="1600" height="1000" alt="The Silai Studio app open, with the Change with AI chat beside it after changing the title and the header colour" loading="lazy"></figure>
+    </div>
+    <div class="story-row" data-reveal>
+      <div class="story-text"><span class="step">3</span><h3>Run your day from the chat</h3><p>Ask who still owes you money and get a chart. Make a bill and send it on WhatsApp yourself. Add an order by talking, set a reminder, write an e-mail from your own account.</p></div>
+      <figure class="frame"><img src="assets/story-owes.jpg" width="1600" height="1000" alt="Asked who still owes money, the assistant shows a chart of dues per customer and the total" loading="lazy"></figure>
+    </div>
   </div>
-  <p class="small" style="margin-top:1rem">Also new: voice in the chat, a chat-first phone screen with the phone&rsquo;s share menu, a fresh menu with an app launcher, and a notes graph you can drag. <a href="docs/#whats-new">Everything in {{version}}</a>.</p>
+  <p class="small story-note">Real screens of {{short}} {{version}}. The shop, the names and the numbers are made up.</p>
+</div></section>
+
+<section class="band" id="today" style="padding-top:0"><div class="shell">
+  <div class="split" data-reveal>
+    <div>
+      <span class="chip">Today</span>
+      <h2 style="margin-top:1.2rem">One box for the whole day.</h2>
+      <p class="lead" style="margin-top:1.2rem">{{short}} opens on Today: ask anything at the top, see what is due, and pick up the jobs that suit your business.</p>
+      <ul class="asks" aria-label="Things people ask">
+        <li>Who still owes me money?</li><li>Remind me to call Meena at 5</li><li>Note: 20 m silk arrived</li><li>Make a bill for Ritu</li><li>Send Farah a WhatsApp that her kurta is ready</li><li>Sales per month this year</li>
+      </ul>
+    </div>
+    <div class="frame"><div class="bar"><i></i><i></i><i></i></div><img src="assets/story-today.jpg" width="1600" height="1000" alt="Today: the ask box, what is due, jobs for the business and the apps" loading="lazy"></div>
+  </div>
+</div></section>
+
+<section class="band" id="phone" style="padding-top:0"><div class="shell">
+  <div class="split flip" data-reveal>
+    <div class="phone-art"><div class="device"><img src="assets/story-phone-today.jpg" width="564" height="1220" alt="The phone app: the same assistant and your apps" loading="lazy"></div></div>
+    <div>
+      <span class="chip">On your phone</span>
+      <h2 style="margin-top:1.2rem">The shop counter, <span class="dim">in your pocket.</span></h2>
+      <ul class="plain">
+        <li><b>Chat first.</b> The Android app opens on the same assistant; talk to it with the phone&rsquo;s microphone.</li>
+        <li><b>Share it on.</b> Bills, answers and drafts go out through the phone&rsquo;s share menu.</li>
+        <li><b>No signal, no problem.</b> Entries wait on the phone and go through when it is back online.</li>
+        <li><b>Away from home</b> (Hero and Super Hero), entries pass through our cloud sealed; only your devices can open them.</li>
+      </ul>
+    </div>
+  </div>
+</div></section>
+
+<section class="band night" id="data"><div class="shell">
+  <div data-reveal class="band-head row"><div><span class="chip">Your yes, your computer</span><h2 style="margin-top:1.2rem">Nothing happens without your yes. <span class="dim">Nothing leaves without it.</span></h2></div><a class="btn btn-outline" href="security/">Security and privacy &rarr;</a></div>
+  <div class="bento">
+    <div data-reveal class="card w3 frame-dark"><div class="bar"><i></i><i></i><i></i><span>Where your data goes</span></div>
+      {{flow}}
+    </div>
+    <div data-reveal class="card w3">
+      <ul style="margin:0">
+        <li style="border-top:0"><b>It asks first.</b> Every change shows exactly what it will do, with Approve and Reject, and Undo afterwards. Deleting, sending an e-mail and sending a message always ask.</li>
+        <li><b>On your computer.</b> Lists, files, apps and automations are stored and run there. It works offline; the licence is checked online once a week.</li>
+        <li><b>Your own AI.</b> Your key with the provider you choose, or Ollama on your computer. We never see what you ask.</li>
+        <li><b>Your accounts.</b> E-mail goes only through the mail account you add; WhatsApp messages are drafts you send yourself.</li>
+      </ul>
+    </div>
+  </div>
 </div></section>
 
 <section class="band" id="gallery"><div class="shell">
-  <div data-reveal class="band-head"><span class="chip">Made in {{short}}</span><h2>See what you can build. <span class="dim">Each of these began as a spreadsheet.</span></h2></div>
+  <div data-reveal class="band-head"><span class="chip">Or start from a spreadsheet</span><h2>Bring the sheet you have. <span class="dim">Get an app back.</span></h2></div>
   <div class="tabs" data-reveal>
     <input type="radio" name="app" id="t1" checked><input type="radio" name="app" id="t2"><input type="radio" name="app" id="t3"><input type="radio" name="app" id="t4">
     <div class="tab-list">
@@ -69,55 +114,20 @@
       <figure class="p2"><div class="frame"><div class="bar"><i></i><i></i><i></i><span>Stock and reorder</span><em class="src">from stock.csv</em></div><img src="assets/shot-app-stock.jpg" width="1600" height="608" alt="Stock and reorder: items, stock on hand, reorder level, supplier and unit cost" loading="lazy"></div></figure>
       <figure class="p3"><div class="frame"><div class="bar"><i></i><i></i><i></i><span>Field service log</span><em class="src">from jobs.csv</em></div><img src="assets/shot-app-service.jpg" width="1600" height="608" alt="Field service log: customer, address, job, visit date, technician and status" loading="lazy"></div></figure>
       <figure class="p4"><div class="frame"><div class="bar"><i></i><i></i><i></i><span>Production board</span><em class="src">from orders.csv</em></div><img src="assets/shot-app-production.jpg" width="1600" height="608" alt="Production board: orders, product, stage, line, quantity and due date" loading="lazy"></div></figure>
-      <p class="small" style="margin-top:1rem">Real screens of {{short}}: each table came from a CSV file and became an app with Today &rsaquo; Start with data. The names and numbers are made up.</p>
+      <p class="small" style="margin-top:1rem">Each table came from a CSV file and became an app with Today &rsaquo; Start with data. The names and numbers are made up.</p>
     </div>
   </div>
 </div></section>
 
 <section class="band" id="product" style="padding-top:0"><div class="shell">
-  <div data-reveal class="band-head"><span class="chip">What is inside</span><h2>Everything a small app needs. <span class="dim">In one program, for work that has outgrown a spreadsheet.</span></h2></div>
+  <div data-reveal class="band-head"><span class="chip">When you want to build it yourself</span><h2>A full builder underneath. <span class="dim">No code.</span></h2></div>
   <div class="bento">
     <div data-reveal class="card w2"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 4v16"/></svg></span>
-      <h3>Build</h3><ul><li><b>Apps by chat</b>: ask in a sentence, change by chatting</li><li><b>Tables</b> with real columns and links between them</li><li><b>Apps</b> with lists, forms and buttons on a canvas</li><li><b>CSV and Excel</b> come in as tables</li></ul></div>
+      <h3>Build</h3><ul><li><b>Tables</b> with real columns and links between them</li><li><b>Apps</b> on a canvas: lists, forms, buttons</li><li><b>CSV and Excel</b> come in as tables</li></ul></div>
     <div data-reveal class="card w2"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg></span>
-      <h3>Automate</h3><ul><li><b>When a row changes</b>, make a reminder, update a table, add a record</li><li><b>Dashboards</b> for the numbers that matter</li><li><b>Print templates</b> for orders and invoices</li></ul>
-      <div class="rule" aria-hidden="true"><div class="ru-cell"><span>Brass buttons</span><b class="ru-n"><i>35</i></b></div><div class="ru-line"><i></i></div><div class="ru-out">Reminder: reorder from Gupta Hardware</div></div></div>
-    <div data-reveal class="card w2"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6l-8-3z"/></svg></span>
-      <h3>Keep private</h3><ul><li><b>Everything on your computer</b>, works offline</li><li><b>Your own AI key</b> or Ollama</li><li><b>Backups</b>, checked right after they are written</li></ul></div>
-    <div data-reveal class="card w3"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/></svg></span>
-      <h3>An assistant that asks first</h3><p>Ask it to make an app, set a reminder or add a record. It shows you exactly what it will do and waits for your yes; e-mail and deleting always ask.</p>
-      <div class="art"><div class="frame"><div class="bar"><i></i><i></i><i></i><span>Assistant</span></div><img src="assets/assistant.png" width="540" height="300" alt="The assistant proposing a task and waiting for approval" loading="lazy"></div></div></div>
-    <div data-reveal class="card w3" id="phone"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg></span>
-      <h3>Your apps in your pocket</h3><p>Pair your Android phone once. It opens on the chat: talk to it, and share answers and bills through the phone&rsquo;s share menu. At home it talks to your computer over Wi-Fi; without a signal entries wait; away from home they pass through our cloud, sealed (Hero).</p>
-      <div class="art art-phone"><div class="device small"><img src="assets/shot-phone-apps.jpg" width="564" height="1220" alt="The phone app listing your apps" loading="lazy"></div></div></div></div>
-  </div>
-</div></section>
-
-<section class="band night" id="data"><div class="shell">
-  <div data-reveal class="band-head row"><div><span class="chip">Local first</span><h2 style="margin-top:1.2rem">Your data lives on your computer. <span class="dim">Not on ours.</span></h2></div><a class="btn btn-outline" href="security/">Security and privacy &rarr;</a></div>
-  <div class="bento">
-    <div data-reveal class="card w3 frame-dark"><div class="bar"><i></i><i></i><i></i><span>Where your data goes</span></div>
-      {{flow}}
-    </div>
-    <div data-reveal class="card w3">
-      <ul style="margin:0">
-        <li style="border-top:0"><b>On your computer.</b> Tables, files, apps and automations are stored and run there. It works offline; the licence is checked online once a week.</li>
-        <li><b>Your own AI.</b> The assistant uses your key with the provider you choose, or Ollama on your computer. We never see what you ask.</li>
-        <li><b>Mail from your own account.</b> The assistant sends e-mail only through the mail account you add, and only after you say send. WhatsApp messages are drafts you send yourself.</li>
-        <li><b>Your sign-ins stay yours.</b> Accounts you open in the built-in browser are never stored by {{short}}, and the assistant is refused any tab of a social profile.</li>
-        <li><b>Away from home</b> (Hero and Super Hero), phone entries pass through our cloud sealed; only your devices can open them.</li>
-      </ul>
-    </div>
-  </div>
-</div></section>
-
-<section class="band" id="start"><div class="shell">
-  <div data-reveal class="band-head"><span class="chip">Your first fifteen minutes</span><h2>Useful the day you install it.</h2></div>
-  <div class="steps">
-    <div data-reveal class="card"><span class="min">Minute 1</span><h3>Install</h3><p>Unpack the download and start <kbd>PA Studio.exe</kbd>. It installs itself; no administrator rights.</p></div>
-    <div data-reveal class="card"><span class="min">Minute 4</span><h3>Tell it your work</h3><p>Answer a few questions about your work, then bring in a spreadsheet or describe your lists in a sentence.</p></div>
-    <div data-reveal class="card"><span class="min">Minute 8</span><h3>Make it an app</h3><p>Ask the assistant for an app, or click once for a list and a form. Then change it by chatting or by dragging.</p></div>
-    <div data-reveal class="card"><span class="min">Minute 15</span><h3>Use it on your phone</h3><p>Pair the phone once and add your first entry from your pocket.</p></div>
+      <h3>Automate</h3><ul><li><b>When a row changes</b>, make a reminder, update a table, add a record</li><li><b>On a schedule</b>, every morning or every month</li><li>Test a run before it is live</li></ul></div>
+    <div data-reveal class="card w2"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V3h12v6M6 18H4a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-2M6 14h12v7H6z"/></svg></span>
+      <h3>Print and see</h3><ul><li><b>Print templates</b> for orders and bills</li><li><b>Dashboards</b> for the numbers that matter</li><li><b>Notes</b> with a graph of how they link</li></ul></div>
   </div>
 </div></section>
 
@@ -213,6 +223,8 @@
   <div data-reveal class="band-head" style="margin:0"><span class="chip">Questions</span><h2>Questions, <span class="dim">answered.</span></h2></div>
   <div class="faq">
     <details data-reveal open><summary>Is it for me?</summary><p>If you want apps and automations shaped to your own work, yes. If you only want a private assistant for notes, money and plans, <a href="https://pothipath.com/">Life OS</a> is the simpler choice.</p></details>
+    <details data-reveal><summary>Do I need to know how to build apps?</summary><p>No. Say what you want in the chat and the assistant builds it; the builder is there when you want to go further.</p></details>
+    <details data-reveal><summary>Which languages does the assistant speak?</summary><p>English, Hinglish and Hindi, typed or spoken. You choose at the first start, and can change it later.</p></details>
     <details data-reveal><summary>Do I need the internet?</summary><p>To activate it, for a licence check at least once a week, and for updates. Everything else works offline.</p></details>
     <details data-reveal><summary>Which AI does the assistant use?</summary><p>The one you choose: your own key from an AI provider, or a model on your own computer with Ollama.</p></details>
     <details data-reveal><summary>Mac or iPhone?</summary><p>Not yet. Windows 10 and 11 for the program, Android 10 and newer for the phone app.</p></details>
@@ -234,7 +246,7 @@
   <div class="grid-bg" aria-hidden="true"></div>
   <div class="shell">
     <span class="chip">Start today</span>
-    <h2>Build your first app. <span class="dim">Start with one table.</span></h2>
+    <h2>Tell it about your work. <span class="dim">Start free today.</span></h2>
     <div class="actions"><a class="btn btn-primary" href="{{signupUrl}}">Get the free edition &rarr;</a><a class="btn btn-outline" href="docs/">Read the docs</a></div>
   </div>
 </section>
