@@ -141,13 +141,22 @@ try {
     console.log('SKIP  the licence service: this host signs with its own key, so this check does not make test licences there.')
   }
 
-  const refusedFree = await send(pc, 'POST', '/v1/register', { answer: answerFor(pc, { ...lic, plan: 'personal-free' }), publicKey: pc.publicKey, name: 'Host check' })
+  // since the community (2 Dec 2026) a Free licence registers too, for an account only: no cloud flows. It uses a
+  // licence and a device of its own (its answer must not count as a newer answer for the Hero licence below), and is
+  // deleted at once.
+  const freeDev = newDeviceKey()
+  const freeLic = { licenceId: `lic_hostcheckf${RUN}`.slice(0, 36), installId: `ins_hostcheckf${RUN}`.slice(0, 44) }
+  const free = await send(freeDev, 'POST', '/v1/register', { answer: answerFor(freeDev, { ...freeLic, plan: 'personal-free' }), publicKey: freeDev.publicKey, name: 'Host check Free' })
+  if (free.status === 200) registered.push(freeDev)
+  const freeGone = free.status === 200 ? await send(freeDev, 'DELETE', '/v1/account') : null
+  if (freeGone?.status === 200) registered.splice(registered.indexOf(freeDev), 1)
   const reg = await send(pc, 'POST', '/v1/register', { answer: answerFor(pc, { ...lic, issuedAgoMs: 60_000 }), publicKey: pc.publicKey, name: 'Host check äन\u{1F4BB}' })
   if (reg.status === 200) registered.push(pc)
   const acc = await send(pc, 'GET', '/v1/account')
-  record('a computer registers with a Hero licence (Free is refused); MariaDB keeps what was stored, a name with other alphabets included',
-    refusedFree.code === '403 edition_required' && reg.code === '200 ok' && reg.data.limits?.cloudFlows === 8 && acc.data?.device?.name === 'Host check äन\u{1F4BB}' && acc.data?.devices?.length === 1,
-    `Free: ${refusedFree.code}; register: ${reg.code}; account: ${acc.code}, name stored as sent: ${acc.data?.device?.name === 'Host check äन\u{1F4BB}'}`)
+  record('a computer registers with a Hero licence (8 cloud flows; Free registers for an account with none); MariaDB keeps what was stored, a name with other alphabets included',
+    free.code === '200 ok' && free.data.licence?.plan === 'personal-free' && free.data.limits?.cloudFlows === 0 && freeGone?.data?.deleted === true
+      && reg.code === '200 ok' && reg.data.limits?.cloudFlows === 8 && acc.data?.device?.name === 'Host check äन\u{1F4BB}' && acc.data?.devices?.length === 1,
+    `Free: ${free.code}, ${free.data?.limits?.cloudFlows} cloud flows, deleted ${freeGone?.status ?? '-'}; register: ${reg.code}, ${reg.data?.limits?.cloudFlows} cloud flows; account: ${acc.code}, name stored as sent: ${acc.data?.device?.name === 'Host check äन\u{1F4BB}'}`)
 
   const fixed = { nowMs: Date.now(), nonce: 'AbCdEfGhIjKlMnOpQrStUv' }
   const once = await send(pc, 'GET', '/v1/account', undefined, fixed)
@@ -214,7 +223,7 @@ try {
   record('another install of the same licence with an older answer does not take over', olderInstall.code === '409 install_replaced' && (await send(pc, 'GET', '/v1/account')).status === 200, olderInstall.code)
 
   const del = await send(pc, 'DELETE', '/v1/account')
-  if (del.status === 200) registered.length = 0
+  if (del.status === 200) registered.splice(registered.indexOf(pc), 1)
   const afterDel = [await send(pc, 'GET', '/v1/account'), await send(phone, 'GET', '/v1/account')].map((r) => r.code)
   record('deleting the account ends it for the computer and the phone', del.data?.deleted === true && afterDel.every((c) => c === '401 bad_signature'), `delete ${del.status}; afterwards ${afterDel.join(', ')}`)
 } catch (e) {
