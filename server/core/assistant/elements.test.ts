@@ -53,7 +53,7 @@ describe('questions in the chat', () => {
   it('a checked choice waits for the person; the answer goes to the model; it is answered once', async () => {
     const w = world([call('ask_person', { kind: 'choice', question: 'Which list?', options: ['Home', 'Work'] }, 'q1'), { text: 'Added to Work.' }])
     await w.ask('add milk to a list')
-    expect(w.state.pending?.ask).toEqual({ kind: 'choice', question: 'Which list?', options: ['Home', 'Work'], multiple: false })
+    expect(w.state.pending?.ask).toEqual({ kind: 'choice', question: 'Which list?', options: ['Home', 'Work'], multiple: false, other: true })
     expect(w.entries('ask')).toMatchObject([{ callId: 'q1', answer: null }])
     expect(() => startRequest(w.state, w.deps, 'something else')).toThrow(/waiting/)
     await answerAsk(w.state, w.deps, 'q1', 'Work')

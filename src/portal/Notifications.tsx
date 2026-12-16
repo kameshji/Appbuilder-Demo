@@ -6,7 +6,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { create } from 'zustand'
-import { Bell, BellOff, CheckCheck, Loader2, Trash2, WifiOff, X } from 'lucide-react'
+import { Bell, BellOff, CheckCheck, ChevronRight, Loader2, RotateCcw, Trash2, WifiOff, X } from 'lucide-react'
 import { platform, usePlatform } from '@/platform'
 import type { NotificationItem, NotificationSettings } from '@/platform/live-api'
 import { defaultNotificationSettings, inDoNotDisturb } from '@/platform/live-protocol'
@@ -17,6 +17,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { cn } from '@/lib/utils'
 import { errMsg, useToast } from './kit'
 import { useOnePerson } from './personal/onePerson'
+import { trashBatchOf, trashLines } from './personal/trash'
+import { restoreBatch } from './personal/trashApi'
 
 /* ------------------------------------------------------------------ settings (server-stored, cached here) */
 
@@ -118,6 +120,58 @@ export function NotificationCenter() {
   )
 }
 
+/* ------------------------------------------------------------------ a delete into the Trash (personal/trash.ts) */
+
+/** what was deleted, folded (the row's main fields), and Restore: the row comes back with the same id and values */
+function TrashDetails({ n, batch, onRestored }: { n: NotificationItem; batch: string; onRestored(): void }) {
+  const [open, setOpen] = useState(false)
+  const [state, setState] = useState<'idle' | 'busy' | 'done'>('idle')
+  const { toast, fail } = useToast()
+  const { title, fields } = trashLines(n.body)
+  return (
+    <div className="mt-1" data-testid="notification-trash">
+      <div className="flex items-center gap-1">
+        <button type="button" aria-expanded={open} className="flex items-center gap-0.5 rounded text-xs text-muted-foreground hover:text-foreground" onClick={() => setOpen((o) => !o)} data-testid="notification-trash-toggle">
+          <ChevronRight className={cn('size-3.5 transition-transform', open && 'rotate-90')} /> {open ? 'Hide' : 'Show'} what was deleted
+        </button>
+        <Button
+          size="xs"
+          variant="outline"
+          className="ml-auto"
+          disabled={state !== 'idle'}
+          data-testid="notification-trash-restore"
+          onClick={async () => {
+            setState('busy')
+            try {
+              await restoreBatch(batch)
+              if (!n.readOn) await platform.notifications.markRead([n.id]).catch(() => {})
+              setState('done')
+              onRestored()
+              toast(`Restored: ${title || 'the row'}.`, 'success')
+            } catch (e) {
+              setState('idle')
+              fail(e)
+            }
+          }}
+        >
+          {state === 'busy' ? <Loader2 className="animate-spin" /> : <RotateCcw />} {state === 'done' ? 'Restored' : 'Restore'}
+        </Button>
+      </div>
+      {open && (
+        <dl className="mt-1 rounded-md border border-border bg-muted/40 px-2 py-1.5 text-xs" data-testid="notification-trash-fields">
+          {title && <dt className="font-medium">{title}</dt>}
+          {fields.map(([k, v], i) => (
+            <div key={i} className="flex gap-1.5">
+              {k && <span className="shrink-0 text-muted-foreground">{k}:</span>}
+              <span className="min-w-0 break-words">{v}</span>
+            </div>
+          ))}
+        </dl>
+      )}
+    </div>
+  )
+}
+
 /* ------------------------------------------------------------------ the bell */
 
 export function NotificationBell({ className }: { className?: string }) {
@@ -202,19 +256,22 @@ export function NotificationBell({ className }: { className?: string }) {
           {items.map((n) => (
             <div key={n.id} data-testid="notification-item" data-unread={n.readOn ? undefined : 'true'} className={cn('group flex gap-2 border-b border-border px-3 py-2.5 last:border-0', !n.readOn && 'bg-primary/5')}>
               <span className={cn('mt-1.5 size-2 shrink-0 rounded-full', n.readOn ? 'bg-transparent' : 'bg-primary')} />
-              <button
-                type="button"
-                className="min-w-0 flex-1 text-left"
-                onClick={async () => {
-                  setItems((l) => l.map((x) => (x.id === n.id ? { ...x, readOn: x.readOn ?? new Date().toISOString() } : x)))
-                  if (n.link) setOpen(false)
-                  await openNotification(n)
-                }}
-              >
-                <span className="block text-sm font-medium">{n.title}</span>
-                {n.body && <span className="line-clamp-3 block text-xs text-muted-foreground">{n.body}</span>}
-                <span className="mt-0.5 block text-[11px] text-muted-foreground">{[n.from ? `From ${n.from}` : null, ago(n.createdOn)].filter(Boolean).join(' · ')}</span>
-              </button>
+              <div className="min-w-0 flex-1">
+                <button
+                  type="button"
+                  className="block w-full text-left"
+                  onClick={async () => {
+                    setItems((l) => l.map((x) => (x.id === n.id ? { ...x, readOn: x.readOn ?? new Date().toISOString() } : x)))
+                    if (n.link) setOpen(false)
+                    await openNotification(n)
+                  }}
+                >
+                  <span className="block text-sm font-medium">{n.title}</span>
+                  {n.body && !trashBatchOf(n) && <span className="line-clamp-3 block text-xs text-muted-foreground">{n.body}</span>}
+                  <span className="mt-0.5 block text-[11px] text-muted-foreground">{[n.from ? `From ${n.from}` : null, ago(n.createdOn)].filter(Boolean).join(' · ')}</span>
+                </button>
+                {trashBatchOf(n) && <TrashDetails n={n} batch={trashBatchOf(n)!} onRestored={() => setItems((l) => l.map((x) => (x.id === n.id ? { ...x, readOn: x.readOn ?? new Date().toISOString() } : x)))} />}
+              </div>
               <button
                 type="button"
                 aria-label="Delete notification"

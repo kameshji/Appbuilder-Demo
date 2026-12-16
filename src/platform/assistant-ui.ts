@@ -18,20 +18,35 @@ import { ACTIVITY_PRIORITIES, ACTIVITY_STATUSES } from './system-tables.ts'
 /* ------------------------------------------------------------------ ask: choice and small forms */
 
 export const ASK_TOOL = 'ask_person'
-export const ASK_LIMITS = { question: 300, options: 8, option: 80, fields: 6, label: 60, selectOptions: 20, text: 1000 } as const
-export type AskFieldType = 'text' | 'number' | 'date' | 'time' | 'select'
-export const ASK_FIELD_TYPES: AskFieldType[] = ['text', 'number', 'date', 'time', 'select']
-export interface AskField { name: string; label: string; type: AskFieldType; options?: string[]; optional?: boolean }
+export const ASK_LIMITS = { question: 300, options: 8, option: 80, detail: 160, fields: 8, label: 60, selectOptions: 20, text: 1000, longText: 4000, placeholder: 80, unit: 12 } as const
+/**
+ * text: one line; longtext: a few lines; number; date; time; select: a dropdown; radio: one of a few, as chips;
+ * multi: several of a few, as chips; slider: a number between min and max (step, unit); yesno: a yes or no switch
+ */
+export type AskFieldType = 'text' | 'longtext' | 'number' | 'date' | 'time' | 'select' | 'radio' | 'multi' | 'slider' | 'yesno'
+export const ASK_FIELD_TYPES: AskFieldType[] = ['text', 'longtext', 'number', 'date', 'time', 'select', 'radio', 'multi', 'slider', 'yesno']
+const WITH_OPTIONS: AskFieldType[] = ['select', 'radio', 'multi']
+export interface AskField {
+  name: string; label: string; type: AskFieldType; options?: string[]; optional?: boolean
+  /** slider: the range and the step (default 0 to 10, step 1), and a unit shown after the value (₹, %, km) */
+  min?: number; max?: number; step?: number; unit?: string
+  /** the grey example in an empty text field */
+  placeholder?: string
+}
 export type AskElement =
-  | { kind: 'choice'; question: string; options: string[]; multiple: boolean }
+  /** details: a short line under each option (same order); other: a "Something else" box for an answer in own words */
+  | { kind: 'choice'; question: string; options: string[]; multiple: boolean; details?: string[]; other?: boolean }
   | { kind: 'form'; question: string; fields: AskField[] }
-/** a choice: the picked option(s); a form: values by field name ('' for an optional field left empty) */
-export type AskAnswer = string | string[] | Record<string, string | number>
+/**
+ * a choice: the picked option(s), or the person's own words when other is on; a form: values by field name ('' for an
+ * optional field left empty; a list for multi; "Yes" or "No" for yesno)
+ */
+export type AskAnswer = string | string[] | Record<string, string | number | string[]>
 
 /** the tool the model asks with; its arguments are checked by the run loop (argsProblem), then by parseAsk */
 export const ASK_SPEC = {
   name: ASK_TOOL,
-  description: 'Asks the person and waits for the answer. kind "choice": options (2-8 short texts), multiple true to pick several. kind "form": fields, each {"label", "type": text|number|date|time|select, "options" for select, "optional": true}. Not for approving a change: changes are shown to the person anyway.',
+  description: 'Asks the person and waits for the answer: use it when you need something from them to go on, instead of asking in prose. kind "choice" (one question): options (2-8 short texts, or {"label","detail"} for a short line under each), multiple true to pick several, other true (default) for a "Something else" box. kind "form" (several things at once, up to 8 fields): each {"label", "type", "optional": true}; type text (one line), longtext (a few lines), number, date, time, select (a dropdown, "options"), radio (one of a few, "options"), multi (several of a few, "options"), slider ("min","max","step","unit", for an amount, a budget or a rating), yesno; "placeholder" shows an example. Ask only what you cannot find yourself. Not for approving a change: changes are shown to the person anyway.',
   parameters: {
     type: 'object', additionalProperties: false, required: ['kind', 'question'],
     properties: {
@@ -39,6 +54,7 @@ export const ASK_SPEC = {
       question: { type: 'string', maxLength: ASK_LIMITS.question },
       options: { type: 'array' },
       multiple: { type: 'boolean' },
+      other: { type: 'boolean' },
       fields: { type: 'array' },
     },
   } as Record<string, unknown>,
@@ -65,13 +81,16 @@ export function parseAsk(args: unknown): { ok: true; element: AskElement } | { o
   if (!question) return { ok: false, problem: 'question is missing or too long' }
   if (args.kind === 'choice') {
     if (!Array.isArray(args.options)) return { ok: false, problem: 'options must be a list' }
-    const options = args.options.map((o) => text(o, ASK_LIMITS.option))
+    // an option is a text, or {label, detail}
+    const options = args.options.map((o) => text(isObj(o) ? o.label ?? o.text : o, ASK_LIMITS.option))
     if (options.some((o) => o === null)) return { ok: false, problem: `every option must be a text of at most ${ASK_LIMITS.option} characters` }
     if (options.length < 2 || options.length > ASK_LIMITS.options) return { ok: false, problem: `give 2 to ${ASK_LIMITS.options} options` }
     if (new Set(options.map((o) => o!.toLowerCase())).size !== options.length) return { ok: false, problem: 'two options are the same' }
     if (args.fields !== undefined) return { ok: false, problem: 'a choice has no fields' }
     if (args.multiple !== undefined && typeof args.multiple !== 'boolean') return { ok: false, problem: 'multiple must be true or false' }
-    return { ok: true, element: { kind: 'choice', question, options: options as string[], multiple: args.multiple === true } }
+    if (args.other !== undefined && typeof args.other !== 'boolean') return { ok: false, problem: 'other must be true or false' }
+    const details = args.options.map((o) => (isObj(o) && typeof o.detail === 'string' ? o.detail.trim().slice(0, ASK_LIMITS.detail) : ''))
+    return { ok: true, element: { kind: 'choice', question, options: options as string[], multiple: args.multiple === true, ...(details.some(Boolean) ? { details } : {}), ...(args.other !== false ? { other: true } : {}) } }
   }
   if (args.kind === 'form') {
     if (!Array.isArray(args.fields) || !args.fields.length || args.fields.length > ASK_LIMITS.fields) return { ok: false, problem: `give 1 to ${ASK_LIMITS.fields} fields` }
@@ -79,23 +98,32 @@ export function parseAsk(args: unknown): { ok: true; element: AskElement } | { o
     const fields: AskField[] = []
     for (const [i, f] of args.fields.entries()) {
       if (!isObj(f)) return { ok: false, problem: `field ${i + 1} is not an object` }
-      const label = text(f.label, ASK_LIMITS.label)
+      // "(optional)" in the label: the card says it already
+      const label = text(typeof f.label === 'string' ? f.label.replace(/\s*\(optional\)\s*$/i, '') : f.label, ASK_LIMITS.label)
       if (!label) return { ok: false, problem: `field ${i + 1} needs a label of at most ${ASK_LIMITS.label} characters` }
       const type = f.type === undefined ? 'text' : f.type
       if (!ASK_FIELD_TYPES.includes(type as AskFieldType)) return { ok: false, problem: `field "${label}" has an unknown type` }
-      for (const k of Object.keys(f)) if (!['name', 'label', 'type', 'options', 'optional'].includes(k)) return { ok: false, problem: `field "${label}" has an unknown part "${k}"` }
+      for (const k of Object.keys(f)) if (!['name', 'label', 'type', 'options', 'optional', 'min', 'max', 'step', 'unit', 'placeholder'].includes(k)) return { ok: false, problem: `field "${label}" has an unknown part "${k}"` }
       let options: string[] | undefined
-      if (type === 'select') {
+      if (WITH_OPTIONS.includes(type as AskFieldType)) {
         if (!Array.isArray(f.options)) return { ok: false, problem: `field "${label}" needs options` }
         const o = f.options.map((x) => text(x, ASK_LIMITS.option))
         if (!o.length || o.length > ASK_LIMITS.selectOptions || o.some((x) => x === null)) return { ok: false, problem: `field "${label}" needs 1 to ${ASK_LIMITS.selectOptions} short options` }
         options = o as string[]
-      } else if (f.options !== undefined) return { ok: false, problem: `field "${label}" is not a select, so it has no options` }
+      } else if (f.options !== undefined) return { ok: false, problem: `field "${label}" is not a select, radio or multi, so it has no options` }
+      const range: Pick<AskField, 'min' | 'max' | 'step' | 'unit'> = {}
+      if (type === 'slider') {
+        const nr = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? v : d)
+        const min = nr(f.min, 0), max = nr(f.max, 10), step = nr(f.step, 1)
+        if (!(max > min) || !(step > 0) || (max - min) / step > 100_000) return { ok: false, problem: `field "${label}": the slider needs min below max and a step above 0` }
+        Object.assign(range, { min, max, step }, typeof f.unit === 'string' && f.unit.trim() ? { unit: f.unit.trim().slice(0, ASK_LIMITS.unit) } : {})
+      } else if (f.min !== undefined || f.max !== undefined || f.step !== undefined || f.unit !== undefined) return { ok: false, problem: `field "${label}" is not a slider, so it has no min, max, step or unit` }
+      const placeholder = typeof f.placeholder === 'string' && f.placeholder.trim() ? f.placeholder.trim().slice(0, ASK_LIMITS.placeholder) : ''
       if (f.optional !== undefined && typeof f.optional !== 'boolean') return { ok: false, problem: `field "${label}": optional must be true or false` }
       // the name the answer uses: the one given, or the label as a key; unique
       const name = (typeof f.name === 'string' && /^[A-Za-z][\w]{0,39}$/.test(f.name) ? f.name : label.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40)) || `field_${i + 1}`
       if (fields.some((x) => x.name === name)) return { ok: false, problem: `two fields are called "${name}"` }
-      fields.push({ name, label, type: type as AskFieldType, ...(options ? { options } : {}), ...(f.optional === true ? { optional: true } : {}) })
+      fields.push({ name, label, type: type as AskFieldType, ...(options ? { options } : {}), ...range, ...(placeholder ? { placeholder } : {}), ...(f.optional === true ? { optional: true } : {}) })
     }
     return { ok: true, element: { kind: 'form', question, fields } }
   }
@@ -112,6 +140,15 @@ const validDate = (s: string): boolean => {
 export function checkAnswer(el: AskElement, answer: unknown): { ok: true; answer: AskAnswer } | { ok: false; problem: string } {
   if (el.kind === 'choice') {
     const picked = Array.isArray(answer) ? answer : [answer]
+    // the person's own words in the "Something else" box: one text that is not an option
+    const own = picked.filter((p) => typeof p === 'string' && !el.options.includes(p))
+    if (el.other && own.length === 1 && typeof own[0] === 'string' && own[0].trim()) {
+      const w = own[0].trim()
+      if (w.length > ASK_LIMITS.text) return { ok: false, problem: `Write at most ${ASK_LIMITS.text} characters.` }
+      const rest = picked.filter((p) => p !== own[0]) as string[]
+      if (!el.multiple && rest.length) return { ok: false, problem: 'Pick one option.' }
+      return { ok: true, answer: el.multiple ? [...rest, w] : w }
+    }
     if (!picked.length || picked.some((p) => typeof p !== 'string' || !el.options.includes(p))) return { ok: false, problem: 'Pick one of the options.' }
     if (new Set(picked).size !== picked.length) return { ok: false, problem: 'An option is picked twice.' }
     if (!el.multiple && picked.length !== 1) return { ok: false, problem: 'Pick one option.' }
@@ -119,13 +156,31 @@ export function checkAnswer(el: AskElement, answer: unknown): { ok: true; answer
   }
   if (!isObj(answer)) return { ok: false, problem: 'Fill in the form.' }
   for (const k of Object.keys(answer)) if (!el.fields.some((f) => f.name === k)) return { ok: false, problem: `"${k}" is not a field of this form.` }
-  const out: Record<string, string | number> = {}
+  const out: Record<string, string | number | string[]> = {}
   for (const f of el.fields) {
     const v = answer[f.name]
-    const empty = v === undefined || v === null || (typeof v === 'string' && !v.trim())
+    const empty = v === undefined || v === null || (typeof v === 'string' && !v.trim()) || (Array.isArray(v) && !v.length)
     if (empty) {
       if (!f.optional) return { ok: false, problem: `Fill in ${f.label}.` }
       out[f.name] = ''
+      continue
+    }
+    if (f.type === 'multi') {
+      const list = Array.isArray(v) ? v : [v]
+      if (list.some((x) => typeof x !== 'string' || !f.options!.includes(x)) || new Set(list).size !== list.length) return { ok: false, problem: `Pick ${f.label} from the list.` }
+      out[f.name] = f.options!.filter((o) => list.includes(o))
+      continue
+    }
+    if (f.type === 'slider') {
+      const n = typeof v === 'number' ? v : typeof v === 'string' ? Number(v) : NaN
+      if (!Number.isFinite(n) || n < f.min! || n > f.max!) return { ok: false, problem: `${f.label} must be between ${f.min} and ${f.max}.` }
+      out[f.name] = n
+      continue
+    }
+    if (f.type === 'yesno') {
+      const y = v === true || v === 'Yes' || v === 'yes' ? 'Yes' : v === false || v === 'No' || v === 'no' ? 'No' : ''
+      if (!y) return { ok: false, problem: `Answer ${f.label} with yes or no.` }
+      out[f.name] = y
       continue
     }
     if (f.type === 'number') {
@@ -138,18 +193,26 @@ export function checkAnswer(el: AskElement, answer: unknown): { ok: true; answer
     const s = v.trim()
     if (f.type === 'date' && !validDate(s)) return { ok: false, problem: `${f.label} must be a date (YYYY-MM-DD).` }
     if (f.type === 'time' && !/^([01]\d|2[0-3]):[0-5]\d$/.test(s)) return { ok: false, problem: `${f.label} must be a time (HH:MM).` }
-    if (f.type === 'select' && !f.options!.includes(s)) return { ok: false, problem: `Pick ${f.label} from the list.` }
-    if (s.length > ASK_LIMITS.text) return { ok: false, problem: `${f.label} has more than ${ASK_LIMITS.text} characters.` }
+    if ((f.type === 'select' || f.type === 'radio') && !f.options!.includes(s)) return { ok: false, problem: `Pick ${f.label} from the list.` }
+    const most = f.type === 'longtext' ? ASK_LIMITS.longText : ASK_LIMITS.text
+    if (s.length > most) return { ok: false, problem: `${f.label} has more than ${most} characters.` }
     out[f.name] = s
   }
   return { ok: true, answer: out }
 }
 
+/** one answered field in words: a list joined, a slider with its unit; '' when left empty */
+export function fieldValue(f: AskField, v: string | number | string[] | undefined): string {
+  if (v === undefined || v === '' || (Array.isArray(v) && !v.length)) return ''
+  if (Array.isArray(v)) return v.join(', ')
+  if (f.type === 'slider' && f.unit) return /^[₹$€£]$/.test(f.unit) ? `${f.unit}${v}` : f.unit.startsWith('%') ? `${v}${f.unit}` : `${v} ${f.unit}`
+  return String(v)
+}
+
 /** the answer as the model reads it */
 export function answerText(el: AskElement, a: AskAnswer): string {
   if (el.kind === 'choice') return `The person picked: ${Array.isArray(a) ? a.join(', ') : String(a)}`
-  const v = a as Record<string, string | number>
-  return `The person answered:\n${el.fields.map((f) => `${f.label}: ${v[f.name] === '' || v[f.name] === undefined ? '(left empty)' : String(v[f.name])}`).join('\n')}`
+  return `The person answered:\n${el.fields.map((f) => `${f.label}: ${fieldValue(f, (a as Record<string, string | number | string[]>)[f.name]) || '(left empty)'}`).join('\n')}`
 }
 
 /* ------------------------------------------------------------------ approval: the item and what may be edited */

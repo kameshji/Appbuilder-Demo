@@ -5,15 +5,21 @@
  * from free text; an element this page does not know is shown as plain text. Quiet surfaces, the app's own colours.
  */
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { AlertTriangle, BookOpen, Check, CheckCheck, CheckCircle2, ClipboardList, ExternalLink, FileText, Globe, ListChecks, MessageSquare, Pencil, Table2, Undo2, X, Zap } from 'lucide-react'
+import { AlertTriangle, BookOpen, Layers, Check, CheckCheck, CheckCircle2, ClipboardList, ExternalLink, FileText, Globe, ListChecks, MessageSquare, Pencil, Table2, Undo2, X, Zap } from 'lucide-react'
 import { go } from '@/router'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Slider } from '@/components/ui/slider'
 import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
-import { ANSWER_MAX, approvalItem, checkAnswer, parseMd, type AskAnswer, type AskElement, type Block, type Inline, type ItemKind, type LinkTo } from '@/platform/assistant-ui'
+import { AssistantMark, CardIcon, Chip } from './chat/ui'
+import { HtmlAnswer, looksHtml } from './chat/html'
+import { RichAnswer } from './chat/RichAnswer'
+import { decodeAnswer, looksJsonAnswer } from '@/platform/assistant-answer'
+import { ANSWER_MAX, approvalItem, checkAnswer, fieldValue, parseMd, type AskAnswer, type AskElement, type AskField, type Block, type Inline, type ItemKind, type LinkTo } from '@/platform/assistant-ui'
 
-const CARD = 'w-full max-w-md rounded-lg border border-border bg-background p-3 text-sm'
+// the chat's card (chat/ui.tsx ChatCard): frosted, round, in the person's accent; its buttons are pills (index.css)
+const CARD = 'pa-chat-card w-full max-w-lg rounded-[20px] border border-border/70 bg-card/85 p-4 text-sm backdrop-blur-xl'
 const KIND_ICON: Record<ItemKind, typeof FileText> = { task: ListChecks, note: FileText, clip: ClipboardList, row: Table2, lists: Table2, message: MessageSquare, automation: Zap, change: Pencil }
 const KIND_NAME: Record<ItemKind, string> = { task: 'Task', note: 'Note', clip: 'Clip', row: 'Row', lists: 'New lists', message: 'Message', automation: 'Automation', change: 'Change' }
 
@@ -42,7 +48,7 @@ export function LinkChip({ href, children, kind }: { href: string; children: Rea
   )
 }
 
-function Inlines({ c }: { c: Inline[] }) {
+export function Inlines({ c }: { c: Inline[] }) {
   return (
     <>
       {c.map((x, i) => {
@@ -91,14 +97,18 @@ function shortened(text: string): string | null {
 }
 
 /** an answer of the assistant: short markdown; a long one is cut with "Show all"; a help topic link when one fits */
-export function Answer({ text, help }: { text: string; help?: LinkTo }) {
+export function Answer({ text, help, partial }: { text: string; help?: LinkTo; partial?: boolean }) {
   const [all, setAll] = useState(false)
   const id = useId()
-  const short = shortened(text)
+  // a JSON answer (the model's own choice of UI element, assistant-answer.ts) as its element; partial: still coming in.
+  // Older answers: simple HTML shown whole (chat/html.tsx), markdown cut with "Show all"
+  const doc = looksJsonAnswer(text) ? decodeAnswer(text, { partial }) : null
+  const html = !doc && looksHtml(text)
+  const short = doc || html ? null : shortened(text)
   const shown = short && !all ? short : text
   return (
-    <div className="space-y-2 rounded-lg bg-muted px-3 py-2 text-sm" data-testid="assistant-answer">
-      <div id={id} className="space-y-2"><Blocks blocks={parseMd(shown)} /></div>
+    <div className="space-y-2 pt-0.5 text-[15px] leading-relaxed" data-testid="assistant-answer">
+      <div id={id} className="space-y-2">{doc ? <RichAnswer doc={doc} /> : looksJsonAnswer(text) ? null : html ? <HtmlAnswer html={text} /> : <Blocks blocks={parseMd(shown)} />}</div>
       {short && (
         <button type="button" className="text-xs font-medium text-muted-foreground underline-offset-2 hover:underline focus-visible:underline" aria-expanded={all} aria-controls={id} onClick={() => setAll(!all)} data-testid="assistant-show-all">
           {all ? 'Show less' : 'Show all'}
@@ -122,13 +132,13 @@ const firstLine = (s: string): string => s.split('\n')[0]!.trim()
  * A change the assistant wants: the item with its fields, Approve, Edit and Cancel. Nothing runs before Approve; an
  * edit is sent with the approval and checked again on the server. A delete or a send gets a ConfirmCard instead.
  */
-export function ApprovalCard({ p, busy, onApprove, onApproveAll, onCancel }: { p: PendingCall; busy: boolean; onApprove(edits?: Record<string, string>): void; onApproveAll?(): void; onCancel(): void }) {
+export function ApprovalCard({ p, busy, onApprove, onApproveAll, onCancel, onOpenDeck, noFocus }: { p: PendingCall; busy: boolean; noFocus?: boolean; onApprove(edits?: Record<string, string>): void; onApproveAll?(): void; onCancel(): void; onOpenDeck?(): void }) {
   const item = approvalItem(p.name, parseArgs(p.args))
   const [editing, setEditing] = useState(false)
   const [edits, setEdits] = useState<Record<string, string>>({})
   const head = useId()
   const first = useRef<HTMLButtonElement>(null)
-  useEffect(() => { first.current?.focus() }, [p.callId])
+  useEffect(() => { if (!noFocus) first.current?.focus() }, [p.callId, noFocus])
   const Icon = KIND_ICON[item?.kind ?? 'change']
   const fields = item?.fields ?? []
   const editable = fields.some((f) => f.editable)
@@ -137,17 +147,17 @@ export function ApprovalCard({ p, busy, onApprove, onApproveAll, onCancel }: { p
   const rest = Math.max(0, p.more - same.length)
   const changed = Object.fromEntries(Object.entries(edits).filter(([k, v]) => fields.find((f) => f.path === k)?.value !== v))
   return (
-    <section role="group" aria-labelledby={head} className={cn(CARD, 'border-primary/30')} data-testid="assistant-pending" data-element="approval">
+    <section role="group" aria-labelledby={head} className={cn(CARD, 'border-[var(--pa-accent-soft-2)]')} data-testid="assistant-pending" data-element="approval">
       <div className="mb-2 flex items-start gap-2">
-        <span className="mt-0.5 rounded-md bg-muted p-1 text-muted-foreground"><Icon className="size-4" aria-hidden /></span>
+        <CardIcon icon={Icon} />
         <div className="min-w-0 flex-1">
-          <h3 id={head} className="font-medium">{p.title}</h3>
-          {p.preview && <p className="break-words text-xs text-muted-foreground" data-testid="assistant-pending-preview">{firstLine(p.preview)}</p>}
+          <h3 id={head} className="text-[15px] font-semibold tracking-tight">{p.title}</h3>
+          {p.preview && <p className="mt-0.5 break-words text-sm text-muted-foreground" data-testid="assistant-pending-preview">{firstLine(p.preview)}</p>}
         </div>
-        <span className="shrink-0 rounded-full border border-border px-2 py-0.5 text-[11px] text-muted-foreground">{KIND_NAME[item?.kind ?? 'change']}</span>
+        <Chip tone="accent" className="shrink-0">{KIND_NAME[item?.kind ?? 'change']}</Chip>
       </div>
       {fields.length > 0 && (
-        <dl className="mb-2 grid gap-1.5" data-testid="assistant-pending-args">
+        <dl className="mb-3 grid gap-1.5 rounded-2xl bg-muted/40 p-3" data-testid="assistant-pending-args">
           {fields.map((f) => {
             const fid = `${head}-${f.path}`
             const value = edits[f.path] ?? f.value
@@ -188,6 +198,7 @@ export function ApprovalCard({ p, busy, onApprove, onApproveAll, onCancel }: { p
         {editable && !editing && <Button size="sm" variant="outline" disabled={busy} onClick={() => setEditing(true)} data-testid="assistant-edit"><Pencil /> Edit</Button>}
         {editing && <Button size="sm" variant="outline" disabled={busy} onClick={() => { setEditing(false); setEdits({}) }} data-testid="assistant-edit-undo">Undo edits</Button>}
         <Button size="sm" variant="ghost" disabled={busy} onClick={onCancel} data-testid="assistant-reject"><X /> Cancel</Button>
+        {onOpenDeck && <Button size="sm" variant="ghost" disabled={busy} onClick={onOpenDeck} data-testid="assistant-open-deck"><Layers /> See them one by one</Button>}
       </div>
     </section>
   )
@@ -224,7 +235,7 @@ export function PlanCard({ p, busy, onApprove, onCancel }: { p: PendingCall; bus
   const setCol = (i: number, k: number, c: PlanColumn | null) => setList(i, { ...plan[i]!, columns: plan[i]!.columns.flatMap((x, j) => (j !== k ? [x] : c ? [c] : [])) })
   const field = 'h-7 rounded-md border border-input bg-background px-2 text-xs'
   return (
-    <section role="group" aria-labelledby={head} className={cn(CARD, 'max-w-xl border-primary/30')} data-testid="assistant-pending" data-element="plan">
+    <section role="group" aria-labelledby={head} className={cn(CARD, 'max-w-xl border-[var(--pa-accent-soft-2)]')} data-testid="assistant-pending" data-element="plan">
       <div className="mb-2 flex items-start gap-2">
         <span className="mt-0.5 rounded-md bg-muted p-1 text-muted-foreground"><Table2 className="size-4" aria-hidden /></span>
         <div className="min-w-0 flex-1">
@@ -303,60 +314,155 @@ export function ConfirmCard({ p, busy, onConfirm, onCancel }: { p: PendingCall; 
 
 const answerLine = (el: AskElement, a: AskAnswer): string => {
   if (el.kind === 'choice') return Array.isArray(a) ? a.join(', ') : String(a)
-  const v = a as Record<string, string | number>
-  return el.fields.map((f) => `${f.label}: ${v[f.name] === '' || v[f.name] === undefined ? '-' : String(v[f.name])}`).join(' · ')
+  const v = a as Record<string, string | number | string[]>
+  return el.fields.map((f) => `${f.label}: ${fieldValue(f, v[f.name]) || '-'}`).join(' · ')
 }
 
 /** a question of the assistant; answered once (then it only shows the answer) */
-export function AskCard({ element, answer, skipped, live, busy, onAnswer, onSkip }: { element: AskElement; answer: AskAnswer | null; skipped?: boolean; live: boolean; busy: boolean; onAnswer(a: AskAnswer): void; onSkip(): void }) {
+export function AskCard({ element, answer, skipped, live, busy, onAnswer, onSkip, noFocus }: { noFocus?: boolean; element: AskElement; answer: AskAnswer | null; skipped?: boolean; live: boolean; busy: boolean; onAnswer(a: AskAnswer): void; onSkip(): void }) {
   const head = useId()
   if (!live) {
     return (
-      <section aria-labelledby={head} className={cn(CARD, 'bg-muted/40')} data-testid="assistant-ask" data-element={element.kind} data-state={answer !== null ? 'answered' : skipped ? 'skipped' : 'closed'}>
-        <h3 id={head} className="mb-1 font-medium">{element.question}</h3>
+      <section aria-labelledby={head} className="flex max-w-xl gap-3 text-sm" data-testid="assistant-ask" data-element={element.kind} data-state={answer !== null ? 'answered' : skipped ? 'skipped' : 'closed'}>
+        <AssistantMark className="mt-0.5" />
+        <div className="min-w-0 space-y-1.5">
+        <h3 id={head} className="font-medium">{element.question}</h3>
         {answer !== null
-          ? <p className="flex items-start gap-1.5 text-muted-foreground" data-testid="assistant-ask-answer"><CheckCircle2 className="mt-0.5 size-3.5 shrink-0" aria-hidden /><span className="break-words">You answered: {answerLine(element, answer)}</span></p>
+          ? <p data-testid="assistant-ask-answer"><Chip tone="accent" icon={CheckCircle2} className="whitespace-normal">You answered: {answerLine(element, answer)}</Chip></p>
           : <p className="text-xs text-muted-foreground">{skipped ? 'Not answered.' : 'This question is closed.'}</p>}
+        </div>
       </section>
     )
   }
   return element.kind === 'choice'
-    ? <ChoiceCard element={element} head={head} busy={busy} onAnswer={onAnswer} onSkip={onSkip} />
-    : <FormCard element={element} head={head} busy={busy} onAnswer={onAnswer} onSkip={onSkip} />
+    ? <ChoiceCard element={element} head={head} busy={busy} onAnswer={onAnswer} onSkip={onSkip} noFocus={noFocus} />
+    : <FormCard element={element} head={head} busy={busy} onAnswer={onAnswer} onSkip={onSkip} noFocus={noFocus} />
 }
 
-const chip = (on: boolean) => cn('inline-flex min-h-8 items-center gap-1 rounded-full border px-3 py-1 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-50', on ? 'border-primary bg-primary/10 text-foreground' : 'border-border bg-background hover:bg-muted')
+const chip = (on: boolean) => cn('inline-flex min-h-9 items-center gap-1.5 rounded-full border px-4 py-1.5 text-sm font-medium backdrop-blur transition-[background-color,border-color,transform] active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-50', on ? 'border-[var(--pa-accent)] bg-[var(--pa-accent-soft)] text-[var(--pa-accent-ink)]' : 'border-[var(--pa-accent-soft-2)] bg-card/85 text-foreground hover:bg-[var(--pa-accent-soft)]')
 
-function ChoiceCard({ element, head, busy, onAnswer, onSkip }: { element: Extract<AskElement, { kind: 'choice' }>; head: string; busy: boolean; onAnswer(a: AskAnswer): void; onSkip(): void }) {
+function ChoiceCard({ element, head, busy, onAnswer, onSkip, noFocus }: { noFocus?: boolean; element: Extract<AskElement, { kind: 'choice' }>; head: string; busy: boolean; onAnswer(a: AskAnswer): void; onSkip(): void }) {
   const [picked, setPicked] = useState<string[]>([])
+  const [own, setOwn] = useState('')
+  const [ownOpen, setOwnOpen] = useState(false)
   const box = useRef<HTMLDivElement>(null)
-  useEffect(() => { box.current?.querySelector('button')?.focus() }, [])
+  const ownId = useId()
+  useEffect(() => { if (!noFocus) box.current?.querySelector('button')?.focus() }, [noFocus])
+  const detailed = !!element.details?.some(Boolean)
+  const toggle = (o: string) => setPicked(picked.includes(o) ? picked.filter((x) => x !== o) : [...picked, o])
+  const sendOwn = () => {
+    const w = own.trim()
+    if (!w) return
+    onAnswer(element.multiple ? [...element.options.filter((o) => picked.includes(o)), w] : w)
+  }
   return (
-    <section role="group" aria-labelledby={head} className={cn(CARD, 'border-primary/30')} data-testid="assistant-ask" data-element="choice" data-state="open">
-      <h3 id={head} className="mb-2 font-medium">{element.question}</h3>
-      {element.multiple && <p className="-mt-1 mb-2 text-xs text-muted-foreground">Pick one or more.</p>}
-      <div ref={box} className="mb-2 flex flex-wrap gap-1.5">
-        {element.options.map((o) => element.multiple ? (
-          <button key={o} type="button" className={chip(picked.includes(o))} aria-pressed={picked.includes(o)} disabled={busy} onClick={() => setPicked(picked.includes(o) ? picked.filter((x) => x !== o) : [...picked, o])} data-testid="assistant-ask-option">
-            {picked.includes(o) && <Check className="size-3.5" aria-hidden />}{o}
+    // a question with choices reads like the assistant asking: its words, then the answers as quick replies (or, with a
+    // line under each, as a list of options, as Claude asks)
+    <section role="group" aria-labelledby={head} className="flex max-w-2xl gap-3" data-testid="assistant-ask" data-element="choice" data-state="open">
+      <AssistantMark className="mt-0.5" />
+      <div className="min-w-0 flex-1">
+      <h3 id={head} className="mb-1 text-[15px] font-medium leading-relaxed">{element.question}</h3>
+      <p className="mb-2.5 text-xs text-muted-foreground">{element.multiple ? 'Pick one or more.' : 'Pick one.'}</p>
+      <div ref={box} className={cn('mb-2', detailed ? 'grid gap-1.5' : 'flex flex-wrap gap-2')}>
+        {element.options.map((o, i) => {
+          const on = picked.includes(o)
+          const detail = element.details?.[i]
+          const act = () => (element.multiple ? toggle(o) : onAnswer(o))
+          return detailed ? (
+            <button key={o} type="button" disabled={busy} onClick={act} aria-pressed={element.multiple ? on : undefined} data-testid="assistant-ask-option"
+              className={cn('flex w-full items-start gap-3 rounded-2xl border px-3.5 py-2.5 text-left backdrop-blur transition-[background-color,border-color] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-50', on ? 'border-[var(--pa-accent)] bg-[var(--pa-accent-soft)]' : 'border-border/70 bg-card/85 hover:border-[var(--pa-accent-soft-2)] hover:bg-[var(--pa-accent-soft)]')}>
+              <span className={cn('mt-0.5 grid size-5 shrink-0 place-items-center rounded-full border text-[11px] font-semibold tabular-nums', on ? 'border-[var(--pa-accent)] bg-[var(--pa-accent)] text-white' : 'border-border text-muted-foreground')} aria-hidden>
+                {on ? <Check className="size-3" /> : i + 1}
+              </span>
+              <span className="min-w-0">
+                <span className="block text-sm font-medium">{o}</span>
+                {detail && <span className="block text-xs text-muted-foreground">{detail}</span>}
+              </span>
+            </button>
+          ) : (
+            <button key={o} type="button" className={chip(on)} aria-pressed={element.multiple ? on : undefined} disabled={busy} onClick={act} data-testid="assistant-ask-option">
+              {on && <Check className="size-3.5" aria-hidden />}{o}
+            </button>
+          )
+        })}
+        {element.other && !ownOpen && (
+          <button type="button" className={cn(detailed ? 'rounded-2xl border border-dashed border-border px-3.5 py-2.5 text-left text-sm text-muted-foreground hover:bg-muted/50' : chip(false), 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring')} disabled={busy} onClick={() => setOwnOpen(true)} data-testid="assistant-ask-other">
+            <Pencil className="mr-1 inline size-3.5" aria-hidden />Something else
           </button>
-        ) : (
-          <button key={o} type="button" className={chip(false)} disabled={busy} onClick={() => onAnswer(o)} data-testid="assistant-ask-option">{o}</button>
-        ))}
+        )}
       </div>
+      {ownOpen && (
+        <form className="mb-2 flex gap-2" onSubmit={(e) => { e.preventDefault(); sendOwn() }}>
+          <label htmlFor={ownId} className="sr-only">Your answer in your own words</label>
+          <Input id={ownId} autoFocus value={own} onChange={(e) => setOwn(e.target.value)} maxLength={1000} placeholder="Write your answer" className="h-9 rounded-full" data-testid="assistant-ask-other-text" />
+          <Button type="submit" size="sm" className="h-9 rounded-full" disabled={busy || !own.trim()} data-testid="assistant-ask-other-send">Send</Button>
+        </form>
+      )}
       <div className="flex flex-wrap gap-2">
-        {element.multiple && <Button size="sm" disabled={busy || !picked.length} onClick={() => onAnswer(element.options.filter((o) => picked.includes(o)))} data-testid="assistant-ask-submit"><Check /> Done</Button>}
+        {element.multiple && <Button size="sm" disabled={busy || (!picked.length && !own.trim())} onClick={() => (own.trim() ? sendOwn() : onAnswer(element.options.filter((o) => picked.includes(o))))} data-testid="assistant-ask-submit"><Check /> Done</Button>}
         <Button size="sm" variant="ghost" disabled={busy} onClick={onSkip} data-testid="assistant-ask-skip">Skip</Button>
+      </div>
       </div>
     </section>
   )
 }
 
-function FormCard({ element, head, busy, onAnswer, onSkip }: { element: Extract<AskElement, { kind: 'form' }>; head: string; busy: boolean; onAnswer(a: AskAnswer): void; onSkip(): void }) {
-  const [values, setValues] = useState<Record<string, string>>({})
+type FieldValue = string | string[] | number
+const fieldStart = (f: AskField): FieldValue | undefined => (f.type === 'slider' ? Math.round((f.min! + (f.max! - f.min!) / 2) / f.step!) * f.step! : f.type === 'multi' ? [] : undefined)
+
+/** one field of a question form, by its type */
+function AskInput({ f, id, value, set, busy }: { f: AskField; id: string; value: FieldValue | undefined; set(v: FieldValue): void; busy: boolean }) {
+  const smallChip = (on: boolean) => cn('inline-flex min-h-8 items-center gap-1 rounded-full border px-3 py-1 text-[13px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-50', on ? 'border-[var(--pa-accent)] bg-[var(--pa-accent-soft)] text-[var(--pa-accent-ink)]' : 'border-border bg-background/70 hover:bg-[var(--pa-accent-soft)]')
+  switch (f.type) {
+    case 'select':
+      return (
+        <select id={id} value={typeof value === 'string' ? value : ''} onChange={(e) => set(e.target.value)} disabled={busy} className="h-9 w-full rounded-xl border border-input bg-background px-2.5 text-sm" data-testid="assistant-ask-field">
+          <option value="">Choose...</option>
+          {f.options!.map((o) => <option key={o} value={o}>{o}</option>)}
+        </select>
+      )
+    case 'radio':
+    case 'multi': {
+      const list = Array.isArray(value) ? value : typeof value === 'string' && value ? [value] : []
+      return (
+        <div id={id} role={f.type === 'radio' ? 'radiogroup' : 'group'} className="flex flex-wrap gap-1.5" data-testid="assistant-ask-field" data-type={f.type}>
+          {f.options!.map((o) => {
+            const on = list.includes(o)
+            return f.type === 'radio'
+              ? <button key={o} type="button" role="radio" aria-checked={on} disabled={busy} className={smallChip(on)} onClick={() => set(o)}>{o}</button>
+              : <button key={o} type="button" aria-pressed={on} disabled={busy} className={smallChip(on)} onClick={() => set(on ? list.filter((x) => x !== o) : [...list, o])}>{on && <Check className="size-3" aria-hidden />}{o}</button>
+          })}
+        </div>
+      )
+    }
+    case 'slider': {
+      const n = typeof value === 'number' ? value : (fieldStart(f) as number)
+      return (
+        <div className="flex items-center gap-3" data-testid="assistant-ask-field" data-type="slider">
+          <Slider id={id} min={f.min} max={f.max} step={f.step} value={[n]} onValueChange={([v]) => set(v!)} disabled={busy} className="flex-1 [&_[data-slot=slider-range]]:bg-[var(--pa-accent)]" aria-label={f.label} />
+          <output htmlFor={id} className="min-w-16 rounded-full bg-[var(--pa-accent-soft)] px-2.5 py-0.5 text-center text-sm font-semibold tabular-nums text-[var(--pa-accent-ink)]">{fieldValue(f, n)}</output>
+        </div>
+      )
+    }
+    case 'yesno':
+      return (
+        <div id={id} role="radiogroup" className="flex gap-1.5" data-testid="assistant-ask-field" data-type="yesno">
+          {['Yes', 'No'].map((o) => <button key={o} type="button" role="radio" aria-checked={value === o} disabled={busy} className={smallChip(value === o)} onClick={() => set(o)}>{o}</button>)}
+        </div>
+      )
+    case 'longtext':
+      return <Textarea id={id} rows={3} value={typeof value === 'string' ? value : ''} placeholder={f.placeholder} onChange={(e) => set(e.target.value)} disabled={busy} maxLength={4000} className="rounded-xl" data-testid="assistant-ask-field" />
+    default:
+      return <Input id={id} className="h-9 rounded-xl" type={f.type === 'text' ? 'text' : f.type} placeholder={f.placeholder} inputMode={f.type === 'number' ? 'decimal' : undefined} value={typeof value === 'string' || typeof value === 'number' ? value : ''} onChange={(e) => set(e.target.value)} disabled={busy} required={!f.optional} data-testid="assistant-ask-field" />
+  }
+}
+
+function FormCard({ element, head, busy, onAnswer, onSkip, noFocus }: { noFocus?: boolean; element: Extract<AskElement, { kind: 'form' }>; head: string; busy: boolean; onAnswer(a: AskAnswer): void; onSkip(): void }) {
+  // a slider starts in the middle and a multi empty: those count as answered as they stand
+  const [values, setValues] = useState<Record<string, FieldValue>>(() => Object.fromEntries(element.fields.flatMap((f) => { const v = fieldStart(f); return v === undefined ? [] : [[f.name, v]] })))
   const [problem, setProblem] = useState('')
   const form = useRef<HTMLFormElement>(null)
-  useEffect(() => { form.current?.querySelector<HTMLElement>('input, select, textarea')?.focus() }, [])
+  useEffect(() => { if (!noFocus) form.current?.querySelector<HTMLElement>('input, select, textarea, button')?.focus() }, [noFocus])
   const submit = (e: FormEvent) => {
     e.preventDefault()
     const c = checkAnswer(element, values)
@@ -365,23 +471,18 @@ function FormCard({ element, head, busy, onAnswer, onSkip }: { element: Extract<
     onAnswer(c.answer)
   }
   return (
-    <section role="group" aria-labelledby={head} className={cn(CARD, 'border-primary/30')} data-testid="assistant-ask" data-element="form" data-state="open">
-      <h3 id={head} className="mb-2 font-medium">{element.question}</h3>
-      <form ref={form} onSubmit={submit} className="grid gap-2" noValidate>
+    <section role="group" aria-labelledby={head} className={cn(CARD, 'border-[var(--pa-accent-soft-2)]')} data-testid="assistant-ask" data-element="form" data-state="open">
+      <div className="mb-3 flex items-start gap-2.5">
+        <AssistantMark className="mt-0.5" />
+        <h3 id={head} className="text-[15px] font-medium leading-relaxed">{element.question}</h3>
+      </div>
+      <form ref={form} onSubmit={submit} className="grid gap-3.5" noValidate>
         {element.fields.map((f) => {
           const id = `${head}-${f.name}`
-          const set = (v: string) => setValues({ ...values, [f.name]: v })
           return (
-            <div key={f.name} className="grid gap-1">
-              <label htmlFor={id} className="text-xs text-muted-foreground">{f.label}{f.optional ? ' (optional)' : ''}</label>
-              {f.type === 'select' ? (
-                <select id={id} value={values[f.name] ?? ''} onChange={(e) => set(e.target.value)} className="h-8 w-full rounded-md border border-input bg-background px-2 text-sm" data-testid="assistant-ask-field">
-                  <option value="">Choose...</option>
-                  {f.options!.map((o) => <option key={o} value={o}>{o}</option>)}
-                </select>
-              ) : (
-                <Input id={id} className="h-8" type={f.type === 'text' ? 'text' : f.type} inputMode={f.type === 'number' ? 'decimal' : undefined} value={values[f.name] ?? ''} onChange={(e) => set(e.target.value)} required={!f.optional} data-testid="assistant-ask-field" />
-              )}
+            <div key={f.name} className="grid gap-1.5">
+              <label htmlFor={id} className="text-[13px] font-medium">{f.label}{f.optional && <span className="font-normal text-muted-foreground"> (optional)</span>}</label>
+              <AskInput f={f} id={id} value={values[f.name]} busy={busy} set={(v) => setValues((x) => ({ ...x, [f.name]: v }))} />
             </div>
           )
         })}
@@ -418,9 +519,9 @@ export async function openWebPage(url: string): Promise<void> {
 export function Receipt({ title, edited, link, undo, busy, onUndo }: { title: string; edited?: boolean; link?: LinkTo; undo?: 'can' | 'done'; busy?: boolean; onUndo?(): void }) {
   const web = !!link && /^https?:\/\//i.test(link.href)
   return (
-    <p className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground" data-testid="assistant-receipt">
-      <CheckCircle2 className="size-3.5 shrink-0 text-primary" aria-hidden />
-      <span className={cn(undo === 'done' && 'line-through')}>Done: {title}{edited ? ' (with your changes)' : ''}</span>
+    <p className={cn('flex w-fit max-w-full flex-wrap items-center gap-1.5 rounded-2xl border px-3 py-1.5 text-xs backdrop-blur', undo === 'done' ? 'border-border/70 bg-card/80 text-muted-foreground' : 'border-emerald-500/25 bg-emerald-500/10 text-emerald-900 dark:text-emerald-200')} data-testid="assistant-receipt">
+      <CheckCircle2 className={cn('size-4 shrink-0', undo === 'done' ? 'text-muted-foreground' : 'text-emerald-600 dark:text-emerald-400')} aria-hidden />
+      <span className={cn('font-medium', undo === 'done' && 'line-through')}>Done: {title}{edited ? ' (with your changes)' : ''}</span>
       {!link ? null : web ? (
         <button type="button" onClick={() => void openWebPage(link.href)} title={`${link.href} (opens in the browser of this app)`}
           className="mx-0.5 inline-flex max-w-full items-center gap-1 rounded-full border border-border bg-background px-2 py-0.5 text-xs text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
@@ -430,7 +531,7 @@ export function Receipt({ title, edited, link, undo, busy, onUndo }: { title: st
       ) : <LinkChip href={link.href} kind="internal">{link.title}</LinkChip>}
       {undo === 'can' && onUndo && (
         <button type="button" disabled={busy} onClick={onUndo} title="Take this change back"
-          className="inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-50"
+          className="ml-1 inline-flex items-center gap-1 rounded-full border border-current/20 bg-background/60 px-2 py-0.5 text-xs font-medium hover:bg-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-50"
           data-testid="assistant-undo"><Undo2 className="size-3" aria-hidden /> Undo</button>
       )}
       {undo === 'done' && <span className="text-xs" data-testid="assistant-undone">Undone</span>}

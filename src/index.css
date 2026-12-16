@@ -264,3 +264,41 @@ html.reduce-motion *::after {
 @media (min-width: 900px) {
   .pa-pane { top: max(8px, calc(15% - 40.8px)); bottom: calc(15% + 7.2px); min-height: min(440px, calc(100% - max(8px, calc(15% - 40.8px)) - 8px)); }
 }
+
+/* PA Studio chat look (portal/personal/chat/look.ts and ui.tsx): one accent hue the person picks */
+:root { --pa-accent-h: 290; }
+:root {
+  --pa-accent: oklch(0.55 0.2 var(--pa-accent-h));
+  --pa-accent-ink: oklch(0.42 0.17 var(--pa-accent-h));
+  --pa-accent-soft: oklch(0.955 0.035 var(--pa-accent-h) / 0.85);
+  --pa-accent-soft-2: oklch(0.85 0.08 var(--pa-accent-h) / 0.6);
+}
+.dark {
+  --pa-accent: oklch(0.62 0.19 var(--pa-accent-h));
+  --pa-accent-ink: oklch(0.82 0.1 var(--pa-accent-h));
+  --pa-accent-soft: oklch(0.3 0.07 var(--pa-accent-h) / 0.5);
+  --pa-accent-soft-2: oklch(0.45 0.1 var(--pa-accent-h) / 0.5);
+}
+.pa-chat-card { box-shadow: 0 14px 40px -24px oklch(0.35 0.12 var(--pa-accent-h) / 0.55); }
+.dark .pa-chat-card { box-shadow: 0 14px 40px -24px oklch(0 0 0 / 0.6); }
+/* the assistant's mark breathes while it works */
+.pa-mark-live::before { content: ''; position: absolute; inset: -4px; border-radius: 9999px; background: radial-gradient(closest-side, oklch(0.65 0.2 var(--pa-accent-h) / 0.45), transparent); animation: pa-breathe 1.6s ease-in-out infinite; }
+@keyframes pa-breathe { 0%, 100% { transform: scale(0.85); opacity: 0.5; } 50% { transform: scale(1.15); opacity: 1; } }
+/* a status that shimmers while it lasts */
+.pa-shimmer { background: linear-gradient(90deg, var(--muted-foreground) 0%, var(--muted-foreground) 35%, var(--pa-accent) 50%, var(--muted-foreground) 65%, var(--muted-foreground) 100%); background-size: 250% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: pa-shimmer 2s linear infinite; }
+@keyframes pa-shimmer { from { background-position: 100% 0; } to { background-position: -150% 0; } }
+@media (prefers-reduced-motion: reduce) { .pa-mark-live::before, .pa-shimmer { animation: none; } .pa-shimmer { color: var(--muted-foreground); background: none; } }
+/* the orbs as lively as the person likes them */
+[data-pa-orbs=calm] .pa-sky > i { opacity: 0.45; }
+[data-pa-orbs=vivid] .pa-sky > i { opacity: 1; filter: blur(80px) saturate(1.5); }
+.dark[data-pa-orbs=calm] .pa-sky > i { opacity: 0.3; }
+/* compact: the messages sit closer */
+[data-pa-density=compact] [data-testid=assistant-log] { --tw-space-y-reverse: 0; }
+[data-pa-density=compact] [data-testid=assistant-log] > * + * { margin-top: 0.6rem !important; }
+/* buttons on a chat card are pills in the person's accent */
+.pa-chat-card [data-slot=button] { border-radius: 9999px; }
+.pa-chat-card [data-slot=button][data-variant=default] { background: var(--pa-accent); color: #fff; box-shadow: 0 6px 18px -8px var(--pa-accent); }
+.pa-chat-card [data-slot=button][data-variant=default]:hover { filter: brightness(1.08); }
+.pa-chat-card [data-slot=button][data-variant=outline] { background: var(--pa-accent-soft); border-color: var(--pa-accent-soft-2); color: var(--pa-accent-ink); }
+.pa-chat-card [data-testid=assistant-approve] { height: 2.4rem; padding-inline: 1.25rem; font-size: 0.875rem; }
+.pa-chat-card :is(input, select, textarea) { border-radius: 0.75rem; }

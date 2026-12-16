@@ -209,7 +209,7 @@ describe.skipIf(!PG_URL)('tools across the apps, and the notices (PostgreSQL, a 
     expect([r.data.pending, k.tools(r).at(-1)?.note]).toEqual([null, expect.stringMatching(/Say what to change/)])
   })
 
-  it('rows: find by a column, delete one only after Approve, naming it and saying whether it can be restored; system tables stay out', async () => {
+  it('rows: find by a column, delete one only after Approve (no typed word), naming it and saying it goes to the Trash; system tables stay out', async () => {
     const t = await h.admin.post('/tables', { displayName: 'Deliveries', columns: [{ displayName: 'Buyer', type: 'text' }, { displayName: 'Amount', type: 'number' }] })
     expect(t.status, JSON.stringify(t.data)).toBe(200)
     const chat = await k.newChat()
@@ -227,13 +227,13 @@ describe.skipIf(!PG_URL)('tools across the apps, and the notices (PostgreSQL, a 
     await k.one(chat, 'amount 1200', { name: 'read_rows', args: { table: 'Deliveries', column: 'Amount', value: '1200' } })
     expect(k.lastResult()).toContain('Asha Rao')
     let r = await k.wait(chat, 'delete Ravi\'s order', { id: 'd1', name: 'delete_row', args: { table: 'Deliveries', id: rowId } })
-    expect(r.data.pending?.preview).toMatch(/^Delete the row "Ravi Kumar" from Deliveries\. (It goes to the recycle bin and can be restored for \d+ days\.|This table keeps no deleted rows: it cannot be undone\.)$/)
+    expect(r.data.pending?.preview).toBe('Delete the row "Ravi Kumar" from Deliveries. It goes to the Trash for 30 days, and can be restored from there.')
     fake.script.push({ calls: [{ name: 'read_rows', args: { table: 'Deliveries' } }] }, { text: 'Deleted.' })
-    // a click is not enough: the word, every time; the call keeps waiting until then
-    expect(r.data.pending).toMatchObject({ alwaysAsk: true, confirmWord: 'delete' })
-    for (const typed of [undefined, '', 'yes']) expect((await k.decide(chat, 'd1', 'approve', typed)).status).toBe(422)
-    expect((await h.admin.get(`/assistant/chats/${chat}`)).data.pending.callId).toBe('d1')
-    r = await k.decide(chat, 'd1', 'approve', ' Delete ')
+    // asked every time, but an ordinary Approve does it: no word to type
+    expect(r.data.pending).toMatchObject({ alwaysAsk: true })
+    expect(r.data.pending?.confirmWord).toBeUndefined()
+    r = await k.decide(chat, 'd1', 'approve')
+    expect(r.status, JSON.stringify(r.data)).toBe(200)
     expect(k.tools(r).find((e) => e.name === 'delete_row' && e.decision === 'approved')).toMatchObject({ outcome: 'ok' })
     expect(k.lastResult()).not.toContain('Ravi Kumar')
     expect(k.lastResult()).toContain('Asha Rao')
@@ -243,6 +243,71 @@ describe.skipIf(!PG_URL)('tools across the apps, and the notices (PostgreSQL, a 
       expect(r.data.pending).toBeNull()
       expect(k.tools(r).at(-1)).toMatchObject({ outcome: 'error', note: expect.stringMatching(/no row with the id|no (table|list) called "Activities"/) })
     }
+  })
+
+  it('the Trash: a deleted row is told in the bell with its fields, listed, restored with the same id and values, undone from the chat, and purged after 30 days', async () => {
+    const t = await h.admin.post('/tables', { displayName: 'Customers', columns: [{ displayName: 'Name', type: 'text' }, { displayName: 'City', type: 'text' }, { displayName: 'Spent', type: 'number' }] })
+    expect(t.status, JSON.stringify(t.data)).toBe(200)
+    const chat = await k.newChat()
+    await k.wait(chat, 'add', { id: 'tc1', name: 'create_row', args: { table: 'Customers', values: { Name: 'Meera Iyer', City: 'Pune', Spent: 4500 } } })
+    fake.script.push({ text: 'ok' })
+    await k.decide(chat, 'tc1', 'approve')
+    await k.one(chat, 'find', { name: 'read_rows', args: { table: 'Customers' } })
+    const rowId = /"id":"([^"]+)"/.exec(k.lastResult())![1]!
+    const findBack = async () => { await k.one(chat, 'find', { name: 'read_rows', args: { table: 'Customers' } }); return k.lastResult() }
+    const trash = async () => (await h.admin.get('/recycle/trash')).data.batches as { id: string; tableName: string; rows: number; daysLeft: number; state: string; items: { id: string; title: string; fields: [string, string][] }[] }[]
+    const del = async (callId: string) => {
+      await k.wait(chat, 'delete Meera', { id: callId, name: 'delete_row', args: { table: 'Customers', id: rowId } })
+      fake.script.push({ text: 'Deleted.' })
+      const r = await k.decide(chat, callId, 'approve')
+      expect(k.tools(r).at(-1)).toMatchObject({ name: 'delete_row', outcome: 'ok' })
+    }
+
+    // delete: in the Trash, said in the bell (title, the main fields, the batch in the link), gone from the table
+    await del('td1')
+    const note = (await bell('trash'))[0]!
+    expect(note.title).toBe('1 row deleted from Customers, in Trash for 30 days')
+    expect(note.body.split('\n')).toEqual(['Meera Iyer', 'City: Pune', 'Spent: 4500'])
+    const batch = /^#settings-trash\?batch=(del_[A-Za-z0-9_-]+)$/.exec(note.link)![1]!
+    let bin = await trash()
+    expect(bin.find((b) => b.id === batch)).toMatchObject({ tableName: 'Customers', rows: 1, daysLeft: 30, state: 'deleted', items: [{ id: rowId, title: 'Meera Iyer', fields: [['Name', 'Meera Iyer'], ['City', 'Pune'], ['Spent', '4500']] }] })
+    expect(await findBack()).not.toContain('Meera Iyer')
+
+    // Restore (the notification's button): the same id and values
+    const back = await h.admin.post('/recycle/restore', { batch })
+    expect(back.status, JSON.stringify(back.data)).toBe(200)
+    expect(back.data).toMatchObject({ restored: 1, batch })
+    let rows = await findBack()
+    expect(rows).toContain(`"id":"${rowId}"`)
+    expect(rows).toMatch(/Meera Iyer[\s\S]*Pune[\s\S]*4500/)
+    expect((await trash()).some((b) => b.id === batch)).toBe(false)
+    // twice: said, nothing changes
+    expect((await h.admin.post('/recycle/restore', { batch })).status).toBe(409)
+
+    // the receipt's Undo restores too
+    await del('td2')
+    const undo = await h.admin.post(`/assistant/chats/${chat}/undo`, { callId: 'td2' })
+    expect(undo.status, JSON.stringify(undo.data)).toBe(200)
+    rows = await findBack()
+    expect(rows).toContain(`"id":"${rowId}"`)
+
+    // purge: kept for 29 days, deleted for good after 30 (the purge job's clock moved on), then nothing to restore
+    await del('td3')
+    const last = /^#settings-trash\?batch=(.+)$/.exec((await bell('trash'))[0]!.link)![1]!
+    const DAY = 86_400_000
+    const purge = (days: number) => runInEnvironment('default', () => h.app.services.data.recycle.purgeExpired(50, new Date(Date.now() + days * DAY)))
+    expect((await purge(29)).rows).toBe(0)
+    expect((await trash()).some((b) => b.id === last)).toBe(true)
+    // (the Deliveries row of the test above goes too)
+    expect((await purge(30.01)).rows).toBeGreaterThanOrEqual(1)
+    bin = await trash()
+    expect(bin.some((b) => b.id === last)).toBe(false)
+    expect((await h.q<{ state: string }>(`SELECT state FROM env_default.ab_delete_batches WHERE id = $1`, [last]))[0]!.state).toBe('purged')
+    expect((await h.admin.post('/recycle/restore', { batch: last })).status).toBe(409)
+    expect(await findBack()).not.toContain('Meera Iyer')
+    // the Undo of the purged delete says so
+    const late = await h.admin.post(`/assistant/chats/${chat}/undo`, { callId: 'td3' })
+    expect(late.status).not.toBe(200)
   })
 
   it('phase 2: a change can be undone once (not after it was changed again); a table is added up into a chart', async () => {

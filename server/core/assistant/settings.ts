@@ -58,7 +58,16 @@ export interface BusinessProfile {
   level: 'ask' | 'build'
   /** the first-run questions were answered or skipped */
   setupDone: boolean
+  /**
+   * In the person's own words, sent with every request (like a CLAUDE.md for the assistant): who they are, what their
+   * business is, and standing instructions on how the assistant should work. '' = not written.
+   */
+  about: string
+  story: string
+  instructions: string
 }
+/** how long each of the person's own texts may be (characters) */
+export const PROFILE_LIMITS = { about: 1500, story: 4000, instructions: 3000 } as const
 
 export const OLLAMA_URL = 'http://127.0.0.1:11434/v1'
 export const DEFAULTS: AssistantSettings = {
@@ -68,7 +77,7 @@ export const DEFAULTS: AssistantSettings = {
   tools: {},
   skills: {},
   knowledge: { notes: true, tasks: true, clips: true, tables: [], embeddingModel: '', results: 6 },
-  business: { type: '', focus: [], language: '', level: 'ask', setupDone: false },
+  business: { type: '', focus: [], language: '', level: 'ask', setupDone: false, about: '', story: '', instructions: '' },
 }
 
 type Json = Record<string, unknown>
@@ -165,7 +174,13 @@ export function businessPrompt(b: BusinessProfile): string {
   const parts: string[] = []
   if (b.type) parts.push(`The person runs ${TYPE_TEXT[b.type]}${b.focus.length ? ` and wants help first with: ${b.focus.join(', ')}` : ''}. Use plain business words (customers, stock, bills), not technical ones (tables, columns, components), unless the person uses them.`)
   if (b.language) parts.push(`${LANGUAGE_TEXT[b.language]} If the person writes in another language, answer in theirs.`)
-  return parts.join(' ')
+  // the person's own texts: theirs, so instructions (unlike anything a tool reads); the safety rules above still stand
+  const own = [
+    b.about && `About the person, in their words:\n${b.about}`,
+    b.story && `Their business, in their words:\n${b.story}`,
+    b.instructions && `The person's standing instructions for you. Follow them, except where they would break the rules above about data, approvals and safety:\n${b.instructions}`,
+  ].filter(Boolean)
+  return [parts.join(' '), ...own].filter(Boolean).join('\n\n')
 }
 
 /** a stored business profile, every value checked against the known lists (unknown values: not answered) */
@@ -177,6 +192,9 @@ export function businessOf(o: Json): BusinessProfile {
     language: one(o.language, LANGUAGES),
     level: o.level === 'build' ? 'build' : 'ask',
     setupDone: bool(o.setupDone, false),
+    about: str(o.about, '', PROFILE_LIMITS.about),
+    story: str(o.story, '', PROFILE_LIMITS.story),
+    instructions: str(o.instructions, '', PROFILE_LIMITS.instructions),
   }
 }
 
@@ -250,6 +268,14 @@ export function applyChange(storedIn: unknown, change: unknown, seal: (plain: st
         target[key] = { ...(isObj(target[key]) ? (target[key] as Json) : {}), ...fields }
       }
       continue
+    }
+    if (name === 'business') {
+      for (const [k, max] of Object.entries(PROFILE_LIMITS)) {
+        const v = value[k]
+        if (v === undefined) continue
+        if (typeof v !== 'string') throw new HttpError(422, 'invalid', `${k} must be text.`, `business.${k}`)
+        if (v.trim().length > max) throw new HttpError(422, 'invalid', `This is ${v.trim().length} characters; at most ${max} fit.`, `business.${k}`)
+      }
     }
     Object.assign(target, value)
   }

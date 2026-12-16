@@ -16,7 +16,7 @@ function twoTurns(): ChatState {
   ]
   s.log = [
     { kind: 'user', text: 'hello', at },
-    { kind: 'tool', callId: 'c1', name: 'add_task', title: 'Add a task', class: 'change', args: '{}', decision: 'auto', outcome: 'ok', note: '', at, undo: 'can' },
+    { kind: 'tool', callId: 'c1', name: 'add_task', title: 'Add a task', class: 'write', args: '{}', decision: 'auto', outcome: 'ok', note: '', at, undo: 'can' },
     { kind: 'assistant', text: 'Hi', at, model: 'm', tier: 'small' },
     { kind: 'user', text: 'thanks', at },
     { kind: 'assistant', text: 'Welcome', at, model: 'm', tier: 'small' },

@@ -12,8 +12,9 @@
  * System tables are not offered. Private clips are never returned. The web tools (web.ts) search the web, read public
  * pages and open a page in the in-app browser; nothing runs a program or touches files.
  *
- * Destructive or outward tools (personal-spec.md 7.4): delete_row and send_message ask every time ("always allow" cannot
- * be set for them) and are approved only with a typed word ("delete", "send"), never remembered. send_message is the one
+ * Destructive or outward tools (personal-spec.md 7.4): delete_row, send_message and send_email ask every time ("always
+ * allow" cannot be set for them). A message is approved only with a typed word ("send"), never remembered; a delete with
+ * an ordinary Approve, because the row goes to the Trash (the recycle bin) with a notification to restore it. send_message is the one
  * tool that reaches another person: it shows the recipient and the whole text, is written down whole in the audit, and
  * only goes to a connection of the person's community account. It refuses in plain words when the person has not joined
  * or is suspended.
@@ -25,6 +26,8 @@ import type { Condition, QueryValue } from '../../../src/platform/http.ts'
 import { ACTIVITY_PRIORITIES, ACTIVITY_STATUSES, SYS } from '../../../src/platform/system-tables.ts'
 import { noteToPlain } from '../../../src/notes/sanitize.ts'
 import { currentEnvironment } from '../env-context.ts'
+import { trashItem, type BatchInfo } from '../recycle.ts'
+import { errText, log } from '../util.ts'
 import { addTextClip, keptClipsSql } from '../clipboard/index.ts'
 import { GatewayError } from '../cloud/gateway-client.ts'
 import type { GatewayDevice } from '../cloud/index.ts'
@@ -222,11 +225,35 @@ const taskRecord = (r: Record<string, QueryValue>): [string, QueryValue][] => {
 export type UndoPlan =
   | { op: 'delete'; table: string; id: string }
   | { op: 'restore'; table: string; id: string; values: Record<string, QueryValue>; modifiedOn: string }
+  /** a row the assistant deleted into the Trash: its batch restored (the same id and values) */
+  | { op: 'undelete'; table: string; id: string; batch: string }
   /** an automation the assistant set up: deleted (automate.ts) */
   | { op: 'flow'; table: ''; id: string }
   /** an app the assistant made (before: null, deleted) or changed (its previous definition put back): apps.ts undoApp */
   | { op: 'app'; table: ''; id: string; before: AppDef | null; modifiedOn: string }
 const before = (row: Record<string, QueryValue>, cols: string[]): Record<string, QueryValue> => Object.fromEntries(cols.map((c) => [c, row[c] ?? null]))
+
+/**
+ * The notification of a delete into the Trash (the bell; Notifications.tsx shows the fields folded, with Restore): the
+ * title says where and for how long, the body the row's main fields, one per line, the link the Trash with the batch.
+ * A notification that cannot be written never undoes the delete.
+ */
+export const TRASH_KIND = 'trash'
+async function trashNotice(c: ToolContext, t: TableDef, row: Record<string, QueryValue>, batch: BatchInfo): Promise<void> {
+  const svc = c.services.notifications
+  if (!svc) return
+  const item = trashItem(t, row)
+  const days = batch.daysLeft
+  try {
+    await svc.notify({ userIds: [c.user.user.id] }, {
+      kind: TRASH_KIND, title: `1 row deleted from ${t.displayName}, in Trash for ${days} day${days === 1 ? '' : 's'}`,
+      body: [`${item.title}`, ...item.fields.filter(([, v]) => v !== item.title).map(([k, v]) => `${k}: ${v}`)].join('\n'),
+      link: `#settings-trash?batch=${encodeURIComponent(batch.id)}`, environmentId: currentEnvironment().id, source: 'system',
+    })
+  } catch (e) {
+    log('warn', `the notification of a delete into the Trash: ${errText(e)}`)
+  }
+}
 
 /* ---------------------------------------------------------------- tasks and notes */
 
@@ -783,24 +810,29 @@ export const TOOL_LIST: ToolEntry[] = [
     },
   },
   {
-    name: 'delete_row', title: 'Delete a row of a table', class: 'write', alwaysAsk: true, confirmWord: 'delete',
+    // an ordinary Approve, every time; no typed word: the row goes to the Trash (the table's recycle bin, 30 days for a
+    // new table), a notification says so with Restore, and the receipt's Undo puts it back
+    name: 'delete_row', title: 'Delete a row of a table', class: 'write', alwaysAsk: true,
     description: 'Deletes one row of one of the person\'s tables. id is the row\'s id from read_rows. One row per call.',
     parameters: obj({ table: { type: 'string', maxLength: 100 }, id: { type: 'string', maxLength: 100 } }, ['table', 'id']),
     preview: async (c, a) => {
       const t = await userTable(c, a.table)
       const row = await rowById(c, t, str(a.id))
       if (!row) throw new Error(`There is no row with the id "${str(a.id)}" in ${t.displayName}. Use read_rows to find it.`)
-      const days = t.recycleDays ?? 0
-      const consequence = days > 0 ? `It goes to the recycle bin and can be restored for ${days} days.` : 'This table keeps no deleted rows: it cannot be undone.'
+      const days = t.recycleBin ? t.recycleDays ?? 0 : 0
+      const consequence = days > 0 ? `It goes to the Trash for ${days} days, and can be restored from there.` : 'This table keeps no deleted rows: it cannot be undone.'
       return { text: `Delete the row ${rowName(t, row)} from ${t.displayName}. ${consequence}`, consequence }
     },
     run: async (c, a) => {
       const t = await userTable(c, a.table)
       const row = await rowById(c, t, str(a.id))
       if (!row) throw new Error(`There is no row with the id "${str(a.id)}" in ${t.displayName}.`)
-      const n = await c.services.data.delete(c.user, t, [str(row.id)])
-      if (!n) throw new Error('The row was not deleted.')
-      return { deleted: 'row', table: t.name, title: t.displayName, id: str(row.id) }
+      const { deleted, batch } = await c.services.data.deleteRows(c.user, t, [str(row.id)], { source: 'user' })
+      if (!deleted) throw new Error('The row was not deleted.')
+      const out = { deleted: 'row', table: t.name, title: t.displayName, id: str(row.id) }
+      if (!batch) return { ...out, final: true }
+      await trashNotice(c, t, row, batch)
+      return { ...out, inTrashForDays: batch.daysLeft, _undo: { op: 'undelete', table: t.id, id: str(row.id), batch: batch.id } satisfies UndoPlan }
     },
   },
   {

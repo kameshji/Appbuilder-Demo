@@ -31,7 +31,7 @@ A write tool's `preview` may read but never change. When it finds the call canno
 | add_clip | write | yes | clipboard's own `addTextClip` |
 | create_row | write | yes (table and values) | data service `insert` |
 | update_row | write | yes (names the row by its primary column) | data service `update` |
-| **delete_row** (new) | destructive | every time, typed word "delete" | data service `delete` (recycle bin when the table keeps deleted rows; the preview says whether it can be restored); one row per call |
+| **delete_row** (new) | destructive | every time, an ordinary Approve (no typed word since 15 Dec 2026) | data service `deleteRows`: the row goes to the Trash (the table's recycle bin, 30 days for a new table; the hourly purge deletes it for good after that), a notification of kind `trash` shows its main fields with Restore, the receipt's Undo restores it, Settings > Trash lists everything; a table that keeps no deleted rows says "cannot be undone" in the preview; one row per call |
 | **send_message** (new) | outward | every time, typed word "send"; shows the recipient and the whole text | only to a connection (checked at the preview and again when sent); the community's own sealed send (`sendSealed`); refused in plain words when not joined or suspended; written down whole in the audit (not cut at 2000 characters) |
 
 Edition limits: no tool creates tables, automations or whiteboards, so the edition's creation limits are not touched by the assistant; rows, tasks and notes have no edition limit.

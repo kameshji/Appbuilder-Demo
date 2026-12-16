@@ -28,7 +28,7 @@ const KNOWN = { tools: KNOWN_TOOLS, skills: BUILTIN_SKILLS.map((s) => s.id) }
 /* ------------------------------------------------------------------ a scripted model server */
 type Answer = { text?: string; calls?: { id?: string; name: string; args: unknown }[]; tokens?: [number, number]; status?: number; raw?: unknown; delayMs?: number }
 interface Fake { url: string; script: (Answer | ((body: ChatBody) => Answer))[]; requests: { path: string; auth: string; body: ChatBody }[]; embedFail: boolean; close(): Promise<void> }
-interface ChatBody { model: string; messages: { role: string; content: string; tool_call_id?: string }[]; tools?: { function: { name: string } }[]; max_tokens?: number; input?: string[] }
+interface ChatBody { model: string; messages: { role: string; content: string; tool_call_id?: string }[]; tools?: { function: { name: string } }[]; max_tokens?: number; input?: string[]; stream?: boolean }
 /** "meaning" for the fake embedding model: texts about paying money point one way, texts about travel another */
 const fakeVector = (text: string): number[] => {
   const t = text.toLowerCase()
@@ -53,6 +53,23 @@ async function startFake(): Promise<Fake> {
       if (!next) return send(500, { error: { message: 'the test script has no more answers' } })
       const a = typeof next === 'function' ? next(body) : next
       if (a.status) return send(a.status, a.raw ?? { error: { message: 'scripted failure' } })
+      if (body.stream) {
+        // streamed (Server-Sent Events): the text a few characters at a time, each tool call as a name and two halves
+        // of its arguments, then the usage and [DONE]
+        res.writeHead(200, { 'Content-Type': 'text/event-stream' })
+        const ev = (o: unknown) => res.write(`data: ${JSON.stringify(o)}\n\n`)
+        const text = a.text ?? ''
+        for (let i = 0; i < text.length; i += 4) ev({ choices: [{ index: 0, delta: { content: text.slice(i, i + 4) } }] })
+        for (const [i, c] of (a.calls ?? []).entries()) {
+          const args = JSON.stringify(c.args)
+          ev({ choices: [{ index: 0, delta: { tool_calls: [{ index: i, id: c.id ?? `call_${fake.requests.length}_${i}`, type: 'function', function: { name: c.name, arguments: '' } }] } }] })
+          ev({ choices: [{ index: 0, delta: { tool_calls: [{ index: i, function: { arguments: args.slice(0, 5) } }] } }] })
+          ev({ choices: [{ index: 0, delta: { tool_calls: [{ index: i, function: { arguments: args.slice(5) } }] } }] })
+        }
+        ev({ choices: [], usage: { prompt_tokens: a.tokens?.[0] ?? 200, completion_tokens: a.tokens?.[1] ?? 40 } })
+        res.end('data: [DONE]\n\n')
+        return
+      }
       // a model that takes its time (so a second request arrives while the first is still running)
       setTimeout(() => send(200, {
         choices: [{ message: { role: 'assistant', content: a.text ?? '', ...(a.calls ? { tool_calls: a.calls.map((c, i) => ({ id: c.id ?? `call_${fake.requests.length}_${i}`, type: 'function', function: { name: c.name, arguments: JSON.stringify(c.args) } })) } : {}) } }],
@@ -205,7 +222,7 @@ describe.skipIf(!PG_URL)('the suite has no assistant', () => {
   afterAll(async () => { await h?.close() }, 60_000)
   it('every assistant route answers 404', async () => {
     const routes = h.app.router.routes().filter((r) => r.pattern.startsWith('/assistant'))
-    expect(routes.length).toBe(19)
+    expect(routes.length).toBe(20)
     for (const r of routes) {
       const res = await h.admin.req(r.method, r.pattern.replace(':id', 'x'), r.method === 'GET' ? undefined : { text: 'x' })
       expect([res.status, code(res)], r.key).toEqual([404, 'not-found'])
@@ -657,6 +674,52 @@ describe.skipIf(!PG_URL)('the assistant in Appbuilder Personal (PostgreSQL, a sc
     expect([(await say('chat_nope', 'x')).status, (await h.admin.get('/assistant/chats/chat_nope')).status, (await say(chat, '')).status, (await say(chat, 'x'.repeat(20_001))).status]).toEqual([404, 404, 422, 422])
     expect((await h.admin.del(`/assistant/chats/${chat}`)).status).toBe(200)
     expect((await h.admin.get(`/assistant/chats/${chat}`)).status).toBe(404)
+  })
+
+  it('streamed: stream: true answers as NDJSON while the model writes; a decision streams too and its note reaches the model', async () => {
+    type Line = { t: string; d?: string; text?: string; entry?: Entry & { callId?: string }; chat?: { log: Entry[]; pending: { callId: string } | null }; message?: string; status?: number }
+    const stream = async (path: string, body: Record<string, unknown>) => {
+      const res = await fetch(`${h.base}/api/v1${path}`, { method: 'POST', headers: { 'X-Appbuilder': '1', 'Content-Type': 'application/json', Cookie: h.admin.cookie, ...(h.admin.env ? { 'X-Appbuilder-Environment': h.admin.env } : {}) }, body: JSON.stringify({ ...body, stream: true }) })
+      const raw = await res.text()
+      return { status: res.status, type: res.headers.get('content-type') ?? '', raw, lines: res.ok ? raw.split('\n').filter(Boolean).map((l) => JSON.parse(l) as Line) : [] }
+    }
+    const chat = await newChat()
+    fake.script.push({ text: 'Hello there, Ada. All is well.' })
+    const r = await stream(`/assistant/chats/${chat}/messages`, { text: 'Say hello' })
+    expect(r.status, r.raw).toBe(200)
+    expect(r.type).toMatch(/^application\/x-ndjson/)
+    expect(chatRequests().at(-1)!.body.stream).toBe(true)
+    expect(r.lines[0]).toMatchObject({ t: 'entry', entry: { kind: 'user', text: 'Say hello' } })
+    expect(r.lines.find((l) => l.t === 'status')).toEqual({ t: 'status', text: 'Thinking' })
+    const pieces = r.lines.filter((l) => l.t === 'text')
+    expect(pieces.length).toBeGreaterThan(1)
+    expect(pieces.map((l) => l.d).join('')).toBe('Hello there, Ada. All is well.')
+    expect(r.lines.at(-2)).toMatchObject({ t: 'entry', entry: { kind: 'assistant', text: 'Hello there, Ada. All is well.' } })
+    expect(r.lines.at(-1)!.t).toBe('done')
+    expect(r.lines.at(-1)!.chat!.log.map((e) => e.kind)).toEqual(['user', 'assistant'])
+    // what is stored is what the JSON route gives
+    expect((await h.admin.get(`/assistant/chats/${chat}`)).data.log).toEqual(r.lines.at(-1)!.chat!.log)
+    // a tool call arrives in pieces and waits; the decision streams the rest, and the person's comment reaches the model
+    fake.script.push({ calls: [{ id: 'st1', name: 'create_task', args: { subject: 'Pay the rent' } }] })
+    const asked = await stream(`/assistant/chats/${chat}/messages`, { text: 'Remind me to pay the rent' })
+    expect(asked.lines.at(-1)!.chat!.pending).toMatchObject({ callId: 'st1' })
+    expect(asked.lines.filter((l) => l.t === 'text')).toEqual([])
+    expect(asked.lines.some((l) => l.t === 'entry' && l.entry!.kind === 'tool' && l.entry!.outcome === 'waiting')).toBe(true)
+    expect((await stream(`/assistant/chats/${chat}/decision`, { callId: 'st1', decision: 'approve', note: 'x'.repeat(501) })).status).toBe(422)
+    fake.script.push({ text: 'Added.' })
+    const done = await stream(`/assistant/chats/${chat}/decision`, { callId: 'st1', decision: 'approve', note: 'Make it urgent next time' })
+    expect(done.lines.filter((l) => l.t === 'status').map((l) => l.text)).toEqual(['Creating a task', 'Thinking'])
+    expect(done.lines.find((l) => l.t === 'entry')).toMatchObject({ entry: { kind: 'tool', callId: 'st1', decision: 'approved', outcome: 'ok' } })
+    expect(lastResult()).toMatch(/^PA Studio: The person said: "Make it urgent next time"\n<tool_result tool="create_task"/)
+    expect(done.lines.at(-1)).toMatchObject({ t: 'done', chat: { pending: null } })
+    // a problem before the first event is an ordinary error answer
+    expect((await stream('/assistant/chats/chat_nope/messages', { text: 'x' })).status).toBe(404)
+    // without stream: JSON as always
+    fake.script.push({ text: 'Plain.' })
+    const plain = await say(chat, 'Plain please')
+    expect(plain.status).toBe(200)
+    expect(of(plain, 'assistant').at(-1)!.text).toBe('Plain.')
+    expect(chatRequests().at(-1)!.body.stream).toBe(false)
   })
 })
 

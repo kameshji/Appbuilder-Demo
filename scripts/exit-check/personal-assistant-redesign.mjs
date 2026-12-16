@@ -376,16 +376,17 @@ try {
     return {
       right: log.right - bubble.right < 40 && bubble.left > answer.left + 100,
       fab: !!document.querySelector('[data-testid="assistant-fab"]'),
-      thinking: !!th && !th.open && th.innerText.includes('Thinking'),
-      dim: th ? getComputedStyle(th).color : '',
+      // the thinking block (chat/ui.tsx ThinkingBlock): folded unless the person opens it
+      thinking: !!th && th.dataset.open === 'false' && /Thought it through|Thinking/.test(th.innerText),
+      dim: th ? getComputedStyle(th.querySelector('[data-testid="assistant-thinking-toggle"]')).color : '',
       body: th ? getComputedStyle(document.body).color : '',
       boxBottom: Math.round(window.innerHeight - box.bottom),
     }
   })
-  await page.evaluate(() => { document.querySelector('[data-testid="assistant-thinking"]').open = true })
+  await page.click('[data-testid="assistant-thinking-toggle"]')
   await sleep(150)
   const thinkingText = await page.evaluate(() => document.querySelector('[data-testid="assistant-thinking"]').innerText)
-  await page.evaluate(() => { document.querySelector('[data-testid="assistant-thinking"]').open = false })
+  await page.click('[data-testid="assistant-thinking-toggle"]')
   const title3 = await until(() => page.evaluate(() => [...document.querySelectorAll('[data-testid="assistant-chat-item"]')].map((x) => x.innerText.trim()).find((t) => /tasks/i.test(t)) ?? null), 10_000)
   await shot('r3-conversation')
   record('R3', 'a conversation: the person\'s message on the right, the thinking folded and dim, opened on a click; the chat is named from the first exchange; the message box stays at the bottom',

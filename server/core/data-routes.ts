@@ -4,6 +4,7 @@
  *   POST /data/:table/delete  POST /data/:table/import GET /tables/:id/csv   GET /workspace
  *   (POST /data/:table/query, the v1 query route, was removed in Phase 3: it answers 404)
  *   recycle bin: GET /data/:table/deleted  POST /data/:table/restore  POST /data/:table/purge  GET /data/:table/recycle
+ *                GET /recycle/trash (every table's open batches: the Trash)  POST /recycle/restore
  */
 import { HttpError } from './contracts.ts'
 import type { Ctx, UserContext } from './contracts.ts'
@@ -121,6 +122,12 @@ export function dataRoutes(router: ApiRouter, services: CoreServices): void {
     if (!t) throw new HttpError(404, 'not-found', 'This deletion batch does not exist.')
     ensureTableVisible(ctx.user!, t)
     return services.data.restore(ctx.user!, t, { batch: b.batch })
+  }, { auth: 'user' })
+
+  /** the Trash (PA Studio, Settings > Trash): every open batch across the tables, with what it deleted in a few words */
+  router.add('GET', '/recycle/trash', async (ctx) => {
+    const n = ctx.query.get('limit')
+    return services.data.recycle.listTrash(ctx.user!, { limit: n === null ? undefined : Number(n) })
   }, { auth: 'user' })
 
   /** administrators: delete for good now, one batch ({ batch }) or the whole bin of the table ({ all: true, confirm: "<table name>" }) */

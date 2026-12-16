@@ -34,6 +34,8 @@ import { AppLauncher } from './personal/AppLauncher'
 import { inLauncher, recordAppUse } from './personal/launcher'
 import { appColor, appTint } from './personal/appColors'
 import { LiquidMark } from './liquid'
+// the person's chat look (accent, background colours) applies from the start, on every page
+import './personal/chat/look'
 
 /* ------------------------------------------------------------------ search context */
 

@@ -13,7 +13,7 @@ import {
   ArrowLeft, BadgeCheck, Bell, Check, Database, Download, ExternalLink, FileText, Info, KeyRound, Languages, LogOut, MessagesSquare, Monitor, Moon, MousePointerClick,
   Activity, Archive, ArrowUpCircle, ListChecks, Mail, Palette, PenTool, ScrollText, ShieldHalf, Store, Sun, Trash2, UserRound, Workflow, X, Zap, type LucideIcon,
 } from 'lucide-react'
-import { BusinessSettings } from './personal/BusinessSettings'
+import { AssistantProfile, BusinessSettings } from './personal/BusinessSettings'
 import { platform, usePlatform } from '@/platform'
 import type { StatusServerInfo } from '@/platform/http'
 import {
@@ -37,6 +37,7 @@ import type { NotificationSettings } from '@/platform/live-api'
 import { fetchServerInfo } from './serverApi'
 import type { ShellMode } from './modules'
 import { EditionSection } from './personal/EditionSection'
+import { TrashSection } from './personal/TrashSection'
 import { UpdatesSection } from './personal/updates'
 import { useOnePerson } from './personal/onePerson'
 import { QuickPickerSettings } from './quick/QuickPickerSettings'
@@ -52,7 +53,7 @@ import {
 
 /** PA Studio has no admin console: what one computer needs (ONE_PERSON_ADMIN, Admin.tsx) are sections here */
 type ComputerSection = Extract<AdminSection, 'backups' | 'email' | 'jobs' | 'flows' | 'events' | 'logs' | 'usage'>
-export type SettingsSection = 'profile' | 'business' | 'edition' | 'updates' | 'appearance' | 'quick' | 'region' | 'notifications' | 'chat' | 'studio' | 'data' | 'admin' | 'about' | ComputerSection
+export type SettingsSection = 'profile' | 'business' | 'edition' | 'updates' | 'appearance' | 'quick' | 'region' | 'notifications' | 'chat' | 'studio' | 'data' | 'trash' | 'admin' | 'about' | ComputerSection
 interface SectionDef { key: SettingsSection; label: string; icon: LucideIcon; need?: 'maker' | 'admin'; personal?: true; /** a heading above this entry in the list */ heading?: string }
 const COMPUTER: Record<ComputerSection, { label: string; icon: LucideIcon }> = {
   backups: { label: 'Backups', icon: Archive }, email: { label: 'Email', icon: Mail }, jobs: { label: 'Jobs', icon: ListChecks }, flows: { label: 'Automation runs', icon: Workflow },
@@ -70,6 +71,7 @@ const SECTIONS: SectionDef[] = [
   { key: 'chat', label: 'Chat', icon: MessagesSquare },
   { key: 'studio', label: 'Studio', icon: PenTool, need: 'maker' },
   { key: 'data', label: 'Data and privacy', icon: Database },
+  { key: 'trash', label: 'Trash', icon: Trash2, personal: true },
   { key: 'admin', label: 'Administration', icon: ShieldHalf, need: 'admin' },
   { key: 'about', label: 'About', icon: Info },
   ...(ONE_PERSON_ADMIN as readonly ComputerSection[]).map((key, i): SectionDef => ({ key, ...COMPUTER[key], need: 'admin', personal: true, ...(i === 0 ? { heading: 'This computer' } : {}) })),
@@ -172,7 +174,12 @@ export function SettingsPage({ section, mode }: { section?: string; mode: ShellM
             {/* a section of the computer brings its own title and actions (Admin.tsx) */}
             {isAdminSection(current) ? <AdminSectionBody current={current} /> : <h2 className="mb-5 text-xl font-semibold tracking-tight">{SECTIONS.find((s) => s.key === current)!.label}</h2>}
             {current === 'profile' && <ProfileSection />}
-            {current === 'business' && <div className="rounded-xl border border-border bg-card p-4"><BusinessSettings /></div>}
+            {current === 'business' && (
+              <div className="space-y-4">
+                <div className="rounded-xl border border-border bg-card p-4"><BusinessSettings /></div>
+                <div className="rounded-xl border border-border bg-card p-4"><AssistantProfile /></div>
+              </div>
+            )}
             {current === 'edition' && <EditionSection />}
             {current === 'updates' && <UpdatesSection />}
             {current === 'appearance' && <AppearanceSection />}
@@ -182,6 +189,7 @@ export function SettingsPage({ section, mode }: { section?: string; mode: ShellM
             {current === 'chat' && <ChatSection />}
             {current === 'studio' && <StudioSection />}
             {current === 'data' && <DataSection />}
+            {current === 'trash' && <TrashSection />}
             {current === 'admin' && <AdminLinksSection />}
             {current === 'about' && <AboutSection />}
           </div>

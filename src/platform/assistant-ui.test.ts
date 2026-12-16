@@ -4,14 +4,14 @@
  * server/core/assistant/elements.test.ts.
  */
 import { describe, expect, it } from 'vitest'
-import { ASK_LIMITS, applyEdits, approvalItem, askAsText, checkAnswer, helpFor, inlineMd, linkKind, parseAsk, parseMd, receiptFor, viewFor, VIEW_LIMITS, waPhone, whatsappLink, billText, type AskElement } from './assistant-ui'
+import { ASK_LIMITS, answerText, applyEdits, approvalItem, askAsText, checkAnswer, helpFor, inlineMd, linkKind, parseAsk, parseMd, receiptFor, viewFor, VIEW_LIMITS, waPhone, whatsappLink, billText, type AskElement } from './assistant-ui'
 
 const choice = (o: Record<string, unknown> = {}) => ({ kind: 'choice', question: 'Which list?', options: ['Home', 'Work'], ...o })
 const form = (fields: unknown[]) => ({ kind: 'form', question: 'When?', fields })
 
 describe('questions: only a checked element is shown', () => {
   it('a choice and a form pass; names come from the labels when not given', () => {
-    expect(parseAsk(choice())).toEqual({ ok: true, element: { kind: 'choice', question: 'Which list?', options: ['Home', 'Work'], multiple: false } })
+    expect(parseAsk(choice())).toEqual({ ok: true, element: { kind: 'choice', question: 'Which list?', options: ['Home', 'Work'], multiple: false, other: true } })
     const f = parseAsk(form([{ label: 'Due date', type: 'date' }, { label: 'Time', type: 'time', optional: true }, { name: 'list', label: 'List', type: 'select', options: ['Home', 'Work'] }, { label: 'Hours', type: 'number' }, { label: 'Note' }]))
     expect(f.ok && f.element).toEqual({ kind: 'form', question: 'When?', fields: [
       { name: 'due_date', label: 'Due date', type: 'date' }, { name: 'time', label: 'Time', type: 'time', optional: true },
@@ -31,10 +31,13 @@ describe('questions: only a checked element is shown', () => {
     ['a choice with fields', choice({ fields: [{ label: 'x' }] })],
     ['multiple not a boolean', choice({ multiple: 'yes' })],
     ['a form without fields', form([])],
-    ['seven fields', form([1, 2, 3, 4, 5, 6, 7].map((n) => ({ label: `F${n}` })))],
+    ['nine fields', form([1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => ({ label: `F${n}` })))],
     ['a field without a label', form([{ type: 'text' }])],
     ['an unknown field type', form([{ label: 'Colour', type: 'color' }])],
-    ['an unknown part of a field', form([{ label: 'Name', placeholder: 'x' }])],
+    ['an unknown part of a field', form([{ label: 'Name', colour: 'x' }])],
+    ['a slider part on a text field', form([{ label: 'Name', max: 5 }])],
+    ['a slider with min above max', form([{ label: 'Budget', type: 'slider', min: 10, max: 1 }])],
+    ['a multi without options', form([{ label: 'Days', type: 'multi' }])],
     ['a select without options', form([{ label: 'List', type: 'select' }])],
     ['options on a text field', form([{ label: 'Name', options: ['a'] }])],
     ['two fields with one name', form([{ label: 'Name' }, { label: 'name' }])],
@@ -59,13 +62,31 @@ describe('answers: checked against the question', () => {
 
   it('a choice: one of the options; several only when it allows several', () => {
     expect(checkAnswer(single, 'Work')).toEqual({ ok: true, answer: 'Work' })
-    expect(checkAnswer(single, 'Garden').ok).toBe(false)
+    expect(checkAnswer({ ...single, other: undefined }, 'Garden').ok).toBe(false)
+    // with "Something else": the person's own words
+    expect(checkAnswer({ ...single, other: true }, ' Garden ')).toEqual({ ok: true, answer: 'Garden' })
+    expect(checkAnswer({ ...multi, other: true }, ['Milk', 'Bread'])).toEqual({ ok: true, answer: ['Milk', 'Bread'] })
     expect(checkAnswer(single, ['Home', 'Work']).ok).toBe(false)
     expect(checkAnswer(multi, ['Eggs', 'Milk'])).toEqual({ ok: true, answer: ['Eggs', 'Milk'] })
     expect(checkAnswer(multi, []).ok).toBe(false)
     expect(checkAnswer(multi, ['Milk', 'Milk']).ok).toBe(false)
   })
 
+  it('the new field kinds: details and own words on a choice, a slider, chips, yes or no', () => {
+    const c = parseAsk({ kind: 'choice', question: 'Plan?', options: [{ label: 'Basic', detail: '₹199 a month' }, 'Pro'], other: false })
+    expect(c.ok && c.element).toEqual({ kind: 'choice', question: 'Plan?', options: ['Basic', 'Pro'], multiple: false, details: ['₹199 a month', ''] })
+    const g = parseAsk(form([{ label: 'Budget', type: 'slider', min: 0, max: 5000, step: 500, unit: '₹' }, { label: 'Days', type: 'multi', options: ['Mon', 'Tue', 'Wed'] }, { label: 'Size', type: 'radio', options: ['S', 'M'] }, { label: 'Urgent', type: 'yesno' }, { label: 'Notes', type: 'longtext', placeholder: 'Anything else', optional: true }]))
+    expect(g.ok).toBe(true)
+    if (!g.ok || g.element.kind !== 'form') return
+    expect(parseAsk(form([{ label: 'Notes (optional)', optional: true }])).ok && (parseAsk(form([{ label: 'Notes (optional)', optional: true }])) as { element: { fields: { label: string }[] } }).element.fields[0]!.label).toBe('Notes')
+    expect(g.element.fields[0]).toEqual({ name: 'budget', label: 'Budget', type: 'slider', min: 0, max: 5000, step: 500, unit: '₹' })
+    expect(checkAnswer(g.element, { budget: 1500, days: ['Tue', 'Mon'], size: 'M', urgent: 'Yes' })).toEqual({ ok: true, answer: { budget: 1500, days: ['Mon', 'Tue'], size: 'M', urgent: 'Yes', notes: '' } })
+    expect(checkAnswer(g.element, { budget: 9000, days: [], size: 'M', urgent: 'Yes' }).ok).toBe(false)
+    expect(checkAnswer(g.element, { budget: 0, days: ['Fri'], size: 'M', urgent: 'Yes' }).ok).toBe(false)
+    expect(checkAnswer(g.element, { budget: 0, days: ['Mon'], size: 'L', urgent: 'Yes' }).ok).toBe(false)
+    expect(checkAnswer(g.element, { budget: 0, days: ['Mon'], size: 'S', urgent: 'maybe' }).ok).toBe(false)
+    expect(answerText(g.element, { budget: 1500, days: ['Mon', 'Tue'], size: 'M', urgent: 'No', notes: '' })).toBe('The person answered:\nBudget: ₹1500\nDays: Mon, Tue\nSize: M\nUrgent: No\nNotes: (left empty)')
+  })
   it('a form: every value in its type; optional fields may stay empty; nothing extra', () => {
     expect(checkAnswer(f, { due: '2026-12-10', at: '', hours: '2.5', list: 'Work' })).toEqual({ ok: true, answer: { due: '2026-12-10', at: '', hours: 2.5, list: 'Work' } })
     expect(checkAnswer(f, { due: '2026-02-30', hours: 1, list: 'Work' })).toMatchObject({ ok: false, problem: expect.stringMatching(/Due must be a date/) })

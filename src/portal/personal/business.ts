@@ -13,9 +13,15 @@ export type BusinessType = 'shop' | 'clinic' | 'salon' | 'services' | 'rentals' 
 export type Focus = 'stock' | 'bills' | 'customers' | 'staff' | 'appointments'
 export type Language = 'en' | 'hi' | 'hinglish'
 export type Level = 'ask' | 'build'
-export interface BusinessProfile { type: BusinessType | ''; focus: Focus[]; language: Language | ''; level: Level; setupDone: boolean }
+export interface BusinessProfile {
+  type: BusinessType | ''; focus: Focus[]; language: Language | ''; level: Level; setupDone: boolean
+  /** the person's own words, sent to the assistant with every request: about them, their business, standing instructions */
+  about: string; story: string; instructions: string
+}
+/** the most characters each of those texts may have (as the server checks: server/core/assistant/settings.ts) */
+export const PROFILE_LIMITS = { about: 1500, story: 4000, instructions: 3000 } as const
 
-export const EMPTY_PROFILE: BusinessProfile = { type: '', focus: [], language: '', level: 'ask', setupDone: false }
+export const EMPTY_PROFILE: BusinessProfile = { type: '', focus: [], language: '', level: 'ask', setupDone: false, about: '', story: '', instructions: '' }
 
 export const TYPES: { id: BusinessType; label: string; hint: string }[] = [
   { id: 'shop', label: 'Shop or trader', hint: 'Kirana, hardware, clothes, wholesale' },

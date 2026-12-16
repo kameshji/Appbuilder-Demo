@@ -1,6 +1,7 @@
 /**
  * Undo on a receipt (AI first, phase 2: docs/plan/ai-first-restructure.md). A change the assistant made can be taken
- * back from the chat: what it made is deleted, or the values it replaced are put back. The plan comes from the tool
+ * back from the chat: what it made is deleted, the values it replaced are put back, or a row it deleted comes back from the
+ * Trash. The plan comes from the tool
  * itself when it ran (tools.ts UndoPlan, kept in the chat's state, never sent to the model or the page), so the page
  * only says which change; it cannot say what to change. A row that was changed again since is not overwritten.
  */
@@ -20,6 +21,7 @@ const isPlan = (v: unknown): v is UndoPlan => {
   const p = v as Record<string, unknown>
   if (typeof p.table !== 'string' || typeof p.id !== 'string') return false
   if (p.op === 'app') return typeof p.modifiedOn === 'string' && (p.before === null || (!!p.before && typeof p.before === 'object'))
+  if (p.op === 'undelete') return typeof p.batch === 'string' && !!p.batch
   return p.op === 'delete' || p.op === 'flow' || (p.op === 'restore' && !!p.values && typeof p.values === 'object' && typeof p.modifiedOn === 'string')
 }
 
@@ -45,6 +47,10 @@ export async function undoCall(state: ChatState, services: CoreServices, user: U
       } catch (e) {
         throw new UndoProblem(e instanceof Error ? e.message : 'It could not be undone.')
       }
+    } else if (plan.op === 'undelete') {
+      // a row deleted into the Trash: its batch comes back (the same id and values); already restored or purged: said
+      const t = await tableOf(services, plan.table)
+      await services.data.restore(user, t, { batch: plan.batch })
     } else if (plan.op === 'delete') {
       const t = await tableOf(services, plan.table)
       const n = await services.data.delete(user, t, [plan.id])
@@ -57,7 +63,7 @@ export async function undoCall(state: ChatState, services: CoreServices, user: U
     if (e instanceof UndoProblem) throw e
     const msg = e instanceof Error ? e.message : ''
     // changed again since (on its page, or by another change): a version conflict, never overwritten
-    if (e instanceof HttpError && e.status === 409) throw new UndoProblem('It was changed again since, so it was not undone. Change it on its page.')
+    if (e instanceof HttpError && e.status === 409) throw new UndoProblem(plan.op === 'undelete' ? e.message : 'It was changed again since, so it was not undone. Change it on its page.')
     throw new UndoProblem(msg || 'It could not be undone.')
   }
   entry.undo = 'done'

@@ -189,6 +189,8 @@ export function createKnowledge(services: CoreServices) {
   interface Row { id: string; kind: string; source_id: string; title: string; text: string }
   /** the pieces that fit a question best. problem: why search by meaning was left out, or '' */
   async function search(d: SqlDb, s: AssistantSettings, provider: Provider | null, query: string, topIn?: number): Promise<{ hits: Hit[]; problem: string }> {
+    // a refresh under way (a chat request starts one beside its run) finishes first, so what was just written is found
+    await busy
     const top = Math.min(12, Math.max(1, Math.floor(topIn ?? s.knowledge.results)))
     const rows = new Map<string, Row>()
     const lists: string[][] = []

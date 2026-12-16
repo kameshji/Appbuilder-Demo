@@ -28,11 +28,12 @@
  *     fields of a change before approving; the edited call is checked again (argsProblem, the preview) before it runs.
  */
 import type { AssistantSettings } from './settings.ts'
-import { THINKING_MAX, roughTokens, type ChatMessage, type ChatResult, type ToolCall, type ToolSpec } from './provider.ts'
+import { THINKING_MAX, roughTokens, type ChatDelta, type ChatMessage, type ChatResult, type ToolCall, type ToolSpec } from './provider.ts'
 /** the answer room for a second try when a thinking model's first answer was all thinking */
 const THINK_ROOM_MIN = 3000
 const THINK_ROOM_MAX = 8000
 import { normalizeResult } from './toolcall.ts'
+import { ANSWER_FORMAT_PROMPT, normalizeAnswerText } from '../../../src/platform/assistant-answer.ts'
 import { ASK_TOOL, answerText, applyEdits, askAsText, checkAnswer, helpFor, parseAsk, receiptFor, viewFor, type AskAnswer, type AskElement, type LinkTo, type View } from '../../../src/platform/assistant-ui.ts'
 
 export type ToolClass = 'read' | 'write'
@@ -127,11 +128,29 @@ export interface AuditEntry {
   model?: string; tokensIn?: number; tokensOut?: number; cost?: number
   tool?: string; args?: string; decision?: string; outcome: string; resultBytes?: number
 }
+/**
+ * What happens during a run, as it happens (the streamed chat routes send each as one NDJSON line):
+ *  - status: what the assistant is doing now, in plain words ("Thinking", "Reading your tasks")
+ *  - thinking / text: a piece of the model's thinking or of its answer as it arrives. Text pieces are a draft: the
+ *    answer itself comes as an entry. reset: the draft text so far is not the answer (it became a tool call, or the
+ *    model is asked again): clear it
+ *  - entry: a log entry that was added, or changed (a tool call that waited and then ran or was rejected, an answered
+ *    question: the same callId); index is its place in the log
+ */
+export type RunEvent =
+  | { t: 'status'; text: string }
+  | { t: 'thinking'; d: string }
+  | { t: 'text'; d: string }
+  | { t: 'reset' }
+  | { t: 'entry'; entry: LogEntry; index: number }
 export interface RunDeps {
   settings: AssistantSettings
   system: string
   tools: ToolDef[]
-  chat(req: { model: string; messages: ChatMessage[]; tools: ToolSpec[]; maxTokens: number }): Promise<ChatResult>
+  /** onDelta: given when the run is streamed (emit); the provider sends the answer's pieces there */
+  chat(req: { model: string; messages: ChatMessage[]; tools: ToolSpec[]; maxTokens: number; onDelta?(d: ChatDelta): void }): Promise<ChatResult>
+  /** the run's events as they happen (RunEvent); never throws into the run */
+  emit?(ev: RunEvent): void
   /** tokens and cost of every model call since the start of today, this request's included */
   dayUsage(): Promise<{ tokens: number; cost: number }>
   audit(e: AuditEntry): Promise<void>
@@ -147,12 +166,14 @@ export const CANNOT_TEXT = 'I cannot do that with the tools I have here. Try say
 
 /** how a line from the app itself starts in a tool message (outside <tool_result>), e.g. the person's edits */
 export const APP_NOTE = 'PA Studio:'
+/** the most of a comment the person writes with Approve or Reject */
+export const NOTE_MAX = 500
 
 /** the rules every model gets before the person's own settings and skills */
 export const BASE_SYSTEM = [
   'You are the assistant inside PA Studio, a workspace on the person\'s own computer. You help with their tables, tasks, notes, clipboard and messages to their community connections through the tools you are given.',
   'A message to another person leaves this computer: write it only when the person asked for it, and show it exactly as it will be sent.',
-  'Answer briefly and to the point, in at most 600 characters of simple markdown. Do not repeat tool results in full; say what matters.',
+  ANSWER_FORMAT_PROMPT,
   'Never name tools or functions to the person; say what you can do in plain words.',
   `To let the person choose between options or fill in a few values, use ${ASK_TOOL}; never ask for that in prose.`,
   'Use a tool when you need facts from the workspace; never invent rows, tasks or notes. Read tables in pages, never all at once.',
@@ -223,12 +244,37 @@ export function trimHistory(messages: ChatMessage[], max = HISTORY_MAX_CHARS): C
   return out
 }
 
-function push(state: ChatState, e: LogEntry): void {
+/** an event to whoever follows the run; a failing listener never stops it */
+function emit(deps: RunDeps, ev: RunEvent): void {
+  try {
+    deps.emit?.(ev)
+  } catch {
+    // the person stopped following (the page was closed): the run goes on and is saved
+  }
+}
+/** a log entry that was added or changed, to whoever follows the run */
+const shown = (state: ChatState, deps: RunDeps, e: LogEntry): void => { if (deps.emit) emit(deps, { t: 'entry', entry: e, index: state.log.indexOf(e) }) }
+function push(state: ChatState, deps: RunDeps, e: LogEntry): void {
   state.log.push(e)
   if (state.log.length > LOG_MAX) state.log.splice(0, state.log.length - LOG_MAX)
+  shown(state, deps, e)
 }
 const stamp = (deps: RunDeps): string => (deps.now?.() ?? new Date()).toISOString()
-const notice = (state: ChatState, deps: RunDeps, text: string): void => push(state, { kind: 'notice', text, at: stamp(deps) })
+const notice = (state: ChatState, deps: RunDeps, text: string): void => push(state, deps, { kind: 'notice', text, at: stamp(deps) })
+
+/** a tool's title as what is being done now: "List tasks" -> "Reading your tasks", "Write a note" -> "Writing a note" */
+export function doingNow(tool: { title: string; class: ToolClass }): string {
+  const title = tool.title.trim().replace(/\bmy\b/gi, 'your')
+  if (!title) return tool.class === 'read' ? 'Looking it up' : 'Making the change'
+  const list = /^list\s+(?:your\s+)?(.+)$/i.exec(title)
+  if (list) return `Reading your ${list[1]}`
+  const [verb, ...rest] = title.split(/\s+/)
+  const v = verb!.toLowerCase()
+  const ing = /[^e]e$/.test(v) ? v.slice(0, -1) + 'ing'
+    : /^[^aeiou]*[aeiou][^aeiouwxy]$/.test(v) ? v + v.slice(-1) + 'ing'
+      : v + 'ing'
+  return [ing.charAt(0).toUpperCase() + ing.slice(1), ...rest].join(' ')
+}
 /** arguments as written down; a tool that always asks (a message to another person) is written down whole */
 const shortArgs = (args: string, tool?: ToolDef): string => (!tool?.alwaysAsk && args.length > AUDIT_ARGS_MAX ? args.slice(0, AUDIT_ARGS_MAX) + '...' : args)
 
@@ -242,7 +288,7 @@ export function startRequest(state: ChatState, deps: RunDeps, text: string, o: {
   state.messages.push({ role: 'user', content: o.context ? `${APP_NOTE} ${o.context}
 
 ${text}` : text })
-  push(state, { kind: 'user', text, at: stamp(deps) })
+  push(state, deps, { kind: 'user', text, at: stamp(deps) })
 }
 
 /**
@@ -306,6 +352,7 @@ async function execute(state: ChatState, deps: RunDeps, call: ToolCall, tool: To
   let result: unknown
   let outcome: 'ok' | 'error' = 'ok'
   let undo: unknown
+  emit(deps, { t: 'status', text: doingNow(tool) })
   try {
     result = await tool.run(args)
     // how to take the change back stays with the run loop: the model never reads it
@@ -330,8 +377,10 @@ async function execute(state: ChatState, deps: RunDeps, call: ToolCall, tool: To
   // what the person sees of the result: from the workspace's own data, never from the model's text
   const view = outcome === 'ok' ? viewFor(tool.name, result) : null
   const extra = { ...(link ? { link } : {}), ...(view ? { view } : {}), ...(undo ? { undo: 'can' as const } : {}) }
-  if (waiting && waiting.kind === 'tool') Object.assign(waiting, { decision, outcome, note, at, ...extra })
-  else push(state, { kind: 'tool', callId: call.id, name: tool.name, title: tool.title, class: tool.class, args: shortArgs(call.args, tool), decision, outcome, note, at, ...extra })
+  if (waiting && waiting.kind === 'tool') {
+    Object.assign(waiting, { decision, outcome, note, at, ...extra })
+    shown(state, deps, waiting)
+  } else push(state, deps, { kind: 'tool', callId: call.id, name: tool.name, title: tool.title, class: tool.class, args: shortArgs(call.args, tool), decision, outcome, note, at, ...extra })
   await deps.audit({ kind: 'tool', tool: tool.name, args: shortArgs(call.args, tool), decision, outcome, resultBytes: Buffer.byteLength(content, 'utf8') })
 }
 
@@ -356,13 +405,13 @@ async function ask(state: ChatState, deps: RunDeps, call: ToolCall, rest: ToolCa
     state.messages.push({ role: 'tool', tool_call_id: call.id, content: `Shown to the person as plain text (${parsed.problem}). Wait for their reply.` })
     for (const x of rest) state.messages.push({ role: 'tool', tool_call_id: x.id, content: 'Not run: the request waits for the person.' })
     state.messages.push({ role: 'assistant', content: text })
-    push(state, { kind: 'assistant', text, at: stamp(deps), model: deps.settings.models[r.tier].id, tier: r.tier })
+    push(state, deps, { kind: 'assistant', text, at: stamp(deps), model: deps.settings.models[r.tier].id, tier: r.tier })
     await deps.audit({ kind: 'tool', tool: ASK_TOOL, args: shortArgs(call.args), decision: 'auto', outcome: 'shown as text', resultBytes: 0 })
     r.done = true
     return
   }
   state.pending = { call, queue: rest, ask: parsed.element }
-  push(state, { kind: 'ask', callId: call.id, element: parsed.element, answer: null, at: stamp(deps) })
+  push(state, deps, { kind: 'ask', callId: call.id, element: parsed.element, answer: null, at: stamp(deps) })
   await deps.audit({ kind: 'tool', tool: ASK_TOOL, args: shortArgs(call.args), decision: 'asked', outcome: 'waiting', resultBytes: 0 })
 }
 
@@ -410,7 +459,7 @@ async function runCalls(state: ChatState, deps: RunDeps, calls: ToolCall[]): Pro
     if (problem || !tool) {
       r.badArgs++
       state.messages.push({ role: 'tool', tool_call_id: call.id, content: `Not run: ${problem} Correct the call or answer without it.` })
-      push(state, { kind: 'tool', callId: call.id, name: call.name, title: tool?.title ?? call.name, class: tool?.class ?? 'read', args: shortArgs(call.args), decision: 'auto', outcome: 'error', note: problem ?? '', at: stamp(deps) })
+      push(state, deps, { kind: 'tool', callId: call.id, name: call.name, title: tool?.title ?? call.name, class: tool?.class ?? 'read', args: shortArgs(call.args), decision: 'auto', outcome: 'error', note: problem ?? '', at: stamp(deps) })
       await deps.audit({ kind: 'tool', tool: call.name, args: shortArgs(call.args), decision: 'auto', outcome: 'invalid', resultBytes: 0 })
       if (r.badArgs >= 2) {
         if (escalate(state, deps, 'invalid-arguments', 'The small model gave tool arguments that are not valid twice. Continuing with the large model.')) r.badArgs = 0
@@ -445,14 +494,14 @@ async function runCalls(state: ChatState, deps: RunDeps, calls: ToolCall[]): Pro
         const why = e instanceof Error ? e.message : 'unknown error'
         state.messages.push({ role: 'tool', tool_call_id: call.id, content: wrapResult(tool.name, `Not run (nothing was changed): ${why}`) })
         state.tainted = true
-        push(state, { kind: 'tool', callId: call.id, name: tool.name, title: tool.title, class: tool.class, args: shortArgs(call.args, tool), decision: 'auto', outcome: 'error', note: why.slice(0, 300), at: stamp(deps) })
+        push(state, deps, { kind: 'tool', callId: call.id, name: tool.name, title: tool.title, class: tool.class, args: shortArgs(call.args, tool), decision: 'auto', outcome: 'error', note: why.slice(0, 300), at: stamp(deps) })
         await deps.audit({ kind: 'tool', tool: tool.name, args: shortArgs(call.args, tool), decision: 'auto', outcome: 'refused', resultBytes: 0 })
         continue
       }
     }
     const same = tool.alwaysAsk ? [] : await samePreviews(tool, calls.slice(i + 1))
     state.pending = { call, queue: calls.slice(i + 1), ...(preview ? { preview } : {}), ...(consequence ? { consequence } : {}), ...(same.length ? { same } : {}) }
-    push(state, { kind: 'tool', callId: call.id, name: tool.name, title: tool.title, class: tool.class, args: shortArgs(call.args, tool), decision: 'waiting', outcome: 'waiting', note: '', at: stamp(deps) })
+    push(state, deps, { kind: 'tool', callId: call.id, name: tool.name, title: tool.title, class: tool.class, args: shortArgs(call.args, tool), decision: 'waiting', outcome: 'waiting', note: '', at: stamp(deps) })
     await deps.audit({ kind: 'tool', tool: tool.name, args: shortArgs(call.args, tool), decision: 'asked', outcome: 'waiting', resultBytes: 0 })
     return false
   }
@@ -470,6 +519,58 @@ async function budgetStop(state: ChatState, deps: RunDeps, promptTokens: number)
   if (day.tokens + promptTokens > b.dayTokens) return `Stopped: today's limit of ${b.dayTokens} tokens is reached.`
   if (b.dayCost > 0 && day.cost >= b.dayCost) return `Stopped: today's cost limit (${b.dayCost}) is reached.`
   return ''
+}
+
+/**
+ * The answer's pieces of one model call, passed on to whoever follows the run (null when nobody does). Text that may
+ * still turn out to be a tool call written as JSON ({...} or a fenced block) or the word CANNOT is held back until it
+ * clearly is not; what was passed on and is then not the answer is taken back with a reset.
+ */
+function deltas(deps: RunDeps): { onDelta(d: ChatDelta): void; reset(): void; finish(text: string): void; thought(): boolean } | null {
+  if (!deps.emit) return null
+  let all = ''
+  let sent = ''
+  let held = true
+  let thinking = false
+  // a JSON answer ({"ui": ...} or {"blocks": ...}, fenced or not) is the answer and goes on at once; other JSON may be a tool call
+  const answerJson = (t: string): boolean => /^(?:```[a-z]*\s*)?\{\s*"(?:ui|blocks)"\s*:/.test(t)
+  const maybeNot = (t: string): boolean => !t || ((t.startsWith('{') || t.startsWith('`')) && !answerJson(t)) || CANNOT.startsWith(t.slice(0, CANNOT.length)) || t.startsWith(CANNOT)
+  return {
+    onDelta(d) {
+      if (d.thinking) {
+        thinking = true
+        emit(deps, { t: 'thinking', d: d.thinking })
+      }
+      if (!d.text) return
+      all += d.text
+      if (held) {
+        const t = all.trimStart()
+        if (maybeNot(t)) return
+        held = false
+        sent = t
+        emit(deps, { t: 'text', d: t })
+        return
+      }
+      sent += d.text
+      emit(deps, { t: 'text', d: d.text })
+    },
+    reset() {
+      if (sent) emit(deps, { t: 'reset' })
+      all = ''
+      sent = ''
+      held = true
+    },
+    finish(text) {
+      if (sent && !text.startsWith(sent)) {
+        emit(deps, { t: 'reset' })
+        sent = ''
+      }
+      const rest = text.slice(sent.length)
+      if (rest) emit(deps, { t: 'text', d: rest })
+      sent = text
+    },
+    thought: () => thinking,
+  }
 }
 
 /** runs the request until the model answers, a limit stops it, the provider fails, or a tool call waits for the person */
@@ -499,11 +600,14 @@ export async function advance(state: ChatState, deps: RunDeps): Promise<void> {
       return end()
     }
     const model = deps.settings.models[r.tier].id
+    // the large model after the small one gave up; the large one from the start, or the small one: thinking
+    emit(deps, { t: 'status', text: r.tier === 'large' && r.escalation !== 'asked' ? 'Asking the larger model' : 'Thinking' })
+    const draft = deltas(deps)
     let res: ChatResult
     try {
       const specs = deps.tools.map(({ name, description, parameters }) => ({ name, description, parameters }))
       // one shape whatever the model: a JSON tool call in the text counts as a tool call, small faults repaired
-      const ask = async (maxTokens: number) => normalizeResult(await deps.chat({ model, messages, tools: specs, maxTokens }), specs)
+      const ask = async (maxTokens: number) => normalizeResult(await deps.chat({ model, messages, tools: specs, maxTokens, ...(draft ? { onDelta: draft.onDelta } : {}) }), specs)
       const room = r.room ?? deps.settings.budgets.answerTokens
       res = await ask(room)
       // a thinking model cut off at the room it was given (seen live with MiniMax M3: 800 tokens of thinking and no
@@ -512,11 +616,14 @@ export async function advance(state: ChatState, deps: RunDeps): Promise<void> {
       if (!res.toolCalls.length && res.tokensOut >= room * 0.9 && room < THINK_ROOM_MAX) {
         const first = res
         r.room = Math.min(THINK_ROOM_MAX, Math.max(room * 4, THINK_ROOM_MIN))
+        draft?.reset()
+        emit(deps, { t: 'status', text: 'Thinking a little longer' })
         const again = await ask(r.room)
         res = { ...again, tokensIn: first.tokensIn + again.tokensIn, tokensOut: first.tokensOut + again.tokensOut, ...(again.thinking || first.thinking ? { thinking: again.thinking || first.thinking } : {}) }
       }
       res = { ...res, toolCalls: uniqueIds(state, res.toolCalls) }
     } catch (e) {
+      draft?.reset()
       await deps.audit({ kind: 'turn', model, tokensIn: 0, tokensOut: 0, cost: 0, outcome: 'error' })
       const said = e instanceof Error ? e.message : 'The model call failed.'
       if (r.tier === 'small' && escalate(state, deps, 'error', `The small model failed (${said.replace(/\.$/, '')}). Continuing with the large model.`)) continue
@@ -524,15 +631,21 @@ export async function advance(state: ChatState, deps: RunDeps): Promise<void> {
       return end()
     }
     if (res.thinking) r.thinking = ((r.thinking ? r.thinking + '\n\n' : '') + res.thinking).slice(-THINKING_MAX)
+    // a provider that does not stream (the relay): its thinking at once
+    if (res.thinking && draft && !draft.thought()) emit(deps, { t: 'thinking', d: res.thinking })
     const cost = costOf(deps.settings, r.tier, res.tokensIn, res.tokensOut)
     r.tokens += res.tokensIn + res.tokensOut
     r.cost += cost
     await deps.audit({ kind: 'turn', model, tokensIn: res.tokensIn, tokensOut: res.tokensOut, cost, outcome: res.toolCalls.length ? 'tool_calls' : 'answer' })
     if (!res.toolCalls.length) {
       // the small model says it cannot: one try with the large one, its own answer is not kept
-      if (r.tier === 'small' && new RegExp(`^\\s*${CANNOT}\\b`).test(res.text) && escalate(state, deps, 'cannot', 'The small model could not do this. Continuing with the large model.')) continue
+      if (r.tier === 'small' && new RegExp(`^\\s*${CANNOT}\\b`).test(res.text) && escalate(state, deps, 'cannot', 'The small model could not do this. Continuing with the large model.')) {
+        draft?.reset()
+        continue
+      }
       // CANNOT with nowhere further to go: said in plain words, never the bare keyword (seen live on the large model)
-      const text = new RegExp(`^\\s*${CANNOT}\\b`).test(res.text) ? CANNOT_TEXT : res.text.trim() || '(The model gave no answer.)'
+      // a JSON answer is stored in one clean shape (assistant-answer.ts); any other text as it is
+      const text = new RegExp(`^\\s*${CANNOT}\\b`).test(res.text) ? CANNOT_TEXT : normalizeAnswerText(res.text.trim()) || '(The model gave no answer.)'
       state.messages.push({ role: 'assistant', content: text })
       // an explanation: a link to the help topic of the question, when one fits (never made up). An explanation is an
       // answer with no tool, or a how/why question answered after read tools only (free models look things up first)
@@ -541,9 +654,13 @@ export async function advance(state: ChatState, deps: RunDeps): Promise<void> {
       const wrote = state.log.slice(at + 1).some((e) => e.kind === 'tool' && e.class === 'write')
       const explains = asked?.kind === 'user' && !wrote && (r.steps === 0 || HOW.test(asked.text))
       const help = explains && res.text.trim() && asked?.kind === 'user' ? helpFor(asked.text) : null
-      push(state, { kind: 'assistant', text, at: stamp(deps), model, tier: r.tier, ...(help ? { help } : {}), ...(r.thinking ? { thinking: r.thinking } : {}) })
+      // the answer's text as far as it did not arrive in pieces (all of it from a provider that does not stream)
+      draft?.finish(text)
+      push(state, deps, { kind: 'assistant', text, at: stamp(deps), model, tier: r.tier, ...(help ? { help } : {}), ...(r.thinking ? { thinking: r.thinking } : {}) })
       return end()
     }
+    // the text that came with tool calls is not the answer
+    draft?.reset()
     state.messages.push({ role: 'assistant', content: res.text, tool_calls: res.toolCalls.map((c) => ({ id: c.id, type: 'function', function: { name: c.name, arguments: c.args } })) })
     r.steps++
     if (!(await runCalls(state, deps, res.toolCalls))) return
@@ -571,10 +688,15 @@ function summarizeChanges(state: ChatState, deps: RunDeps): void {
  * The person's answer to the waiting tool call. 'approve' runs it; 'reject' tells the model it was rejected and nothing
  * was changed. Then the rest of that model answer's calls, then the run goes on.
  */
-export async function decide(state: ChatState, deps: RunDeps, callId: string, decision: 'approve' | 'reject', edits?: Record<string, unknown>, o: { all?: boolean } = {}): Promise<void> {
+/** note: what the person wrote with their decision (at most NOTE_MAX characters); the model reads it with the result */
+export async function decide(state: ChatState, deps: RunDeps, callId: string, decision: 'approve' | 'reject', edits?: Record<string, unknown>, o: { all?: boolean; note?: string } = {}): Promise<void> {
   const p = state.pending
   if (!p || p.call.id !== callId || p.ask) throw new Error('This tool call is not waiting any more.')
   if (!state.request) throw new Error('This request has ended.')
+  // the person's own words: an instruction like their messages, so outside the data block; on one line, and unable
+  // to open or close a block of data
+  const note = (o.note ?? '').replace(/\s+/g, ' ').replace(/<\/?tool_result/gi, '<\u200btool_result').trim().slice(0, NOTE_MAX)
+  const said2 = note ? `${APP_NOTE} The person said: "${note}"` : ''
   const tool = deps.tools.find((t) => t.name === p.call.name)
   let editNote = ''
   if (decision === 'approve' && tool && edits && Object.keys(edits).length) {
@@ -606,9 +728,11 @@ export async function decide(state: ChatState, deps: RunDeps, callId: string, de
   state.pending = null
   if (decision === 'approve' && tool) {
     await execute(state, deps, p.call, tool, JSON.parse(p.call.args || '{}') as Record<string, unknown>, 'approved')
-    // the model reads that the person chose the edited values (seen live: it said it had picked them itself)
-    const result = editNote ? state.messages.findLast((m) => m.role === 'tool' && m.tool_call_id === p.call.id) : undefined
-    if (result) result.content = `${editNote}
+    // the model reads that the person chose the edited values (seen live: it said it had picked them itself), and what
+    // they said with their approval
+    const lead = [editNote, said2].filter(Boolean).join('\n')
+    const result = lead ? state.messages.findLast((m) => m.role === 'tool' && m.tool_call_id === p.call.id) : undefined
+    if (result) result.content = `${lead}
 ${result.content}`
     // "Approve all": the later calls of the same tool the person saw listed run too, each checked again first
     if (o.all && p.same?.length && !tool.alwaysAsk) {
@@ -628,9 +752,12 @@ ${result.content}`
     }
   } else {
     const said = decision === 'approve' ? 'This tool is switched off now. Nothing was changed.' : 'The person rejected this action. Nothing was changed. Do not try it again unless they ask.'
-    state.messages.push({ role: 'tool', tool_call_id: p.call.id, content: said })
+    state.messages.push({ role: 'tool', tool_call_id: p.call.id, content: said + (said2 ? `\n${said2}` : '') })
     const entry = state.log.find((e) => e.kind === 'tool' && e.callId === callId)
-    if (entry && entry.kind === 'tool') Object.assign(entry, { decision: 'rejected', outcome: 'rejected', at: stamp(deps) })
+    if (entry && entry.kind === 'tool') {
+      Object.assign(entry, { decision: 'rejected', outcome: 'rejected', at: stamp(deps) })
+      shown(state, deps, entry)
+    }
     await deps.audit({ kind: 'tool', tool: p.call.name, args: shortArgs(p.call.args, tool), decision: 'rejected', outcome: 'not run', resultBytes: 0 })
   }
   if (!(await runCalls(state, deps, p.queue))) return
@@ -656,7 +783,10 @@ export async function answerAsk(state: ChatState, deps: RunDeps, callId: string,
   }
   state.pending = null
   const entry = state.log.find((e) => e.kind === 'ask' && e.callId === callId)
-  if (entry && entry.kind === 'ask') Object.assign(entry, clean === null ? { skipped: true } : { answer: clean })
+  if (entry && entry.kind === 'ask') {
+    Object.assign(entry, clean === null ? { skipped: true } : { answer: clean })
+    shown(state, deps, entry)
+  }
   // the person's own answer: not data from elsewhere, so it does not count as untrusted
   state.messages.push({ role: 'tool', tool_call_id: callId, content })
   await deps.audit({ kind: 'tool', tool: ASK_TOOL, args: '', decision: clean === null ? 'skipped' : 'answered', outcome: 'ok', resultBytes: Buffer.byteLength(content, 'utf8') })

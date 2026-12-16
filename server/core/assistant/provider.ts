@@ -35,8 +35,19 @@ export function splitThinking(raw: string): { text: string; thinking: string } {
   }
   return { text: text.trim(), thinking: parts.filter(Boolean).join('\n\n') }
 }
+/** a piece of the answer as it arrives (a streamed call): text for the person, or the model's thinking */
+export interface ChatDelta { text?: string; thinking?: string }
+export interface ChatRequest {
+  model: string; messages: ChatMessage[]; tools: ToolSpec[]; maxTokens: number
+  /**
+   * given: the answer is streamed (stream: true) and its pieces come here as they arrive; the result is the same as
+   * without it. Text pieces are not sent in text tool mode (the answer there is a JSON tool call). A provider that does
+   * not stream (the relay) ignores it.
+   */
+  onDelta?(d: ChatDelta): void
+}
 export interface Provider {
-  chat(req: { model: string; messages: ChatMessage[]; tools: ToolSpec[]; maxTokens: number }): Promise<ChatResult>
+  chat(req: ChatRequest): Promise<ChatResult>
   embed(model: string, texts: string[]): Promise<number[][]>
   listModels(): Promise<string[]>
 }
@@ -87,28 +98,93 @@ export const THINKING_MAX = 8000
 /** an answer larger than this is not read (a model answer is a few KB) */
 const MAX_ANSWER_BYTES = 8 * 1024 * 1024
 
+/** models (by address and name) whose server refused a streamed call: they are asked without streaming; at most 200 kept */
+const noStreaming = new Set<string>()
+/** an HTTP answer to a streamed call that may mean "no streaming here": asked again without it */
+const STREAM_REFUSED = [400, 404, 405, 406, 415, 422, 501]
+
+/** the opening and closing tags of a model's thinking in its text, as streamed (thinkSplitter) */
+const THINK_TAG = /<(\/?)think(?:ing)?>/i
+const TAGS = ['<think>', '<thinking>', '</think>', '</thinking>']
+
+/**
+ * Splits streamed text live into thinking (<think>...</think>) and answer text, also when a tag is cut between two
+ * pieces. The final result still comes from splitThinking on the whole text (a model that sends only </think> is
+ * only sorted out there).
+ */
+export function thinkSplitter(out: (d: ChatDelta) => void): { push(piece: string): void; end(): void } {
+  let inThink = false
+  let held = ''
+  let started = false
+  const send = (part: string) => {
+    if (!part) return
+    if (inThink) out({ thinking: part })
+    else {
+      // the answer is trimmed: no white space before its first word
+      const t = started ? part : part.replace(/^\s+/, '')
+      if (!t) return
+      started = true
+      out({ text: t })
+    }
+  }
+  return {
+    push(piece: string) {
+      let s = held + piece
+      held = ''
+      for (;;) {
+        const m = THINK_TAG.exec(s)
+        if (!m) break
+        send(s.slice(0, m.index))
+        inThink = m[1] !== '/'
+        s = s.slice(m.index + m[0].length)
+      }
+      // a tag may be cut at the end of this piece: hold back what could be its start
+      const lt = s.lastIndexOf('<')
+      if (lt >= 0 && TAGS.some((t) => t.startsWith(s.slice(lt).toLowerCase()))) {
+        held = s.slice(lt)
+        s = s.slice(0, lt)
+      }
+      send(s)
+    },
+    end() {
+      send(held)
+      held = ''
+    },
+  }
+}
+
 /** about how many tokens a text is, when the provider does not say (4 characters a token) */
 export const roughTokens = (text: string): number => Math.ceil(text.length / 4)
 
 export function createProvider(o: { baseUrl: string; key: string; fetchImpl?: typeof fetch; timeoutMs?: number; headers?: Record<string, string>; chatExtra?: Record<string, unknown>; toolMode?: ToolMode }): Provider {
   const f = o.fetchImpl ?? fetch
   const base = o.baseUrl.replace(/\/+$/, '')
-  async function call(path: string, body?: unknown): Promise<Record<string, unknown>> {
+  const unreachable = (e: unknown): ProviderError => {
+    const name = e instanceof Error ? e.name : ''
+    return new ProviderError(name === 'TimeoutError' ? 'The model did not answer in time.' : `The model provider at ${new URL(base).host} cannot be reached. Is it running?`, 0, name === 'TimeoutError')
+  }
+  const request = (path: string, body: unknown, accept: string): Promise<Response> => {
     if (!base) throw new ProviderError('No provider address is set. Open the assistant\'s settings.')
+    return f(base + path, {
+      method: body === undefined ? 'GET' : 'POST',
+      headers: { ...o.headers, Accept: accept, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...(o.key ? { Authorization: `Bearer ${o.key}` } : {}) },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      redirect: 'error',
+      signal: AbortSignal.timeout(o.timeoutMs ?? CHAT_TIMEOUT_MS),
+    })
+  }
+  async function call(path: string, body?: unknown): Promise<Record<string, unknown>> {
     let res: Response
     try {
-      res = await f(base + path, {
-        method: body === undefined ? 'GET' : 'POST',
-        headers: { ...o.headers, Accept: 'application/json', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...(o.key ? { Authorization: `Bearer ${o.key}` } : {}) },
-        body: body === undefined ? undefined : JSON.stringify(body),
-        redirect: 'error',
-        signal: AbortSignal.timeout(o.timeoutMs ?? CHAT_TIMEOUT_MS),
-      })
+      res = await request(path, body, 'application/json')
     } catch (e) {
-      const name = e instanceof Error ? e.name : ''
-      throw new ProviderError(name === 'TimeoutError' ? 'The model did not answer in time.' : `The model provider at ${new URL(base).host} cannot be reached. Is it running?`, 0, name === 'TimeoutError')
+      if (e instanceof ProviderError) throw e
+      throw unreachable(e)
     }
-    const text = await res.text()
+    return answerOf(res, await res.text())
+  }
+  /** a whole answer (JSON) read: its data, or the provider's own complaint as a ProviderError */
+  function answerOf(res: Response, text: string): Record<string, unknown> {
     if (text.length > MAX_ANSWER_BYTES) throw new ProviderError('The provider sent an answer that is too large.')
     let data: unknown = null
     try {
@@ -126,15 +202,135 @@ export function createProvider(o: { baseUrl: string; key: string; fetchImpl?: ty
     return data as Record<string, unknown>
   }
 
+  /**
+   * A streamed chat call (stream: true; Server-Sent Events, one `data: {...}` line per piece, `data: [DONE]` at the
+   * end): the pieces go to onDelta as they arrive, and the answer is put together into the same shape as a whole one
+   * (choices[0].message with content, reasoning and tool_calls, and usage when sent). null: nothing arrived (no
+   * answer); 'refused': the server answered with an error that may mean it does not stream. In both the caller asks
+   * again without streaming. A server that ignores stream and answers whole is read as a whole answer.
+   */
+  async function stream(body: Record<string, unknown>, onDelta: (d: ChatDelta) => void, textMode: boolean): Promise<Record<string, unknown> | 'refused' | null> {
+    let res: Response
+    try {
+      res = await request('/chat/completions', { ...body, stream: true, stream_options: { include_usage: true } }, 'text/event-stream, application/json')
+    } catch (e) {
+      if (e instanceof ProviderError) throw e
+      // out of time: not asked again; not reached: once more without streaming
+      if (e instanceof Error && e.name === 'TimeoutError') throw unreachable(e)
+      return null
+    }
+    if (!res.ok) {
+      let complaint: ProviderError
+      try {
+        answerOf(res, await res.text())
+        complaint = new ProviderError(`The model provider answered ${res.status}.`, res.status)
+      } catch (e) {
+        if (!(e instanceof ProviderError)) throw e
+        complaint = e
+      }
+      // a refusal of native tools is answered by the caller (text mode); another refusal may be of streaming itself
+      if (toolsUnsupported(complaint.status, complaint.message) || !STREAM_REFUSED.includes(res.status)) throw complaint
+      return 'refused'
+    }
+    const type = res.headers.get('content-type') ?? ''
+    if (!/text\/event-stream/i.test(type) || !res.body) return answerOf(res, await res.text())
+    let content = ''
+    let reasoning = ''
+    let usage: unknown
+    const calls: { id: string; name: string; args: string }[] = []
+    const think = thinkSplitter((d) => {
+      if (d.thinking) onDelta(d)
+      else if (d.text && !textMode) onDelta(d)
+    })
+    const reader = res.body.getReader()
+    const decoder = new TextDecoder()
+    let bytes = 0
+    let buf = ''
+    let done = false
+    const line = (raw: string): void => {
+      const l = raw.replace(/\r$/, '')
+      if (!l.startsWith('data:')) return
+      const payload = l.slice(5).trim()
+      if (!payload) return
+      if (payload === '[DONE]') { done = true; return }
+      let chunk: Record<string, unknown>
+      try {
+        chunk = JSON.parse(payload) as Record<string, unknown>
+      } catch {
+        return
+      }
+      const err = chunk.error as { message?: unknown } | string | undefined
+      if (err) throw new ProviderError(`The model provider stopped: ${(typeof err === 'string' ? err : typeof err.message === 'string' ? err.message : 'an error').slice(0, 300)}.`)
+      if (chunk.usage && typeof chunk.usage === 'object') usage = chunk.usage
+      const delta = (chunk.choices as { delta?: Record<string, unknown> }[] | undefined)?.[0]?.delta
+      if (!delta) return
+      const r = typeof delta.reasoning_content === 'string' ? delta.reasoning_content : typeof delta.reasoning === 'string' ? delta.reasoning : ''
+      if (r) {
+        reasoning += r
+        onDelta({ thinking: r })
+      }
+      if (typeof delta.content === 'string' && delta.content) {
+        content += delta.content
+        think.push(delta.content)
+      }
+      for (const [i, c] of (Array.isArray(delta.tool_calls) ? delta.tool_calls as Record<string, unknown>[] : []).entries()) {
+        const at = typeof c.index === 'number' ? c.index : i
+        const slot = (calls[at] ??= { id: '', name: '', args: '' })
+        if (typeof c.id === 'string' && c.id) slot.id = c.id
+        const fn = c.function as { name?: unknown; arguments?: unknown } | undefined
+        if (typeof fn?.name === 'string' && fn.name) slot.name = fn.name
+        if (typeof fn?.arguments === 'string') slot.args += fn.arguments
+        else if (fn?.arguments && typeof fn.arguments === 'object') slot.args += JSON.stringify(fn.arguments)
+      }
+    }
+    try {
+      while (!done) {
+        const { value, done: end } = await reader.read()
+        if (end) break
+        bytes += value.byteLength
+        if (bytes > MAX_ANSWER_BYTES) throw new ProviderError('The provider sent an answer that is too large.')
+        buf += decoder.decode(value, { stream: true })
+        let nl: number
+        while (!done && (nl = buf.indexOf('\n')) >= 0) {
+          line(buf.slice(0, nl))
+          buf = buf.slice(nl + 1)
+        }
+      }
+      if (!done && buf) line(buf + decoder.decode())
+    } catch (e) {
+      if (e instanceof ProviderError) throw e
+      const name = e instanceof Error ? e.name : ''
+      throw new ProviderError(name === 'TimeoutError' ? 'The model did not answer in time.' : 'The model\'s answer broke off. Try again.', 0, name === 'TimeoutError')
+    } finally {
+      reader.cancel().catch(() => {})
+    }
+    think.end()
+    const toolCalls = calls.filter(Boolean).map((c) => ({ ...(c.id ? { id: c.id } : {}), type: 'function', function: { name: c.name, arguments: c.args } }))
+    return { choices: [{ message: { role: 'assistant', content, ...(reasoning ? { reasoning_content: reasoning } : {}), ...(toolCalls.length ? { tool_calls: toolCalls } : {}) } }], ...(usage ? { usage } : {}) }
+  }
+
   return {
-    async chat({ model, messages, tools, maxTokens }) {
-      const send = (msgs: ChatMessage[], native: boolean) => call('/chat/completions', {
-        ...o.chatExtra, model, messages: msgs, max_tokens: maxTokens, stream: false,
-        ...(native && tools.length ? { tools: tools.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: wireSchema(t.parameters) } })) } : {}),
-      })
+    async chat({ model, messages, tools, maxTokens, onDelta }) {
+      const which = `${base} ${model}`
+      const send = async (msgs: ChatMessage[], native: boolean) => {
+        const body = {
+          ...o.chatExtra, model, messages: msgs, max_tokens: maxTokens, stream: false,
+          ...(native && tools.length ? { tools: tools.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: wireSchema(t.parameters) } })) } : {}),
+        }
+        // streamed when asked for and the server streams; otherwise (or when nothing arrived) the whole answer at once
+        if (!onDelta || noStreaming.has(which)) return call('/chat/completions', body)
+        const data = await stream(body, onDelta, !native && tools.length > 0)
+        if (data && data !== 'refused') return data
+        const whole = await call('/chat/completions', body)
+        // the same call worked without streaming: this server does not stream, so it is not asked to again
+        if (data === 'refused') {
+          if (noStreaming.size >= 200) noStreaming.clear()
+          noStreaming.add(which)
+        }
+        return whole
+      }
       // native tool calls where the model takes them; otherwise text mode (tools as text, answers as JSON). Only a
       // refusal is answered with the second form: the first call did nothing, so nothing can happen twice
-      const which = `${base} ${model}`
       let data: Record<string, unknown>
       if (tools.length && (o.toolMode === 'text' || noNativeTools.has(which))) data = await send(toTextMode(messages, tools), false)
       else {

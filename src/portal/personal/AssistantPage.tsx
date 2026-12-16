@@ -29,8 +29,16 @@ import type { AskAnswer, AskElement, LinkTo, View } from '@/platform/assistant-u
 import { ViewBlock } from './ChatViews'
 import { Answer, ApprovalCard, AskCard, ConfirmCard, PlanCard, Receipt, openWebPage, type PendingCall } from './ChatElements'
 import { takeHandoff } from './business'
-import { BusinessSettings } from './BusinessSettings'
+import { AssistantProfile, BusinessSettings } from './BusinessSettings'
 import { FoldPane } from '../fold'
+import { AssistantMark, Chip, StatusLine, ThinkingBlock } from './chat/ui'
+import { NoticeChip, StepsLine, stepWords } from './chat/steps'
+import { ApprovalDeck } from './chat/Deck'
+import { ChatLookButton } from './chat/LookDialog'
+import { LiveTurn } from './chat/LiveTurn'
+import { SayContext } from './chat/RichAnswer'
+import { streamCall } from './chat/stream'
+import { answerPlainText } from '@/platform/assistant-answer'
 import { LiquidMark } from '../liquid'
 import { appTint } from './appColors'
 import { Composer, DislikeDialog, FeedbackBar, Folded, LocalPrompt, ThinkingIcon, dismissLocal, dismissedLocal, pinEffort, pinnedEffort, type Effort, type FeedbackKind, type LocalServer } from './AssistantBits'
@@ -72,11 +80,12 @@ const api = {
   newChat: () => idCall<Chat>('POST', '/assistant/chats', {}),
   chat: (id: string) => idCall<Chat>('GET', `/assistant/chats/${encodeURIComponent(id)}`),
   deleteChat: (id: string) => idCall<{ ok: true }>('DELETE', `/assistant/chats/${encodeURIComponent(id)}`),
-  say: (id: string, text: string, o: { skill: string; effort: Effort; web: boolean; app?: string }) => idCall<Chat>('POST', `/assistant/chats/${encodeURIComponent(id)}/messages`, { text, ...(o.skill ? { skill: o.skill } : {}), ...(o.effort !== 'balanced' ? { effort: o.effort } : {}), ...(o.web ? { web: true } : {}), ...(o.app ? { app: o.app } : {}) }),
-  decide: (id: string, callId: string, decision: 'approve' | 'reject', o: { confirm?: string; edits?: Record<string, string>; all?: boolean } = {}) => idCall<Chat>('POST', `/assistant/chats/${encodeURIComponent(id)}/decision`, { callId, decision, ...(o.confirm !== undefined ? { confirm: o.confirm } : {}), ...(o.edits ? { edits: o.edits } : {}), ...(o.all ? { all: true } : {}) }),
+  // the three calls that make the assistant answer come in as a stream (chat/stream.ts)
+  say: (id: string, text: string, o: { skill: string; effort: Effort; web: boolean; app?: string }) => streamCall<Chat>(`/assistant/chats/${encodeURIComponent(id)}/messages`, { text, ...(o.skill ? { skill: o.skill } : {}), ...(o.effort !== 'balanced' ? { effort: o.effort } : {}), ...(o.web ? { web: true } : {}), ...(o.app ? { app: o.app } : {}) }),
+  decide: (id: string, callId: string, decision: 'approve' | 'reject', o: { confirm?: string; edits?: Record<string, string>; all?: boolean; note?: string } = {}) => streamCall<Chat>(`/assistant/chats/${encodeURIComponent(id)}/decision`, { callId, decision, ...(o.confirm !== undefined ? { confirm: o.confirm } : {}), ...(o.edits ? { edits: o.edits } : {}), ...(o.all ? { all: true } : {}), ...(o.note ? { note: o.note.slice(0, 500) } : {}) }),
   undo: (id: string, callId: string) => idCall<Chat>('POST', `/assistant/chats/${encodeURIComponent(id)}/undo`, { callId }),
   rewind: (id: string, index: number, to: 'answer' | 'before') => idCall<Chat>('POST', `/assistant/chats/${encodeURIComponent(id)}/rewind`, { index, to }),
-  answer: (id: string, callId: string, answer: AskAnswer | null) => idCall<Chat>('POST', `/assistant/chats/${encodeURIComponent(id)}/answer`, answer === null ? { callId, skip: true } : { callId, answer }),
+  answer: (id: string, callId: string, answer: AskAnswer | null) => streamCall<Chat>(`/assistant/chats/${encodeURIComponent(id)}/answer`, answer === null ? { callId, skip: true } : { callId, answer }),
   feedback: (id: string, b: { index: number; kind: FeedbackKind | 'none'; expected?: string; got?: string }) => idCall<{ ok: true; feedback: Record<number, FeedbackKind> }>('POST', `/assistant/chats/${encodeURIComponent(id)}/feedback`, b),
   deleteSkill: (id: string) => idCall<{ ok: true }>('DELETE', `/assistant/skills/${encodeURIComponent(id)}`),
   rebuild: () => idCall<{ chunks: number; added: number; removed: number; embedded: number; withVectors: number; problem: string }>('POST', '/assistant/knowledge/rebuild', {}),
@@ -319,7 +328,13 @@ export function AssistantPage() {
       </div>
     </>
   )
-  const usage = <p className="truncate px-2 text-xs text-muted-foreground" data-testid="assistant-usage">{usageText(ov.today)}</p>
+  // the foot of the chats card: today's use, and the gear for how the chat looks
+  const usage = (
+    <div className="flex items-center gap-1">
+      <p className="min-w-0 flex-1 truncate px-2 text-xs text-muted-foreground" data-testid="assistant-usage">{usageText(ov.today)}</p>
+      <ChatLookButton className="shrink-0" />
+    </div>
+  )
   return (
     <div data-testid="assistant-page" data-tab={tab} className="flex h-full min-h-0">
       {/* the chats float as a frosted card over the page's colours, like the menu island */}
@@ -394,6 +409,8 @@ export function ChatTab({ ov, onUsed, compact, topLine, chats: shared, onManage,
   const [skill, setSkill] = useState('')
   const [web, setWeb] = useState(false)
   const [effort, setEffort] = useState<Effort>(() => pinnedEffort() ?? 'balanced')
+  // the deck of several changes the person put off with "Later" (by the call it showed): the card waits in the chat
+  const [deckLater, setDeckLater] = useState<string | null>(null)
   const [pinned, setPinned] = useState(() => pinnedEffort() !== null)
   const [dislikeAt, setDislikeAt] = useState<number | null>(null)
   const [up, setUp] = useState(false)
@@ -532,15 +549,24 @@ export function ChatTab({ ov, onUsed, compact, topLine, chats: shared, onManage,
     />
   )
 
+  // several changes waiting: the deck in the middle of the screen, unless the person put it off ("Later")
+  const several = !!chat?.pending && !chat.pending.ask && !chat.pending.confirmWord && chat.pending.name !== 'set_up_lists' && (chat.pending.more > 0 || (chat.pending.same?.length ?? 0) > 0)
+  const deck = several && deckLater !== chat!.pending!.callId && chat?.pending ? (
+    <ApprovalDeck call={chat.pending} busy={s.busy}
+      onDecide={(d, note) => void s.work(() => api.decide(chat.id, chat.pending!.callId, d === 'approve' ? 'approve' : 'reject', { note: d === 'remove' ? `Take this step out of the plan.${note ? ` ${note}` : ''}` : note }))}
+      onApproveAll={() => void s.work(() => api.decide(chat.id, chat.pending!.callId, 'approve', { all: true }))}
+      onLater={() => setDeckLater(chat.pending!.callId)} />
+  ) : null
   const log = (
     <>
-      {chat?.log.length ? <LogView chat={chat} busy={s.busy} relay={relay} onWork={s.work} onFeedback={feedback} onDislike={setDislikeAt} onResend={resend} /> : null}
+      {deck}
+      {chat?.log.length ? <LogView chat={chat} busy={s.busy} relay={relay} onWork={s.work} onFeedback={feedback} onDislike={setDislikeAt} onResend={resend} onSay={(t) => { if (!s.busy && !chat?.pending) say(t, false) }} /> : null}
       {chat?.pending && !chat.pending.ask && (chat.pending.confirmWord
         ? <ConfirmCard key={chat.pending.callId} p={chat.pending} busy={s.busy} onConfirm={(word) => void s.work(() => api.decide(chat.id, chat.pending!.callId, 'approve', { confirm: word }))} onCancel={() => void s.work(() => api.decide(chat.id, chat.pending!.callId, 'reject'))} />
         : chat.pending.name === 'set_up_lists'
         ? <PlanCard key={chat.pending.callId} p={chat.pending} busy={s.busy} onApprove={(edits) => void s.work(() => api.decide(chat.id, chat.pending!.callId, 'approve', { edits }))} onCancel={() => void s.work(() => api.decide(chat.id, chat.pending!.callId, 'reject'))} />
-        : <ApprovalCard key={chat.pending.callId} p={chat.pending} busy={s.busy} onApprove={(edits) => void s.work(() => api.decide(chat.id, chat.pending!.callId, 'approve', { edits }))} onApproveAll={() => void s.work(() => api.decide(chat.id, chat.pending!.callId, 'approve', { all: true }))} onCancel={() => void s.work(() => api.decide(chat.id, chat.pending!.callId, 'reject'))} />)}
-      {s.busy && <p className="flex items-center gap-2 text-sm text-muted-foreground" data-testid="assistant-busy"><span className="size-1.5 animate-pulse rounded-full bg-muted-foreground" aria-hidden />Thinking...</p>}
+        : <ApprovalCard key={chat.pending.callId} p={chat.pending} busy={s.busy} onOpenDeck={several ? () => setDeckLater(null) : undefined} onApprove={(edits) => void s.work(() => api.decide(chat.id, chat.pending!.callId, 'approve', { edits }))} onApproveAll={() => void s.work(() => api.decide(chat.id, chat.pending!.callId, 'approve', { all: true }))} onCancel={() => void s.work(() => api.decide(chat.id, chat.pending!.callId, 'reject'))} />)}
+      {s.busy && <LiveTurn />}
       <div ref={end} />
     </>
   )
@@ -568,7 +594,7 @@ export function ChatTab({ ov, onUsed, compact, topLine, chats: shared, onManage,
           {composer(true)}
           {local && <LocalPrompt server={local} busy={connecting} onConnect={() => void connect(local)} onDismiss={() => { dismissLocal(local.baseUrl); setLocal(null) }} />}
           <div ref={end} />
-          {s.busy && <p className="text-center text-sm text-muted-foreground" data-testid="assistant-busy">Thinking...</p>}
+          {s.busy && <LiveTurn className="flex justify-center" />}
         </div>
         {dislike}
       </div>
@@ -637,19 +663,27 @@ export function ChatTab({ ov, onUsed, compact, topLine, chats: shared, onManage,
 }
 
 /** the log: the person's messages on the right; answers with their thinking folded; steps that only read folded together */
-function LogView({ chat, busy, relay, onWork, onFeedback, onDislike, onResend }: {
+const RESEARCH = new Set(['table', 'card', 'chart'])
+function LogView({ chat, busy, relay, onWork, onFeedback, onDislike, onResend, onSay }: {
   chat: Chat; busy: boolean; relay: boolean
+  /** a next-step button of the latest answer: its words sent as the person's message */
+  onSay?(text: string): void
   onWork(fn: () => Promise<Chat>): Promise<void>
   onResend(index: number, text: string): void
   onFeedback(index: number, kind: FeedbackKind | 'none'): Promise<boolean>
   onDislike(index: number): void
 }) {
   const lastUser = chat.log.findLastIndex((e) => e.kind === 'user')
+  // only the latest answer's next-step buttons work, and not while something runs or waits for the person
+  const lastAnswer = chat.log.findLastIndex((e) => e.kind === 'assistant')
+  const sayNow = lastAnswer > lastUser && !busy && !chat.pending && onSay ? onSay : null
   const shown = chat.log.map((e, i) => ({ e, i })).filter(({ e }) => !(e.kind === 'tool' && e.outcome === 'waiting' && chat.pending?.callId === e.callId))
   // a run of steps that only read (no receipt, no question for the person) becomes one folded line
   const blocks: ({ step: false; e: LogEntry; i: number } | { step: true; items: { e: Extract<LogEntry, { kind: 'tool' }>; i: number }[] })[] = []
   for (const x of shown) {
-    const isStep = x.e.kind === 'tool' && x.e.class === 'read' && !x.e.link && !x.e.view && x.e.outcome !== 'error'
+    // what a step read (a table, a record, a chart) is research: it folds into the step, opened on a click; the answer
+    // says what matters. A bill, a message draft or a made app stays in the chat
+    const isStep = x.e.kind === 'tool' && x.e.class === 'read' && !x.e.link && x.e.outcome !== 'error' && (!x.e.view || RESEARCH.has(x.e.view.type))
     const last = blocks.at(-1)
     if (isStep && last?.step) last.items.push(x as { e: Extract<LogEntry, { kind: 'tool' }>; i: number })
     else if (isStep) blocks.push({ step: true, items: [x as { e: Extract<LogEntry, { kind: 'tool' }>; i: number }] })
@@ -659,11 +693,8 @@ function LogView({ chat, busy, relay, onWork, onFeedback, onDislike, onResend }:
     <>
       {blocks.map((b) => {
         if (b.step) {
-          const titles = [...new Set(b.items.map((x) => x.e.title))]
           return (
-            <Folded key={`s${b.items[0]!.i}`} icon={Footprints} label={`${b.items.length === 1 ? '1 step' : `${b.items.length} steps`}: ${titles.join(', ')}`} testId="assistant-steps">
-              <div className="space-y-1">{b.items.map(({ e, i }) => <ToolLine key={i} e={e} />)}</div>
-            </Folded>
+            <StepsLine key={`s${b.items[0]!.i}`} steps={b.items.map(({ e }) => ({ title: e.title, args: e.args, view: e.view }))} />
           )
         }
         const { e, i } = b
@@ -674,11 +705,13 @@ function LogView({ chat, busy, relay, onWork, onFeedback, onDislike, onResend }:
             onRewind={i < lastUser ? () => void onWork(() => api.rewind(chat.id, i, 'answer')) : undefined} />
         )
         return (
-          <Entry key={i} e={e} live={!!chat.pending?.ask && e.kind === 'ask' && e.callId === chat.pending.callId} busy={busy} relay={relay}
+          <SayContext.Provider key={i} value={i === lastAnswer ? sayNow : null}>
+          <Entry e={e} live={!!chat.pending?.ask && e.kind === 'ask' && e.callId === chat.pending.callId} busy={busy} relay={relay}
             feedback={chat.feedback?.[i] ?? null}
             onFeedback={(k) => void onFeedback(i, k)} onDislike={() => onDislike(i)}
             onAnswer={(callId, a) => void onWork(() => api.answer(chat.id, callId, a))}
             onUndo={!chat.pending ? (callId) => void onWork(() => api.undo(chat.id, callId)) : undefined} />
+          </SayContext.Provider>
         )
       })}
     </>
@@ -770,21 +803,24 @@ function Entry({ e, live, busy, relay, feedback, onFeedback, onDislike, onAnswer
   e: LogEntry; live: boolean; busy: boolean; relay: boolean; feedback: FeedbackKind | null
   onFeedback(k: FeedbackKind | 'none'): void; onDislike(): void; onAnswer(callId: string, a: AskAnswer | null): void; onUndo?(callId: string): void
 }) {
-  if (e.kind === 'user') return <div className="ml-auto w-fit max-w-[85%] whitespace-pre-wrap break-words rounded-2xl rounded-br-md border border-border/70 bg-card/85 px-4 py-2.5 text-sm shadow-[0_6px_20px_-14px_oklch(0.35_0.1_277/0.5)] backdrop-blur" data-testid="assistant-entry" data-kind="user">{e.text}</div>
   if (e.kind === 'assistant') {
     const label = modelLabel(e, relay)
     return (
-      <div className="max-w-[min(100%,42rem)] space-y-1.5" data-testid="assistant-entry" data-kind="assistant">
-        {e.thinking && <Folded icon={ThinkingIcon} label="Thinking" testId="assistant-thinking"><p className="whitespace-pre-wrap break-words">{e.thinking}</p></Folded>}
-        <Answer text={e.text} help={e.help} />
-        <div className="flex items-center gap-2">
-          <FeedbackBar copyText={e.text} kind={feedback} onFeedback={onFeedback} onDislike={onDislike} />
-          {label && <span className="text-[11px] text-muted-foreground/70" data-testid="assistant-model-label">{label}</span>}
+      // the assistant's words: its mark on the left, the thinking folded above the answer
+      <div className="flex max-w-[min(100%,44rem)] gap-3" data-testid="assistant-entry" data-kind="assistant">
+        <AssistantMark className="mt-0.5" />
+        <div className="min-w-0 flex-1 space-y-1.5">
+          {e.thinking && <ThinkingBlock text={e.thinking} />}
+          <Answer text={e.text} help={e.help} />
+          <div className="flex items-center gap-2">
+            <FeedbackBar copyText={answerPlainText(e.text)} kind={feedback} onFeedback={onFeedback} onDislike={onDislike} />
+            {label && <span className="text-[11px] text-muted-foreground/70" data-testid="assistant-model-label">{label}</span>}
+          </div>
         </div>
       </div>
     )
   }
-  if (e.kind === 'notice') return <p className="text-xs text-muted-foreground" data-testid="assistant-entry" data-kind="notice">{e.text}</p>
+  if (e.kind === 'notice') return <NoticeChip text={e.text} />
   if (e.kind === 'ask') {
     // an element this page does not know is shown as its question, in plain text
     const known = e.element && (e.element.kind === 'choice' || e.element.kind === 'form')
@@ -811,15 +847,16 @@ function Entry({ e, live, busy, relay, feedback, onFeedback, onDislike, onAnswer
   }
   if (e.outcome === 'error' && e.class === 'write') {
     return (
-      <p className="w-fit max-w-full rounded-md border border-destructive/30 bg-destructive/5 px-3 py-1.5 text-xs" data-testid="assistant-entry" data-kind="tool" data-tool={e.name} data-outcome={e.outcome} data-decision={e.decision}>
-        <span className="font-medium text-destructive">Not done: {e.title}</span>{e.note ? <span className="text-muted-foreground">. {e.note}</span> : null}
-      </p>
+      <div data-testid="assistant-entry" data-kind="tool" data-tool={e.name} data-outcome={e.outcome} data-decision={e.decision}>
+        <Chip tone="danger" className="whitespace-normal"><span className="font-medium">Not done: {e.title}</span>{e.note ? <span className="opacity-80">· {e.note}</span> : null}</Chip>
+      </div>
     )
   }
   return (
-    <div className="rounded-md border border-border px-3 py-1.5 text-xs" data-testid="assistant-entry" data-kind="tool" data-tool={e.name} data-outcome={e.outcome} data-decision={e.decision}>
-      <span className="font-medium">{e.title}</span> <span className="text-muted-foreground">({e.class === 'write' ? 'changes something' : 'reads'})</span>: {toolOutcome(e)}
-      <details className="mt-0.5 text-muted-foreground"><summary className="cursor-pointer">Details</summary><pre className="whitespace-pre-wrap break-words font-mono text-[11px]">{e.args}</pre></details>
+    <div data-testid="assistant-entry" data-kind="tool" data-tool={e.name} data-outcome={e.outcome} data-decision={e.decision}>
+      <Chip tone={e.outcome === 'waiting' ? 'accent' : e.outcome === 'ok' && e.class === 'write' ? 'success' : 'neutral'} className="whitespace-normal">
+        <span className="font-medium">{e.class === 'write' ? e.title : stepWords(e.title)}</span><span className="opacity-80">· {toolOutcome(e)}</span>
+      </Chip>
     </div>
   )
 }
@@ -1025,6 +1062,7 @@ function SettingsTab({ ov, run, refresh }: { ov: Overview; run: Run; refresh(): 
   return (
     <div>
       <Card title="Your business" testId="assistant-business"><BusinessSettings /></Card>
+      <Card title="What the assistant knows about you" testId="assistant-profile-card"><AssistantProfile /></Card>
       <Card title="Where the model runs" testId="assistant-provider">
         <Row label="Model">
           <Segmented<Kind> label="Provider" value={kind} onChange={(v) => { setKind(v); setCheck(null); if (v === 'ollama' && (!baseUrl || s.provider.kind !== 'ollama')) setBaseUrl(OLLAMA_URL); if (v === 'openai' && s.provider.kind !== 'openai') setBaseUrl('') }} options={[{ value: 'relay', label: 'PA Studio AI' }, { value: 'ollama', label: 'On this device' }, { value: 'openai', label: 'My own key' }]} />

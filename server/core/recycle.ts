@@ -198,9 +198,9 @@ export function createRecycleStore(getDb: () => SqlDb | null) {
         state === 'restored' || state === 'partial' ? [id, state, by] : [id, state],
       )
     },
-    /** open batches past their expiry, oldest first */
-    async expired(limit: number): Promise<string[]> {
-      return (await db().query<{ id: string }>(`SELECT id FROM ${E('ab_delete_batches')} WHERE state IN ('deleted', 'partial') AND expires_on <= now() ORDER BY expires_on LIMIT ${Math.max(1, Math.trunc(limit))}`)).map((r) => r.id)
+    /** open batches past their expiry, oldest first (now: this server's clock, which set the expiry; tests move it) */
+    async expired(limit: number, now = new Date()): Promise<string[]> {
+      return (await db().query<{ id: string }>(`SELECT id FROM ${E('ab_delete_batches')} WHERE state IN ('deleted', 'partial') AND expires_on <= $1 ORDER BY expires_on LIMIT ${Math.max(1, Math.trunc(limit))}`, [now])).map((r) => r.id)
     },
     /** open batches holding deleted rows of a table (as root or by cascade) */
     async touching(tableId: string): Promise<string[]> {
@@ -260,6 +260,37 @@ export function createRecycleStore(getDb: () => SqlDb | null) {
 export type RecycleStore = ReturnType<typeof createRecycleStore>
 
 /* ------------------------------------------------------------------ restore, purge, the Deleted view */
+
+/** rows of one batch the Trash describes */
+const TRASH_ITEMS = 5
+/** fields of a row the Trash and the notification of a delete show */
+export const TRASH_FIELDS = 6
+const TRASH_SKIP = new Set(['id', 'createdOn', 'modifiedOn', 'createdBy', 'modifiedBy', 'owner', 'deletedOn', 'deletedBy', 'deleteBatch'])
+
+/** a batch in the Trash: the batch, and its first rows in a few words */
+export interface TrashBatch extends BatchInfo {
+  items: { id: string; title: string; fields: [string, string][] }[]
+}
+
+/** a value in a few words ("" for nothing) */
+export function shortValue(v: unknown, max = 120): string {
+  if (v === null || v === undefined || v === '') return ''
+  const s = typeof v === 'object' ? (Array.isArray(v) ? v.map((x) => shortValue(x, max)).join(', ') : String((v as { name?: unknown; label?: unknown }).name ?? (v as { label?: unknown }).label ?? JSON.stringify(v))) : String(v)
+  const one = s.replace(/\s+/g, ' ').trim()
+  return one.length > max ? one.slice(0, max - 1) + '…' : one
+}
+
+/** a row in a few words: its title (primary column) and its first filled-in fields */
+export function trashItem(def: TableDef, row: Record<string, unknown>): { id: string; title: string; fields: [string, string][] } {
+  const fields: [string, string][] = []
+  for (const c of def.columns) {
+    if (fields.length >= TRASH_FIELDS) break
+    if (c.system || TRASH_SKIP.has(c.name) || c.type === 'image' || c.type === 'file') continue
+    const v = shortValue(row[c.name])
+    if (v) fields.push([c.displayName || c.name, v])
+  }
+  return { id: String(row.id ?? ''), title: shortValue(row[def.primaryColumn], 80) || fields[0]?.[1] || 'A row', fields }
+}
 
 /** what recycle needs from the DataService (data.ts passes its internals) */
 export interface RecycleHost {
@@ -671,10 +702,10 @@ export function createRecycle(h: RecycleHost) {
   }
 
   /** the purge job: expired batches, each in its own transaction */
-  async function purgeExpired(limit = 50): Promise<{ batches: number; rows: number }> {
+  async function purgeExpired(limit = 50, now = new Date()): Promise<{ batches: number; rows: number }> {
     let batches = 0
     let rows = 0
-    for (const id of await h.store.expired(limit)) {
+    for (const id of await h.store.expired(limit, now)) {
       try {
         rows += await purgeBatch(null, id, 'expired')
         batches++
@@ -726,13 +757,44 @@ export function createRecycle(h: RecycleHost) {
     return info
   }
 
+  /**
+   * The Trash (PA Studio, Settings > Trash): every open batch across the tables, newest first, each with what it deleted
+   * in a few words (the first rows: their title and first filled-in fields). Administrators: all; others: the batches
+   * they deleted themselves, of tables whose bin they may use.
+   */
+  async function listTrash(ctx: UserContext | null, o: { limit?: number } = {}): Promise<{ batches: TrashBatch[] }> {
+    const batchRows = await h.store.list(null, { limit: Math.max(1, Math.min(200, Math.trunc(Number(o.limit ?? 100)) || 100)) })
+    const all = await tables()
+    const byId = new Map(all.map((t) => [t.id, h.physical(t)]))
+    const isAdmin = !ctx || ctx.privileges.isAdmin
+    const names = await nameMaps(batchRows)
+    const out: TrashBatch[] = []
+    for (const b of batchRows) {
+      const def = byId.get(String(b.table_id))
+      if (!def?.recycleBin) continue
+      if (!isAdmin && (b.deleted_by !== ctx!.user.id || !canUseBin(ctx, def))) continue
+      const info = h.store.toInfo(b, names)
+      const ids = info.rootIds.slice(0, TRASH_ITEMS)
+      const items: TrashBatch['items'] = []
+      if (ids.length) {
+        const conn = await h.connectorFor(def)
+        const pred = binPredicate(ctx, def)
+        const inIds: Condition = { col: 'id', op: 'in', value: ids }
+        const res = await conn.select(def, { where: isConstTrue(pred) ? inIds : and(inIds, pred) }, { rows: 'deleted' })
+        for (const raw of res.rows) items.push(trashItem(def, h.rowOut(ctx, def, raw)))
+      }
+      out.push({ ...info, items })
+    }
+    return { batches: out }
+  }
+
   /** the root table of a batch (null when there is no such batch) */
   async function batchTable(batchId: string): Promise<string | null> {
     const b = await h.store.get(batchId)
     return b ? String(b.table_id) : null
   }
 
-  return { listDeleted, restore, purgeBatch, purgeOne, emptyTable, purgeExpired, stats, batchInfo, canUseBin, batchTable }
+  return { listDeleted, listTrash, restore, purgeBatch, purgeOne, emptyTable, purgeExpired, stats, batchInfo, canUseBin, batchTable }
 }
 export type Recycle = ReturnType<typeof createRecycle>
 

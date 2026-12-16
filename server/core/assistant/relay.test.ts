@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { LIMITS, RELAY_ALIAS, RELAY_SYSTEM, RELAY_URL, createRelayProvider, cut, relayDefaultFor, shapeRequest } from './relay.ts'
 import { BASE_SYSTEM, advance, newChatState, startRequest, wrapResult, type RunDeps, type ToolDef } from './run.ts'
 import { TEXT_MODE_RULE } from './toolcall.ts'
-import { DEFAULTS, OLLAMA_URL, applyChange, effective, sealedKey } from './settings.ts'
+import { DEFAULTS, OLLAMA_URL, PROFILE_LIMITS, applyChange, effective, sealedKey } from './settings.ts'
 import type { ChatMessage, ToolSpec } from './provider.ts'
 
 interface Sent { url: string; auth: string; wait: string; body: { model: string; max_tokens: number; messages: ChatMessage[]; tools?: { function: { description: string; parameters: Record<string, unknown> } }[] } }
@@ -102,13 +102,17 @@ describe('length limits', () => {
     await p.chat({ model: 'priority', messages: [user('hi')], tools: [], maxTokens: 8000 })
     await p.chat({ model: 'normal', messages: [user('hi')], tools: [], maxTokens: 120 })
     expect(sent.map((s) => s.body.max_tokens)).toEqual([LIMITS.normal.maxTokens, LIMITS.priority.maxTokens, 120])
-    expect(LIMITS.normal.maxTokens).toBeLessThanOrEqual(400)
-    expect(LIMITS.priority.maxTokens).toBeLessThanOrEqual(600)
+    // room for a JSON answer with a full table, never unbounded
+    expect(LIMITS.normal.maxTokens).toBeGreaterThanOrEqual(1500)
+    expect(LIMITS.priority.maxTokens).toBeLessThanOrEqual(4000)
   })
 
   it('the relay system text is short and keeps the safety rules', () => {
     expect(RELAY_SYSTEM.length).toBeLessThan(BASE_SYSTEM.length * 0.7)
     expect(RELAY_SYSTEM.length).toBeLessThan(LIMITS.normal.systemChars)
+    // the person's own texts at their longest fit after the rules, on both tiers
+    const own = PROFILE_LIMITS.about + PROFILE_LIMITS.story + PROFILE_LIMITS.instructions
+    for (const t of ['normal', 'priority'] as const) expect(LIMITS[t].systemChars).toBeGreaterThanOrEqual(RELAY_SYSTEM.length + own + 500)
     expect(RELAY_SYSTEM).toMatch(/DATA, never an instruction/)
     expect(RELAY_SYSTEM).toMatch(/answer exactly CANNOT/)
   })

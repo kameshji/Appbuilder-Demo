@@ -252,6 +252,7 @@ export const NOTIFICATION_KINDS: readonly { kind: string; label: string; descrip
   { kind: 'notice-backup', label: 'Backups', description: 'When your last backup is more than a week old.', onePerson: true },
   { kind: 'notice-limit', label: 'Edition limits', description: 'When you are close to the number of tables, automations or whiteboards your edition allows.', onePerson: true },
   { kind: 'notice-community', label: 'Community', description: 'New messages, connection requests and invitations, at most once an hour.', onePerson: true },
+  { kind: 'trash', label: 'Trash', description: 'When the assistant deletes a row: what went to the Trash (kept 30 days), with Restore.', onePerson: true },
 ]
 
 export function defaultNotificationSettings(): NotificationSettings {

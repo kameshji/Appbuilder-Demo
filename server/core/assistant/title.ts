@@ -3,6 +3,7 @@
  * message, with greetings and polite openings taken off, cut to a few words; when that leaves nothing ("hi"), what the
  * assistant did or said first. Shown in the list of chats.
  */
+import { answerPlainText } from '../../../src/platform/assistant-answer.ts'
 import type { LogEntry } from './run.ts'
 
 export const TITLE_WORDS = 7
@@ -60,6 +61,6 @@ export function chatTitle(log: LogEntry[]): string {
   const receipt = log.find((e) => e.kind === 'tool' && e.link)
   if (receipt && receipt.kind === 'tool' && receipt.link) return titleFromText(receipt.link.title) || own || DEFAULT_TITLE
   const answer = log.find((e) => e.kind === 'assistant')
-  const said = answer && answer.kind === 'assistant' ? titleFromText(answer.text.replace(/[*_#`>[\]()]/g, '')) : ''
+  const said = answer && answer.kind === 'assistant' ? titleFromText(answerPlainText(answer.text).replace(/[*_#`>[\]()]/g, '')) : ''
   return own || said || DEFAULT_TITLE
 }

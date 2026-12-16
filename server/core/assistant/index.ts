@@ -18,19 +18,27 @@
  *                                                  web: the person asked to search the web. The first exchange names the chat
  *   POST   /api/v1/assistant/chats/:id/feedback   { index, kind: like | dislike | none, expected?, got? } (feedback.ts)
  *   GET    /api/v1/assistant/local                this device (memory, graphics) and the local inference apps found (local.ts)
- *   POST   /api/v1/assistant/chats/:id/decision   { callId, decision: 'approve' | 'reject', confirm? } (confirm: the typed
- *                                                  word of a delete or a message, required to approve those); all: true
- *                                                  also runs the same changes listed with it (pending.same)
+ *   POST   /api/v1/assistant/chats/:id/decision   { callId, decision: 'approve' | 'reject', confirm?, note? } (confirm: the
+ *                                                  typed word of a delete or a message, required to approve those); all:
+ *                                                  true also runs the same changes listed with it (pending.same); note:
+ *                                                  the person's comment (at most 500 characters), read by the model
  *   POST   /api/v1/assistant/chats/:id/undo       { callId } takes back one change of this chat once (undo.ts)
  *   POST   /api/v1/assistant/chats/:id/rewind     { index, to: answer | before } takes the chat back to one of the
  *                                                  person's messages (run.ts rewindTo); data changes already made stay
  *   GET    /api/v1/assistant/audit?limit=         every model call and tool call, newest first
  *
+ * messages, decision and answer with stream: true in the body answer as NDJSON (application/x-ndjson, one JSON object a
+ * line, sent as it happens): the run's events (run.ts RunEvent: status, thinking, text, reset, entry), then
+ * { t: 'done', chat } with the chat as the JSON answer has it, or { t: 'error', message, status }. A problem found
+ * before the first event (a wrong body, a busy chat) is an ordinary error answer.
+ *
  * Changing the settings, the skills and the index is done on the computer (pass: 'full'): a paired phone chats, approves
  * and reads, it does not configure. Personal only: outside Personal every route answers 404.
  */
+import { PassThrough } from 'node:stream'
 import { HttpError } from '../contracts.ts'
-import type { Ctx, Router, SqlDb } from '../contracts.ts'
+import type { Ctx, RawResponse, Router, SqlDb } from '../contracts.ts'
+import { toHttpError } from '../router.ts'
 import type { CoreServices } from '../services.ts'
 import { currentEnvironment } from '../env-context.ts'
 import { personalFor } from '../personal/edition.ts'
@@ -39,7 +47,7 @@ import { UndoProblem, undoCall } from './undo.ts'
 import { ProviderError, type Provider } from './provider.ts'
 import { RELAY_SYSTEM } from './relay.ts'
 import { assistantDayUsage, assistantProviderOf, assistantSettingsOf, storedAssistantSettings } from './access.ts'
-import { AnswerProblem, BASE_SYSTEM, EFFORTS, advance, answerAsk, decide, newChatState, rewindTo, startRequest, withEffort, type AuditEntry, type ChatState, type Effort, type RunDeps } from './run.ts'
+import { AnswerProblem, BASE_SYSTEM, EFFORTS, NOTE_MAX, advance, answerAsk, decide, newChatState, rewindTo, startRequest, withEffort, type AuditEntry, type ChatState, type Effort, type RunDeps, type RunEvent } from './run.ts'
 import { checkFeedback, dropFeedbackFrom, feedbackOf, saveFeedback } from './feedback.ts'
 import { chatTitle, DEFAULT_TITLE } from './title.ts'
 import { checkDevice, findLocalServers } from './local.ts'
@@ -71,6 +79,39 @@ export const RECORDS_PROMPT = [
   '- A question about numbers ("kis kis ka paisa baaki hai", "is mahine kitna becha") is answered with summarize_table or read_rows with filters, so the person sees a chart or a table; then say the answer in one or two sentences with the total.',
   '- When they describe their business or something new to keep track of and no list fits, propose lists with set_up_lists; keep it small and in their words.',
 ].join('\n')
+
+type Emit = (ev: RunEvent) => void
+/**
+ * The answer of a chat route: as JSON (want is not true), or streamed as NDJSON: work gets an emit for the run's
+ * events, and the response starts with the first of them. Until then nothing is sent, so a problem found first (a wrong
+ * body, a busy chat) is an ordinary error answer; after that it is the last line, { t: 'error', message, status }.
+ * The run goes on and is saved when the page stops reading.
+ */
+export function streamed<R>(want: unknown, work: (emit?: Emit) => Promise<R>): Promise<R | RawResponse> {
+  if (want !== true) return work()
+  return new Promise((resolve, reject) => {
+    let out: PassThrough | null = null
+    const write = (o: unknown): void => {
+      if (!out) {
+        out = new PassThrough()
+        resolve({ raw: true, status: 200, headers: { 'Content-Type': 'application/x-ndjson; charset=utf-8', 'X-Accel-Buffering': 'no' }, body: out })
+      }
+      if (!out.writableEnded) out.write(JSON.stringify(o) + '\n')
+    }
+    work(write).then(
+      (chat) => {
+        write({ t: 'done', chat })
+        out?.end()
+      },
+      (e: unknown) => {
+        if (!out) return reject(e)
+        const h = toHttpError(e)
+        write({ t: 'error', message: h.message, status: h.status })
+        out.end()
+      },
+    )
+  })
+}
 
 export function assistantRoutes(router: Router, services: CoreServices): void {
   const knowledge = createKnowledge(services)
@@ -142,7 +183,8 @@ export function assistantRoutes(router: Router, services: CoreServices): void {
 
   /** everything a run needs, for this person and this chat */
   const WEB_TOOLS = ['web_search', 'read_web_page', 'open_web_page']
-  async function depsFor(d: SqlDb, ctx: Ctx, chatId: string, state: ChatState): Promise<RunDeps> {
+  /** skills and provider: what the route needs again (read once per request) */
+  async function depsFor(d: SqlDb, ctx: Ctx, chatId: string, state: ChatState, emit?: Emit): Promise<RunDeps & { skills: Skill[]; provider: Provider | null }> {
     const { settings: base, raw } = await settingsOf(d)
     // the effort the person chose for this request: shorter or longer answers, fewer steps (run.ts withEffort)
     const settings = withEffort(base, state.effort)
@@ -170,7 +212,7 @@ export function assistantRoutes(router: Router, services: CoreServices): void {
       )
     }
     return {
-      settings, system, tools, audit, dayUsage: () => dayUsage(d),
+      settings, system, tools, audit, dayUsage: () => dayUsage(d), skills, provider, ...(emit ? { emit } : {}),
       chat: (req) => {
         if (!provider) throw new ProviderError('No provider address is set. Open the assistant\'s settings.')
         return provider.chat(req)
@@ -265,17 +307,17 @@ export function assistantRoutes(router: Router, services: CoreServices): void {
     if (text.length > MESSAGE_MAX) throw new HttpError(422, 'invalid', `A message has at most ${MESSAGE_MAX} characters.`, 'text')
     if (b.skill !== undefined && typeof b.skill !== 'string') throw new HttpError(422, 'invalid', 'skill is the name of a skill.', 'skill')
     if (b.effort !== undefined && !EFFORTS.includes(b.effort as Effort)) throw new HttpError(422, 'invalid', 'effort is "low", "balanced" or "high".', 'effort')
-    return withChat(d, ctx.params.id, async (row, state) => {
+    return streamed(b.stream, (emit) => withChat(d, ctx.params.id, async (row, state) => {
       if (state.pending) throw new HttpError(409, 'conflict', 'A tool call is waiting for your answer first.')
       state.skill = typeof b.skill === 'string' && b.skill.trim() ? b.skill.trim() : undefined
       state.effort = b.effort as Effort | undefined
       state.web = b.web === true ? true : undefined
-      const deps = await depsFor(d, ctx, row.id, state)
-      if (state.skill && !findSkill(await allSkills(d, deps.settings), state.skill)) throw new HttpError(422, 'invalid', 'This skill does not exist or is switched off.', 'skill')
+      const deps = await depsFor(d, ctx, row.id, state, emit)
+      if (state.skill && !findSkill(deps.skills, state.skill)) throw new HttpError(422, 'invalid', 'This skill does not exist or is switched off.', 'skill')
       const first = !state.log.some((e) => e.kind === 'user')
-      // the index follows what the person wrote since the last request
-      const { settings, raw } = await settingsOf(d)
-      await knowledge.refreshIfStale(d, ctx.user!, settings, providerOf(settings, raw))
+      // the index follows what the person wrote since the last request: brought up to date beside the run, not before
+      // the first model call (a knowledge search waits for it: rag.ts); never fails the request
+      const fresh = knowledge.refreshIfStale(d, ctx.user!, deps.settings, deps.provider)
       // app: the app open beside the chat (its "Change with AI" pane): "this app" means it
       let context: string | undefined
       if (typeof b.app === 'string' && b.app) {
@@ -291,8 +333,10 @@ export function assistantRoutes(router: Router, services: CoreServices): void {
         if (first || row.title === DEFAULT_TITLE) title = chatTitle(state.log)
         await saveChat(d, row.id, title, state)
       }
+      // the JSON answer comes with the index up to date, as before; a stream does not wait for it
+      if (!emit) await fresh
       return view(d, row, state, title)
-    })
+    }))
   }, { auth: 'user' })
 
   router.add('POST', '/assistant/chats/:id/decision', async (ctx) => {
@@ -301,14 +345,15 @@ export function assistantRoutes(router: Router, services: CoreServices): void {
     if (typeof b.callId !== 'string' || (b.decision !== 'approve' && b.decision !== 'reject')) throw new HttpError(422, 'invalid', 'Give callId and decision ("approve" or "reject").')
     // edits: the fields the person changed before approving ({ path: text }); checked in run.ts decide
     if (b.edits !== undefined && (!b.edits || typeof b.edits !== 'object' || Array.isArray(b.edits))) throw new HttpError(422, 'invalid', 'edits are field names with texts.', 'edits')
-    return withChat(d, ctx.params.id, async (row, state) => {
+    if (b.note !== undefined && (typeof b.note !== 'string' || b.note.length > NOTE_MAX)) throw new HttpError(422, 'invalid', `A comment has at most ${NOTE_MAX} characters.`, 'note')
+    return streamed(b.stream, (emit) => withChat(d, ctx.params.id, async (row, state) => {
       if (!state.pending || state.pending.call.id !== b.callId || state.pending.ask) throw new HttpError(409, 'conflict', 'This tool call is not waiting any more.')
       // a delete or a message: the typed word, every time (a click alone is not enough; the call keeps waiting)
       const word = TOOL_LIST.find((t) => t.name === state.pending!.call.name)?.confirmWord
       if (word && b.decision === 'approve' && (typeof b.confirm !== 'string' || b.confirm.trim().toLowerCase() !== word)) throw new HttpError(422, 'invalid', `Type "${word}" to approve this.`, 'confirm')
-      const deps = await depsFor(d, ctx, row.id, state)
+      const deps = await depsFor(d, ctx, row.id, state, emit)
       try {
-        await decide(state, deps, b.callId as string, b.decision as 'approve' | 'reject', b.edits as Record<string, unknown> | undefined, { all: b.all === true })
+        await decide(state, deps, b.callId as string, b.decision as 'approve' | 'reject', b.edits as Record<string, unknown> | undefined, { all: b.all === true, ...(typeof b.note === 'string' ? { note: b.note } : {}) })
       } catch (e) {
         if (e instanceof AnswerProblem) throw new HttpError(422, 'invalid', e.message, 'edits')
         throw e
@@ -316,7 +361,7 @@ export function assistantRoutes(router: Router, services: CoreServices): void {
         await saveChat(d, row.id, row.title, state)
       }
       return view(d, row, state)
-    })
+    }))
   }, { auth: 'user' })
 
   // Undo on a receipt: takes back one change the assistant made in this chat (undo.ts); not while it waits for the person
@@ -359,9 +404,9 @@ export function assistantRoutes(router: Router, services: CoreServices): void {
     const d = db()
     const b = body(ctx)
     if (typeof b.callId !== 'string' || (b.answer === undefined && b.skip !== true)) throw new HttpError(422, 'invalid', 'Give callId and answer (or skip).')
-    return withChat(d, ctx.params.id, async (row, state) => {
+    return streamed(b.stream, (emit) => withChat(d, ctx.params.id, async (row, state) => {
       if (!state.pending || state.pending.call.id !== b.callId || !state.pending.ask) throw new HttpError(409, 'conflict', 'This question is not waiting any more.')
-      const deps = await depsFor(d, ctx, row.id, state)
+      const deps = await depsFor(d, ctx, row.id, state, emit)
       try {
         await answerAsk(state, deps, b.callId as string, b.skip === true ? null : b.answer)
       } catch (e) {
@@ -371,7 +416,7 @@ export function assistantRoutes(router: Router, services: CoreServices): void {
         await saveChat(d, row.id, row.title, state)
       }
       return view(d, row, state)
-    })
+    }))
   }, { auth: 'user' })
 
   // a like or a dislike of an answer (a dislike with what was expected and what came instead); kind none takes it back
