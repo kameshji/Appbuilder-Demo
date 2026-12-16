@@ -41,7 +41,7 @@ import { findSkill, skillText, type Skill } from './skills.ts'
 import type { Preview, ToolClass, ToolDef } from './run.ts'
 import { ASK_SPEC, WHATSAPP_MAX, waPhone } from '../../../src/platform/assistant-ui.ts'
 import { readPage, webAddress, webSearch, type WebDeps } from './web.ts'
-import { LIST_TYPES, PLAN_LIMITS, checkPlan, makeLists, planText } from './setup.ts'
+import { LIST_TYPES, PLAN_LIMITS, addColumns, checkNewColumns, checkPlan, columnsText, makeLists, planText } from './setup.ts'
 import { civilIn, describeRecurrence, parseRecurrence } from '../../../src/platform/recurrence.ts'
 import { T as MAIL_T, sendMail, syncSoon, type AccountRow } from '../mail/service.ts'
 import { validAddress } from '../identity/smtp.ts'
@@ -800,6 +800,17 @@ export const TOOL_LIST: ToolEntry[] = [
       const plan = checkPlan(a.lists, await c.services.meta.tables.list())
       const made = await makeLists(c.services, c.user, plan)
       return { created: 'lists', title: made.map((t) => t.displayName).join(', '), lists: made.map((t) => ({ table: t.name, title: t.displayName, columns: t.columns.filter((x) => !SYSTEM_COLS.has(x.name)).map((x) => x.displayName || x.name) })), next: 'Tell the person the lists are ready, and that they can make an app for them with the button under the lists, or add the first entries by telling you.' }
+    },
+  },
+  {
+    name: 'add_columns', title: 'Add columns to a list', class: 'write',
+    description: `Adds new columns to a list (table) that exists, such as the list open beside the chat ("add a GST number column", "keep the due date too"). Column types: ${LIST_TYPES.join(', ')} (currency for money; choice needs choices). At most ${PLAN_LIMITS.columns} at a time, named in the person's words. The person sees them and approves; the open list shows them at once.`,
+    parameters: obj({ table: { type: 'string', maxLength: 100 }, columns: { type: 'array', maxItems: PLAN_LIMITS.columns, items: obj({ name: { type: 'string', maxLength: PLAN_LIMITS.name }, type: { type: 'string', enum: [...LIST_TYPES] }, choices: { type: 'array', maxItems: PLAN_LIMITS.choices, items: { type: 'string', maxLength: 60 } } }, ['name', 'type']) } }, ['table', 'columns']),
+    preview: async (c, a) => { const t = await userTable(c, a.table); return columnsText(t, checkNewColumns(t, a.columns)) },
+    run: async (c, a) => {
+      const t = await userTable(c, a.table)
+      const added = await addColumns(c.services, c.user, t, checkNewColumns(t, a.columns))
+      return { changed: 'list', title: t.displayName, added, next: 'Tell the person in one line which columns were added; they show in the open list now.' }
     },
   },
   {

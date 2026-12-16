@@ -52,6 +52,7 @@ import { checkFeedback, dropFeedbackFrom, feedbackOf, saveFeedback } from './fee
 import { chatTitle, DEFAULT_TITLE } from './title.ts'
 import { checkDevice, findLocalServers } from './local.ts'
 import { TOOL_LIST, nowText, toolInfo, toolsFor } from './tools.ts'
+import { focusContext, focusOf } from './focus.ts'
 import { allSkills, createSkill, deleteSkill, findSkill, skillText, skillsPrompt, updateSkill, type Skill } from './skills.ts'
 import { createKnowledge } from './rag.ts'
 import { registerNotices } from './notices.ts'
@@ -319,12 +320,9 @@ export function assistantRoutes(router: Router, services: CoreServices): void {
       // the index follows what the person wrote since the last request: brought up to date beside the run, not before
       // the first model call (a knowledge search waits for it: rag.ts); never fails the request
       const fresh = knowledge.refreshIfStale(d, ctx.user!, deps.settings, deps.provider)
-      // app: the app open beside the chat (its "Change with AI" pane): "this app" means it
-      let context: string | undefined
-      if (typeof b.app === 'string' && b.app) {
-        const open = await services.meta.apps.get(b.app)
-        if (open) context = `The person has the app "${open.meta.name}" open beside this chat; "this app" or "the app" means it. To change it, read it (read_app) and change it (change_app); the open app shows a change at once.`
-      }
+      // focus: what is open beside the chat (an app, a list, a dashboard, an automation): "this app" and so on mean it
+      const focus = focusOf(b)
+      const context = focus ? await focusContext(services, focus) : undefined
       startRequest(state, deps, text, { large: b.large === true, effort: state.effort, ...(context ? { context } : {}) })
       // the first exchange names the chat (title.ts): a short title from the person's words or what was done
       let title = row.title

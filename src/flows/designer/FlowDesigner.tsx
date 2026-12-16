@@ -33,6 +33,7 @@ import { findStep, type FlowDoc, type Slot } from './model'
 import { rename, setNote } from './actions'
 import { StatusBadge } from '../RunViews'
 import { fmtDuration } from './overlay'
+import { useAiFocusInfo } from '@/portal/personal/AiSplit'
 
 export interface FlowEditorProps {
   /** the flow (absent: a new one) */
@@ -76,6 +77,14 @@ function DesignerBody({ flowId, initial, readOnly: roProp, onSaved, onCancel, on
   const [draftInfo, setDraftInfo] = useState<{ savedOn: string; savedByName?: string; baseVersion: number } | null>(null)
   const publishedVersion = Number((initial as { version?: number }).version) || 0
   const published = useMemo(() => split(initial), [initial])
+  // PA Studio: the chat on the left (Build with AI, AiSplit.tsx) is told the automation's name, what starts it and its steps
+  const doc0 = published.doc
+  const aiSummary = useMemo(() => {
+    const steps = (doc0.steps ?? []) as { name?: string; kind?: string }[]
+    const kind = (doc0.trigger as { kind?: string } | undefined)?.kind ?? ''
+    return `${doc0.description ? `${doc0.description}. ` : ''}starts on: ${kind || 'not set'}; ${steps.length} step${steps.length === 1 ? '' : 's'}${steps.length ? `: ${steps.slice(0, 12).map((x) => x.name || x.kind).join(', ')}` : ''}`
+  }, [doc0])
+  useAiFocusInfo(flowId, doc0.name, aiSummary)
 
   // load: the draft when there is one, else the published definition
   useEffect(() => {

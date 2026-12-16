@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState
 import {
   Boxes, ChevronRight, Cloud, Cable, Database, FileSpreadsheet, Hammer, Home, HardDrive, LayoutGrid, Menu, Moon, Search, Shapes, ShieldCheck, Sun, Table2, X,
 } from 'lucide-react'
-import { usePlatform } from '@/platform'
+import { platform, usePlatform } from '@/platform'
 import { go, type Route } from '@/router'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -34,6 +34,7 @@ import { AppLauncher } from './personal/AppLauncher'
 import { inLauncher, recordAppUse } from './personal/launcher'
 import { appColor, appTint } from './personal/appColors'
 import { LiquidMark } from './liquid'
+import { AiSplit, announceAiChange, focusOfRoute, useHash, type AiFocus } from './personal/AiSplit'
 // the person's chat look (accent, background colours) applies from the start, on every page
 import './personal/chat/look'
 
@@ -264,6 +265,12 @@ export interface ShellProps {
   children: ReactNode
 }
 
+/** a change the assistant made beside a page: lists are read again (the table designer shows them), and the page is told */
+function aiChanged(focus: AiFocus): void {
+  void platform.tables.refreshDefs?.().catch(() => {})
+  announceAiChange(focus)
+}
+
 export function Shell({ route, mode, canSwitch, onModeChange, activeTab, hidden, children }: ShellProps) {
   const { q, setQ } = useContext(SearchCtx)
   const { theme, toggle } = useTheme()
@@ -287,6 +294,8 @@ export function Shell({ route, mode, canSwitch, onModeChange, activeTab, hidden,
   }, [pageKey])
   const user = mode === 'user'
   const appTab = user && activeTab !== null
+  const hash = useHash()
+  const focus = personal && !hidden ? focusOfRoute(route as { page: string; id?: string }, hash) : null
   const openTabs = useWorkspace((s) => s.tabs.length)
   const searchable = !appTab && !hidden && ['apps', 'tables', 'roles', 'solutions', 'connections', 'home', 'datafiles', 'u', 'admin'].includes(route.page)
 
@@ -305,6 +314,19 @@ export function Shell({ route, mode, canSwitch, onModeChange, activeTab, hidden,
   const rail = !pinned && !navPeek.peek
   useEffect(() => { if (personal) recordAppUse(active) }, [personal, active])
 
+  // the page itself (scrolling, with its padding)
+  const pageArea = (
+    <div ref={pageRef} data-testid="page-area" className={cn('absolute inset-0 overflow-auto', personal && !focus && 'min-[900px]:top-12', appTab && 'hidden')}>
+      {/* full-bleed pages (the data model designer's canvas, PA Studio's notes with their side panes, its assistant with the message box at the bottom) fill the area themselves */}
+      {/* PA Studio below 640 px: no padding and no max width; a page made of a Screen (kit.tsx) fills it, other
+          pages get 16 px sides from phone.css */}
+      {route.page === 'datamodel' || (personal && route.page === 'u' && 'id' in route && (route.id === 'notes' || route.id === 'assistant'))
+        ? <div className="h-full w-full">{children}</div>
+        : personal
+          ? <div data-page-wrap="" className="mx-auto w-full max-w-[1500px] max-sm:h-full sm:px-4 sm:py-4 md:px-8 md:py-7">{children}</div>
+          : <div className="mx-auto w-full max-w-[1500px] px-4 py-4 md:px-8 md:py-7">{children}</div>}
+    </div>
+  )
   return (
     <div data-testid="portal-root" data-mode={mode} data-product={personal ? 'personal' : undefined} data-edition={personal ? product.edition : undefined} hidden={hidden} className={cn('relative flex h-full flex-col overflow-hidden bg-background text-foreground', personal && 'pa-canvas isolate', hidden && 'hidden')}>
       {/* PA Studio: colour orbs drifting slowly behind the menu, the open apps' strip and every page, blurred (index.css .pa-sky) */}
@@ -444,16 +466,10 @@ export function Shell({ route, mode, canSwitch, onModeChange, activeTab, hidden,
         {/* the page: one step quieter than the menu; cards sit on it with hairline borders */}
         {/* isolate: the page's own layers (side panes that open over it) stay under the menu when it opens over the page */}
         <main className={cn('relative isolate min-w-0 flex-1 overflow-hidden', personal ? 'bg-transparent' : 'bg-canvas')}>
-          <div ref={pageRef} data-testid="page-area" className={cn('absolute inset-0 overflow-auto', personal && 'min-[900px]:top-12', appTab && 'hidden')}>
-            {/* full-bleed pages (the data model designer's canvas, PA Studio's notes with their side panes, its assistant with the message box at the bottom) fill the area themselves */}
-            {/* PA Studio below 640 px: no padding and no max width; a page made of a Screen (kit.tsx) fills it, other
-                pages get 16 px sides from phone.css */}
-            {route.page === 'datamodel' || (personal && route.page === 'u' && 'id' in route && (route.id === 'notes' || route.id === 'assistant'))
-              ? <div className="h-full w-full">{children}</div>
-              : personal
-                ? <div data-page-wrap="" className="mx-auto w-full max-w-[1500px] max-sm:h-full sm:px-4 sm:py-4 md:px-8 md:py-7">{children}</div>
-                : <div className="mx-auto w-full max-w-[1500px] px-4 py-4 md:px-8 md:py-7">{children}</div>}
-          </div>
+          {/* PA Studio: a page where something is built has the assistant's chat on its left (Build with AI, AiSplit.tsx) */}
+          {focus && !appTab
+            ? <div className="absolute inset-0 min-[900px]:top-12"><AiSplit focus={focus} onChange={() => aiChanged(focus)}>{pageArea}</AiSplit></div>
+            : pageArea}
           <AppTabPanes activeId={user ? activeTab : null} />
         </main>
       </div>

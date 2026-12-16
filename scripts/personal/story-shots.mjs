@@ -210,10 +210,10 @@ try {
   await approve()
   await shot('d-chat-app')
   if (await visible(T('assistant-open-app'))) { await clickVisible(T('assistant-open-app')); await sleep(4000) }
-  if (!(await visible(T('app-chat-pane'))) && (await visible(T('app-chat-toggle')))) { await clickVisible(T('app-chat-toggle')); await sleep(1500) }
+  if (!(await visible(T('ai-chat-pane'))) && (await visible(T('ai-split-toggle')))) { await clickVisible(T('ai-split-toggle')); await sleep(1500) }
   await shot('d-app-open')
-  if (await visible(T('app-chat-pane'))) {
-    await say('Put the shop name in the title and make the header teal', T('app-chat-pane'))
+  if (await visible(T('ai-chat-pane'))) {
+    await say('Put the shop name in the title and make the header teal', T('ai-chat-pane'))
     await shot('d-app-change-plan')
     await approve()
     await sleep(1500)

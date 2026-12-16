@@ -34,6 +34,7 @@ import { errMsg, useToast } from '../kit'
 import { PaStudioIcon } from '../personal/PaStudioIcon'
 import { ChatTab, loadAssistantOverview, type Overview } from '../personal/AssistantPage'
 import { useAppChat } from '../personal/AppChat'
+import { setAiOpen, useAiSplit } from '../personal/AiSplit'
 import { useWorkspace } from '../workspace'
 import { useOnPhone } from '../personal/useOnPhone'
 import { useStriker } from './useStriker'
@@ -79,8 +80,13 @@ export function QuickAssistant() {
   const appChatOpen = useAppChat((st) => st.open)
   const tabs = useWorkspace((st) => st.tabs)
   const besideApp = appChatOpen && route.page === 'u' && 'id' in route && !!route.id && tabs.includes(route.id)
-  const shown = personal && !!userId && !NO_BUTTON.has(route.page)
-  const sideChat = shown && !NO_SIDE_CHAT.has(route.page) && !onAssistant && !besideApp
+  // the Build with AI chat open on the left (a builder, or beside a running app): it has its own close button, and the
+  // floating button would only cover it
+  const aiOpen = useAiSplit((st) => st.open && st.hosts > 0)
+  const shown = personal && !!userId && !NO_BUTTON.has(route.page) && !aiOpen && !besideApp
+  // a page in the Build with AI layout (AiSplit.tsx) has the chat on its left: the button opens and closes that one
+  const aiHere = useAiSplit((st) => st.hosts > 0)
+  const sideChat = shown && !NO_SIDE_CHAT.has(route.page) && !onAssistant && !besideApp && !aiHere
   const pickerOn = shown && wide && !onPhone
   // leaving for a designer or Settings closes the side chat
   useEffect(() => { if (!sideChat) setChatOpen(false) }, [sideChat, setChatOpen])
@@ -91,7 +97,7 @@ export function QuickAssistant() {
   const reduced = useReducedMotion()
   const sm = useSm()
   // the button moves like a carrom striker; the open side chat (448 px from 640 px) is taken off the right
-  const striker = useStriker(seat, fab, { active: shown, disabled: picker.open, reduced, rightTaken: chatOpen && sm ? 448 : 0, onTap: () => { if (sideChat) setChatOpen(!chatOpen); else if (!onAssistant) go({ page: 'u', id: 'assistant' }) } })
+  const striker = useStriker(seat, fab, { active: shown, disabled: picker.open, reduced, rightTaken: chatOpen && sm ? 448 : 0, onTap: () => { if (aiHere) setAiOpen(!useAiSplit.getState().open); else if (sideChat) setChatOpen(!chatOpen); else if (!onAssistant) go({ page: 'u', id: 'assistant' }) } })
 
   if (!shown) return null
   return (

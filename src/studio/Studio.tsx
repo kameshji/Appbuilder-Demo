@@ -23,6 +23,8 @@ import { StudioLiveBanner, useStudioLock } from './live'
 import { StudioTemplates } from './StudioTemplates'
 import { NodeMenu, openNodeMenuAtNode } from './NodeMenu'
 import { isMenuKey, keyboardMenuTarget } from './menuTarget'
+import { onAppChange } from '@/runtime/appEvents'
+import { AiSplit } from '@/portal/personal/AiSplit'
 
 function isTyping(t: EventTarget | null): boolean {
   const el = t as HTMLElement | null
@@ -210,6 +212,14 @@ export function Studio({ appId }: { appId: string }) {
     }
   }, [appId])
 
+  // the assistant changed this app (its chat on the left, src/runtime/appEvents.ts): the new definition at once
+  useEffect(() => onAppChange((id) => {
+    if (id !== appId) return
+    platform.apps.load(appId).then((def) => {
+      if (def && useStore.getState().appId === appId) useStore.getState().replaceDefinition(def)
+    }, () => {})
+  }), [appId])
+
   // the canvas, properties and formula bar ignore edits while read-only (locked environment or another editor)
   useEffect(() => {
     useStore.getState().setReadOnly(readOnly)
@@ -262,6 +272,8 @@ export function Studio({ appId }: { appId: string }) {
 
   return (
     <TooltipProvider delayDuration={300}>
+      {/* PA Studio: the assistant's chat on the left, the Studio on the right (Build with AI, AiSplit.tsx) */}
+      <AiSplit focus={{ kind: 'app', id: appId }}>
       <div data-testid="studio-root" data-readonly={readOnly ? 'true' : undefined} className="flex h-full min-w-[900px] flex-col overflow-hidden bg-background text-foreground">
         <CommandBar />
         {envLocked && <LockedBanner />}
@@ -289,6 +301,7 @@ export function Studio({ appId }: { appId: string }) {
         <NodeMenu />
         <StudioTemplates appId={appId} initialTemplate={initialTemplate ? decodeURIComponent(initialTemplate) : undefined} />
       </div>
+      </AiSplit>
     </TooltipProvider>
   )
 }

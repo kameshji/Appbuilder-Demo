@@ -34,24 +34,56 @@ export function checkPlan(lists: unknown, existing: TableDef[]): ListPlan[] {
     if (seen.has(name.toLowerCase())) throw new Error(`The list "${name}" is in the plan twice.`)
     seen.add(name.toLowerCase())
     if (!Array.isArray(o.columns) || !o.columns.length) throw new Error(`The list "${name}" has no columns.`)
-    if (o.columns.length > PLAN_LIMITS.columns) throw new Error(`The list "${name}" has more than ${PLAN_LIMITS.columns} columns. Keep the ones the person needs.`)
-    const cols = new Set<string>()
-    const columns = o.columns.map((c, j): ListColumn => {
-      const x = (c && typeof c === 'object' && !Array.isArray(c) ? c : {}) as Record<string, unknown>
-      const cn = text(x.name)
-      if (!cn) throw new Error(`Column ${j + 1} of "${name}" has no name.`)
-      if (cn.length > PLAN_LIMITS.name) throw new Error(`The column name "${cn.slice(0, 20)}…" is too long.`)
-      if (cols.has(cn.toLowerCase())) throw new Error(`"${name}" has the column "${cn}" twice.`)
-      cols.add(cn.toLowerCase())
-      const type = (LIST_TYPES as readonly string[]).includes(x.type as string) ? (x.type as ListType) : 'text'
-      if (type !== 'choice') return { name: cn, type }
-      const choices = [...new Set((Array.isArray(x.choices) ? x.choices : []).map(text).filter(Boolean))]
-      if (!choices.length) throw new Error(`The choice column "${cn}" of "${name}" needs its choices.`)
-      if (choices.length > PLAN_LIMITS.choices) throw new Error(`The column "${cn}" has more than ${PLAN_LIMITS.choices} choices.`)
-      return { name: cn, type, choices }
-    })
-    return { name, columns }
+    return { name, columns: checkColumns(name, o.columns, new Set()) }
   })
+}
+
+/** the columns of one list, checked; taken: names (lower case) the list has already */
+function checkColumns(name: string, given: unknown[], taken: Set<string>): ListColumn[] {
+  if (given.length > PLAN_LIMITS.columns) throw new Error(`The list "${name}" has more than ${PLAN_LIMITS.columns} columns. Keep the ones the person needs.`)
+  const cols = new Set<string>()
+  return given.map((c, j): ListColumn => {
+    const x = (c && typeof c === 'object' && !Array.isArray(c) ? c : {}) as Record<string, unknown>
+    const cn = text(x.name)
+    if (!cn) throw new Error(`Column ${j + 1} of "${name}" has no name.`)
+    if (cn.length > PLAN_LIMITS.name) throw new Error(`The column name "${cn.slice(0, 20)}…" is too long.`)
+    if (cols.has(cn.toLowerCase())) throw new Error(`"${name}" has the column "${cn}" twice.`)
+    if (taken.has(cn.toLowerCase())) throw new Error(`"${name}" has a column "${cn}" already.`)
+    cols.add(cn.toLowerCase())
+    const type = (LIST_TYPES as readonly string[]).includes(x.type as string) ? (x.type as ListType) : 'text'
+    if (type !== 'choice') return { name: cn, type }
+    const choices = [...new Set((Array.isArray(x.choices) ? x.choices : []).map(text).filter(Boolean))]
+    if (!choices.length) throw new Error(`The choice column "${cn}" of "${name}" needs its choices.`)
+    if (choices.length > PLAN_LIMITS.choices) throw new Error(`The column "${cn}" has more than ${PLAN_LIMITS.choices} choices.`)
+    return { name: cn, type, choices }
+  })
+}
+
+/** new columns for a list that exists (the list open beside the chat, say), checked against the columns it has */
+export function checkNewColumns(table: TableDef, columns: unknown): ListColumn[] {
+  if (!Array.isArray(columns) || !columns.length) throw new Error('Give columns: at least one new column.')
+  const taken = new Set(table.columns.flatMap((c) => [c.name.toLowerCase(), (c.displayName || c.name).toLowerCase()]))
+  return checkColumns(table.displayName, columns, taken)
+}
+
+/** the new columns in plain words, as the person reads them before Approve */
+export function columnsText(table: TableDef, cols: ListColumn[]): string {
+  return `Add to ${table.displayName}: ${cols.map((c) => `${c.name} (${TYPE_WORD[c.type]}${c.choices ? ` ${c.choices.join('/')}` : ''})`).join(', ')}.`
+}
+
+/** adds checked columns to a list, through the same route as the table designer (only makers may change lists) */
+export async function addColumns(services: CoreServices, user: UserContext, table: TableDef, cols: ListColumn[]): Promise<string[]> {
+  if (!user.privileges.isMaker) throw new Error('Only someone who may build can change lists. Ask the owner of PA Studio.')
+  const post = tableRoutes(services).get('POST /tables/:id/columns')
+  if (!post) throw new Error('Lists cannot be changed here.')
+  const added: string[] = []
+  for (const c of cols) {
+    const body = { displayName: c.name, type: c.type, ...(c.choices ? { choices: c.choices } : {}) }
+    const ctx = { user, params: { id: table.id }, body, query: new URLSearchParams(), services } as unknown as Ctx
+    await post(ctx)
+    added.push(c.name)
+  }
+  return added
 }
 
 /** the plan in plain words, as the person reads it before Approve */

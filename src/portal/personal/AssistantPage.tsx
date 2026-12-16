@@ -21,6 +21,7 @@ import { Switch } from '@/components/ui/switch'
 import { cn } from '@/lib/utils'
 import { platform, usePlatform } from '@/platform'
 import { announceAppChange } from '@/runtime/appEvents'
+import type { AiFocus } from './AiSplit'
 import { openAppTab } from '../workspace'
 import { idCall } from '../identityApi'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
@@ -81,7 +82,7 @@ const api = {
   chat: (id: string) => idCall<Chat>('GET', `/assistant/chats/${encodeURIComponent(id)}`),
   deleteChat: (id: string) => idCall<{ ok: true }>('DELETE', `/assistant/chats/${encodeURIComponent(id)}`),
   // the three calls that make the assistant answer come in as a stream (chat/stream.ts)
-  say: (id: string, text: string, o: { skill: string; effort: Effort; web: boolean; app?: string }) => streamCall<Chat>(`/assistant/chats/${encodeURIComponent(id)}/messages`, { text, ...(o.skill ? { skill: o.skill } : {}), ...(o.effort !== 'balanced' ? { effort: o.effort } : {}), ...(o.web ? { web: true } : {}), ...(o.app ? { app: o.app } : {}) }),
+  say: (id: string, text: string, o: { skill: string; effort: Effort; web: boolean; app?: string; focus?: AiFocus }) => streamCall<Chat>(`/assistant/chats/${encodeURIComponent(id)}/messages`, { text, ...(o.skill ? { skill: o.skill } : {}), ...(o.effort !== 'balanced' ? { effort: o.effort } : {}), ...(o.web ? { web: true } : {}), ...(o.focus ? { focus: o.focus } : o.app ? { app: o.app } : {}) }),
   decide: (id: string, callId: string, decision: 'approve' | 'reject', o: { confirm?: string; edits?: Record<string, string>; all?: boolean; note?: string } = {}) => streamCall<Chat>(`/assistant/chats/${encodeURIComponent(id)}/decision`, { callId, decision, ...(o.confirm !== undefined ? { confirm: o.confirm } : {}), ...(o.edits ? { edits: o.edits } : {}), ...(o.all ? { all: true } : {}), ...(o.note ? { note: o.note.slice(0, 500) } : {}) }),
   undo: (id: string, callId: string) => idCall<Chat>('POST', `/assistant/chats/${encodeURIComponent(id)}/undo`, { callId }),
   rewind: (id: string, index: number, to: 'answer' | 'before') => idCall<Chat>('POST', `/assistant/chats/${encodeURIComponent(id)}/rewind`, { index, to }),
@@ -382,7 +383,7 @@ type Run = <R>(fn: () => Promise<R>, done?: string) => Promise<R | null>
  * compact: the narrow side chat of the assistant button (one column, the list of chats kept short). full: the page on
  * a computer (the greeting and the message box in the middle of an empty chat; the rail is the page's).
  */
-export function ChatTab({ ov, onUsed, compact, topLine, chats: shared, onManage, hint, full, device, app, fresh, placeholder }: {
+export function ChatTab({ ov, onUsed, compact, topLine, chats: shared, onManage, hint, full, device, app: appProp, focus, onChange, fresh, placeholder }: {
   ov: Overview; onUsed(): void; compact?: boolean
   /** phone width: the provider line and the usage, at the top of the log */
   topLine?: ReactNode
@@ -394,11 +395,16 @@ export function ChatTab({ ov, onUsed, compact, topLine, chats: shared, onManage,
   device?: boolean
   /** the app open beside this chat ("Change with AI"): sent with each message, and a new app made here opens in its place */
   app?: string
+  /** what is open beside this chat (AiSplit.tsx): sent with each message; an app here counts as `app` */
+  focus?: AiFocus
+  /** a change the assistant made (a tool that ran, or its undo): the page beside the chat shows it */
+  onChange?(): void
   /** start empty instead of the chat used last */
   fresh?: boolean
   placeholder?: string
 }) {
   const { toast } = useToast()
+  const app = focus?.kind === 'app' ? focus.id : appProp
   const own = useChats(onUsed, !shared, !fresh)
   const s = shared ?? own
   const chat = s.chat
@@ -470,6 +476,23 @@ export function ChatTab({ ov, onUsed, compact, topLine, chats: shared, onManage,
     }
   }, [chat, app])
 
+  // any change the assistant made here (a tool that ran, or its undo): the page beside the chat is told
+  const changes = useRef<{ chat: string | null; seen: Set<string> }>({ chat: null, seen: new Set() })
+  const changed = useRef(onChange)
+  changed.current = onChange
+  useEffect(() => {
+    if (!chat) return
+    const done = chat.log.filter((e): e is Extract<LogEntry, { kind: 'tool' }> => e.kind === 'tool' && e.outcome === 'ok')
+    const key = (e: Extract<LogEntry, { kind: 'tool' }>) => `${e.callId}:${e.undo ?? ''}`
+    if (changes.current.chat !== chat.id) {
+      changes.current = { chat: chat.id, seen: new Set(done.map(key)) }
+      return
+    }
+    const fresh = done.filter((e) => !changes.current.seen.has(key(e)))
+    for (const e of fresh) changes.current.seen.add(key(e))
+    if (fresh.length) changed.current?.()
+  }, [chat])
+
   const send = (e: FormEvent) => {
     e.preventDefault()
     const t = text.trim()
@@ -485,7 +508,7 @@ export function ChatTab({ ov, onUsed, compact, topLine, chats: shared, onManage,
       const c = (fresh ? null : chat) ?? (await api.newChat())
       // shown at once, before the answer is there
       s.setChat({ ...c, log: [...c.log, { kind: 'user', text: t, at: new Date().toISOString() }] })
-      return api.say(c.id, t, { skill, effort, web: w, ...(app ? { app } : {}) })
+      return api.say(c.id, t, { skill, effort, web: w, ...(focus ? { focus } : app ? { app } : {}) })
     })
   }
   /** an edited message: the chat goes back to before it (later messages leave), and the new text is sent in its place */
@@ -495,7 +518,7 @@ export function ChatTab({ ov, onUsed, compact, topLine, chats: shared, onManage,
     void s.work(async () => {
       const c = await api.rewind(id, index, 'before')
       s.setChat({ ...c, log: [...c.log, { kind: 'user', text: t, at: new Date().toISOString() }] })
-      return api.say(id, t, { skill, effort, web: false, ...(app ? { app } : {}) })
+      return api.say(id, t, { skill, effort, web: false, ...(focus ? { focus } : app ? { app } : {}) })
     })
   }
   // a question asked on Today (business.ts askAssistant): sent once, in a new chat, when the page opens

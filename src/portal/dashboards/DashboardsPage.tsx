@@ -42,6 +42,7 @@ import { DashboardSettingsSheet } from './DashboardSettings'
 import { ViewerRolesDialog } from './ViewerRoles'
 import { openDrill } from './drillTo'
 import { ShareToChatButton } from '@/chat/share'
+import { onAiChange, useAiFocusInfo } from '../personal/AiSplit'
 import { useOnePerson } from '@/portal/personal/onePerson'
 
 const sel = 'h-8 rounded-md border border-input bg-background px-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/30'
@@ -141,13 +142,18 @@ function DashboardScreen({ id }: { id: string }) {
   const [info, setInfo] = useState<DashboardInfo | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [settings, setSettings] = useState<DashboardSettings>(DEFAULT_SETTINGS)
+  // the assistant changed something beside it (Build with AI, AiSplit.tsx): the dashboard is read and shown again
+  const [round, setRound] = useState(0)
+  useEffect(() => onAiChange((f) => { if (f.kind === 'dashboard' && f.id === id) setRound((r) => r + 1) }), [id])
   useEffect(() => {
     dashboardsApi.get(id).then(setInfo, (e) => setError(errMsg(e)))
     dashboardsApi.settings().then(setSettings, () => {})
-  }, [id])
+  }, [id, round])
+  // the chat on the left is told the dashboard's name and its tiles
+  useAiFocusInfo(info?.id, info?.name, (info?.def.tiles ?? []).map((t) => t.title).filter(Boolean).slice(0, 20).join(', '))
   if (error) return <div className="p-6"><Empty icon={TriangleAlert} title="This dashboard cannot be opened" description={error} action={<Button size="sm" variant="outline" onClick={() => openDashboard(null)}>All dashboards</Button>} /></div>
   if (!info) return <div className="flex justify-center p-10"><Spinner /></div>
-  return <DashboardView info={info} settings={settings} onSaved={setInfo} />
+  return <DashboardView key={round} info={info} settings={settings} onSaved={setInfo} />
 }
 
 function DashboardView({ info, settings, onSaved }: { info: DashboardInfo; settings: DashboardSettings; onSaved(i: DashboardInfo): void }) {

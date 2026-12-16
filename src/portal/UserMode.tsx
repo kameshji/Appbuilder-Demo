@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { AppWindow, ChevronDown, Clock, ExternalLink, LayoutGrid, Minimize2, MonitorPlay, PanelTop, Play, Smartphone, Tablet, X } from 'lucide-react'
 import { usePlatform, type AppMeta } from '@/platform'
 import { cn } from '@/lib/utils'
@@ -390,18 +390,21 @@ export function AppTabPanes({ activeId }: { activeId: string | null }) {
   const tabs = useWorkspace((s) => s.tabs)
   // P2-A: "Add to Home screen" while an app is shown adds that app (its own manifest)
   useEffect(() => setAppManifest(activeId), [activeId])
-  // PA Studio: "Change with AI" beside the shown app (src/portal/personal/AppChat.tsx); the app keeps running beside it
+  // PA Studio: "Change with AI" beside the shown app, in the Build with AI layout (src/portal/personal/AiSplit.tsx): the
+  // chat on the left at its remembered width, the app running on the right
   const onePerson = useOnePerson()
   const chatOpen = useAppChat((s) => s.open)
+  const width = useAppChat((s) => s.width)
   const chat = onePerson && !!activeId && chatOpen
+  const w = { '--ai-w': `${width}px` } as CSSProperties
   return (
     <>
       {tabs.map((id) => (
-        <div key={id} role="tabpanel" data-testid={`tab-pane-${id}`} aria-hidden={id !== activeId} className={cn('absolute inset-y-0 left-0', chat ? 'right-0 md:right-[380px]' : 'right-0', id === activeId ? 'block' : 'hidden', chat && 'max-md:hidden')}>
+        <div key={id} role="tabpanel" data-testid={`tab-pane-${id}`} aria-hidden={id !== activeId} style={w} className={cn('absolute inset-y-0 right-0', chat ? 'left-0 md:left-[var(--ai-w)]' : 'left-0', id === activeId ? 'block' : 'hidden', chat && 'max-md:hidden')}>
           <ErrorBoundary scope={`app-tab:${id}`} resetKeys={[activeId]}><RunApp appId={id} embedded onBack={() => go({ page: 'u' })} /></ErrorBoundary>
         </div>
       ))}
-      {chat && activeId && <div className="absolute inset-y-0 right-0 z-10 w-full md:w-[380px]"><AppChatPane appId={activeId} /></div>}
+      {chat && activeId && <div style={w} className="absolute inset-y-0 left-0 z-10 w-full md:w-[var(--ai-w)]"><AppChatPane appId={activeId} /></div>}
     </>
   )
 }
