@@ -43,8 +43,8 @@ export const STRIKER = {
 export interface Point { x: number; y: number }
 export interface Bounds { minX: number; minY: number; maxX: number; maxY: number }
 export interface Insets { top: number; right: number; bottom: number; left: number }
-/** what the page takes: the bars on top (not counting the safe area), a composer at the bottom, the side chat on the right */
-export interface Chrome { top: number; bottom: number; right: number }
+/** what the page takes: the bars on top (not counting the safe area), a composer at the bottom, the side chat on the right, a chat on the left (Build with AI) */
+export interface Chrome { top: number; bottom: number; right: number; left?: number }
 export interface Fraction { fx: number; fy: number }
 export interface Sample { t: number; x: number; y: number }
 export interface Velocity { vx: number; vy: number }
@@ -60,7 +60,7 @@ export function usableBounds(
 ): Bounds | null {
   const top = insets.top + chrome.top
   const bottom = viewport.h - Math.max(insets.bottom, kb) - chrome.bottom
-  const left = insets.left
+  const left = Math.max(insets.left, chrome.left ?? 0)
   const right = viewport.w - insets.right - chrome.right
   if (bottom - top < STRIKER.MIN_AREA || right - left < STRIKER.MIN_AREA) return null
   const b = { minX: left + margin, minY: top + margin, maxX: right - margin - size, maxY: bottom - margin - size }

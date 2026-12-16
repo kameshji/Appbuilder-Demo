@@ -31,6 +31,11 @@ export interface StrikerOptions {
   reduced: boolean
   /** px taken off the right (the open side chat on a wide screen) */
   rightTaken: number
+  /**
+   * the Build with AI chat is open on the left (an element marked data-fab-left): the striker stays right of it, away
+   * from the cradle (no docking, no black hole), and its place there is kept only while the chat is open
+   */
+  tethered?: boolean
   /** a tap on the border ring (no pull): what a tap on the button does */
   onTap?: () => void
 }
@@ -123,7 +128,7 @@ function writeStored(f: Fraction) {
 }
 
 /** the usable area now, and the same with the keyboard closed (the remembered place is a fraction of that one) */
-function measure(rightTaken: number): { now: Bounds | null; rest: Bounds | null } {
+function measure(rightTaken: number, tethered = false): { now: Bounds | null; rest: Bounds | null } {
   const vw = document.documentElement.clientWidth || window.innerWidth
   const vh = window.innerHeight
   const insets = safeInsets()
@@ -139,7 +144,10 @@ function measure(rightTaken: number): { now: Bounds | null; rest: Bounds | null 
     const r = el.getBoundingClientRect()
     if (r.width > 0 && r.height > 0 && r.bottom >= floor - 4) bottom = Math.max(bottom, r.height)
   }
-  const chrome = { top, bottom, right: rightTaken }
+  // the chat on the left (Build with AI): the striker stays right of its edge
+  const pane = tethered ? document.querySelector('[data-fab-left]')?.getBoundingClientRect() : undefined
+  const left = pane && pane.width > 0 ? pane.right : 0
+  const chrome = { top, bottom, right: rightTaken, left }
   return { now: usableBounds({ w: vw, h: vh }, insets, kb, chrome), rest: usableBounds({ w: vw, h: vh }, insets, 0, chrome) }
 }
 
@@ -157,6 +165,10 @@ export function useStriker(seat: RefObject<HTMLDivElement | null>, button: RefOb
   const docked = useRef(true)
   const pullTimer = useRef(0)
   const pull = useRef<Pull | null>(null)
+  /** where it was put while tethered (forgotten when the chat closes) */
+  const tetherSpot = useRef<Point | null>(null)
+  /** the cradle, unless the striker is tethered to the chat */
+  const home = useCallback(() => (o.current.tethered ? null : dockPoint()), [])
 
   const setState = useCallback((s: StrikerState) => {
     state.current = s
@@ -190,6 +202,7 @@ export function useStriker(seat: RefObject<HTMLDivElement | null>, button: RefOb
   const rest = useCallback(() => {
     stopSlide()
     setState('rest')
+    if (o.current.tethered) { tetherSpot.current = pos.current; return }
     const home = dockPoint()
     if (home && pos.current && near(pos.current, home)) {
       write(home, 'spring')
@@ -210,12 +223,12 @@ export function useStriker(seat: RefObject<HTMLDivElement | null>, button: RefOb
   const schedulePull = useRef(() => {})
   schedulePull.current = () => {
     window.clearTimeout(pullTimer.current)
-    if (docked.current || o.current.reduced || !o.current.active) return
+    if (docked.current || o.current.reduced || !o.current.active || o.current.tethered) return
     pullTimer.current = window.setTimeout(() => {
       const home = dockPoint()
       const btn = button.current
       const svg = btn?.querySelector('svg')
-      if (!home || !pos.current || !btn || !svg || docked.current) return
+      if (!home || !pos.current || !btn || !svg || docked.current || o.current.tethered) return
       if (state.current !== 'rest' || o.current.disabled || document.hidden || o.current.reduced) { schedulePull.current(); return }
       setState('slide')
       svg.style.transition = 'none'
@@ -239,7 +252,7 @@ export function useStriker(seat: RefObject<HTMLDivElement | null>, button: RefOb
   const relayout = useCallback((first = false) => {
     const el = seat.current
     if (!el) return
-    const m = measure(o.current.rightTaken)
+    const m = measure(o.current.rightTaken, !!o.current.tethered)
     bounds.current = m.now
     restBounds.current = m.rest
     if (!m.now) { el.style.visibility = 'hidden'; return }
@@ -249,6 +262,14 @@ export function useStriker(seat: RefObject<HTMLDivElement | null>, button: RefOb
       return
     }
     if (state.current === 'slide') return // the next step keeps it inside
+    if (o.current.tethered) {
+      // beside the chat: where it was put since the chat opened, else at the chat's edge, a little above the middle
+      seat.current?.removeAttribute('data-docked')
+      const t = tetherSpot.current ? clamp(tetherSpot.current, m.now) : { x: m.now.minX + 24, y: Math.round(m.now.minY + (m.now.maxY - m.now.minY) * 0.42) }
+      const cur = pos.current
+      if (!cur || Math.abs(cur.x - t.x) > 0.5 || Math.abs(cur.y - t.y) > 0.5) write(t, !first && !!cur)
+      return
+    }
     const home = dockPoint()
     seat.current?.toggleAttribute('data-docked', !!home && docked.current)
     const target = home && docked.current ? home : remembered.current && m.rest ? clamp(fromFraction(remembered.current, m.rest), m.now) : defaultPosition(m.now)
@@ -268,8 +289,23 @@ export function useStriker(seat: RefObject<HTMLDivElement | null>, button: RefOb
   }, [opts.active, relayout, setState])
 
   useEffect(() => { if (opts.active) seat.current?.toggleAttribute('data-reduced', opts.reduced) }, [opts.active, opts.reduced, seat])
-  // the side chat opened or closed
-  useEffect(() => { if (opts.active) relayout() }, [opts.active, opts.rightTaken, relayout])
+  // the side chat opened or closed; the Build with AI chat opened or closed (the striker goes beside it, or back home)
+  useEffect(() => {
+    if (!opts.active) return
+    if (!opts.tethered) tetherSpot.current = null
+    else { stopPull(); window.clearTimeout(pullTimer.current) }
+    relayout()
+    if (!opts.tethered && !docked.current) schedulePull.current()
+  }, [opts.active, opts.rightTaken, opts.tethered, relayout, stopPull])
+  // the chat on the left is made wider or narrower (its handle): the striker keeps clear of it
+  useEffect(() => {
+    if (!opts.active || !opts.tethered) return
+    const el = document.querySelector('[data-fab-left]')
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(() => relayout())
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [opts.active, opts.tethered, relayout])
   // the picker opened: no slide, no drag
   useEffect(() => {
     if (opts.disabled && state.current !== 'rest') rest()
@@ -333,7 +369,7 @@ export function useStriker(seat: RefObject<HTMLDivElement | null>, button: RefOb
       let s: SlideState = { x: pos.current.x, y: pos.current.y, vx: v.vx, vy: v.vy, t: 0 }
       let last = performance.now()
       // a shot out of the cradle is not caught on its way out: only once it has left the field
-      const start = dockPoint()
+      const start = home()
       let armed = !(start && near(pos.current, start))
       const frame = (now: number) => {
         const b = bounds.current
@@ -343,8 +379,8 @@ export function useStriker(seat: RefObject<HTMLDivElement | null>, button: RefOb
         s = r
         write({ x: r.x, y: r.y })
         // a slide that passes through the cradle's field is caught by it
-        const home = dockPoint()
-        const inField = !!home && near({ x: r.x, y: r.y }, home)
+        const cradle = home()
+        const inField = !!cradle && near({ x: r.x, y: r.y }, cradle)
         if (!inField) armed = true
         if (r.done || (armed && inField)) { raf.current = 0; rest() } else raf.current = requestAnimationFrame(frame)
       }
@@ -448,9 +484,9 @@ export function useStriker(seat: RefObject<HTMLDivElement | null>, button: RefOb
       const b = bounds.current
       if (!b) return
       const raw = clamp({ x: e.clientX - g.gx, y: e.clientY - g.gy }, b)
-      const home = dockPoint()
-      const p = home ? pulled(raw, home) : raw
-      host.toggleAttribute('data-near-dock', !!home && near(raw, home))
+      const cradle = home()
+      const p = cradle ? pulled(raw, cradle) : raw
+      host.toggleAttribute('data-near-dock', !!cradle && near(raw, cradle))
       write(p)
       g.samples.push({ t: e.timeStamp, x: p.x, y: p.y })
       if (g.samples.length > 32) g.samples.splice(0, g.samples.length - 32)
@@ -469,8 +505,8 @@ export function useStriker(seat: RefObject<HTMLDivElement | null>, button: RefOb
       swallowUntil.current = 0
       const b = bounds.current
       if (!b || !pos.current) return
-      const home = e.key === 'Home' ? dockPoint() : null
-      const p = home ?? nudge(pos.current, e.key, e.shiftKey, b)
+      const cradle = e.key === 'Home' ? home() : null
+      const p = cradle ?? nudge(pos.current, e.key, e.shiftKey, b)
       if (!p) return
       e.preventDefault()
       stopSlide()
@@ -502,7 +538,7 @@ export function useStriker(seat: RefObject<HTMLDivElement | null>, button: RefOb
       btn.removeEventListener('keydown', onKey)
       stopSlide()
     }
-  }, [opts.active, button, seat, relayout, rest, setState, stopSlide, stopPull, write])
+  }, [opts.active, button, seat, relayout, rest, setState, stopSlide, stopPull, write, home])
 
   useEffect(() => () => { stopSlide(); stopPull(); window.clearTimeout(transitionTimer.current); window.clearTimeout(pullTimer.current) }, [stopSlide, stopPull])
 

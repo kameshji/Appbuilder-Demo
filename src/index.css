@@ -233,6 +233,11 @@ html.reduce-motion *::after {
 /* the striker at home in the cradle: a touch bigger */
 [data-fab-seat][data-docked][data-state=rest] > button:not([style*=translate]) { transform: scale(1.1); }
 @media (min-width: 900px) { .pa-island > div { scrollbar-width: none; } .pa-island > div::-webkit-scrollbar { display: none; } }
+/* the striker beside an open Build with AI chat: lit in the accent, with a slow glow that says "open" (QuickAssistant) */
+[data-fab-seat][data-tethered] > button { box-shadow: 0 0 0 3px var(--background), 0 0 0 5px var(--pa-accent), 0 10px 26px oklch(0.55 0.2 var(--pa-accent-h) / 0.35); }
+[data-fab-live] { position: absolute; left: 0; top: 0; width: 48px; height: 48px; border-radius: 9999px; pointer-events: none; box-shadow: 0 0 0 0 oklch(0.62 0.19 var(--pa-accent-h) / 0.5); }
+@media (prefers-reduced-motion: no-preference) { [data-fab-seat]:not([data-reduced]) > [data-fab-live] { animation: pa-fab-live 2.6s ease-out infinite; } }
+@keyframes pa-fab-live { 0% { box-shadow: 0 0 0 0 oklch(0.62 0.19 var(--pa-accent-h) / 0.5); } 70% { box-shadow: 0 0 0 16px oklch(0.62 0.19 var(--pa-accent-h) / 0); } 100% { box-shadow: 0 0 0 16px oklch(0.62 0.19 var(--pa-accent-h) / 0); } }
 /* in the cradle's field while dragged: the striker leans in (a little bigger already) */
 [data-fab-seat][data-near-dock] > button > svg { transform: scale(1.08); }
 

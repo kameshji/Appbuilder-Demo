@@ -103,7 +103,7 @@ export function AiChatPane({ focus, onChange }: { focus: AiFocus; onChange?(): v
   const w = WORDS[focus.kind]
   const name = appName ?? tableName ?? focus.name ?? ''
   return (
-    <aside className="flex h-full min-h-0 flex-col border-r border-border bg-background" aria-label={w.title} data-testid="ai-chat-pane" data-focus={focus.kind}>
+    <aside className="flex h-full min-h-0 flex-col border-r border-border bg-background" aria-label={w.title} data-testid="ai-chat-pane" data-focus={focus.kind} data-fab-left="">
       <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border px-3">
         <WandSparkles className="size-4 shrink-0 text-primary" aria-hidden />
         <div className="min-w-0 flex-1 leading-tight">

@@ -38,6 +38,7 @@ import { setAiOpen, useAiSplit } from '../personal/AiSplit'
 import { useWorkspace } from '../workspace'
 import { useOnPhone } from '../personal/useOnPhone'
 import { useStriker } from './useStriker'
+import { bridgeShape } from './bridge'
 import { actionById, runQuickAction, useQuick } from './actions'
 import { HOLD_IDLE, HOLD_MS, arrowDelta, followAnchor, holdStep, indexFromVector, itemAngle, stepIndex, type HoldEvent, type HoldState } from './logic'
 
@@ -80,10 +81,11 @@ export function QuickAssistant() {
   const appChatOpen = useAppChat((st) => st.open)
   const tabs = useWorkspace((st) => st.tabs)
   const besideApp = appChatOpen && route.page === 'u' && 'id' in route && !!route.id && tabs.includes(route.id)
-  // the Build with AI chat open on the left (a builder, or beside a running app): it has its own close button, and the
-  // floating button would only cover it
+  // the Build with AI chat open on the left (a builder, or beside a running app): the striker stays on the right, lit
+  // up as open, joined to the chat by a liquid bridge (bridge.ts); a tap closes the chat
   const aiOpen = useAiSplit((st) => st.open && st.hosts > 0)
-  const shown = personal && !!userId && !NO_BUTTON.has(route.page) && !aiOpen && !besideApp
+  const tethered = aiOpen || besideApp
+  const shown = personal && !!userId && !NO_BUTTON.has(route.page)
   // a page in the Build with AI layout (AiSplit.tsx) has the chat on its left: the button opens and closes that one
   const aiHere = useAiSplit((st) => st.hosts > 0)
   const sideChat = shown && !NO_SIDE_CHAT.has(route.page) && !onAssistant && !besideApp && !aiHere
@@ -97,7 +99,8 @@ export function QuickAssistant() {
   const reduced = useReducedMotion()
   const sm = useSm()
   // the button moves like a carrom striker; the open side chat (448 px from 640 px) is taken off the right
-  const striker = useStriker(seat, fab, { active: shown, disabled: picker.open, reduced, rightTaken: chatOpen && sm ? 448 : 0, onTap: () => { if (aiHere) setAiOpen(!useAiSplit.getState().open); else if (sideChat) setChatOpen(!chatOpen); else if (!onAssistant) go({ page: 'u', id: 'assistant' }) } })
+  const toggleAi = () => setAiOpen(!useAiSplit.getState().open)
+  const striker = useStriker(seat, fab, { active: shown, disabled: picker.open, reduced, tethered, rightTaken: chatOpen && sm ? 448 : 0, onTap: () => { if (aiHere || tethered) toggleAi(); else if (sideChat) setChatOpen(!chatOpen); else if (!onAssistant) go({ page: 'u', id: 'assistant' }) } })
 
   if (!shown) return null
   return (
@@ -107,19 +110,22 @@ export function QuickAssistant() {
         ref={seat}
         data-testid="assistant-fab-seat"
         data-fab-seat=""
+        data-tethered={tethered ? '' : undefined}
         className={cn('pointer-events-none', picker.open ? 'z-[310]' : chatOpen ? 'z-[255] max-sm:hidden' : 'z-[230]')}
       >
+        {/* open: a slow glow around it says the chat it belongs to is open (index.css) */}
+        {tethered && !picker.open && <span aria-hidden data-fab-live="" data-testid="assistant-fab-live" />}
         {/* the border ring: press it and pull back for a shot (useStriker); wider for a finger (phone.css) */}
         {!picker.open && <span aria-hidden data-fab-ring="" data-testid="assistant-fab-ring" />}
         <button
           ref={fab}
           type="button"
           data-testid="assistant-fab"
-          aria-label={chatOpen ? 'Close the assistant' : 'Open the assistant'}
-          aria-expanded={chatOpen}
+          aria-label={tethered ? 'Close the chat' : chatOpen ? 'Close the assistant' : 'Open the assistant'}
+          aria-expanded={tethered || chatOpen}
           aria-describedby="assistant-fab-hint"
           title={pickerOn ? `Open the assistant (hold Alt for quick actions). ${MOVE_HINT}` : `Open the assistant. ${MOVE_HINT}`}
-          onClick={() => { if (!striker.swallowClick()) setChatOpen(!chatOpen) }}
+          onClick={() => { if (striker.swallowClick()) return; if (aiHere || tethered) toggleAi(); else setChatOpen(!chatOpen) }}
           style={picker.fabStyle}
           className={cn(
             'pointer-events-auto grid size-12 cursor-grab place-items-center rounded-full shadow-lg outline-none active:cursor-grabbing',
@@ -130,9 +136,66 @@ export function QuickAssistant() {
         </button>
         <span id="assistant-fab-hint" className="sr-only">{MOVE_HINT}</span>
       </div>
+      {tethered && !picker.open && <LiquidBridge seat={seat} reduced={reduced} />}
       {picker.open && <PickerRing picker={picker} />}
       <SideChat open={chatOpen} onOpenChange={setChatOpen} fab={fab} />
     </>
+  )
+}
+
+/* ------------------------------------------------------------------ the liquid bridge */
+
+/**
+ * A drop of the chat's surface reaching out to the striker (bridge.ts): drawn every frame from where the chat's edge and
+ * the striker are, so it follows a drag, a slide and the chat's handle. It breathes a little unless motion is reduced.
+ */
+function LiquidBridge({ seat, reduced }: { seat: React.RefObject<HTMLDivElement | null>; reduced: boolean }) {
+  const fill = useRef<SVGPathElement>(null)
+  const edges = useRef<SVGPathElement>(null)
+  const grad = useRef<SVGLinearGradientElement>(null)
+  const svg = useRef<SVGSVGElement>(null)
+  useEffect(() => {
+    let raf = 0
+    let last = ''
+    const t0 = performance.now()
+    const frame = (now: number) => {
+      raf = requestAnimationFrame(frame)
+      const pane = document.querySelector('[data-fab-left]')?.getBoundingClientRect()
+      const btn = seat.current?.querySelector('button')?.getBoundingClientRect()
+      const hidden = !pane || !btn || pane.width === 0 || btn.width === 0 || seat.current?.style.visibility === 'hidden'
+      const b = hidden ? null : bridgeShape({
+        wall: pane.right, top: pane.top, bottom: pane.bottom,
+        c: { x: btn.left + btn.width / 2, y: btn.top + btn.height / 2 }, r: btn.width / 2 + 5,
+        wobble: reduced ? 0 : Math.sin(((now - t0) / 2600) * Math.PI * 2),
+      })
+      const key = b ? b.fill : ''
+      if (key === last) return
+      last = key
+      svg.current?.style.setProperty('visibility', b ? 'visible' : 'hidden')
+      if (!b) return
+      fill.current?.setAttribute('d', b.fill)
+      edges.current?.setAttribute('d', b.edges)
+      const g = grad.current
+      if (g && btn) {
+        g.setAttribute('x1', String(b.from.x)); g.setAttribute('y1', String(b.from.y))
+        g.setAttribute('x2', String(btn.left + btn.width / 2)); g.setAttribute('y2', String(btn.top + btn.height / 2))
+      }
+    }
+    raf = requestAnimationFrame(frame)
+    return () => cancelAnimationFrame(raf)
+  }, [seat, reduced])
+  return (
+    <svg ref={svg} aria-hidden data-testid="assistant-fab-bridge" className="pointer-events-none fixed inset-0 z-[228] h-full w-full overflow-visible" style={{ visibility: 'hidden' }}>
+      <defs>
+        <linearGradient ref={grad} id="pa-fab-bridge" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stopColor="var(--background)" />
+          <stop offset="0.55" stopColor="var(--pa-accent-soft)" />
+          <stop offset="1" stopColor="var(--pa-accent-soft-2)" />
+        </linearGradient>
+      </defs>
+      <path ref={fill} fill="url(#pa-fab-bridge)" />
+      <path ref={edges} fill="none" stroke="var(--pa-accent)" strokeOpacity="0.28" strokeWidth="1" />
+    </svg>
   )
 }
 
