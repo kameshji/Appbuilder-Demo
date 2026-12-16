@@ -37,14 +37,17 @@ describe('what is open beside the chat', () => {
     expect(await focusContext(services, { kind: 'table', id: 'udhaar' })).toBe(t)
     expect(await focusContext(services, { kind: 'table', id: 'gone' })).toBeUndefined()
   })
-  it('an app by its name; a dashboard or an automation by what the page said, and what cannot be changed yet', async () => {
+  it('an app by its name; a dashboard or an automation by what the page said, with its id and the tools that change it', async () => {
     expect(await focusContext(services, { kind: 'app', id: 'app_1' })).toContain('the app "Shop" open beside this chat')
     expect(await focusContext(services, { kind: 'app', id: 'gone' })).toBeUndefined()
     const d = await focusContext(services, { kind: 'dashboard', id: 'dsh_1', name: 'Sales', summary: 'Today, Week' })
     expect(d).toContain('the dashboard "Sales"')
     expect(d).toContain('What it shows: Today, Week.')
-    expect(d).toContain('cannot change its tiles yet')
-    expect(await focusContext(services, { kind: 'flow', id: 'f_1', name: 'Dues' })).toContain('the automation "Dues"')
+    expect(d).toContain('(id dsh_1)')
+    expect(d).toContain('change_dashboard')
+    const f = await focusContext(services, { kind: 'flow', id: 'f_1', name: 'Dues' })
+    expect(f).toContain('the automation "Dues" (id f_1)')
+    expect(f).toContain('change_automation')
   })
 })
 

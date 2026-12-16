@@ -73,8 +73,8 @@ export function useAiFocusInfo(id: string | undefined, name: string | undefined,
 const WORDS: Record<FocusKind, { title: string; sub: (n: string) => string; placeholder: string }> = {
   app: { title: 'Change with AI', sub: (n) => `Changes go live in ${n || 'this app'}`, placeholder: 'Ask for a change: a colour, a text, a new field or button, a new screen' },
   table: { title: 'Build with AI', sub: (n) => `Changes show in ${n || 'this list'}`, placeholder: 'Ask for a change: a new column, or entries to add or find' },
-  dashboard: { title: 'Ask about this dashboard', sub: (n) => n || 'The dashboard on the right', placeholder: 'Ask about the numbers, or which tile would show what you need' },
-  flow: { title: 'Ask about this automation', sub: (n) => n || 'The automation on the right', placeholder: 'Ask what it does, or for a new automation' },
+  dashboard: { title: 'Build with AI', sub: (n) => `Changes show in ${n || 'this dashboard'}`, placeholder: 'Ask for a tile, a new title or another date range, or about the numbers' },
+  flow: { title: 'Build with AI', sub: (n) => `Changes show in ${n || 'this automation'}`, placeholder: 'Ask to rename it, turn it on or off, change its time, or what it does' },
 }
 
 /** the button that opens or closes the chat (a page's own toolbar; the running app's tab strip) */

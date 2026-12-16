@@ -238,6 +238,9 @@ const SHAPES: Record<string, ToolShape> = {
   set_up_lists: { kind: 'lists', labels: { lists: 'Lists' }, editable: ['lists'], json: ['lists'] },
   // the new columns are said in words by the preview
   add_columns: { kind: 'change', labels: { table: 'List' }, editable: [], hidden: ['columns'] },
+  // the preview names the dashboard or automation and says the changes; the id and the JSON are not shown
+  change_dashboard: { kind: 'change', labels: {}, editable: [], hidden: ['dashboard', 'changes'] },
+  change_automation: { kind: 'change', labels: {}, editable: [], hidden: ['automation', 'changes'] },
   send_message: { kind: 'message', labels: { to: 'To', text: 'Message' }, editable: ['text'], multiline: ['text'] },
   set_up_automation: { kind: 'automation', words: { recipe: { dues_reminder: 'Who still owes', new_entry_alert: 'Tell me about new entries', daily_brief: 'Morning brief', totals: 'Totals' } }, labels: { recipe: 'Kind', table: 'List', name_column: 'Named by', amount_column: 'Amount', minus_column: 'Minus', every: 'Every', on: 'On', time: 'Time' }, editable: ['every', 'on', 'time'], options: { every: ['day', 'week', 'month'] } },
   // the changes are said in words by the preview; their JSON is not shown
@@ -330,6 +333,8 @@ export function receiptFor(tool: string, result: unknown): LinkTo | null {
     case 'add_clip': return { title: 'Clipboard', href: '#u-clipboard' }
     case 'set_up_lists': return { title: `Lists${name('title')}`, href: '#tables' }
     case 'add_columns': return { title: `List${name('title')}`, href: '#tables' }
+    case 'change_dashboard': return { title: `Dashboard${name('title')}`, href: typeof r.id === 'string' ? `#u-dashboards?d=${r.id}` : '#u-dashboards' }
+    case 'change_automation': return { title: `Automation${name('title')}`, href: typeof r.id === 'string' ? `#flow-${r.id}` : '#flows' }
     case 'create_row': case 'update_row': case 'delete_row': case 'add_to_row': return { title: `List${name('title') || name('table')}`, href: '#tables' }
     case 'send_message': return { title: `Message${name('to')}`, href: '#u-community' }
     case 'set_up_automation': return { title: `Automation${name('title')}`, href: '#flows' }

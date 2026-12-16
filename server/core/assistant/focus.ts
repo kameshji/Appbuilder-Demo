@@ -44,6 +44,6 @@ export async function focusContext(services: CoreServices, f: Focus): Promise<st
   }
   const name = f.name ? `"${f.name}"` : 'one'
   const about = f.summary ? ` What it shows: ${f.summary}.` : ''
-  if (f.kind === 'dashboard') return `The person has the dashboard ${name} open beside this chat; "this dashboard" means it.${about} You cannot change its tiles yet: answer questions about the numbers from the lists (summarize_table, read_rows), and say in one line which tile to add or change on the right (Edit, then Add tile).`
-  return `The person has the automation ${name} open beside this chat; "this automation" or "this flow" means it.${about} You cannot change its steps yet: explain what it does, and for a new one use set_up_automation; say in one line which step to change on the right.`
+  if (f.kind === 'dashboard') return `The person has the dashboard ${name} (id ${f.id}) open beside this chat; "this dashboard" means it.${about} To change it, read it (read_dashboard) and change it (change_dashboard: add, take out or rename tiles, its title, its date range); for the numbers themselves use summarize_table or read_rows. The open dashboard shows a change at once.`
+  return `The person has the automation ${name} (id ${f.id}) open beside this chat; "this automation" or "this flow" means it.${about} To change it, read it (read_automation) and change it (change_automation: its name, on or off, when it runs, a step taken out). New steps or what a step does are changed in the designer on the right: say which in one line. For a new automation use set_up_automation.`
 }

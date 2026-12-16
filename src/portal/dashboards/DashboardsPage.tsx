@@ -143,12 +143,15 @@ function DashboardScreen({ id }: { id: string }) {
   const [error, setError] = useState<string | null>(null)
   const [settings, setSettings] = useState<DashboardSettings>(DEFAULT_SETTINGS)
   // the assistant changed something beside it (Build with AI, AiSplit.tsx): the dashboard is read and shown again
+  // (shown anew once the new definition is here: the view keeps its own copy of the definition)
   const [round, setRound] = useState(0)
-  useEffect(() => onAiChange((f) => { if (f.kind === 'dashboard' && f.id === id) setRound((r) => r + 1) }), [id])
+  useEffect(() => onAiChange((f) => {
+    if (f.kind === 'dashboard' && f.id === id) dashboardsApi.get(id).then((i) => { setInfo(i); setRound((r) => r + 1) }, () => {})
+  }), [id])
   useEffect(() => {
     dashboardsApi.get(id).then(setInfo, (e) => setError(errMsg(e)))
     dashboardsApi.settings().then(setSettings, () => {})
-  }, [id, round])
+  }, [id])
   // the chat on the left is told the dashboard's name and its tiles
   useAiFocusInfo(info?.id, info?.name, (info?.def.tiles ?? []).map((t) => t.title).filter(Boolean).slice(0, 20).join(', '))
   if (error) return <div className="p-6"><Empty icon={TriangleAlert} title="This dashboard cannot be opened" description={error} action={<Button size="sm" variant="outline" onClick={() => openDashboard(null)}>All dashboards</Button>} /></div>

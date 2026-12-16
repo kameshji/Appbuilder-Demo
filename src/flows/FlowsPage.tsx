@@ -5,6 +5,7 @@
  * history with a visual diff, and who may run it.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { onAiChange } from '@/portal/personal/AiSplit'
 import { LayoutTemplate, Pause, Play, Plus, Power, PowerOff, Workflow } from 'lucide-react'
 import { useSaveAsTemplate } from '@/templates/OwnTemplateDialogs'
 import { Button } from '@/components/ui/button'
@@ -130,6 +131,8 @@ function FlowDetail({ flowId }: { flowId: string }) {
   const [canvasRun, setCanvasRun] = useState<string | null>(null)
   const load = useCallback(() => { flowsApi.get(flowId).then(setData).catch((e) => toast(errMsg(e), 'error')) }, [flowId, toast])
   useEffect(load, [load])
+  // the assistant changed it from the chat on the left (Build with AI, AiSplit.tsx): read again and shown
+  useEffect(() => onAiChange((f) => { if (f.kind === 'flow' && f.id === flowId) load() }), [flowId, load])
   const saveTpl = useSaveAsTemplate()
   // PA Studio (one person): no "Who may run it" tab
   const onePerson = useOnePerson()

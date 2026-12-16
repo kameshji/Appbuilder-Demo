@@ -41,6 +41,7 @@ import { findSkill, skillText, type Skill } from './skills.ts'
 import type { Preview, ToolClass, ToolDef } from './run.ts'
 import { ASK_SPEC, WHATSAPP_MAX, waPhone } from '../../../src/platform/assistant-ui.ts'
 import { readPage, webAddress, webSearch, type WebDeps } from './web.ts'
+import { DASH_CHANGES, FLOW_CHANGES, MEASURES, RANGE_KEYS, TILE_CHOICES, UNITS, applyDashboardChanges, automationChanges, automationOutline, dashboardOutline, readAutomation, readDashboard, saveAutomation, saveDashboard } from './builders.ts'
 import { LIST_TYPES, PLAN_LIMITS, addColumns, checkNewColumns, checkPlan, columnsText, makeLists, planText } from './setup.ts'
 import { civilIn, describeRecurrence, parseRecurrence } from '../../../src/platform/recurrence.ts'
 import { T as MAIL_T, sendMail, syncSoon, type AccountRow } from '../mail/service.ts'
@@ -109,6 +110,8 @@ function colOf(t: TableDef, name: unknown) {
   return col
 }
 const SYSTEM_COLS = new Set(['id', 'createdOn', 'modifiedOn', 'createdBy', 'modifiedBy', 'owner'])
+/** how a dashboard change finds a list and its columns (builders.ts) */
+const dashDeps = (c: ToolContext) => ({ table: (n: string) => userTable(c, n), column: (t: TableDef, n: string) => colOf(t, n) })
 const NUMERIC = new Set(['number', 'decimal', 'currency'])
 const TEXTUAL = new Set(['text', 'multiline', 'email', 'url', 'phone'])
 
@@ -811,6 +814,50 @@ export const TOOL_LIST: ToolEntry[] = [
       const t = await userTable(c, a.table)
       const added = await addColumns(c.services, c.user, t, checkNewColumns(t, a.columns))
       return { changed: 'list', title: t.displayName, added, next: 'Tell the person in one line which columns were added; they show in the open list now.' }
+    },
+  },
+  {
+    name: 'read_dashboard', title: 'Read a dashboard', class: 'read',
+    description: 'Reads one dashboard (by its id or name): its date range and its tiles in plain terms (title, kind, the list, what is counted or added up, grouped by what). Read it before change_dashboard.',
+    parameters: obj({ dashboard: { type: 'string', maxLength: 100 } }, ['dashboard']),
+    run: async (c, a) => dashboardOutline(await readDashboard(c.services, c.user, str(a.dashboard))),
+  },
+  {
+    name: 'change_dashboard', title: 'Change a dashboard', class: 'write',
+    description: `Changes a dashboard (by its id or name; read it first with read_dashboard). changes, in order, each with op: add_tile (kind: ${TILE_CHOICES.join(', ')} [kpi is one big number]; list; measure: ${MEASURES.join(', ')} [not count: column, a number or amount]; by: the column it groups by [bar, pie, table], or the date column [line, with unit: ${UNITS.join(', ')}]; date_column: the date the dashboard's range applies to; title; width: small, half or full; text for a text tile), remove_tile (tile: its title), rename_tile (tile, title), set_title (title), set_range (range: ${RANGE_KEYS.join(', ')}). The person sees the changes and approves; the open dashboard shows them at once.`,
+    parameters: obj({ dashboard: { type: 'string', maxLength: 100 }, changes: { type: 'array', maxItems: 10, items: obj({ op: { type: 'string', enum: [...DASH_CHANGES] }, kind: { type: 'string', enum: [...TILE_CHOICES] }, list: { type: 'string', maxLength: 100 }, measure: { type: 'string', enum: [...MEASURES] }, column: { type: 'string', maxLength: 100 }, by: { type: 'string', maxLength: 100 }, unit: { type: 'string', enum: [...UNITS] }, date_column: { type: 'string', maxLength: 100 }, title: { type: 'string', maxLength: 120 }, tile: { type: 'string', maxLength: 120 }, width: { type: 'string', enum: ['small', 'half', 'full'] }, text: { type: 'string', maxLength: 2000 }, range: { type: 'string', maxLength: 40 } }, ['op']) } }, ['dashboard', 'changes']),
+    preview: async (c, a) => {
+      const d = await readDashboard(c.services, c.user, str(a.dashboard))
+      const { said } = await applyDashboardChanges(d.def, a.changes, dashDeps(c))
+      return `In the dashboard "${d.name}": ${said.join('; ')}.`
+    },
+    run: async (c, a) => {
+      const d = await readDashboard(c.services, c.user, str(a.dashboard))
+      const { def, said } = await applyDashboardChanges(d.def, a.changes, dashDeps(c))
+      const saved = await saveDashboard(c.services, c.user, d, def)
+      return { changed: 'dashboard', id: saved.id, title: saved.name, done: said, next: 'Tell the person in one line what changed; the open dashboard shows it now.' }
+    },
+  },
+  {
+    name: 'read_automation', title: 'Read an automation', class: 'read',
+    description: 'Reads one automation (flow, by its id or name): whether it is on, when it runs, and its steps by name. Read it before change_automation.',
+    parameters: obj({ automation: { type: 'string', maxLength: 100 } }, ['automation']),
+    run: async (c, a) => { const r = await readAutomation(c.services, c.user, str(a.automation)); return automationOutline(r.flow, r.canEdit) },
+  },
+  {
+    name: 'change_automation', title: 'Change an automation', class: 'write',
+    description: `Changes an automation (by its id or name; read it first with read_automation). changes, each with op: rename (name), turn_on, turn_off, set_time (only one that runs on a schedule: every: ${EVERY.join(', ')}; on: the weekday for every week, the day of the month 1-28 for every month; time: HH:MM, the person's time), remove_step (step: its name; refused when a later step uses it). New steps or changes inside a step are made in the designer on the right: say which. The person sees the changes and approves.`,
+    parameters: obj({ automation: { type: 'string', maxLength: 100 }, changes: { type: 'array', maxItems: 6, items: obj({ op: { type: 'string', enum: [...FLOW_CHANGES] }, name: { type: 'string', maxLength: 200 }, every: { type: 'string', enum: [...EVERY] }, on: { type: 'string', maxLength: 20 }, time: { type: 'string', maxLength: 5 }, step: { type: 'string', maxLength: 100 } }, ['op']) } }, ['automation', 'changes']),
+    preview: async (c, a) => {
+      const r = await readAutomation(c.services, c.user, str(a.automation))
+      return `In the automation "${r.flow.name}": ${automationChanges(r.flow, a.changes).said.join('; ')}.`
+    },
+    run: async (c, a) => {
+      const r = await readAutomation(c.services, c.user, str(a.automation))
+      if (!r.canEdit) throw new Error('Only the owner of this automation can change it.')
+      const { body, said } = automationChanges(r.flow, a.changes)
+      const saved = await saveAutomation(c.services, c.user, r.flow, body)
+      return { changed: 'automation', id: saved.id, title: saved.name, done: said, next: 'Tell the person in one line what changed; the open automation shows it now.' }
     },
   },
   {

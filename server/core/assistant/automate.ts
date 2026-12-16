@@ -129,7 +129,7 @@ export function automationFlow(p: AutoPlan): Record<string, unknown> {
 
 const routesOf = new WeakMap<CoreServices, Map<string, Handler>>()
 /** the flow routes, to call one in-process with the person's own rights; no hooks are registered by this copy */
-function flowHandlers(services: CoreServices): Map<string, Handler> {
+export function flowHandlers(services: CoreServices): Map<string, Handler> {
   let h = routesOf.get(services)
   if (!h) {
     const map = new Map<string, Handler>()
@@ -140,7 +140,7 @@ function flowHandlers(services: CoreServices): Map<string, Handler> {
   }
   return h
 }
-const ctxOf = (services: CoreServices, user: UserContext, body: unknown, params: Record<string, string> = {}) =>
+export const ctxOf = (services: CoreServices, user: UserContext, body: unknown, params: Record<string, string> = {}) =>
   ({ user, params, body, query: new URLSearchParams(), services, environmentId: currentEnvironment().id }) as unknown as Ctx
 
 /** saves the flow, turned on; its id (the receipt's Undo deletes it) */
