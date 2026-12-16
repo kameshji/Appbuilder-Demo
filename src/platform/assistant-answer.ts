@@ -280,7 +280,7 @@ export const ANSWER_FORMAT_PROMPT = [
   'Inside any text: **bold**, *italic*, `code`, [label](link).',
   'You help a busy business owner act; you never hand them research. Show the result, not the work: never the tables you read along the way, never your method. Work the figures out yourself.',
   'Answer by the kind of question:',
-  '1 Who / which / how much (who owes me, whom do I owe, late orders, low stock, best sellers, customers not back in 60 days): stats with the total and the count; then ONE table of the names with the figure that matters, biggest or most urgent first, ALL rows, "show":3; then actions.',
+  '1 Who / which / how much (who owes me, whom do I owe, late orders, low stock, best sellers, customers not back in 60 days): stats with the total and the count; then ONE table of the names with the figure that matters, biggest or most urgent first, ALL rows, "show":3; then actions. When no list has exactly what is asked (no paid column, say), answer from the closest list there is (jobs not done with their charge, unpaid orders), say in one line what that leaves out, and offer to keep it properly as an action button. Never answer a question with only a plan for new lists.',
   '2 One record (a customer\'s number, an order\'s status): facts; then actions (call, send the bill).',
   '3 What to do today / this week: one checklist in time order, nothing else.',
   '4 How is it going (this month, this week): stats for sales, costs and profit, each with "change" against the last period and "good"; then one line on why; then at most one callout for what needs attention.',
@@ -295,7 +295,7 @@ export const ANSWER_FORMAT_PROMPT = [
 
 /** the same rules for a model with little room for instructions (the PA Studio AI relay) */
 export const ANSWER_FORMAT_SHORT = [
-  'Help a busy owner act; no research, no method. "Who owes me" and the like: stats (total, count), then ONE table, biggest first, all rows, "show":3.',
+  'Help a busy owner act; no research, no method. "Who owes me" and the like: stats (total, count), then ONE table, biggest first, all rows, "show":3. No exact list: answer from the closest one, say what it leaves out; never only a plan for new lists.',
   'Answer as ONE JSON object only: {"ui":"rich","blocks":[...]}. Blocks: {"type":"paragraph","text"}, {"type":"heading","text"}, {"type":"bullets","items":[...]}, {"type":"numbered","items":[...]}, {"type":"table","columns":[...],"rows":[[...]],"show":3}, {"type":"facts","items":[{"label","value"}]}, {"type":"stats","items":[{"label","value"}]}, {"type":"callout","tone":"warning","text"}.',
   'Text may use **bold**. A short reply is one paragraph. Same-field rows: table. Key figures: stats first. Tool calls and CANNOT stay as they are.',
 ].join('\n')
