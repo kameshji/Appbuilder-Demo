@@ -39,7 +39,8 @@ export interface AssistantSettings {
   budgets: { requestTokens: number; dayTokens: number; requestCost: number; dayCost: number; maxSteps: number; escalateAfterSteps: number; answerTokens: number }
   tools: Record<string, { enabled: boolean; alwaysAllow: boolean }>
   skills: Record<string, { enabled: boolean }>
-  knowledge: { notes: boolean; tasks: boolean; clips: boolean; tables: string[]; embeddingModel: string; results: number }
+  /** auto: the person's message is searched before the model is called, and strong fits go with it (rag.ts recall) */
+  knowledge: { notes: boolean; tasks: boolean; clips: boolean; tables: string[]; embeddingModel: string; results: number; auto: boolean }
   /**
    * The business, as the first-run questions ask it (AI-first plan, docs/plan/ai-first-restructure.md): what Today
    * suggests, how the assistant talks, and whether the builder is shown first. '' = not answered.
@@ -76,7 +77,7 @@ export const DEFAULTS: AssistantSettings = {
   budgets: { requestTokens: 30_000, dayTokens: 300_000, requestCost: 0, dayCost: 0, maxSteps: 12, escalateAfterSteps: 6, answerTokens: 3000 },
   tools: {},
   skills: {},
-  knowledge: { notes: true, tasks: true, clips: true, tables: [], embeddingModel: '', results: 6 },
+  knowledge: { notes: true, tasks: true, clips: true, tables: [], embeddingModel: '', results: 6, auto: true },
   business: { type: '', focus: [], language: '', level: 'ask', setupDone: false, about: '', story: '', instructions: '' },
 }
 
@@ -156,7 +157,7 @@ export function effective(storedIn: unknown, known: { tools: { name: string; wri
     knowledge: {
       notes: bool(k.notes, true), tasks: bool(k.tasks, true), clips: bool(k.clips, true),
       tables: Array.isArray(k.tables) ? [...new Set(k.tables.filter((t): t is string => typeof t === 'string' && !!t.trim()).map((t) => t.trim()))].slice(0, 20) : [],
-      embeddingModel: str(k.embeddingModel, '', 200), results: num(k.results, D.knowledge.results, 1, 12),
+      embeddingModel: str(k.embeddingModel, '', 200), results: num(k.results, D.knowledge.results, 1, 12), auto: bool(k.auto, true),
     },
     business: businessOf(biz),
   }

@@ -29,6 +29,9 @@ function noticesSummary(): [string, string, string][] {
 export default defineConfig({
   plugins: [react(), tailwindcss(), viteSingleFile(), appbuilderFs()],
   resolve: { alias: { '@': path.resolve(__dirname, 'src') } },
+  // packages are looked for from the page only: by default every .html file is scanned, also the packaged copies in
+  // release-personal/ with their own node_modules, and a second React then breaks every page in development
+  optimizeDeps: { entries: ['index.html'] },
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
     __THIRD_PARTY__: JSON.stringify(noticesSummary()),

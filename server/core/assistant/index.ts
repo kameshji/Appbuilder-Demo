@@ -322,7 +322,9 @@ export function assistantRoutes(router: Router, services: CoreServices): void {
       const fresh = knowledge.refreshIfStale(d, ctx.user!, deps.settings, deps.provider)
       // focus: what is open beside the chat (an app, a list, a dashboard, an automation): "this app" and so on mean it
       const focus = focusOf(b)
-      const context = focus ? await focusContext(services, focus) : undefined
+      // recall: what the person wrote that fits this message well goes with it (rag.ts), so it is answered from that
+      const recalled = await knowledge.recall(d, deps.settings, deps.provider, text)
+      const context = [focus ? await focusContext(services, focus) : undefined, recalled].filter(Boolean).join('\n\n') || undefined
       startRequest(state, deps, text, { large: b.large === true, effort: state.effort, ...(context ? { context } : {}) })
       // the first exchange names the chat (title.ts): a short title from the person's words or what was done
       let title = row.title

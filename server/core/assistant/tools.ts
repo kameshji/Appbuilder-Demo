@@ -36,7 +36,7 @@ import { MESSAGE_MAX as COMMUNITY_MESSAGE_MAX, sendSealed } from '../community/c
 import { personalFor } from '../personal/edition.ts'
 import type { AssistantSettings } from './settings.ts'
 import type { Provider } from './provider.ts'
-import type { Knowledge } from './rag.ts'
+import { sourceWord, type Knowledge } from './rag.ts'
 import { findSkill, skillText, type Skill } from './skills.ts'
 import type { Preview, ToolClass, ToolDef } from './run.ts'
 import { ASK_SPEC, WHATSAPP_MAX, waPhone } from '../../../src/platform/assistant-ui.ts'
@@ -536,12 +536,17 @@ export const TOOL_LIST: ToolEntry[] = [
     run: async () => { throw new Error('A question is answered by the person, not run.') },
   },
   {
-    name: 'search_knowledge', title: 'Search notes, tasks, clips and chosen tables', class: 'read',
-    description: 'Finds pieces of the person\'s own notes, tasks, text clips and chosen tables that fit a question. Use it for anything the person wrote down or saved.',
-    parameters: obj({ query: { type: 'string', maxLength: 500 }, top: { type: 'integer', minimum: 1, maximum: 12 } }, ['query']),
+    name: 'search_knowledge', title: 'Search your notes and lists', class: 'read',
+    description: 'Finds what the person wrote down or saved (notes, tasks, text clips, chosen lists) that fits a question: each source as one passage with its date, and whether it fits strongly or weakly. Use it for anything the person wrote down or saved. query: the important words of the question; also: up to two other ways to say it (other words, or the other language the person writes in, such as Hindi words in Latin letters), searched together.',
+    parameters: obj({ query: { type: 'string', maxLength: 500 }, also: { type: 'array', maxItems: 2, items: { type: 'string', maxLength: 300 } }, top: { type: 'integer', minimum: 1, maximum: 12 } }, ['query']),
     run: async (c, a) => {
-      const r = await c.knowledge.search(c.db, c.settings, c.provider, str(a.query), typeof a.top === 'number' ? a.top : undefined)
-      return { results: r.hits.map((h) => ({ source: h.kind, title: h.title, text: h.text })), ...(r.problem ? { note: r.problem } : {}), ...(r.hits.length ? {} : { found: 'nothing' }) }
+      const queries = [str(a.query), ...(Array.isArray(a.also) ? a.also.map(str) : [])]
+      const r = await c.knowledge.search(c.db, c.settings, c.provider, queries, typeof a.top === 'number' ? a.top : undefined)
+      return {
+        results: r.hits.map((h, i) => ({ ref: i + 1, source: sourceWord(h.kind), title: h.title, ...(h.on ? { date: h.on } : {}), fit: h.fit, text: h.text })),
+        ...(r.problem ? { note: r.problem } : {}),
+        ...(r.hits.length ? { how: 'Answer from these only. Say which one you used by its title ("your note ..."). A weak fit may be about something else: use it only if it answers the question. If they do not answer it, search again with other words once, then say plainly what was not found; never guess.' } : { found: 'nothing', how: 'Search once more with other words or the other language; if still nothing, say that nothing was found.' }),
+      }
     },
   },
   {

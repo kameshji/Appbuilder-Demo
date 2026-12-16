@@ -69,6 +69,8 @@ export function assistantEnvironmentDdl(schema: string): string[] {
     )`,
     `CREATE INDEX IF NOT EXISTS "ab_assistant_chunks_tsv" ON ${s}."ab_assistant_chunks" USING gin (tsv)`,
     `CREATE INDEX IF NOT EXISTS "ab_assistant_chunks_source" ON ${s}."ab_assistant_chunks" (kind, source_id)`,
+    // when the source was last changed: shown with what is found, so the model can tell old from new (rag.ts)
+    `ALTER TABLE ${s}."ab_assistant_chunks" ADD COLUMN IF NOT EXISTS changed_on timestamptz NULL`,
     // what the person said about an answer (feedback.ts): one like or dislike per message of a chat, with the two
     // answers of the dislike form. Kept when the chat is deleted (chat_id stays as a plain reference); the system table
     // Assistant feedback (sys_assistant_feedback) is a view over it

@@ -410,6 +410,13 @@ export function viewFor(tool: string, result: unknown): View | null {
     return { type: 'table', title: 'Tasks', columns: ['Task', 'Due', 'Status', 'Priority'], rows: rows.slice(0, VIEW_LIMITS.rows).map((r) => [cell(r.subject), cell(r.due), cell(r.status), cell(r.priority)]), more: rows.length > VIEW_LIMITS.rows, href: '#u-tasks' }
   }
   if (!isObj(result)) return null
+  // what a search of the person's own notes and lists found: where, what, when, how well it fits
+  if (tool === 'search_knowledge' && Array.isArray(result.results)) {
+    const rows = result.results.filter(isObj)
+    if (!rows.length) return null
+    const where = (v: unknown) => { const w = strOf(v); return w.charAt(0).toUpperCase() + w.slice(1) }
+    return { type: 'table', title: 'Found in your notes and lists', columns: ['In', 'Title', 'Date', 'Fit'], rows: rows.slice(0, VIEW_LIMITS.rows).map((r) => [where(r.source), cell(r.title), cell(r.date), r.fit === 'strong' ? 'Strong' : 'Weak']), more: false }
+  }
   const r = result
   if (tool === 'read_rows' && Array.isArray(r.rows) && Array.isArray(r.columns)) {
     const cols = r.columns.filter(isObj).slice(0, VIEW_LIMITS.columns)

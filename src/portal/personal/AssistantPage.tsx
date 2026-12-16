@@ -49,7 +49,7 @@ export interface Settings {
   provider: { kind: Kind; baseUrl: string; hasKey: boolean; hasPriorityKey: boolean }
   models: { small: ModelSetting; large: ModelSetting }
   budgets: { requestTokens: number; dayTokens: number; requestCost: number; dayCost: number; maxSteps: number; escalateAfterSteps: number; answerTokens: number }
-  knowledge: { notes: boolean; tasks: boolean; clips: boolean; tables: string[]; embeddingModel: string; results: number }
+  knowledge: { notes: boolean; tasks: boolean; clips: boolean; tables: string[]; embeddingModel: string; results: number; auto: boolean }
 }
 interface ToolInfo { name: string; title: string; class: 'read' | 'write'; description: string; enabled: boolean; alwaysAllow: boolean; alwaysAsk?: boolean }
 interface Skill { id: string; name: string; description: string; instructions: string; tools: string[]; enabled: boolean; builtin: boolean }
@@ -66,7 +66,7 @@ type Kind = 'relay' | 'ollama' | 'openai'
 const OLLAMA_URL = 'http://127.0.0.1:11434/v1'
 /** the model names of PA Studio AI's two tiers: never shown */
 const RELAY_TIERS = new Set(['normal', 'priority'])
-interface Hit { kind: string; title: string; text: string; by: string }
+interface Hit { kind: string; title: string; text: string; by: string; fit?: 'strong' | 'weak'; on?: string }
 interface AuditEntry { id: number; at: string; kind: string; provider: string; model: string; tokensIn: number; tokensOut: number; cost: number; tool: string; args: string; decision: string; outcome: string }
 interface DeviceCheck { memoryGB: number; cpus: number; platform: string; gpus: { name: string; memoryMB: number | null }[]; verdict: 'good' | 'ok' | 'slow' | 'no'; say: string }
 type Tab = 'chat' | 'skills' | 'tools' | 'knowledge' | 'settings' | 'activity'
@@ -984,6 +984,7 @@ function KnowledgeTab({ ov, run, refresh }: { ov: Overview; run: Run; refresh():
         {(['notes', 'tasks', 'clips'] as const).map((s) => (
           <Row key={s} label={s === 'notes' ? 'Notes' : s === 'tasks' ? 'Tasks' : 'Text clips (not private ones)'}><Switch checked={k[s]} onCheckedChange={(on) => void run(() => api.save({ knowledge: { [s]: on } }))} aria-label={s} data-testid={`assistant-knowledge-${s}`} /></Row>
         ))}
+        <Row label="Look first on every question" hint="Your message is searched before the assistant answers; what fits well goes with it."><Switch checked={k.auto} onCheckedChange={(on) => void run(() => api.save({ knowledge: { auto: on } }))} aria-label="Look first on every question" data-testid="assistant-knowledge-auto" /></Row>
         <Row label="Tables" hint="Names, separated by commas"><Input value={tables} onChange={(e) => setTables(e.target.value)} placeholder="Expenses, Contacts" aria-label="Tables to search" data-testid="assistant-knowledge-tables" /></Row>
         {ov.settings.provider.kind !== 'relay' && <Row label="Search by meaning" hint="The name of an embedding model at your provider. Empty: search by words only."><Input value={embed} onChange={(e) => setEmbed(e.target.value)} placeholder="for example nomic-embed-text" aria-label="Embedding model" data-testid="assistant-knowledge-embed" /></Row>}
         <div className="mt-2 flex justify-end"><Button size="sm" onClick={() => void run(() => api.save({ knowledge: { tables: tables.split(',').map((t) => t.trim()).filter(Boolean), ...(ov.settings.provider.kind !== 'relay' ? { embeddingModel: embed.trim() } : {}) } }), 'Saved.')} data-testid="assistant-knowledge-save">Save</Button></div>
@@ -1000,7 +1001,7 @@ function KnowledgeTab({ ov, run, refresh }: { ov: Overview; run: Run; refresh():
             {found.problem && <p className="mb-2 text-xs text-destructive">{found.problem}</p>}
             {found.hits.length === 0 ? <p className="text-sm text-muted-foreground">Nothing found.</p> : (
               <ul className="space-y-2">{found.hits.map((h, i) => (
-                <li key={i} className="rounded-md border border-border px-3 py-2 text-sm" data-testid="assistant-knowledge-hit" data-kind={h.kind}><span className="font-medium">{h.title}</span> <span className="text-xs text-muted-foreground">({h.kind.replace(/^row:/, 'table ')}, found by {h.by === 'both' ? 'words and meaning' : h.by})</span><p className="mt-0.5 line-clamp-3 whitespace-pre-wrap text-xs text-muted-foreground">{h.text}</p></li>
+                <li key={i} className="rounded-md border border-border px-3 py-2 text-sm" data-testid="assistant-knowledge-hit" data-kind={h.kind}><span className="font-medium">{h.title}</span> <span className="text-xs text-muted-foreground">({h.kind.replace(/^row:/, 'table ')}{h.on ? `, ${h.on}` : ''}, found by {h.by === 'both' ? 'words and meaning' : h.by}{h.fit ? `, ${h.fit} fit` : ''})</span><p className="mt-0.5 line-clamp-3 whitespace-pre-wrap text-xs text-muted-foreground">{h.text}</p></li>
               ))}</ul>
             )}
           </div>

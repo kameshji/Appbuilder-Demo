@@ -357,7 +357,7 @@ describe.skipIf(!PG_URL)('the assistant in Appbuilder Personal (PostgreSQL, a sc
   it('chat elements: a question is answered once; an edited approval creates the edited task, with a receipt', async () => {
     const chat = await newChat()
     const answer = (callId: string, body: Record<string, unknown>) => h.admin.post(`/assistant/chats/${chat}/answer`, { callId, ...body })
-    fake.script.push({ calls: [{ id: 'q1', name: 'ask_person', args: { kind: 'choice', question: 'Which day?', options: ['Monday', 'Friday'] } }] })
+    fake.script.push({ calls: [{ id: 'q1', name: 'ask_person', args: { kind: 'choice', question: 'Which day?', options: ['Monday', 'Friday'], other: false } }] })
     const asked = await say(chat, 'Plan the review')
     expect(asked.data.pending).toMatchObject({ callId: 'q1', ask: { kind: 'choice', question: 'Which day?', options: ['Monday', 'Friday'], multiple: false } })
     // not an approval; a wrong answer is refused and it keeps waiting
@@ -443,6 +443,23 @@ describe.skipIf(!PG_URL)('the assistant in Appbuilder Personal (PostgreSQL, a sc
     expect(results[0]).toContain('90000 rupees')
     expect(results[1]).toContain('ZX-7781-KQ')
     expect(results.join('\n')).not.toContain('tulip')
+    // look first: a question about what the person wrote goes to the model with what fits it well, named by its title
+    const lastAsk = () => chatRequests().at(-1)!.body.messages.filter((m) => m.role === 'user').at(-1)!.content as string
+    fake.script.push({ text: '90000 rupees.' })
+    await say(await newChat(), 'How much is the deposit for the flat?')
+    expect(lastAsk()).toContain('From the person')
+    expect(lastAsk()).toContain('"Landlord and deposit"')
+    expect(lastAsk()).toContain('90000 rupees')
+    expect(lastAsk()).not.toContain('tulip')
+    // a message that fits nothing well goes alone; and looking first can be switched off
+    fake.script.push({ text: 'Fine, thanks.' })
+    await say(await newChat(), 'Good morning, how are you')
+    expect(lastAsk()).toBe('Good morning, how are you')
+    await put({ knowledge: { auto: false } })
+    fake.script.push({ text: '90000 rupees.' })
+    await say(await newChat(), 'How much is the deposit for the flat?')
+    expect(lastAsk()).toBe('How much is the deposit for the flat?')
+    await put({ knowledge: { auto: true } })
     // rebuilding without changes adds and removes nothing
     expect((await h.admin.post('/assistant/knowledge/rebuild')).data).toMatchObject({ added: 0, removed: 0 })
     // the clip is removed: after the next rebuild it is not found any more
