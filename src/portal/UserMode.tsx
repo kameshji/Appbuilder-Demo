@@ -302,7 +302,7 @@ function CloseAppDialog({ id, activeId, onDone }: { id: string | null; activeId:
   const name = (id && apps.find((a) => a.id === id)?.name) || 'this app'
   return (
     <AlertDialog open={id !== null} onOpenChange={(o) => { if (!o) onDone() }}>
-      <AlertDialogContent className="sm:max-w-md" data-testid="close-app-dialog">
+      <AlertDialogContent className="sm:max-w-lg" data-testid="close-app-dialog">
         <AlertDialogHeader>
           <AlertDialogTitle>Close {name}?</AlertDialogTitle>
           <AlertDialogDescription>

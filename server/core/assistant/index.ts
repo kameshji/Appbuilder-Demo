@@ -51,7 +51,7 @@ import { AnswerProblem, BASE_SYSTEM, EFFORTS, NOTE_MAX, advance, answerAsk, deci
 import { checkFeedback, dropFeedbackFrom, feedbackOf, saveFeedback } from './feedback.ts'
 import { chatTitle, DEFAULT_TITLE } from './title.ts'
 import { checkDevice, findLocalServers } from './local.ts'
-import { TOOL_LIST, toolInfo, toolsFor } from './tools.ts'
+import { TOOL_LIST, nowText, toolInfo, toolsFor } from './tools.ts'
 import { allSkills, createSkill, deleteSkill, findSkill, skillText, skillsPrompt, updateSkill, type Skill } from './skills.ts'
 import { createKnowledge } from './rag.ts'
 import { registerNotices } from './notices.ts'
@@ -199,7 +199,7 @@ export function assistantRoutes(router: Router, services: CoreServices): void {
     const system = [
       // the relay gets the short rules: they go with every call
       settings.provider.kind === 'relay' ? RELAY_SYSTEM : BASE_SYSTEM,
-      `Today is ${new Date().toISOString().slice(0, 10)}. The person is ${ctx.user!.user.name || 'the owner of this workspace'}.`,
+      `${nowText()} The person is ${ctx.user!.user.name || 'the owner of this workspace'}.`,
       businessPrompt(settings.business),
       tools.some((t) => t.name === 'set_up_lists' || t.name === 'add_to_row') ? RECORDS_PROMPT : '',
       tools.some((t) => t.name === 'use_skill') ? skillsPrompt(skills) : '',

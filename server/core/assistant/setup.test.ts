@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest'
 import type { TableDef } from '../../../src/platform/contracts.ts'
 import { checkPlan, planText } from './setup.ts'
-import { filtersOf, looseWord, periodRange, pickByName, repeatRule } from './tools.ts'
+import { filtersOf, looseWord, nowText, periodRange, pickByName, repeatRule } from './tools.ts'
 
 const table = (name: string, displayName: string, cols: [string, string, string][] = []): TableDef => ({
   id: `tbl_${name}`, name, displayName, primaryColumn: cols[0]?.[0], createdOn: '', modifiedOn: '',
@@ -84,5 +84,18 @@ describe('phase 4: "repeat" in plain words becomes the stored rule', () => {
   })
   it('anything else is refused in a sentence', () => {
     expect(() => repeatRule('yearly', at)).toThrow(/repeat is one of: daily, weekdays, weekly, monthly/)
+  })
+})
+
+describe('the time the assistant is told', () => {
+  it('is the date, the time and the zone of the person, so it never asks them', () => {
+    // 04:12 UTC on 16 December is 9:42 in the morning in India
+    const t = nowText(new Date('2026-12-16T04:12:00Z'), 'Asia/Kolkata')
+    expect(t).toMatch(/^It is now Wednesday, 16 December 2026, 9:42 am \(Asia\/Kolkata, GMT\+5:30\)\./i)
+    expect(t).toContain('never ask the person the time')
+    // just after midnight in India is still the day before in UTC: the person's date wins
+    expect(nowText(new Date('2026-12-16T18:40:00Z'), 'Asia/Kolkata')).toContain('Thursday, 17 December 2026, 12:10 am')
+    // a zone this computer does not know falls back to UTC rather than failing
+    expect(nowText(new Date('2026-12-16T04:12:00Z'), 'Nowhere/Here')).toContain('16 December 2026, 4:12 am')
   })
 })

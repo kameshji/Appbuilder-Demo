@@ -25,6 +25,8 @@ import { Empty, PageHeader, Screen, Segmented, errMsg, fmtRelative, usePhoneWidt
 import { isChatMention, loadChatMentions, mergeMentions, openChatMention } from '@/chat/mentions'
 import { useOnePerson } from '@/portal/personal/onePerson'
 import { fetchTasks } from '@/portal/personal/communityApi'
+import { TaskPicture } from './TaskPicture'
+import { taskKind } from './taskKind'
 
 const STATUSES = ['Open', 'In progress', 'Done'] as const
 
@@ -276,7 +278,12 @@ export function TasksPage() {
   // PA Studio (one person): the page is full screen below 640 px; Appbuilder keeps its phone layout
   const full = usePlatform((s) => s.product?.kind === 'personal')
   const pa = (cls: string) => (full ? cls : '')
-  const [view, setView] = useState<'list' | 'board'>('list')
+  // one person running a business: the board first, on a computer or a tablet (the list is one click away). A phone
+  // keeps the list: there the board shows one column at a time and cards do not drag.
+  const [view, setView] = useState<'list' | 'board'>(() => ((onePerson || full) && !phone ? 'board' : 'list'))
+  // the card being dragged to another column, and the column it is over
+  const [dragId, setDragId] = useState<string | null>(null)
+  const [overCol, setOverCol] = useState<string | null>(null)
   const [show, setShow] = useState<'open' | 'all'>('open')
   const [scope, setScope] = useState<Scope>('mine')
   const [sort, setSort] = useState<Sort>('due')
@@ -339,6 +346,14 @@ export function TasksPage() {
     try { await platform.collab!.updateActivity(t.id, { Status: status }); load() } catch (e) { toast(errMsg(e), 'error') }
   }
   const toggle = (t: Task) => void setStatus(t, t.Status === 'Done' ? 'Open' : 'Done')
+  /** a card dropped on a column: it moves there at once, and back if saving fails (load reads the list again) */
+  const drop = (status: string) => {
+    const t = items?.find((x) => x.id === dragId)
+    setDragId(null); setOverCol(null)
+    if (!t || t.Status === status) return
+    setItems((l) => l && l.map((x) => (x.id === t.id ? { ...x, Status: status } : x)))
+    void setStatus(t, status)
+  }
   const showChoice = <Segmented label="Show" size="sm" value={show} onChange={setShow} options={[{ value: 'open', label: 'Open' }, { value: 'all', label: 'All' }]} />
 
   return (
@@ -387,14 +402,23 @@ export function TasksPage() {
             {STATUSES.filter((s) => !phone || s === col).map((s) => {
               const list = shown.filter((t) => t.Status === s)
               return (
-                <div key={s} className="flex min-h-40 flex-col rounded-lg border bg-muted/40" data-testid={`board-${s}`}>
+                <div key={s} className={cn('flex min-h-40 flex-col rounded-lg border bg-muted/40 transition-colors', overCol === s && 'border-primary bg-primary/5 ring-2 ring-primary/30')} data-testid={`board-${s}`}
+                  onDragOver={(e) => { if (!dragId) return; e.preventDefault(); e.dataTransfer.dropEffect = 'move'; if (overCol !== s) setOverCol(s) }}
+                  onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOverCol((c) => (c === s ? null : c)) }}
+                  onDrop={(e) => { e.preventDefault(); drop(s) }}>
                   <div className="flex items-center gap-2 px-3 py-2 text-sm font-medium">{s}<Badge variant="secondary" className="font-normal">{list.length}</Badge></div>
-                  <div className="flex flex-col gap-2 p-2">
+                  <div className="flex flex-1 flex-col gap-2 p-2">
                     {list.map((t) => (
-                      <div key={t.id} className="rounded-md border bg-card p-2.5 text-sm shadow-xs" data-testid="board-card">
-                        <button type="button" className="block min-h-11 w-full text-left md:min-h-0" onClick={() => setOpenId(t.id)}>
-                          <span className={cn('font-medium', s === 'Done' && 'text-muted-foreground line-through')}>{t.Subject}</span>
-                          {t.regardingLabel && <span className="mt-0.5 block truncate text-xs text-muted-foreground">{t.regardingTableName}: {t.regardingLabel}</span>}
+                      <div key={t.id} className={cn('rounded-md border bg-card p-2.5 text-sm shadow-xs', !phone && 'cursor-grab active:cursor-grabbing', dragId === t.id && 'opacity-40')} data-testid="board-card" data-id={t.id}
+                        draggable={!phone}
+                        onDragStart={(e) => { e.dataTransfer.setData('text/plain', t.id); e.dataTransfer.effectAllowed = 'move'; setDragId(t.id) }}
+                        onDragEnd={() => { setDragId(null); setOverCol(null) }}>
+                        <button type="button" className="flex min-h-11 w-full items-start gap-2.5 text-left md:min-h-0" onClick={() => setOpenId(t.id)}>
+                          <TaskPicture kind={taskKind(t.Subject, t.Description)} className={cn(s === 'Done' && 'opacity-50')} />
+                          <span className="min-w-0 flex-1">
+                            <span className={cn('font-medium', s === 'Done' && 'text-muted-foreground line-through')}>{t.Subject}</span>
+                            {t.regardingLabel && <span className="mt-0.5 block truncate text-xs text-muted-foreground">{t.regardingTableName}: {t.regardingLabel}</span>}
+                          </span>
                         </button>
                         <div className="mt-1 flex items-center gap-1">
                           {t.DueOn && <span className={cn('text-xs text-muted-foreground', isOverdue(t) && 'text-destructive')}>due {dueText(t.DueOn)}</span>}

@@ -283,6 +283,19 @@ export const REPEATS = ['daily', 'weekdays', 'weekly', 'monthly'] as const
 /** the person's zone: PA Studio runs on their own computer, so it is this computer's zone */
 const localZone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
 /**
+ * The date and time for the system prompt, in the person's zone, so "in 5 minutes", "tonight" and "tomorrow" need no
+ * question: "It is now Wednesday, 16 December 2026, 9:42 am (Asia/Kolkata, GMT+5:30)."
+ */
+export function nowText(at = new Date(), tz = localZone()): string {
+  const f = (o: Intl.DateTimeFormatOptions) => {
+    try { return new Intl.DateTimeFormat('en-IN', { ...o, timeZone: tz }).format(at) } catch { return new Intl.DateTimeFormat('en-IN', { ...o, timeZone: 'UTC' }).format(at) }
+  }
+  const off = (() => {
+    try { return new Intl.DateTimeFormat('en-US', { timeZone: tz, timeZoneName: 'shortOffset' }).formatToParts(at).find((x) => x.type === 'timeZoneName')?.value ?? '' } catch { return '' }
+  })()
+  return `It is now ${f({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}, ${f({ hour: 'numeric', minute: '2-digit', hour12: true })} (${tz}${off ? `, ${off}` : ''}). Use this for "now", "in 5 minutes", "tonight" and "tomorrow"; never ask the person the time or the date.`
+}
+/**
  * "repeat" in plain words to the stored rule (src/platform/recurrence.ts): the time and the weekday or day of the month
  * come from the reminder, else the due date, else now; a task that repeats is due at that moment so every next one is too.
  */
