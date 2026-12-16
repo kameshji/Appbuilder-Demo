@@ -29,6 +29,11 @@ export function useLive(): Live {
   return useSyncExternalStore((f) => { subs.add(f); return () => subs.delete(f) }, () => live, () => live)
 }
 
+/** true while an answer is coming in: the agent is thinking or writing (the striker spins, QuickAssistant) */
+export function useAgentWorking(): boolean {
+  return useSyncExternalStore((f) => { subs.add(f); return () => subs.delete(f) }, () => live.started > 0, () => false)
+}
+
 type Event = { t: 'status'; text: string } | { t: 'thinking' | 'text'; d: string } | { t: 'reset' } | { t: 'entry'; entry: LiveEntry; index?: number } | { t: 'done'; chat: unknown } | { t: 'error'; message?: string; status?: number }
 
 /** applies one line of the stream to what is live; returns the chat when it is done */

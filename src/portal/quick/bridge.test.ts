@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import { bridgeShape } from './bridge'
-import { usableBounds } from '@/phone/striker'
 
 const nums = (d: string) => (d.match(/-?\d+(\.\d+)?/g) ?? []).map(Number)
 
@@ -34,11 +33,5 @@ describe('the liquid bridge from the chat to the striker', () => {
   it('nothing when the striker touches the chat or the edge is too short', () => {
     expect(bridgeShape({ ...base, c: { x: 420, y: 400 } })).toBeNull()
     expect(bridgeShape({ ...base, top: 100, bottom: 150, c: { x: 700, y: 120 } })).toBeNull()
-  })
-  it('the striker area starts right of the chat', () => {
-    const b = usableBounds({ w: 1400, h: 860 }, { top: 0, right: 0, bottom: 0, left: 0 }, 0, { top: 48, bottom: 0, right: 0, left: 472 })!
-    expect(b.minX).toBe(472 + 8)
-    // a chat over the whole width (a phone): no room, the striker is hidden
-    expect(usableBounds({ w: 390, h: 844 }, { top: 0, right: 0, bottom: 0, left: 0 }, 0, { top: 48, bottom: 0, right: 0, left: 390 })).toBeNull()
   })
 })

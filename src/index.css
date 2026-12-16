@@ -237,6 +237,13 @@ html.reduce-motion *::after {
 [data-fab-seat][data-tethered] > button { box-shadow: 0 0 0 3px var(--background), 0 0 0 5px var(--pa-accent), 0 10px 26px oklch(0.55 0.2 var(--pa-accent-h) / 0.35); }
 [data-fab-live] { position: absolute; left: 0; top: 0; width: 48px; height: 48px; border-radius: 9999px; pointer-events: none; box-shadow: 0 0 0 0 oklch(0.62 0.19 var(--pa-accent-h) / 0.5); }
 @media (prefers-reduced-motion: no-preference) { [data-fab-seat]:not([data-reduced]) > [data-fab-live] { animation: pa-fab-live 2.6s ease-out infinite; } }
+/* the agent thinking or writing: the striker spins, with an arc of light running round it */
+[data-fab-seat][data-working] > [data-fab-live] { background: conic-gradient(from 0deg, transparent 0 55%, var(--pa-accent) 100%); -webkit-mask: radial-gradient(circle, transparent 27px, #000 28px 31px, transparent 32px); mask: radial-gradient(circle, transparent 27px, #000 28px 31px, transparent 32px); inset: -8px; left: -8px; top: -8px; width: 64px; height: 64px; }
+@media (prefers-reduced-motion: no-preference) {
+  [data-fab-seat][data-working]:not([data-reduced]) > [data-fab-live] { animation: pa-fab-spin 0.9s linear infinite; }
+  [data-fab-seat][data-working]:not([data-reduced]) > button > svg { animation: pa-fab-spin 1.6s linear infinite; }
+}
+@keyframes pa-fab-spin { to { transform: rotate(360deg); } }
 @keyframes pa-fab-live { 0% { box-shadow: 0 0 0 0 oklch(0.62 0.19 var(--pa-accent-h) / 0.5); } 70% { box-shadow: 0 0 0 16px oklch(0.62 0.19 var(--pa-accent-h) / 0); } 100% { box-shadow: 0 0 0 16px oklch(0.62 0.19 var(--pa-accent-h) / 0); } }
 /* in the cradle's field while dragged: the striker leans in (a little bigger already) */
 [data-fab-seat][data-near-dock] > button > svg { transform: scale(1.08); }

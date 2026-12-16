@@ -1,7 +1,8 @@
 /**
- * The liquid bridge between the Build with AI chat and the striker (QuickAssistant.tsx): while the chat is open on the
- * left, the striker rests on the right and a drop of the chat's surface reaches out to it. The shape is pure geometry
- * here (tested); QuickAssistant draws it every frame from where the chat's edge and the striker are.
+ * The liquid blob between the Build with AI chat and the striker (QuickAssistant.tsx): while the chat is open, the
+ * striker stays in its station in the menu island and a drop of the chat reaches out to it. The shape is pure geometry
+ * here (tested), drawn for a striker right of the edge; QuickAssistant mirrors it for the station, left of the chat,
+ * and draws it every frame from where the chat's edge and the striker are.
  *
  * It is drawn like two metaballs joining: a wide foot on the chat's edge, a neck that thins the further away the striker
  * is (a thread when far, a thick bridge when near), and a round drop around the striker. Every join is a cubic curve
