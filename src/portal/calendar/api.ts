@@ -27,6 +27,11 @@ export const unskipOccurrence = (id: string, start: Date) => idCall<Written>('PA
 /** notify false: guests are not told (the event never went out) */
 export const deleteEvent = (id: string, o: { notify?: boolean } = {}) => idCall<{ ok: true; invites?: InviteResult }>('DELETE', `${path(id)}${o.notify === false ? '?notify=0' : ''}`)
 
+/** the calendar's settings: inviteCredit, invites end with "Sent with Pothipath PA Studio" */
+export interface CalendarSettings { inviteCredit: boolean }
+export const getCalendarSettings = () => idCall<CalendarSettings>('GET', '/calendar/settings')
+export const setCalendarSettings = (s: CalendarSettings) => idCall<CalendarSettings>('PATCH', '/calendar/settings', s)
+
 /** the mailboxes invites can go from (the Mail page) */
 export interface Mailbox { id: string; email: string; label: string }
 export const listMailboxes = () => idCall<{ accounts: Mailbox[] }>('GET', '/mail/accounts').then((r) => r.accounts.map((a) => ({ id: a.id, email: a.email, label: a.label })), () => [] as Mailbox[])

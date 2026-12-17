@@ -15,6 +15,10 @@
  * a deleted event get a CANCEL. Their answers come back by mail (invites.ts). The answer of a write says what was sent:
  * { ...event, invites: { sent, from, problem } }; the event is saved even when the mail could not go.
  *
+ *   GET   /api/v1/calendar/settings               { inviteCredit }
+ *   PATCH /api/v1/calendar/settings               { inviteCredit: false } -> invites no longer end with
+ *                                                 "Sent with Pothipath PA Studio" (on by default)
+ *
  * Personal only: outside Personal every route answers 404.
  */
 import { HttpError } from '../contracts.ts'
@@ -135,10 +139,19 @@ const whenText = (e: CalEvent): string => {
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone
   return `${s.toLocaleDateString('en-IN', dayF)}, ${t(s)} to ${s.toDateString() === en.toDateString() ? t(en) : `${en.toLocaleDateString('en-IN', dayF)}, ${t(en)}`} (${tz})`
 }
+/** the line invites end with, unless the person turned it off */
+export const INVITE_CREDIT = 'Sent with Pothipath PA Studio: https://pastudio.pothipath.com'
+const SETTINGS = (): string => `"${currentEnvironment().schema}"."ab_calendar_settings"`
+export interface CalendarSettings { inviteCredit: boolean }
+export async function calendarSettings(d: SqlDb): Promise<CalendarSettings> {
+  const r = (await d.query<{ invite_credit: boolean }>(`SELECT invite_credit FROM ${SETTINGS()} WHERE id = 'calendar'`))[0]
+  return { inviteCredit: r ? r.invite_credit : true }
+}
+
 const REPEAT_TEXT: Record<string, string> = { daily: 'Every day', weekdays: 'Every weekday', weekly: 'Every week', monthly: 'Every month', yearly: 'Every year' }
 
 /** the text part of an invite: for people whose mail program does not show invites */
-function inviteText(e: CalEvent, kind: 'new' | 'update' | 'cancel', from: string): string {
+function inviteText(e: CalEvent, kind: 'new' | 'update' | 'cancel', from: string, credit: boolean): string {
   const lines = [
     kind === 'cancel' ? `This event has been cancelled: ${e.title}` : kind === 'update' ? `This invitation has been updated: ${e.title}` : `You are invited: ${e.title}`,
     '',
@@ -150,6 +163,7 @@ function inviteText(e: CalEvent, kind: 'new' | 'update' | 'cancel', from: string
     ...(e.description ? ['', e.description] : []),
     '',
     kind === 'cancel' ? '' : 'Reply with Yes, No or Maybe from your mail or calendar app.',
+    ...(credit ? ['', '--', INVITE_CREDIT] : []),
   ]
   return lines.join('\n').trim() + '\n'
 }
@@ -166,6 +180,7 @@ export async function notifyGuests(services: CoreServices, d: SqlDb, e: CalEvent
   if (!a) return { sent: 0, from: null, problem: 'No invite was sent: add your mailbox on the Mail page first, then save the event again.' }
   const organizer = { email: a.email, ...(a.from_name ? { name: a.from_name } : {}) }
   const now = new Date()
+  const { inviteCredit } = await calendarSettings(d)
   let sent = 0
   const problems: string[] = []
   const send = async (method: 'REQUEST' | 'CANCEL', ev: CalEvent, recipients: Guest[], kind: 'new' | 'update' | 'cancel') => {
@@ -173,7 +188,7 @@ export async function notifyGuests(services: CoreServices, d: SqlDb, e: CalEvent
     const subject = `${kind === 'cancel' ? 'Cancelled' : kind === 'update' ? 'Updated invitation' : 'Invitation'}: ${ev.title} @ ${whenText(ev)}`.replace(/[\r\n]+/g, ' ').slice(0, 250)
     try {
       await sendMail(services, d, {
-        account: a, to: recipients.map((g) => g.email), cc: [], bcc: [], subject, text: inviteText(ev, kind, organizer.name ? `${organizer.name} <${organizer.email}>` : organizer.email),
+        account: a, to: recipients.map((g) => g.email), cc: [], bcc: [], subject, text: inviteText(ev, kind, organizer.name ? `${organizer.name} <${organizer.email}>` : organizer.email, inviteCredit),
         calendar: { method, ics: inviteIcs({ method, event: ev, sequence: o.sequence, organizer, now }) },
       })
       sent += recipients.length
@@ -276,6 +291,18 @@ export function calendarRoutes(router: Router, services: CoreServices): void {
     if (!b || typeof b !== 'object' || Array.isArray(b)) throw new HttpError(422, 'invalid', 'Request body must be a JSON object.')
     return b as Record<string, unknown>
   }
+
+  router.add('GET', '/calendar/settings', async () => calendarSettings(db()), { auth: 'user' })
+  router.add('PATCH', '/calendar/settings', async (ctx) => {
+    const d = db()
+    const b = body(ctx)
+    if (typeof b.inviteCredit !== 'boolean') throw new HttpError(422, 'invalid', 'inviteCredit is true or false.', 'inviteCredit')
+    await d.exec(
+      `INSERT INTO ${SETTINGS()} (id, invite_credit, modified_on) VALUES ('calendar', $1, clock_timestamp())
+       ON CONFLICT (id) DO UPDATE SET invite_credit = EXCLUDED.invite_credit, modified_on = EXCLUDED.modified_on`, [b.inviteCredit],
+    )
+    return calendarSettings(d)
+  }, { auth: 'user' })
 
   router.add('GET', '/calendar/events', async (ctx) => {
     const d = db()

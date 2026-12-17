@@ -40,7 +40,7 @@ describe.skipIf(!PG_URL)('the suite has no calendar', () => {
   afterAll(async () => { await h?.close() }, 60_000)
   it('every calendar route answers 404', async () => {
     const routes = h.app.router.routes().filter((r) => r.pattern.startsWith('/calendar'))
-    expect(routes.map((r) => r.key).sort()).toEqual(['DELETE /calendar/events/:id', 'GET /calendar/events', 'PATCH /calendar/events/:id', 'POST /calendar/events'])
+    expect(routes.map((r) => r.key).sort()).toEqual(['DELETE /calendar/events/:id', 'GET /calendar/events', 'GET /calendar/settings', 'PATCH /calendar/events/:id', 'PATCH /calendar/settings', 'POST /calendar/events'])
     for (const r of routes) {
       const res = await h.admin.req(r.method, r.pattern.replace(':id', 'x') + (r.method === 'GET' ? `?from=${at(1)}&to=${at(2)}` : ''), r.method === 'GET' ? undefined : { title: 'x', start: at(1, 10), end: at(1, 11) })
       expect([res.status, code(res)], r.key).toEqual([404, 'not-found'])

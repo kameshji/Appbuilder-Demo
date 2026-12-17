@@ -94,6 +94,8 @@ describe.skipIf(!PG_URL)('meeting invites (PostgreSQL, fake mail servers)', () =
     expect(got.subject).toMatch(/^Invitation: Supplier meeting @ /)
     expect(got.text).toMatch(/You are invited: Supplier meeting/)
     expect(got.text).toMatch(/Where: https:\/\/meet\.example\.test\/abc/)
+    // the line about PA Studio, on by default
+    expect(got.text).toMatch(/\r?\n--\r?\nSent with Pothipath PA Studio: https:\/\/pastudio\.pothipath\.com\r?\n$/)
     const c = calendarOf(got)
     expect(c.method).toBe('REQUEST')
     expect(line(c.ics, 'UID:')).toBe(`UID:${id}@pa-studio`)
@@ -106,6 +108,10 @@ describe.skipIf(!PG_URL)('meeting invites (PostgreSQL, fake mail servers)', () =
 
   it('a colour change mails nobody; a new time sends the next version', async () => {
     const before = smtp.inbox.length
+    // the person turns the PA Studio line off: the next invite has none
+    expect((await h.admin.get('/calendar/settings')).data).toEqual({ inviteCredit: true })
+    expect((await h.admin.patch('/calendar/settings', { inviteCredit: 'no' })).status).toBe(422)
+    expect((await h.admin.patch('/calendar/settings', { inviteCredit: false })).data).toEqual({ inviteCredit: false })
     const c1 = await h.admin.patch(`/calendar/events/${id}`, { color: 'blue' })
     expect(c1.data.invites).toBeUndefined()
     const c2 = await h.admin.patch(`/calendar/events/${id}`, { start: at(18, 15), end: at(18, 16) })
@@ -114,6 +120,8 @@ describe.skipIf(!PG_URL)('meeting invites (PostgreSQL, fake mail servers)', () =
     expect(smtp.inbox).toHaveLength(before + 1)
     expect(got.subject).toMatch(/^Updated invitation: Supplier meeting/)
     expect(line(calendarOf(got).ics, 'SEQUENCE:')).toBe('SEQUENCE:1')
+    expect(got.text).not.toMatch(/PA Studio/)
+    await h.admin.patch('/calendar/settings', { inviteCredit: true })
   })
 
   it('the guest\'s Accept, read from the inbox, shows on the event', async () => {

@@ -12,7 +12,7 @@ import { Switch } from '@/components/ui/switch'
 import { cn } from '@/lib/utils'
 import { EVENT_COLORS, GUESTS_MAX, PLACE_MAX, REPEATS, TEXT_MAX, TITLE_MAX, addDays, dayKey, parseDay, repeatText, startOfDay, type CalEvent, type EventColor, type Guest, type Repeat } from '@/platform/calendar'
 import { fieldSelect } from '../ScheduleFields'
-import { COLOR_NAMES, eventColor, listMailboxes, type EventChange, type Mailbox } from './api'
+import { COLOR_NAMES, eventColor, getCalendarSettings, listMailboxes, setCalendarSettings, type EventChange, type Mailbox } from './api'
 
 /** what the dialog opens on: a new event (its suggested times) or an occurrence of one */
 export type EditTarget =
@@ -81,6 +81,13 @@ export function EventDialog({ target, onClose, onSave, onDelete }: {
   // the mailboxes an invite can go from, once guests are being added
   const wantsMail = !!d?.guests.length
   useEffect(() => { if (wantsMail && mailboxes === null) void listMailboxes().then(setMailboxes) }, [wantsMail, mailboxes])
+  // the line invites end with: a setting of the calendar, changed here where it shows
+  const [credit, setCredit] = useState<boolean | null>(null)
+  useEffect(() => { if (wantsMail && credit === null) void getCalendarSettings().then((s) => setCredit(s.inviteCredit), () => setCredit(true)) }, [wantsMail, credit])
+  const changeCredit = (v: boolean) => {
+    setCredit(v)
+    void setCalendarSettings({ inviteCredit: v }).catch(() => setCredit(!v))
+  }
   const times = useMemo(() => (d ? draftTimes(d) : null), [d])
   if (!target || !d) return <Dialog open={false} />
   const set = (p: Partial<Draft>) => setD((x) => (x ? { ...x, ...p } : x))
@@ -245,6 +252,12 @@ export function EventDialog({ target, onClose, onSave, onDelete }: {
                         </select>
                       )}
                       {d.sendInvites && mailboxes && mailboxes.length === 1 && <span>from {mailboxes[0]!.email}</span>}
+                      {d.sendInvites && credit !== null && (
+                        <label className="flex w-full items-center gap-2" title="The invite ends with a short line and a link to PA Studio. This applies to every invite.">
+                          <Switch checked={credit} onCheckedChange={changeCredit} data-testid="calendar-invite-credit" className="scale-90" />
+                          End with "Sent with Pothipath PA Studio"
+                        </label>
+                      )}
                     </div>
                   )
                 )}
