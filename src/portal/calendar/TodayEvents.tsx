@@ -1,18 +1,17 @@
-/** The Today page's card of today's events, from the calendar (hidden when the day has none). */
+/** The Today page's calendar card: what is left of today, or the next thing coming this week. */
 import { useEffect, useState } from 'react'
-import { CalendarDays, MapPin, Repeat } from 'lucide-react'
-import { Button } from '@/components/ui/button'
-import { cn } from '@/lib/utils'
-import { addDays, inAllDayRow, occurrences, startOfDay, type CalEvent, type Occurrence } from '@/platform/calendar'
+import { CalendarDays, MapPin, Plus } from 'lucide-react'
+import { addDays, inAllDayRow, occurrences, sameDay, startOfDay, type CalEvent, type Occurrence } from '@/platform/calendar'
 import { appColor } from '../personal/appColors'
 import { eventColor, listEvents } from './api'
 
 export interface TodayLine { occ: Occurrence; when: string; state: 'past' | 'now' | 'later' }
 
+const t = (d: Date) => d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true })
+
 /** today's occurrences, all-day ones first, each with its time and whether it is over, on now or still to come */
 export function todaysEvents(events: CalEvent[], now: Date): TodayLine[] {
   const from = startOfDay(now), to = addDays(from, 1)
-  const t = (d: Date) => d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true })
   return occurrences(events, from, to).map((o) => ({
     occ: o,
     when: inAllDayRow(o) ? 'All day' : `${o.start < from ? 'Until' : t(o.start)}${o.start < from ? ` ${t(o.end)}` : ` – ${o.end > to ? 'tomorrow' : t(o.end)}`}`,
@@ -20,40 +19,77 @@ export function todaysEvents(events: CalEvent[], now: Date): TodayLine[] {
   }))
 }
 
-export function TodayEvents() {
-  const [lines, setLines] = useState<TodayLine[] | null>(null)
+/** what the card shows: today's events still to come (or on now), else the first one of the next seven days */
+export function comingUp(events: CalEvent[], now: Date): { today: TodayLine[]; next: Occurrence | null } {
+  const today = todaysEvents(events, now).filter((l) => l.state !== 'past')
+  if (today.length) return { today, next: null }
+  const from = addDays(startOfDay(now), 1)
+  return { today: [], next: occurrences(events, from, addDays(from, 7))[0] ?? null }
+}
+
+function dayWord(d: Date, now: Date): string {
+  return sameDay(d, addDays(now, 1)) ? 'Tomorrow' : d.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'short' })
+}
+
+const rowBtn = 'flex w-full min-w-0 items-center gap-2.5 rounded-md text-left outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring/40'
+
+export function CalendarCard() {
+  const [events, setEvents] = useState<CalEvent[] | null>(null)
+  const [now, setNow] = useState(() => new Date())
   useEffect(() => {
     let live = true
     const read = () => {
-      const now = new Date(), from = startOfDay(now)
-      listEvents(from, addDays(from, 1)).then((l) => { if (live) setLines(todaysEvents(l, new Date())) }, () => { if (live) setLines([]) })
+      const from = startOfDay(new Date())
+      listEvents(from, addDays(from, 8)).then((l) => { if (live) { setEvents(l); setNow(new Date()) } }, () => { if (live) setEvents([]) })
     }
     read()
     // what is on now moves along through the day
     const timer = setInterval(read, 5 * 60_000)
     return () => { live = false; clearInterval(timer) }
   }, [])
-  if (!lines?.length) return null
-  const left = lines.filter((l) => l.state !== 'past').length
+  const { today, next } = events ? comingUp(events, now) : { today: [], next: null }
+  const open = () => { location.hash = '#u-calendar' }
   return (
-    <section aria-label="Today's calendar" className="mt-9" data-testid="today-events">
-      <div className="mb-3 flex items-center gap-2">
-        <h2 className="flex items-center gap-2 text-sm font-semibold"><CalendarDays className="size-4" style={{ color: appColor('calendar') }} aria-hidden /> Today's calendar</h2>
-        <span className="text-xs text-muted-foreground">{left === 0 ? 'All done for today' : `${left} to go`}</span>
-        <Button variant="ghost" size="xs" className="ml-auto" onClick={() => { location.hash = '#u-calendar' }}>Calendar</Button>
-      </div>
-      <ul className="divide-y divide-border rounded-lg border border-border">
-        {lines.map(({ occ, when, state }) => (
-          <li key={occ.key} className={cn('flex items-center gap-3 px-3 py-2 text-sm', state === 'past' && 'text-muted-foreground')} data-testid="today-event" data-state={state}>
-            <span aria-hidden className="h-5 w-1 shrink-0 rounded-full" style={{ background: eventColor(occ.event.color), opacity: state === 'past' ? 0.4 : 1 }} />
-            <span className={cn('w-36 shrink-0 tabular-nums text-xs max-sm:w-24', state === 'past' ? '' : 'text-muted-foreground')}>{when}</span>
-            <span className={cn('min-w-0 flex-1 truncate', state !== 'past' && 'font-medium', state === 'past' && 'line-through decoration-muted-foreground/40')}>{occ.event.title}</span>
-            {occ.event.location && <span className="hidden min-w-0 max-w-[30%] items-center gap-1 truncate text-xs text-muted-foreground sm:flex"><MapPin className="size-3 shrink-0" />{occ.event.location}</span>}
-            {occ.event.repeat && <Repeat className="size-3 shrink-0 text-muted-foreground" aria-label="Repeats" />}
-            {state === 'now' && !inAllDayRow(occ) && <span className="shrink-0 rounded-full px-1.5 py-px text-[10px] font-semibold text-white" style={{ background: 'var(--app-calendar)' }}>Now</span>}
-          </li>
-        ))}
-      </ul>
+    <section aria-label="Calendar" data-testid="today-events" className="flex min-h-[140px] flex-col rounded-2xl border border-border bg-card p-4">
+      <button type="button" onClick={open} className="mb-3 flex items-center gap-2 self-start rounded text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40">
+        <CalendarDays className="size-4" style={{ color: appColor('calendar') }} aria-hidden />
+        {today.length ? 'Still on today' : 'Next on your calendar'}
+      </button>
+      {events === null ? null : today.length ? (
+        <ul className="space-y-1">
+          {today.slice(0, 3).map(({ occ, when, state }) => (
+            <li key={occ.key} data-testid="today-event" data-state={state}>
+              <button type="button" onClick={open} className={rowBtn}>
+                <span aria-hidden className="h-8 w-1 shrink-0 rounded-full" style={{ background: eventColor(occ.event.color) }} />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-medium">{occ.event.title}</span>
+                  <span className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+                    <span className="shrink-0 tabular-nums">{when}</span>
+                    {occ.event.location && <><MapPin className="ml-1.5 size-3 shrink-0" aria-hidden /><span className="truncate">{occ.event.location}</span></>}
+                  </span>
+                </span>
+                {state === 'now' && !inAllDayRow(occ) && <span className="shrink-0 rounded-full px-1.5 py-px text-[10px] font-semibold text-white" style={{ background: 'var(--app-calendar)' }}>Now</span>}
+              </button>
+            </li>
+          ))}
+          {today.length > 3 && <li className="pl-3.5 text-xs text-muted-foreground">and {today.length - 3} more</li>}
+        </ul>
+      ) : next ? (
+        <button type="button" onClick={open} className={rowBtn} data-testid="today-event-next">
+          <span aria-hidden className="h-10 w-1 shrink-0 rounded-full" style={{ background: eventColor(next.event.color) }} />
+          <span className="min-w-0">
+            <span className="block truncate text-lg font-medium leading-tight">{next.event.title}</span>
+            <span className="block truncate text-xs text-muted-foreground">{dayWord(next.start, now)}{inAllDayRow(next) ? '' : `, ${t(next.start)}`}{next.event.location ? `, ${next.event.location}` : ''}</span>
+          </span>
+        </button>
+      ) : (
+        <div className="flex flex-1 flex-col items-start justify-between gap-3">
+          <p className="text-sm text-muted-foreground">Nothing planned for the next seven days.</p>
+          <button type="button" onClick={open} className="inline-flex h-8 items-center gap-1.5 rounded-full border border-border px-3 text-sm outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/40">
+            <Plus className="size-4" aria-hidden /> Add an event
+          </button>
+        </div>
+      )}
     </section>
   )
 }

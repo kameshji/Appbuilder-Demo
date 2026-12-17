@@ -27,3 +27,15 @@ describe("today's events on the Today page", () => {
     expect(lines.map((l) => l.when)).toEqual([expect.stringMatching(/^Until 2:00 am$/), expect.stringMatching(/^11:00 pm – tomorrow$/)])
   })
 })
+
+describe('the calendar card on the Today page', () => {
+  it("shows what is left of today; with nothing left, the next event of the week", async () => {
+    const { comingUp } = await import('./TodayEvents')
+    const events = [ev('call', at(17, 9), at(17, 10)), ev('visit', at(19, 11), at(19, 12)), ev('far', at(30, 9), at(30, 10))]
+    expect(comingUp(events, at(17, 8)).today.map((l) => l.occ.event.id)).toEqual(['call'])
+    const later = comingUp(events, at(17, 11))
+    expect(later.today).toEqual([])
+    expect(later.next?.event.id).toBe('visit')
+    expect(comingUp([events[2]!], at(17, 11)).next).toBeNull()
+  })
+})

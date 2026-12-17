@@ -7,11 +7,12 @@
  * Nothing changes without the person pressing a button that says what will happen.
  */
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { ArrowUp, ArrowUpRight, CalendarClock, Plus, Database, FileUp, LayoutGrid, LayoutTemplate, ListChecks, MessageSquare, Package, Pencil, Sparkles } from 'lucide-react'
+import { ArrowUp, ArrowUpRight, Plus, Database, FileUp, LayoutGrid, LayoutTemplate, MessageSquare, Pencil, Sparkles } from 'lucide-react'
 import { platform, usePlatform, type AppMeta } from '@/platform'
 import type { TaskItem } from '@/platform/collab-api'
 import { go } from '@/router'
-import { TodayEvents } from '../calendar/TodayEvents'
+import { CalendarCard } from '../calendar/TodayEvents'
+import { RecentCard, SuggestCard, TasksCard } from './TodayCards'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { cn } from '@/lib/utils'
@@ -87,7 +88,7 @@ function sendToChat(text: string, card: HTMLElement | null, reduced: boolean) {
 /** the ask box: one wide rounded field in the middle of the page. It also finds: what you type is looked up among
  * the apps, tables and pages, and the matches drop down under it with the first one lit (Enter opens it, the arrows
  * move); with nothing found, Enter sends the text to the assistant */
-function AskBox({ examples, onNewApp }: { examples: string[]; onNewApp?: () => void }) {
+function AskBox({ onNewApp }: { onNewApp?: () => void }) {
   const [text, setText] = useState('')
   const [lit, setLit] = useState(0)
   const [shut, setShut] = useState(false)
@@ -102,91 +103,70 @@ function AskBox({ examples, onNewApp }: { examples: string[]; onNewApp?: () => v
   const pick = (i: number) => { if (i < found.length) found[i]!.open(); else send() }
   const submit = (e?: FormEvent) => { e?.preventDefault(); if (rows) pick(at); else send() }
   return (
-    <div>
-      <div className="relative">
-        <form ref={card} onSubmit={submit} className="rounded-[28px] border border-border bg-card px-5 pb-3 pt-4 shadow-[0_10px_40px_-18px_oklch(0.4_0.15_277/0.45)] transition-shadow focus-within:ring-2 focus-within:ring-ring/40 dark:bg-[oklch(0.22_0.02_270)] dark:shadow-none">
-          <textarea
-            value={text}
-            onChange={(e) => { setText(e.target.value); setLit(0); setShut(false) }}
-            onKeyDown={(e) => {
-              if (rows && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); setLit((at + (e.key === 'ArrowDown' ? 1 : rows - 1)) % rows); return }
-              if (rows && e.key === 'Escape') { e.preventDefault(); setShut(true); return }
-              if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit() }
-            }}
-            rows={2}
-            placeholder="Ask, find, or tell PA Studio what to note or remind"
-            aria-label="Ask or find"
-            aria-autocomplete="list"
-            aria-controls={rows ? 'today-ask-results' : undefined}
-            aria-activedescendant={rows ? `today-ask-result-${at}` : undefined}
-            data-testid="today-ask"
-            className="block min-h-[52px] w-full resize-none bg-transparent text-base outline-none placeholder:text-muted-foreground"
-          />
-          <div className="mt-1 flex items-center gap-1">
-            {onNewApp && (
-              <button type="button" onClick={onNewApp} className="inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-sm text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40" data-testid="today-ask-new-app">
-                <Plus className="size-4" aria-hidden /> New app
-              </button>
-            )}
-            <Button size="icon" type="button" onClick={send} disabled={!text.trim()} aria-label="Ask" data-testid="today-ask-send" className="ml-auto size-9 rounded-full"><ArrowUp /></Button>
-          </div>
-        </form>
-        {rows > 0 && (
-          <ul id="today-ask-results" role="listbox" aria-label="Found" data-testid="today-ask-results" className="absolute inset-x-3 top-[calc(100%-6px)] z-20 overflow-hidden rounded-b-2xl border border-t-0 border-border bg-popover py-1.5 shadow-lg">
-            {found.map((f, i) => {
-              const Icon = FOUND_ICON[f.kind]
-              return (
-                <li key={f.key} id={`today-ask-result-${i}`} role="option" aria-selected={i === at} data-testid="today-ask-result" onMouseEnter={() => setLit(i)} onMouseDown={(e) => { e.preventDefault(); pick(i) }}
-                  className={cn('flex cursor-pointer items-center gap-3 px-4 py-2 text-sm', i === at && 'bg-accent text-accent-foreground')}>
-                  <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-                  <span className="min-w-0 flex-1 truncate">{f.name}</span>
-                  <span className="text-xs text-muted-foreground">{f.kind}</span>
-                  {i === at && <kbd className="rounded border border-border px-1 text-[10px] text-muted-foreground">Enter</kbd>}
-                </li>
-              )
-            })}
-            <li id={`today-ask-result-${found.length}`} role="option" aria-selected={at === found.length} data-testid="today-ask-result-chat" onMouseEnter={() => setLit(found.length)} onMouseDown={(e) => { e.preventDefault(); send() }}
-              className={cn('flex cursor-pointer items-center gap-3 border-t border-border px-4 py-2 text-sm text-muted-foreground', at === found.length && 'bg-accent text-accent-foreground')}>
-              <MessageSquare className="size-4 shrink-0" aria-hidden />
-              <span className="min-w-0 flex-1 truncate">Ask PA Studio: "{text.trim()}"</span>
-            </li>
-          </ul>
-        )}
-      </div>
-      <ul className="mx-auto mt-6 flex w-fit flex-col gap-1" aria-label="Examples">
-        {examples.map((x) => (
-          <li key={x}>
-            <button type="button" onClick={() => sendToChat(x, card.current, reduced)} className="flex items-center gap-3 rounded-full px-3 py-1.5 text-sm text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40" data-testid="today-example">
-              <MessageSquare className="size-4 shrink-0" aria-hidden />
-              {x}
-            </button>
+    <div className="relative">
+      <form ref={card} onSubmit={submit} className="flex items-center gap-2 rounded-full border border-border bg-card py-2 pl-3 pr-2 shadow-[0_12px_40px_-16px_oklch(0.4_0.15_277/0.45)] transition-shadow focus-within:ring-2 focus-within:ring-ring/40 dark:bg-[oklch(0.22_0.02_270)] dark:shadow-none">
+        {onNewApp ? (
+          <button type="button" onClick={onNewApp} aria-label="New app" title="New app" className="flex size-9 shrink-0 items-center justify-center rounded-full text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40" data-testid="today-ask-new-app">
+            <Plus className="size-5" aria-hidden />
+          </button>
+        ) : <Sparkles className="mx-2 size-5 shrink-0 text-primary" aria-hidden />}
+        <textarea
+          value={text}
+          onChange={(e) => { setText(e.target.value); setLit(0); setShut(false) }}
+          onKeyDown={(e) => {
+            if (rows && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); setLit((at + (e.key === 'ArrowDown' ? 1 : rows - 1)) % rows); return }
+            if (rows && e.key === 'Escape') { e.preventDefault(); setShut(true); return }
+            if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit() }
+          }}
+          rows={1}
+          placeholder="Ask, find, or tell PA Studio what to note or remind"
+          aria-label="Ask or find"
+          aria-autocomplete="list"
+          aria-controls={rows ? 'today-ask-results' : undefined}
+          aria-activedescendant={rows ? `today-ask-result-${at}` : undefined}
+          data-testid="today-ask"
+          className="block max-h-32 min-w-0 flex-1 resize-none bg-transparent py-1.5 text-base leading-6 outline-none [field-sizing:content] placeholder:text-muted-foreground"
+        />
+        <Button size="icon" type="button" onClick={send} disabled={!text.trim()} aria-label="Ask" data-testid="today-ask-send" className="size-9 shrink-0 rounded-full"><ArrowUp /></Button>
+      </form>
+      {rows > 0 && (
+        <ul id="today-ask-results" role="listbox" aria-label="Found" data-testid="today-ask-results" className="absolute inset-x-4 bottom-[calc(100%+6px)] z-20 overflow-hidden rounded-2xl border border-border bg-popover py-1.5 shadow-lg">
+          {found.map((f, i) => {
+            const Icon = FOUND_ICON[f.kind]
+            return (
+              <li key={f.key} id={`today-ask-result-${i}`} role="option" aria-selected={i === at} data-testid="today-ask-result" onMouseEnter={() => setLit(i)} onMouseDown={(e) => { e.preventDefault(); pick(i) }}
+                className={cn('flex cursor-pointer items-center gap-3 px-4 py-2 text-sm', i === at && 'bg-accent text-accent-foreground')}>
+                <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                <span className="min-w-0 flex-1 truncate">{f.name}</span>
+                <span className="text-xs text-muted-foreground">{f.kind}</span>
+                {i === at && <kbd className="rounded border border-border px-1 text-[10px] text-muted-foreground">Enter</kbd>}
+              </li>
+            )
+          })}
+          <li id={`today-ask-result-${found.length}`} role="option" aria-selected={at === found.length} data-testid="today-ask-result-chat" onMouseEnter={() => setLit(found.length)} onMouseDown={(e) => { e.preventDefault(); send() }}
+            className={cn('flex cursor-pointer items-center gap-3 border-t border-border px-4 py-2 text-sm text-muted-foreground', at === found.length && 'bg-accent text-accent-foreground')}>
+            <MessageSquare className="size-4 shrink-0" aria-hidden />
+            <span className="min-w-0 flex-1 truncate">Ask PA Studio: "{text.trim()}"</span>
           </li>
-        ))}
-      </ul>
+        </ul>
+      )}
     </div>
   )
 }
 
-const JOB_ICON = { ask: MessageSquare, kit: ListChecks, sample: Package } as const
-const JOB_BUTTON = { ask: 'Ask', kit: 'See the plan', sample: 'See what it adds' } as const
-/** the colour of where a card leads (appColors.ts): the chat, a new list, a ready-made app */
-const JOB_COLOR = { ask: 'assistant', kit: 'tables', sample: 'apps' } as const
-
-function JobCard({ job, onOpen }: { job: Job; onOpen(j: Job): void }) {
-  const Icon = JOB_ICON[job.kind]
+/** the example questions, as small chips under the greeting: one press asks it */
+function Examples({ examples }: { examples: string[] }) {
   return (
-    <div className="flex flex-col rounded-xl border border-border bg-card p-4" data-testid={`today-job-${job.id}`}>
-      <div className="flex items-start gap-3">
-        <Icon className="mt-0.5 size-5 shrink-0" style={{ color: appColor(JOB_COLOR[job.kind]) }} aria-hidden />
-        <div className="min-w-0">
-          <div className="text-sm font-semibold">{job.title}</div>
-          <p className="mt-1 text-sm leading-snug text-muted-foreground">{job.text}</p>
-        </div>
-      </div>
-      <div className="mt-3 flex justify-end">
-        <Button size="sm" variant="outline" onClick={() => onOpen(job)} data-testid={`today-job-open-${job.id}`}>{JOB_BUTTON[job.kind]}</Button>
-      </div>
-    </div>
+    <ul className="mt-5 flex flex-wrap gap-2 max-sm:[&>li:nth-child(n+3)]:hidden" aria-label="Examples">
+      {examples.map((x) => (
+        <li key={x}>
+          <button type="button" onClick={() => askAssistant(x)} className="flex items-center gap-2 rounded-full border border-border bg-card/70 px-3 py-1.5 text-sm text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40" data-testid="today-example">
+            <MessageSquare className="size-3.5 shrink-0" aria-hidden />
+            {x}
+          </button>
+        </li>
+      ))}
+    </ul>
   )
 }
 
@@ -317,41 +297,6 @@ export function dueToday(items: TaskItem[], now: Date, max = 5): { item: TaskIte
     .map(({ item, day }) => ({ item, overdue: day < today }))
 }
 
-/** Today's own card from real data: what is due today or late, straight from Tasks */
-function DueCard() {
-  const [due, setDue] = useState<{ item: TaskItem; overdue: boolean }[] | null>(null)
-  useEffect(() => {
-    let live = true
-    const load = platform.collab?.myTasks
-    if (!load) return
-    load().then((l) => { if (live) setDue(dueToday(l, new Date())) }, () => { if (live) setDue([]) })
-    return () => { live = false }
-  }, [])
-  if (!due?.length) return null
-  const late = due.filter((d) => d.overdue).length
-  return (
-    <section aria-label="Due today" className="mt-9" data-testid="today-due">
-      <div className="mb-3 flex items-center gap-2">
-        <h2 className="flex items-center gap-2 text-sm font-semibold"><CalendarClock className="size-4" style={{ color: appColor('tasks') }} aria-hidden /> Due today</h2>
-        {late > 0 && <span className="text-xs text-muted-foreground">{late} late</span>}
-        <Button variant="ghost" size="xs" className="ml-auto" onClick={() => { location.hash = '#u-tasks' }}>All tasks</Button>
-      </div>
-      <ul className="divide-y divide-border rounded-lg border border-border">
-        {due.map(({ item, overdue }) => (
-          <li key={item.id} className="flex items-center gap-3 px-3 py-2 text-sm" data-testid="today-due-item" data-overdue={overdue ? 'true' : 'false'}>
-            <span className="min-w-0 flex-1 truncate">{item.Subject}</span>
-            <span className={cn('shrink-0 text-xs', overdue ? 'text-destructive' : 'text-muted-foreground')}>
-              {overdue ? `Late, ${new Date(item.DueOn!).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}`
-                // a due date without a time is stored as midnight UTC: just "Today"
-                : item.DueOn!.includes('T00:00:00') ? 'Today' : new Date(item.DueOn!).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}
-            </span>
-          </li>
-        ))}
-      </ul>
-    </section>
-  )
-}
-
 export function TodayHome() {
   const apps = usePlatform((s) => s.apps)
   const tables = usePlatform((s) => s.tables).filter((t) => !t.system)
@@ -370,31 +315,44 @@ export function TodayHome() {
   const recent = [...apps].sort((a, b) => b.modifiedOn.localeCompare(a.modifiedOn)).slice(0, 6)
   const open = (j: Job) => (j.kind === 'ask' ? askAssistant(j.ask) : j.kind === 'kit' ? setKit(j) : setSample(j))
 
+  const plan = () => askAssistant(jobs.find((j): j is Extract<Job, { kind: 'ask' }> => j.id === 'today' && j.kind === 'ask')?.ask ?? 'What do I have to do today?')
+  const first = me?.name.split(' ')[0]
+  const suggested = jobs.filter((j) => j.id !== 'today').slice(0, 2)
+  const more = jobs.filter((j) => j.id !== 'today').slice(2)
+
   return (
-    <div data-testid="page-home" className="max-sm:h-full">
-      <Screen pad>
-        <div className="mx-auto w-full max-w-3xl">
-          {/* the opening: a big greeting and the ask box in the middle, on a soft glow of the product's colours */}
-          <section aria-label="Ask" className="relative flex min-h-[min(60vh,560px)] flex-col justify-center pb-6 pt-10">
-            <div aria-hidden className="pa-glow pointer-events-none absolute left-1/2 top-1/2 h-[560px] w-[min(1100px,140%)] -translate-x-1/2 -translate-y-1/2" data-testid="today-glow"><i className="pa-orb pa-orb-1" /><i className="pa-orb pa-orb-2" /><i className="pa-orb pa-orb-3" /></div>
-            <div className="relative">
-              <h1 className="text-center text-[34px] font-normal leading-tight tracking-[-0.015em]" data-testid="today-greeting">
-                {greeting()}{me ? <>, <span className="pa-name">{me.name.split(' ')[0]}</span></> : ''}
-              </h1>
-              <p className="mb-7 mt-1.5 text-center text-lg text-muted-foreground">Where should we start?</p>
-              <AskBox examples={examplesFor(profile)} onNewApp={!device && profile.level === 'build' ? () => setDlg('data') : undefined} />
-            </div>
+    <div data-testid="page-home" className="relative isolate max-sm:h-full">
+      {/* the soft glow of the product's colours behind the greeting, clipped to the page so it never scrolls sideways */}
+      <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[460px] overflow-hidden">
+        <div className="pa-glow absolute left-1/2 top-0 h-[420px] w-[min(1100px,140%)] -translate-x-1/2 -translate-y-1/4" data-testid="today-glow"><i className="pa-orb pa-orb-1" /><i className="pa-orb pa-orb-2" /><i className="pa-orb pa-orb-3" /></div>
+      </div>
+      <Screen pad bottom={
+        <div className="pointer-events-none sticky bottom-0 z-10 px-3 pb-4 pt-6 max-sm:pb-3 max-sm:pt-3 [&>*]:pointer-events-auto">
+          <div className="mx-auto w-full max-w-3xl"><AskBox onNewApp={!device && profile.level === 'build' ? () => setDlg('data') : undefined} /></div>
+        </div>
+      }>
+        <div className="relative mx-auto w-full max-w-3xl pb-6">
+          {/* the opening: a big greeting with the name marked, and the question under it */}
+          <section aria-label="Greeting" className="pb-7 pt-10 sm:pt-16">
+            <h1 className="text-[34px] font-normal leading-[1.15] tracking-[-0.02em] sm:text-[42px]" data-testid="today-greeting">
+              {greeting()}{first ? <>, <span className="pa-name-mark"><span className="pa-name">{first}</span></span></> : ''}
+            </h1>
+            <p className="mt-1 text-[28px] leading-[1.2] tracking-[-0.015em] text-muted-foreground/70 sm:text-[34px]">How can I help you today?</p>
+            <Examples examples={examplesFor(profile)} />
           </section>
 
-          <TodayEvents />
-          <DueCard />
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2" data-testid="today-jobs">
+            <RecentCard />
+            <CalendarCard />
+            {suggested.map((j) => <SuggestCard key={j.id} job={j} onOpen={open} />)}
+          </div>
 
-          {jobs.length > 0 && (
+          <div className="mt-3"><TasksCard onPlan={plan} /></div>
+
+          {more.length > 0 && (
             <section aria-label="For your business" className="mt-9">
-              <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold"><Sparkles className="size-4 text-primary" aria-hidden /> For your business</h2>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2" data-testid="today-jobs">
-                {jobs.map((j) => <JobCard key={j.id} job={j} onOpen={open} />)}
-              </div>
+              <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold"><Sparkles className="size-4 text-primary" aria-hidden /> More for your business</h2>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">{more.map((j) => <SuggestCard key={j.id} job={j} onOpen={open} />)}</div>
             </section>
           )}
 

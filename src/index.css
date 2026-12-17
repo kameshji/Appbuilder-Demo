@@ -173,6 +173,16 @@ html.reduce-motion *::after {
   -webkit-background-clip: text; background-clip: text; color: transparent;
 }
 .dark .pa-name { background-image: linear-gradient(120deg, oklch(0.8 0.12 295), oklch(0.68 0.19 290) 60%, oklch(0.6 0.2 285)); }
+/* Today: the name on a soft lavender mark, like a highlighter */
+.pa-name-mark { border-radius: 0.5rem; padding: 0 0.3em; background: oklch(0.9 0.06 290 / 0.7); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.dark .pa-name-mark { background: oklch(0.35 0.1 285 / 0.6); }
+/* Today: "Plan my day", an outline in the logo's colours */
+.pa-plan {
+  border: 1.5px solid transparent; color: oklch(0.45 0.2 285);
+  background: linear-gradient(var(--card), var(--card)) padding-box, linear-gradient(120deg, oklch(0.7 0.16 300), oklch(0.55 0.22 285), oklch(0.65 0.14 230)) border-box;
+}
+.pa-plan:hover { background: linear-gradient(color-mix(in oklab, oklch(0.6 0.2 290) 8%, var(--card)), color-mix(in oklab, oklch(0.6 0.2 290) 8%, var(--card))) padding-box, linear-gradient(120deg, oklch(0.7 0.16 300), oklch(0.55 0.22 285), oklch(0.65 0.14 230)) border-box; }
+.dark .pa-plan { color: oklch(0.82 0.1 290); }
 @media (min-width: 640px) {
   .pa-canvas :is(.rounded-lg, .rounded-xl, .rounded-2xl).border.bg-card,
   .pa-canvas [data-slot='card'] { box-shadow: var(--pa-card-shadow); }
