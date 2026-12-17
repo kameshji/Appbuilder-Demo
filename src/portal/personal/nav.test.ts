@@ -17,7 +17,7 @@ describe('Appbuilder Personal navigation', () => {
   it('is one list for one person: work, build, people (the community), this device, help', () => {
     expect(personalNav('free').map((g) => g.key)).toEqual(['work', 'build', 'people', 'device', 'help'])
     expect(keys('free')).toEqual([
-      'home', 'assistant', 'mailboxes', 'tasks', 'calendar', 'notes', 'whiteboards', 'clipboard', 'browser',
+      'home', 'assistant', 'mailboxes', 'tasks', 'calendar', 'business', 'notes', 'whiteboards', 'clipboard', 'browser',
       'apps', 'tables', 'datamodel', 'flows', 'connections', 'dashboards', 'templates', 'marketplace',
       'community',
       'phonesync', 'backups',
@@ -31,10 +31,10 @@ describe('Appbuilder Personal navigation', () => {
     expect(navIsActive(tpl, 'printtemplates')).toBe(true)
     expect(navIsActive(tpl, 'apps')).toBe(false)
   })
-  it('the Ask level (AI first): Today, Chat, Mail, Tasks, Calendar, Notes first; More and Build folded into one line each', () => {
+  it('the Ask level (AI first): Today, Chat, Mail, Tasks, Calendar, Business, Notes first; More and Build folded into one line each', () => {
     const ask = personalNav('hero', false, 'ask')
     expect(ask.map((g) => [g.key, !!g.folded])).toEqual([['work', false], ['more', true], ['build', true], ['people', false], ['device', false], ['help', false]])
-    expect(ask[0]!.items.map((i) => i.label)).toEqual(['Today', 'Chat', 'Mail', 'Tasks', 'Calendar', 'Notes'])
+    expect(ask[0]!.items.map((i) => i.label)).toEqual(['Today', 'Chat', 'Mail', 'Tasks', 'Calendar', 'Business', 'Notes'])
     expect(ask[1]!.items.map((i) => i.key)).toEqual(['whiteboards', 'clipboard', 'browser'])
     // nothing is lost: the same entries as the Build level, only folded
     const flat = (g: ReturnType<typeof personalNav>) => g.flatMap((x) => x.items.map((i) => i.key)).sort()

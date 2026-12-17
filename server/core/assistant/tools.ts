@@ -30,6 +30,7 @@ import { trashItem, type BatchInfo } from '../recycle.ts'
 import { errText, log } from '../util.ts'
 import { addTextClip, keptClipsSql } from '../clipboard/index.ts'
 import { addEventAndInvite, eventsBetween, type EventInput } from '../calendar/index.ts'
+import { BUSINESS_TOOLS } from './business-tools.ts'
 import { guestsInput } from '../calendar/invites.ts'
 import { REPEATS as EVENT_REPEATS, addDays, occurrences, parseDay, startOfDay, type Repeat } from '../../../src/platform/calendar.ts'
 import { GatewayError } from '../cloud/gateway-client.ts'
@@ -237,6 +238,8 @@ export type UndoPlan =
   | { op: 'flow'; table: ''; id: string }
   /** an event the assistant put on the calendar: deleted (calendar/index.ts) */
   | { op: 'event'; table: ''; id: string }
+  /** a business record the assistant added (business/service.ts undoBusiness): table is its kind */
+  | { op: 'business'; table: 'party' | 'item' | 'staff' | 'pay' | 'payment' | 'bill' | 'gst'; id: string; payment?: string }
   /** an app the assistant made (before: null, deleted) or changed (its previous definition put back): apps.ts undoApp */
   | { op: 'app'; table: ''; id: string; before: AppDef | null; modifiedOn: string }
 const before = (row: Record<string, QueryValue>, cols: string[]): Record<string, QueryValue> => Object.fromEntries(cols.map((c) => [c, row[c] ?? null]))
@@ -1165,6 +1168,7 @@ export const TOOL_LIST: ToolEntry[] = [
       return { changed: 'app', app: meta.id, title: meta.name, changes: x.said, ...(undo ? { _undo: undo } : {}) }
     },
   },
+  ...BUSINESS_TOOLS,
 ]
 
 /** what the settings and the page need to know about the tools of this version */

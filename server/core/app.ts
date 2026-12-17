@@ -50,6 +50,7 @@ import { personalLicenceEnv, personalRoutes, startPersonal } from './personal/ed
 import { whiteboardRoutes } from './whiteboards/index.ts'
 import { clipboardRoutes } from './clipboard/index.ts'
 import { calendarRoutes } from './calendar/index.ts'
+import { businessRoutes } from './business/index.ts'
 import { mailRoutes, stopMail } from './mail/index.ts'
 import { assistantRoutes } from './assistant/index.ts'
 import { deviceRoutes, withDevices } from './devices/index.ts'
@@ -176,6 +177,8 @@ export async function createApp(opts: CreateAppOptions = {}): Promise<AppServer>
   clipboardRoutes(router, services)
   // PA Studio: the calendar (404 outside Personal)
   calendarRoutes(router, services)
+  // PA Studio: customers, suppliers, products, bills, payments, staff and pay (404 outside Personal)
+  businessRoutes(router, services)
   // PA Studio Mail: one inbox for many IMAP/SMTP accounts (404 outside Personal)
   mailRoutes(router, services)
   // Appbuilder Personal P6: the assistant (404 outside Personal)

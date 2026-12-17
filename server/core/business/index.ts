@@ -1,0 +1,105 @@
+/**
+ * Business API of PA Studio (service.ts; docs/plan/pa-business-core.md). 404 outside Personal.
+ *
+ *   GET  /business/state                         registration, books ready, counts, the accountant notice
+ *   POST /business/start { legalName, address, stateCode, regType, gstin?, phone?, email? }   the business and its books
+ *   GET  /business/parties?role=&find=           POST /business/parties     PATCH /business/parties/:id
+ *   GET  /business/items?find=                   POST /business/items       PATCH /business/items/:id
+ *   GET  /business/starter?type=                 POST /business/starter { items: [{ name, kind }] }
+ *   GET  /business/bills?direction=&from=&to=&party=    POST /business/bills    GET /business/bills/:kind/:id/lines
+ *   POST /business/bills/:kind/:id/cancel { reason }
+ *   GET  /business/payments?from=&to=            POST /business/payments    POST /business/payments/:id/undo
+ *   GET  /business/staff?find=                   POST /business/staff       PATCH|DELETE /business/staff/:id
+ *   GET  /business/pay?month=                    POST /business/pay         POST /business/pay/:id/undo
+ *   GET  /business/summary?from=&to=
+ */
+import { HttpError } from '../contracts.ts'
+import type { Ctx, Router, SqlDb } from '../contracts.ts'
+import type { CoreServices } from '../services.ts'
+import { personalFor } from '../personal/edition.ts'
+import { DRAFT_NOTICE, T, dateOf, guarded, invalid, isObj, oneOf } from '../ledger/core.ts'
+import { getBusiness, putBusiness } from '../gst/reference.ts'
+import { starterFor } from '../../../src/platform/business-starter.ts'
+import {
+  addStarter, billLines, cancelBill, ensureBooks, listItems2, listParties, listPayments, listStaff, monthOf, paySheet, readBill, readPay, readPayment, recordBill, recordPay, recordPayment, register,
+  registration, removeStaff, saveItem2, saveParty2, saveStaff, summary, today, undoPay, undoPayment,
+} from './service.ts'
+
+export function businessRoutes(router: Router, services: CoreServices): void {
+  const db = (): SqlDb => {
+    if (!personalFor(services).personal) throw new HttpError(404, 'not-found', 'Unknown API route.')
+    const d = services.state.db
+    if (!d) throw new HttpError(503, 'unavailable', 'The database is not configured yet.')
+    return d
+  }
+  const body = (ctx: Ctx): Record<string, unknown> => {
+    if (!isObj(ctx.body)) throw invalid('Request body must be a JSON object.')
+    return ctx.body
+  }
+  const by = (ctx: Ctx): string => ctx.user!.user.id
+  const q = (ctx: Ctx, k: string): string => ctx.query.get(k) ?? ''
+  const qDate = (ctx: Ctx, k: string): string | null => (q(ctx, k) ? dateOf(q(ctx, k), k, k) : null)
+  const add = (method: string, path: string, fn: (ctx: Ctx, d: SqlDb) => Promise<unknown>) =>
+    router.add(method as 'GET', path, async (ctx) => { const d = db(); return guarded(() => fn(ctx, d)) }, { auth: 'user' })
+
+  add('GET', '/business/state', async (_ctx, d) => {
+    const [business, reg, staff, parties, items] = await Promise.all([getBusiness(d), registration(d), listStaff(d), listParties(d), listItems2(d)])
+    const years = await d.query<{ n: number }>(`SELECT count(*)::int AS n FROM ${T('ab_led_years')}`)
+    return {
+      business, registration: reg, booksReady: Number(years[0]?.n) > 0, notice: DRAFT_NOTICE,
+      counts: { staff: staff.filter((s) => s.active).length, customers: parties.filter((p) => p.role !== 'supplier').length, suppliers: parties.filter((p) => p.role !== 'customer').length, items: items.length },
+    }
+  })
+  add('POST', '/business/start', async (ctx, d) => {
+    const b = body(ctx)
+    await ensureBooks(d, today(), by(ctx))
+    const business = await putBusiness(d, { regType: 'unregistered', ...b, gstin: b.regType === 'unregistered' || !b.regType ? '' : b.gstin })
+    return { business, registration: await registration(d) }
+  })
+
+  add('GET', '/business/parties', async (ctx, d) => ({ items: await listParties(d, { role: q(ctx, 'role') || undefined, find: q(ctx, 'find') }) }))
+  add('POST', '/business/parties', async (ctx, d) => ({ party: await saveParty2(d, null, body(ctx)) }))
+  add('PATCH', '/business/parties/:id', async (ctx, d) => ({ party: await saveParty2(d, ctx.params.id, body(ctx)) }))
+
+  add('GET', '/business/items', async (ctx, d) => ({ items: await listItems2(d, q(ctx, 'find')) }))
+  add('POST', '/business/items', async (ctx, d) => ({ item: await saveItem2(d, null, body(ctx), by(ctx)) }))
+  add('PATCH', '/business/items/:id', async (ctx, d) => ({ item: await saveItem2(d, ctx.params.id, body(ctx), by(ctx)) }))
+
+  add('GET', '/business/starter', async (ctx) => ({ items: starterFor(q(ctx, 'type')) }))
+  add('POST', '/business/starter', async (ctx, d) => {
+    const b = body(ctx)
+    if (!Array.isArray(b.items)) throw invalid('items is a list of { name, kind }.', 'items')
+    return { added: await addStarter(d, b.items.filter(isObj).map((x) => ({ name: String(x.name ?? ''), kind: x.kind === 'service' ? 'service' : 'goods' }))) }
+  })
+
+  add('GET', '/business/bills', async (ctx, d) => ({
+    items: await register(d, { direction: q(ctx, 'direction') ? oneOf(q(ctx, 'direction'), ['sale', 'purchase'], 'direction', 'direction') : undefined, from: qDate(ctx, 'from'), to: qDate(ctx, 'to'), partyId: q(ctx, 'party') || null }),
+  }))
+  add('POST', '/business/bills', async (ctx, d) => ({ bill: await recordBill(d, readBill(body(ctx)), by(ctx)) }))
+  add('GET', '/business/bills/:kind/:id/lines', async (ctx, d) => ({ lines: await billLines(d, oneOf(ctx.params.kind, ['bill', 'gst'], 'kind', 'kind'), ctx.params.id) }))
+  add('POST', '/business/bills/:kind/:id/cancel', async (ctx, d) => {
+    const b = isObj(ctx.body) ? ctx.body : {}
+    await cancelBill(d, oneOf(ctx.params.kind, ['bill', 'gst'], 'kind', 'kind'), ctx.params.id, String(b.reason ?? '').slice(0, 300), by(ctx))
+    return { ok: true }
+  })
+
+  add('GET', '/business/payments', async (ctx, d) => ({ items: await listPayments(d, { from: qDate(ctx, 'from'), to: qDate(ctx, 'to') }) }))
+  add('POST', '/business/payments', async (ctx, d) => ({ payment: await recordPayment(d, readPayment(body(ctx)), by(ctx)) }))
+  add('POST', '/business/payments/:id/undo', async (ctx, d) => { await undoPayment(d, ctx.params.id, by(ctx)); return { ok: true } })
+
+  add('GET', '/business/staff', async (ctx, d) => ({ items: await listStaff(d, q(ctx, 'find')) }))
+  add('POST', '/business/staff', async (ctx, d) => ({ staff: await saveStaff(d, null, body(ctx), by(ctx)) }))
+  add('PATCH', '/business/staff/:id', async (ctx, d) => ({ staff: await saveStaff(d, ctx.params.id, body(ctx), by(ctx)) }))
+  add('DELETE', '/business/staff/:id', async (ctx, d) => ({ result: await removeStaff(d, ctx.params.id) }))
+
+  add('GET', '/business/pay', async (ctx, d) => ({ month: q(ctx, 'month') || monthOf(today()), items: await paySheet(d, q(ctx, 'month') || monthOf(today())) }))
+  add('POST', '/business/pay', async (ctx, d) => ({ pay: await recordPay(d, readPay(body(ctx)), by(ctx)) }))
+  add('POST', '/business/pay/:id/undo', async (ctx, d) => { await undoPay(d, ctx.params.id, by(ctx)); return { ok: true } })
+
+  add('GET', '/business/summary', async (ctx, d) => {
+    const to = qDate(ctx, 'to') ?? today()
+    const from = qDate(ctx, 'from') ?? `${to.slice(0, 7)}-01`
+    if (from > to) throw invalid('from is on or before to.', 'from')
+    return { summary: await summary(d, from, to) }
+  })
+}

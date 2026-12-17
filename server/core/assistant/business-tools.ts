@@ -1,0 +1,206 @@
+/**
+ * The assistant's business tools (PA Studio; server/core/business, docs/plan/pa-business-core.md): read the summary
+ * and the people, products and bills; add a customer, supplier, product or person on staff; record a sale or purchase,
+ * money in or out, and pay. Every write is shown first and can be undone from the chat.
+ */
+import type { ToolContext, ToolEntry, UndoPlan } from './tools.ts'
+import { personalFor } from '../personal/edition.ts'
+import {
+  findParty, findStaff, listItems2, listParties, listStaff, money, monthOf, paySheet, readBill, readPay, recordBill, recordPay, recordPayment, register, registration,
+  saveItem2, saveParty2, saveStaff, summary, today, workOutPay, type MoneyAccount,
+} from '../business/service.ts'
+
+const obj = (properties: Record<string, unknown>, required: string[] = []) => ({ type: 'object', properties, required, additionalProperties: false })
+const str = (v: unknown): string => (v === null || v === undefined ? '' : String(v))
+const PAID_BY = { type: 'string', enum: ['cash', 'bank'] }
+const LINE = { type: 'object', properties: { item: { type: 'string', maxLength: 200 }, quantity: { type: 'number' }, price: { type: 'number' } }, required: ['item'], additionalProperties: false }
+
+function db(c: ToolContext) {
+  if (!personalFor(c.services).personal) throw new Error('The business pages are part of PA Studio.')
+  return c.db
+}
+const day = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
+
+async function billArgs(c: ToolContext, a: Record<string, unknown>) {
+  const direction = a.direction === 'purchase' ? 'purchase' : 'sale'
+  const party = str(a.party).trim() ? await findParty(db(c), str(a.party), direction === 'sale' ? 'customer' : 'supplier') : null
+  const lines = (Array.isArray(a.lines) ? a.lines : []).map((l) => {
+    const o = l as Record<string, unknown>
+    return { item: str(o.item), ...(o.quantity !== undefined ? { quantity: String(o.quantity) } : {}), ...(o.price !== undefined ? { price: String(o.price) } : {}) }
+  })
+  return { party, inp: readBill({ direction, partyId: party?.id ?? null, lines, date: a.date || undefined, ref: a.their_bill_no, paidNow: a.paid_now, moneyAccount: a.paid_by ?? 'cash' }) }
+}
+
+export const BUSINESS_TOOLS: ToolEntry[] = [
+  {
+    name: 'business_summary', title: 'Read the business summary', class: 'read',
+    description: 'How the business is doing for a date range (default: this month): sales, purchases, money in and out, pay, profit from the books, who owes money (to_come) and whom the person owes (to_go, with pay due this month), the best customers, the main suppliers, which supplier sells an item cheaper, and the best-selling items. For "kitna aaya kitna gaya", "who owes me", "best customer", "which supplier is cheaper". from/to: YYYY-MM-DD.',
+    parameters: obj({ from: { type: 'string', maxLength: 10 }, to: { type: 'string', maxLength: 10 } }),
+    run: async (c, a) => {
+      const to = /^\d{4}-\d{2}-\d{2}$/.test(str(a.to)) ? str(a.to) : today()
+      const from = /^\d{4}-\d{2}-\d{2}$/.test(str(a.from)) ? str(a.from) : `${to.slice(0, 7)}-01`
+      const s = await summary(db(c), from, to)
+      const m = (p: number | null) => (p === null ? 'not known' : money(p))
+      return {
+        period: `${day(s.from)} to ${day(s.to)}`, sales: m(s.sales), purchases: m(s.purchases), money_in: m(s.moneyIn), money_out: m(s.moneyOut), pay: m(s.pay), profit: m(s.profit),
+        to_come: m(s.toCome), to_go: m(s.toGo),
+        owed_by: s.owedBy.map((x) => `${x.name}: ${money(x.due)} (${x.bills} bill${x.bills === 1 ? '' : 's'}, oldest ${day(x.oldest)})`),
+        owed_to: s.owedTo.map((x) => `${x.name}: ${money(x.due)}`),
+        pay_due_this_month: s.payDue.map((x) => `${x.name}${x.expected ? `: ${money(x.expected)}` : ''}`),
+        best_customers: s.heroes.map((x) => `${x.name}: ${money(x.total)} in ${x.bills} bill${x.bills === 1 ? '' : 's'}, ${x.paidShare}% paid`),
+        main_suppliers: s.suppliers.map((x) => `${x.name}: ${money(x.total)}`),
+        cheaper_supplier: s.bestRates.map((r) => `${r.item}: ${r.offers.map((o) => `${o.supplier} ₹${o.avgPrice}`).join(', ')} (cheapest: ${r.cheapest})`),
+        best_selling: s.topItems.map((x) => `${x.item}: ${money(x.amount)}`),
+      }
+    },
+  },
+  {
+    name: 'find_in_business', title: 'Look up customers, suppliers, staff, products or bills', class: 'read',
+    description: 'Looks up the business records: what: customers, suppliers, staff, products (products and services with price and GST rate), bills (sales), purchases, or pay (this month\'s pay sheet). find: a name, phone or word to narrow it. Customers show what they still owe; suppliers what is still owed to them.',
+    parameters: obj({ what: { type: 'string', enum: ['customers', 'suppliers', 'staff', 'products', 'bills', 'purchases', 'pay'] }, find: { type: 'string', maxLength: 100 } }, ['what']),
+    run: async (c, a) => {
+      const d = db(c)
+      const find = str(a.find)
+      switch (a.what) {
+        case 'customers': case 'suppliers': {
+          const role = a.what === 'customers' ? 'customer' : 'supplier'
+          return { items: (await listParties(d, { role, find })).slice(0, 50).map((p) => ({ name: p.name, phone: p.phone, email: p.email, gstin: p.gstin, ...(role === 'customer' ? { owes_you: money(p.owesYou), bought: money(p.sold) } : { you_owe: money(p.youOwe), bought_from: money(p.bought) }) })) }
+        }
+        case 'staff': return { items: (await listStaff(d, find)).slice(0, 50).map((s) => ({ name: s.name, role: s.role, phone: s.phone, pay: `${money(s.payRate)} a ${s.payType === 'daily' ? 'day' : 'month'}`, still_working: s.active })) }
+        case 'products': return { items: (await listItems2(d, find)).slice(0, 50).map((i) => ({ name: i.name, kind: i.kind, price: i.unitPrice, hsn_sac: i.hsn, gst_rate: i.gstRate === null ? null : `${i.gstRate}%` })) }
+        case 'pay': return { month: monthOf(today()), items: (await paySheet(d, monthOf(today()))).map((l) => ({ name: l.staff.name, paid: l.pay ? `${money(l.pay.net)} on ${day(l.pay.paidOn)}` : 'not yet', expected: l.expected === null ? null : money(l.expected) })) }
+        default: {
+          const rows = (await register(d, { direction: a.what === 'purchases' ? 'purchase' : 'sale' })).filter((r) => !find || r.partyName.toLowerCase().includes(find.toLowerCase()) || r.number.toLowerCase().includes(find.toLowerCase()))
+          return { items: rows.slice(0, 50).map((r) => ({ number: r.number, kind: r.title, date: day(r.date), party: r.partyName, total: money(r.total), still_due: money(r.due) })) }
+        }
+      }
+    },
+  },
+  {
+    name: 'add_customer_or_supplier', title: 'Add a customer or supplier', class: 'write',
+    description: 'Adds a customer or a supplier to the business records (not to a list). role: customer or supplier. gstin only when the person gives it.',
+    parameters: obj({ name: { type: 'string', maxLength: 200 }, role: { type: 'string', enum: ['customer', 'supplier'] }, phone: { type: 'string', maxLength: 40 }, email: { type: 'string', maxLength: 200 }, gstin: { type: 'string', maxLength: 15 }, address: { type: 'string', maxLength: 500 } }, ['name', 'role']),
+    preview: async (c, a) => {
+      db(c)
+      return `Add ${a.role === 'supplier' ? 'the supplier' : 'the customer'} "${str(a.name)}"${a.phone ? `, phone ${str(a.phone)}` : ''}${a.email ? `, ${str(a.email)}` : ''}${a.gstin ? `, GSTIN ${str(a.gstin)}` : ''}.`
+    },
+    run: async (c, a) => {
+      const p = await saveParty2(db(c), null, { name: a.name, role: a.role, phone: a.phone, email: a.email, gstin: a.gstin, address: a.address })
+      return { created: 'party', id: p.id, title: p.name, record: [['Name', p.name], ['Is a', p.role], ...(p.phone ? [['Phone', p.phone]] : [])], _undo: { op: 'business', table: 'party', id: p.id } satisfies UndoPlan }
+    },
+  },
+  {
+    name: 'add_product', title: 'Add a product or service', class: 'write',
+    description: 'Adds a product (goods) or a service the business sells or buys, with its price. hsn (goods) or sac (services) code and gst_rate (the whole rate, e.g. 18) only as the person gives them; never guess a code or a rate.',
+    parameters: obj({ name: { type: 'string', maxLength: 200 }, kind: { type: 'string', enum: ['goods', 'service'] }, price: { type: 'number' }, hsn_sac: { type: 'string', maxLength: 8 }, gst_rate: { type: 'number' } }, ['name']),
+    preview: async (c, a) => {
+      db(c)
+      return `Add the ${a.kind === 'service' ? 'service' : 'product'} "${str(a.name)}"${a.price !== undefined ? ` at ₹${str(a.price)}` : ''}${a.hsn_sac ? `, HSN/SAC ${str(a.hsn_sac)}` : ''}${a.gst_rate !== undefined ? `, GST ${str(a.gst_rate)}%` : ''}.`
+    },
+    run: async (c, a) => {
+      const i = await saveItem2(db(c), null, { name: a.name, kind: a.kind === 'service' ? 'service' : 'goods', unitPrice: a.price, hsn: a.hsn_sac, gstRate: a.gst_rate }, c.user.user.id)
+      return { created: 'item', id: i.id, title: i.name, ...(i.rateNote ? { note: i.rateNote } : {}), _undo: { op: 'business', table: 'item', id: i.id } satisfies UndoPlan }
+    },
+  },
+  {
+    name: 'record_sale', title: 'Record a sale or a purchase', class: 'write',
+    description: 'Records a sale (a bill to a customer) or a purchase (a bill from a supplier) in the business records and the books, for "Ravi ko 10 kilo cheeni 45 ke bhaav se di" or "Gupta se 50 kg cheeni li 40 ke rate se". party: the customer or supplier by name (a sale may have none: a cash sale; a purchase needs its supplier). lines: item (a product name, or words), quantity, price (leave out to use the product\'s price). paid_now: money taken or paid at once. A business registered for GST gets a tax invoice with GST worked out; otherwise a plain bill. Not for a quick bill to print or share only: that is make_bill.',
+    parameters: obj({
+      direction: { type: 'string', enum: ['sale', 'purchase'] }, party: { type: 'string', maxLength: 200 }, lines: { type: 'array', minItems: 1, maxItems: 30, items: LINE },
+      paid_now: { type: 'number' }, paid_by: PAID_BY, date: { type: 'string', maxLength: 10 }, their_bill_no: { type: 'string', maxLength: 40 },
+    }, ['lines']),
+    preview: async (c, a) => {
+      const { party, inp } = await billArgs(c, a)
+      const reg = await registration(db(c))
+      const kind = inp.direction === 'purchase' ? 'a purchase from' : reg === 'regular' ? 'a GST tax invoice to' : reg === 'composition' ? 'a bill of supply to' : 'a bill to'
+      const lines = inp.lines.map((l) => `${str(l.item)}${l.quantity ? ` × ${str(l.quantity)}` : ''}${l.price ? ` at ₹${str(l.price)}` : ''}`).join('; ')
+      return `Record ${kind} ${party?.name ?? 'a cash customer'}, ${day(inp.date)}: ${lines}.${inp.paidNow ? ` ${inp.direction === 'sale' ? 'Received' : 'Paid'} now: ${money(inp.paidNow)} (${inp.moneyAccount}).` : ''}${reg === 'regular' && inp.direction === 'sale' ? ' GST is worked out from the rates in your books.' : ''} It goes into your books.`
+    },
+    run: async (c, a) => {
+      const { inp } = await billArgs(c, a)
+      const b = await recordBill(db(c), inp, c.user.user.id)
+      return {
+        created: 'bill', id: b.id, title: `${b.title} ${b.number}`, number: b.number, party: b.partyName, total: money(b.total), paid: money(b.paid), still_due: money(b.total - b.paid),
+        record: [[b.title, b.number], [b.direction === 'sale' ? 'Customer' : 'Supplier', b.partyName], ['Total', money(b.total)], ['Paid', money(b.paid)]],
+        _undo: { op: 'business', table: b.kind, id: b.id, ...(b.payment ? { payment: b.payment.id } : {}) } satisfies UndoPlan,
+      }
+    },
+  },
+  {
+    name: 'record_payment', title: 'Record money received or paid', class: 'write',
+    description: 'Records money received from a customer (direction in) or paid to a supplier (direction out), for "Meera ne 500 diye" or "Gupta ko 2000 de diye". bill: the bill number it is for; without one it goes against their oldest unpaid bills, and any rest is kept on their account.',
+    parameters: obj({ direction: { type: 'string', enum: ['in', 'out'] }, party: { type: 'string', maxLength: 200 }, amount: { type: 'number' }, bill: { type: 'string', maxLength: 40 }, paid_by: PAID_BY, date: { type: 'string', maxLength: 10 } }, ['direction', 'party', 'amount']),
+    preview: async (c, a) => {
+      const plan = await paymentPlan(c, a)
+      return `${a.direction === 'out' ? 'Paid to' : 'Received from'} ${plan.party.name}: ${money(plan.total)} by ${plan.paidBy}.${plan.parts.map((p) => `\n- ${money(p.amount)} ${p.number ? `for ${p.number}` : 'on their account'}`).join('')}\nIt goes into your books.`
+    },
+    run: async (c, a) => {
+      const plan = await paymentPlan(c, a)
+      const ids: string[] = []
+      for (const p of plan.parts) {
+        ids.push((await recordPayment(db(c), { direction: plan.direction, date: plan.date, partyId: plan.party.id, amount: p.amount, moneyAccount: plan.paidBy, againstKind: p.kind, againstId: p.id, note: '' }, c.user.user.id)).id)
+      }
+      return { created: 'payment', title: `${money(plan.total)} ${plan.direction === 'in' ? 'from' : 'to'} ${plan.party.name}`, parts: plan.parts.map((p) => `${money(p.amount)} ${p.number ? `for ${p.number}` : 'on account'}`), _undo: { op: 'business', table: 'payment', id: ids.join(',') } satisfies UndoPlan }
+    },
+  },
+  {
+    name: 'add_staff', title: 'Add a person to the staff', class: 'write',
+    description: 'Adds a person who works for the business, with their pay: pay_type monthly (salary) or daily (wage per day), pay: the amount. role: their work.',
+    parameters: obj({ name: { type: 'string', maxLength: 200 }, role: { type: 'string', maxLength: 100 }, phone: { type: 'string', maxLength: 40 }, pay_type: { type: 'string', enum: ['monthly', 'daily'] }, pay: { type: 'number' }, joined_on: { type: 'string', maxLength: 10 } }, ['name']),
+    preview: async (c, a) => {
+      db(c)
+      return `Add ${str(a.name)} to your staff${a.role ? ` as ${str(a.role)}` : ''}${a.pay !== undefined ? `, paid ₹${str(a.pay)} a ${a.pay_type === 'daily' ? 'day' : 'month'}` : ''}.`
+    },
+    run: async (c, a) => {
+      const s = await saveStaff(db(c), null, { name: a.name, role: a.role, phone: a.phone, payType: a.pay_type ?? 'monthly', payRate: a.pay, joinedOn: a.joined_on || null }, c.user.user.id)
+      return { created: 'staff', id: s.id, title: s.name, _undo: { op: 'business', table: 'staff', id: s.id } satisfies UndoPlan }
+    },
+  },
+  {
+    name: 'pay_staff', title: 'Pay a person on the staff', class: 'write',
+    description: 'Records the pay of one person for one month and puts it in the books (salaries and wages). month: YYYY-MM (default this month). days: days worked (needed for someone paid by the day). bonus and deductions (an advance taken back, leave) in rupees. Find who is still to be paid with find_in_business what=pay.',
+    parameters: obj({ name: { type: 'string', maxLength: 200 }, month: { type: 'string', maxLength: 7 }, days: { type: 'number' }, bonus: { type: 'number' }, deductions: { type: 'number' }, paid_by: PAID_BY }, ['name']),
+    preview: async (c, a) => {
+      const { p, w } = await payArgs(c, a)
+      return `Pay ${w.staff.name} for ${p.month}: ${money(w.base)}${p.days ? ` (${p.days} days)` : ''}${p.bonus ? ` + bonus ${money(p.bonus)}` : ''}${p.deductions ? ` − ${money(p.deductions)}` : ''} = ${money(w.net)}, by ${p.moneyAccount}. It goes into your books.`
+    },
+    run: async (c, a) => {
+      const { p } = await payArgs(c, a)
+      const r = await recordPay(db(c), p, c.user.user.id)
+      return { created: 'pay', id: r.id, title: `Pay of ${r.name} for ${r.month}`, net: money(r.net), _undo: { op: 'business', table: 'pay', id: r.id } satisfies UndoPlan }
+    },
+  },
+]
+
+async function payArgs(c: ToolContext, a: Record<string, unknown>) {
+  const s = await findStaff(db(c), str(a.name))
+  const p = readPay({ employeeId: s.id, month: a.month || undefined, days: a.days, bonus: a.bonus, deductions: a.deductions, moneyAccount: a.paid_by ?? 'cash' })
+  return { p, w: await workOutPay(db(c), p) }
+}
+
+/** a payment split over the party's unpaid bills, oldest first (or the bill named); what is left goes on account */
+async function paymentPlan(c: ToolContext, a: Record<string, unknown>) {
+  const direction = a.direction === 'out' ? 'out' as const : 'in' as const
+  const party = await findParty(db(c), str(a.party), direction === 'in' ? 'customer' : 'supplier')
+  const total = Math.round(Number(a.amount) * 100)
+  if (!Number.isFinite(total) || total <= 0) throw new Error('The amount is more than zero.')
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(str(a.date)) ? str(a.date) : today()
+  let open = (await register(db(c), { direction: direction === 'in' ? 'sale' : 'purchase', partyId: party.id })).filter((r) => r.due > 0).sort((x, y) => x.date.localeCompare(y.date) || x.number.localeCompare(y.number))
+  if (str(a.bill)) {
+    open = open.filter((r) => r.number.toLowerCase() === str(a.bill).toLowerCase())
+    if (!open.length) throw new Error(`${party.name} has no unpaid bill ${str(a.bill)}.`)
+  }
+  const parts: { amount: number; kind: 'bill' | 'gst' | null; id: string | null; number: string | null }[] = []
+  let left = total
+  for (const r of open) {
+    if (left <= 0) break
+    const take = Math.min(left, r.due)
+    parts.push({ amount: take, kind: r.kind, id: r.id, number: r.number })
+    left -= take
+  }
+  if (left > 0) {
+    if (str(a.bill)) throw new Error(`Only ${money(open[0].due)} is still due on ${open[0].number}.`)
+    parts.push({ amount: left, kind: null, id: null, number: null })
+  }
+  return { direction, party, total, parts, date, paidBy: (a.paid_by === 'bank' ? 'bank' : 'cash') as MoneyAccount }
+}

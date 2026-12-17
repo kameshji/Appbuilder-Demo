@@ -6,7 +6,7 @@
  *
  * Presentation only: what a person may do is decided on the server (the edition gate: server/core/personal/edition.ts).
  */
-import { CalendarDays,
+import { Briefcase, CalendarDays,
   Archive, BotMessageSquare, Cable, Mail, ListChecks, ClipboardList, Cloud, Globe, Home, LayoutDashboard, LayoutGrid, LayoutTemplate, Network, Presentation,
   LifeBuoy, Smartphone, Store, NotebookPen, Table2, UsersRound, Workflow, type LucideIcon,
 } from 'lucide-react'
@@ -50,6 +50,7 @@ const GROUPS: PersonalNavGroup[] = [
       { key: 'mailboxes', label: 'Mail', icon: Mail, route: { page: 'u', id: 'mail' }, active: 'mail' },
       { key: 'tasks', label: 'Tasks', icon: ListChecks, route: { page: 'u', id: 'tasks' }, active: 'tasks' },
       { key: 'calendar', label: 'Calendar', icon: CalendarDays, route: { page: 'u', id: 'calendar' }, active: 'calendar' },
+      { key: 'business', label: 'Business', icon: Briefcase, route: { page: 'u', id: 'business' }, active: 'business' },
       { key: 'notes', label: 'Notes', icon: NotebookPen, route: { page: 'u', id: 'notes' }, active: 'notes' },
       { key: 'whiteboards', label: 'Whiteboards', icon: Presentation, route: { page: 'u', id: 'whiteboards' }, active: 'whiteboards' },
       { key: 'clipboard', label: 'Clipboard', icon: ClipboardList, route: { page: 'u', id: 'clipboard' }, active: 'clipboard' },
@@ -97,7 +98,7 @@ export function navIsActive(item: PersonalNavItem, active: string): boolean {
 export const PHONE_NAV = ['home', 'tasks', 'notes', 'clipboard', 'assistant', 'community', 'phonesync'] as const
 
 /** what the Ask level keeps in "My work"; the rest of it goes to a folded "More" */
-export const ASK_WORK = ['home', 'assistant', 'mailboxes', 'tasks', 'calendar', 'notes'] as const
+export const ASK_WORK = ['home', 'assistant', 'mailboxes', 'tasks', 'calendar', 'business', 'notes'] as const
 
 /**
  * The navigation of an edition: Free lists no cloud entry. device: the session of a paired phone (use only).

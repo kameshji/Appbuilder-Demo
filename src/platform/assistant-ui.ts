@@ -332,6 +332,10 @@ export function receiptFor(tool: string, result: unknown): LinkTo | null {
     case 'write_note': case 'append_to_note': return { title: `Note${name('title')}`, href: '#u-notes' }
     case 'add_clip': return { title: 'Clipboard', href: '#u-clipboard' }
     case 'create_event': return { title: `Event${name('title')}`, href: '#u-calendar' }
+    case 'record_sale': case 'record_payment': return { title: `Bill${name('title')}`, href: '#u-business?tab=bills' }
+    case 'add_customer_or_supplier': return { title: `Customer${name('title')}`, href: '#u-business?tab=people' }
+    case 'add_product': return { title: `Product${name('title')}`, href: '#u-business?tab=items' }
+    case 'add_staff': case 'pay_staff': return { title: `Staff${name('title')}`, href: '#u-business?tab=staff' }
     case 'set_up_lists': return { title: `Lists${name('title')}`, href: '#tables' }
     case 'add_columns': return { title: `List${name('title')}`, href: '#tables' }
     case 'change_dashboard': return { title: `Dashboard${name('title')}`, href: typeof r.id === 'string' ? `#u-dashboards?d=${r.id}` : '#u-dashboards' }

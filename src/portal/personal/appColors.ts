@@ -3,7 +3,7 @@
  * Keys are the menu's keys (personal/nav.ts) and the launcher's (launcher.ts).
  */
 const KEYS = new Set([
-  'home', 'assistant', 'mail', 'tasks', 'calendar', 'notes', 'whiteboards', 'clipboard', 'browser',
+  'home', 'assistant', 'mail', 'tasks', 'calendar', 'business', 'notes', 'whiteboards', 'clipboard', 'browser',
   'apps', 'tables', 'datamodel', 'flows', 'connections', 'dashboards', 'printtemplates', 'templates', 'marketplace',
   'community', 'phonesync', 'cloud', 'backups', 'help',
 ])

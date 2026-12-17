@@ -1,0 +1,216 @@
+/**
+ * The business core of PA Studio against the sandbox PostgreSQL:
+ *   APPBUILDER_TEST_DB=postgres://... npx vitest run server/core/business
+ * Not there in the suite. In Personal: customers, suppliers and starter items; a plain bill with part paid now, the rest
+ * later; purchases from two suppliers (who is cheaper); staff paid by the month and by the day; the summary; what is
+ * refused; then a GST-registered business whose sale is the ledger's tax invoice.
+ */
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { PG_URL, SKIP_PG } from '../testdb.ts'
+import { startHarness, type KernelHarness } from '../kernel-testkit.ts'
+import { setQuiet } from '../util.ts'
+import { startPersonalHarness, type PersonalHarness } from '../personal/testkit.ts'
+import { runInEnvironment } from '../env-context.ts'
+import { toolByName, type ToolContext } from '../assistant/tools.ts'
+import { undoBusiness } from './service.ts'
+
+setQuiet(true)
+if (!PG_URL) process.stderr.write(`[server/core/business integration] ${SKIP_PG}\n`)
+
+type Res = { status: number; data: any }
+const ok = (r: Res) => { expect([r.status, r.data?.error?.message], JSON.stringify(r.data).slice(0, 400)).toEqual([200, undefined]); return r.data }
+const fails = (r: Res, status: number, msg?: RegExp) => { expect(r.status, JSON.stringify(r.data).slice(0, 300)).toBe(status); if (msg) expect(r.data?.error?.message).toMatch(msg) }
+const today = new Date().toISOString().slice(0, 10)
+const month = today.slice(0, 7)
+
+describe.skipIf(!PG_URL)('the suite has no business pages', () => {
+  let h: KernelHarness
+  beforeAll(async () => { h = await startHarness('biz0') }, 60_000)
+  afterAll(async () => { await h?.close() }, 60_000)
+  it('every business route answers 404', async () => {
+    const routes = h.app.router.routes().filter((r) => r.pattern.startsWith('/business'))
+    expect(routes.length).toBeGreaterThan(20)
+    for (const r of routes) {
+      const res = await h.admin.req(r.method, r.pattern.replace(/:kind/, 'bill').replace(/:id/, 'x'), r.method === 'GET' ? undefined : { name: 'x' })
+      expect([res.status, res.data?.error?.code], r.key).toEqual([404, 'not-found'])
+    }
+  })
+})
+
+describe.skipIf(!PG_URL)('a business not registered for GST (PostgreSQL)', () => {
+  let p: PersonalHarness
+  let h: KernelHarness
+  const ids: Record<string, string> = {}
+  beforeAll(async () => { p = await startPersonalHarness('biz1', 'free'); h = p.h }, 120_000)
+  afterAll(async () => { await p?.close() }, 120_000)
+
+  it('starts with nothing; adds customers, suppliers and the starter items of a shop', async () => {
+    const s = ok(await h.admin.get('/business/state'))
+    expect(s).toMatchObject({ registration: 'unregistered', booksReady: false, counts: { staff: 0, customers: 0, suppliers: 0, items: 0 } })
+    expect(s.notice).toMatch(/accountant/)
+    ids.ravi = ok(await h.admin.post('/business/parties', { name: 'Ravi Kumar', phone: '98260 11111', email: 'Ravi@Example.test' })).party.id
+    ids.meera = ok(await h.admin.post('/business/parties', { name: 'Meera Stores', phone: '98260 22222' })).party.id
+    ids.gupta = ok(await h.admin.post('/business/parties', { name: 'Gupta Wholesale', role: 'supplier' })).party.id
+    ids.jain = ok(await h.admin.post('/business/parties', { name: 'Jain Traders', role: 'supplier' })).party.id
+    fails(await h.admin.post('/business/parties', { name: 'X', email: 'not-mail' }), 422, /not an e-mail/)
+    expect(ok(await h.admin.get('/business/parties?role=customer')).items.map((x: any) => x.name)).toEqual(['Meera Stores', 'Ravi Kumar'])
+    expect(ok(await h.admin.get('/business/parties?find=ravi')).items[0]).toMatchObject({ email: 'ravi@example.test', phone: '98260 11111' })
+
+    const starter = ok(await h.admin.get('/business/starter?type=shop')).items
+    expect(starter.length).toBeGreaterThan(5)
+    expect(ok(await h.admin.post('/business/starter', { items: starter })).added).toBe(starter.length)
+    expect(ok(await h.admin.post('/business/starter', { items: starter })).added).toBe(0)
+    const sugar = ok(await h.admin.get('/business/items?find=sugar')).items[0]
+    ids.sugar = ok(await h.admin.patch(`/business/items/${sugar.id}`, { unitPrice: '45' })).item.id
+    fails(await h.admin.post('/business/items', { name: 'Ghee', gstRate: '12' }), 422, /HSN/)
+  })
+
+  it('a plain bill, part paid now and the rest later; the books agree', async () => {
+    const bill = ok(await h.admin.post('/business/bills', { partyId: ids.ravi, lines: [{ item: 'Sugar', quantity: '10' }, { description: 'Bag', quantity: 2, price: '5.50' }], paidNow: '200', moneyAccount: 'cash' })).bill
+    expect(bill).toMatchObject({ kind: 'bill', direction: 'sale', partyName: 'Ravi Kumar', total: 46100, paid: 20000, title: 'Bill' })
+    expect(bill.number).toMatch(/^BILL\/\d\d-\d\d\/00001$/)
+    ids.bill1 = bill.id
+    expect(ok(await h.admin.get('/business/state'))).toMatchObject({ booksReady: true })
+    const lines = ok(await h.admin.get(`/business/bills/bill/${bill.id}/lines`)).lines
+    expect(lines).toEqual([{ description: 'Sugar', quantity: '10', unitPrice: '45.00', amount: 45000 }, { description: 'Bag', quantity: '2', unitPrice: '5.50', amount: 1100 }])
+    let row = ok(await h.admin.get('/business/bills?direction=sale')).items[0]
+    expect(row).toMatchObject({ total: 46100, paid: 20000, due: 26100 })
+    fails(await h.admin.post('/business/payments', { againstId: bill.id, amount: '300' }), 422, /Only ₹261 is still due/)
+    fails(await h.admin.post(`/business/bills/bill/${bill.id}/cancel`, {}), 409, /Take that payment back/)
+    ids.pay2 = ok(await h.admin.post('/business/payments', { againstId: bill.id, amount: '261', moneyAccount: 'bank' })).payment.id
+    row = ok(await h.admin.get('/business/bills?direction=sale')).items[0]
+    expect(row.due).toBe(0)
+    expect(ok(await h.admin.get('/business/parties?find=ravi')).items[0]).toMatchObject({ owesYou: 0, sold: 46100 })
+    // a second sale to Meera, not paid: she owes it
+    ok(await h.admin.post('/business/bills', { partyId: ids.meera, lines: [{ item: 'Sugar', quantity: 2 }] }))
+    expect(ok(await h.admin.get('/business/parties?find=meera')).items[0].owesYou).toBe(9000)
+    // a sale without a price for an item without one is refused
+    fails(await h.admin.post('/business/bills', { lines: [{ item: 'Rice' }] }), 422, /give the price of Rice/)
+    // the books: sales 461 + 90 = 551 of income
+    const pl = ok(await h.admin.get(`/accounts/reports/profit-loss?from=${today.slice(0, 8)}01&to=${today}`))
+    expect(pl.totalIncome ?? pl.report?.totalIncome).toBe(55100)
+  })
+
+  it('purchases from two suppliers: who sells cheaper', async () => {
+    fails(await h.admin.post('/business/bills', { direction: 'purchase', lines: [{ item: 'Sugar', quantity: 1, price: 40 }] }), 422, /supplier/)
+    const b1 = ok(await h.admin.post('/business/bills', { direction: 'purchase', partyId: ids.gupta, ref: 'G-77', lines: [{ item: 'Sugar', quantity: 50, price: '40' }] })).bill
+    expect(b1).toMatchObject({ number: expect.stringMatching(/^PB\//), total: 200000 })
+    ok(await h.admin.post('/business/bills', { direction: 'purchase', partyId: ids.jain, lines: [{ item: 'Sugar', quantity: 50, price: '38.50' }], paidNow: '1925', moneyAccount: 'bank' }))
+    expect(ok(await h.admin.get('/business/parties?find=gupta')).items[0].youOwe).toBe(200000)
+  })
+
+  it('staff paid by the month and by the day; one pay per month; a pay taken back', async () => {
+    ids.sunil = ok(await h.admin.post('/business/staff', { name: 'Sunil', role: 'Helper', payType: 'monthly', payRate: '12000', joinedOn: '2026-01-10' })).staff.id
+    ids.kavita = ok(await h.admin.post('/business/staff', { name: 'Kavita', role: 'Packing', payType: 'daily', payRate: '500' })).staff.id
+    let sheet = ok(await h.admin.get(`/business/pay?month=${month}`)).items
+    expect(sheet.map((l: any) => [l.staff.name, l.pay, l.expected])).toEqual([['Kavita', null, null], ['Sunil', null, 1200000]])
+    fails(await h.admin.post('/business/pay', { employeeId: ids.kavita, month }), 422, /how many days/)
+    const k = ok(await h.admin.post('/business/pay', { employeeId: ids.kavita, month, days: '12.5', bonus: '100' })).pay
+    expect(k).toMatchObject({ base: 625000, bonus: 10000, net: 635000 })
+    const s1 = ok(await h.admin.post('/business/pay', { employeeId: ids.sunil, month, deductions: '2000', moneyAccount: 'bank', notes: 'advance taken back' })).pay
+    expect(s1.net).toBe(1000000)
+    fails(await h.admin.post('/business/pay', { employeeId: ids.sunil, month }), 409, /paid for .* already/)
+    fails(await h.admin.post('/business/pay', { employeeId: ids.sunil, month: '2026-13' }), 422)
+    ok(await h.admin.post(`/business/pay/${s1.id}/undo`, {}))
+    sheet = ok(await h.admin.get(`/business/pay?month=${month}`)).items
+    expect(sheet.find((l: any) => l.staff.name === 'Sunil').pay).toBeNull()
+    // someone who was paid is marked as left, never deleted
+    expect(ok(await h.admin.req('DELETE', `/business/staff/${ids.kavita}`)).result).toBe('left')
+    const extra = ok(await h.admin.post('/business/staff', { name: 'Typo person' })).staff.id
+    expect(ok(await h.admin.req('DELETE', `/business/staff/${extra}`)).result).toBe('removed')
+  })
+
+  it('the summary: money in and out, who owes, pay due, hero customers, the cheaper supplier', async () => {
+    const s = ok(await h.admin.get('/business/summary')).summary
+    expect(s).toMatchObject({ sales: 55100, purchases: 392500, moneyIn: 46100, moneyOut: 192500 + 635000, pay: 635000, toCome: 9000 })
+    expect(s.toGo).toBe(200000 + 1200000) // Gupta's bill and Sunil's pay this month
+    expect(s.owedBy).toEqual([expect.objectContaining({ name: 'Meera Stores', due: 9000, bills: 1 })])
+    expect(s.payDue).toEqual([{ staffId: ids.sunil, name: 'Sunil', expected: 1200000 }])
+    expect(s.heroes.map((x: any) => [x.name, x.total, x.paidShare])).toEqual([['Ravi Kumar', 46100, 100], ['Meera Stores', 9000, 0]])
+    expect(s.bestRates).toEqual([{ item: 'Sugar', cheapest: 'Jain Traders', offers: [{ supplier: 'Jain Traders', avgPrice: '38.50', times: 1 }, { supplier: 'Gupta Wholesale', avgPrice: '40.00', times: 1 }] }])
+    expect(s.topItems[0]).toMatchObject({ item: 'Sugar', amount: 54000 })
+    expect(typeof s.profit).toBe('number')
+  })
+
+  it('the assistant: reads the summary, records a sale and a payment, pays staff; each shown first and undone', async () => {
+    const c = { services: h.app.services, db: h.app.services.state.db!, user: { user: { id: 'u_owner' } } } as unknown as ToolContext
+    const inEnv = <T>(f: () => Promise<T>) => runInEnvironment('default', f)
+    const text = (p: unknown) => String(typeof p === 'string' ? p : (p as { text: string }).text)
+    const run = async (name: string, args: Record<string, unknown>) => inEnv(() => toolByName(name)!.run(c, args)) as Promise<any>
+    const preview = async (name: string, args: Record<string, unknown>) => text(await inEnv(() => toolByName(name)!.preview!(c, args)))
+    const sum = await run('business_summary', {})
+    expect(sum.owed_by).toEqual([expect.stringMatching(/^Meera Stores: ₹90 \(1 bill, oldest /)])
+    expect(sum.cheaper_supplier).toEqual(['Sugar: Jain Traders ₹38.50, Gupta Wholesale ₹40.00 (cheapest: Jain Traders)'])
+    expect(sum.best_customers[0]).toMatch(/^Ravi Kumar: ₹461 in 1 bill, 100% paid$/)
+    expect((await run('find_in_business', { what: 'customers', find: 'meera' })).items[0]).toMatchObject({ name: 'Meera Stores', owes_you: '₹90' })
+    // a sale: shown first, then recorded; a name that fits no customer is refused
+    const args = { party: 'meera', lines: [{ item: 'sugar', quantity: 3 }], paid_now: 35 }
+    expect(await preview('record_sale', args)).toMatch(/^Record a bill to Meera Stores, .*: sugar × 3\. Received now: ₹35 \(cash\)\. It goes into your books\.$/)
+    await expect(inEnv(() => toolByName('record_sale')!.preview!(c, { party: 'Zubin', lines: [{ item: 'sugar' }] }))).rejects.toThrow(/no customer called "Zubin"/)
+    const sale = await run('record_sale', args)
+    expect(sale).toMatchObject({ party: 'Meera Stores', total: '₹135', paid: '₹35', still_due: '₹100' })
+    // money from Meera goes against her oldest bill first, the rest against the next
+    expect(await preview('record_payment', { direction: 'in', party: 'Meera', amount: 150 })).toBe(`Received from Meera Stores: ₹150 by cash.\n- ₹90 for ${(await run('find_in_business', { what: 'bills', find: 'meera' })).items.at(-1).number}\n- ₹60 for ${sale.number}\nIt goes into your books.`)
+    const got = await run('record_payment', { direction: 'in', party: 'Meera', amount: 150 })
+    expect(ok(await h.admin.get('/business/parties?find=meera')).items[0].owesYou).toBe(4000)
+    // Undo takes the money back, then the sale
+    await inEnv(() => undoBusiness(c.db, { kind: 'payment', id: got._undo.id }, 'u_owner'))
+    expect(ok(await h.admin.get('/business/parties?find=meera')).items[0].owesYou).toBe(9000 + 10000)
+    await inEnv(() => undoBusiness(c.db, { kind: 'bill', id: sale._undo.id, payment: sale._undo.payment }, 'u_owner'))
+    expect(ok(await h.admin.get('/business/parties?find=meera')).items[0].owesYou).toBe(9000)
+    // staff and pay
+    const asha = await run('add_staff', { name: 'Asha', role: 'Cashier', pay_type: 'monthly', pay: 9000 })
+    expect(await preview('pay_staff', { name: 'asha', bonus: 500, deductions: 1000, paid_by: 'bank' })).toBe(`Pay Asha for ${month}: ₹9,000 + bonus ₹500 − ₹1,000 = ₹8,500, by bank. It goes into your books.`)
+    const paid = await run('pay_staff', { name: 'asha', bonus: 500, deductions: 1000, paid_by: 'bank' })
+    expect(paid.net).toBe('₹8,500')
+    await inEnv(() => undoBusiness(c.db, { kind: 'pay', id: paid._undo.id }, 'u_owner'))
+    await inEnv(() => undoBusiness(c.db, { kind: 'staff', id: asha._undo.id }, 'u_owner'))
+    expect(ok(await h.admin.get('/business/staff?find=asha')).items).toEqual([])
+    // a product added by the assistant and undone is gone; a customer already billed is only switched off
+    const ghee = await run('add_product', { name: 'Ghee', price: 550 })
+    await inEnv(() => undoBusiness(c.db, { kind: 'item', id: ghee._undo.id }, 'u_owner'))
+    expect(ok(await h.admin.get('/business/items?find=ghee')).items).toEqual([])
+    await inEnv(() => undoBusiness(c.db, { kind: 'party', id: ids.meera }, 'u_owner'))
+    expect(ok(await h.admin.get('/business/parties?find=meera')).items[0].active).toBe(false)
+  })
+
+  it('a bill with its money taken back can be cancelled; it leaves the register', async () => {
+    ok(await h.admin.post(`/business/payments/${ids.pay2}/undo`, {}))
+    fails(await h.admin.post(`/business/payments/${ids.pay2}/undo`, {}), 409)
+    const pays = ok(await h.admin.get('/business/payments')).items.filter((x: any) => x.againstId === ids.bill1)
+    for (const x of pays) ok(await h.admin.post(`/business/payments/${x.id}/undo`, {}))
+    ok(await h.admin.post(`/business/bills/bill/${ids.bill1}/cancel`, { reason: 'wrong customer' }))
+    expect(ok(await h.admin.get('/business/bills?direction=sale')).items.some((x: any) => x.id === ids.bill1)).toBe(false)
+    fails(await h.admin.post(`/business/bills/bill/${ids.bill1}/cancel`, {}), 409, /already/)
+  })
+})
+
+describe.skipIf(!PG_URL)('a GST-registered business (PostgreSQL)', () => {
+  let p: PersonalHarness
+  let h: KernelHarness
+  beforeAll(async () => { p = await startPersonalHarness('biz2', 'free'); h = p.h }, 120_000)
+  afterAll(async () => { await p?.close() }, 120_000)
+
+  it('its sale is the ledger\'s tax invoice, with the rate the owner entered; payment marks it paid', async () => {
+    fails(await h.admin.post('/business/start', { legalName: 'Asha Pumps', address: 'Indore', stateCode: '23', regType: 'regular', gstin: '27ABCDE1234F1Z5' }), 422, /starts with 27/)
+    const st = ok(await h.admin.post('/business/start', { legalName: 'Asha Pumps', address: '12 Industrial Area, Indore', stateCode: '23', regType: 'regular', gstin: '23ABCDE1234F1Z5' }))
+    expect(st.registration).toBe('regular')
+    const pump = ok(await h.admin.post('/business/items', { name: 'Monoblock pump', kind: 'goods', hsn: '84137010', unitPrice: '1000', gstRate: '18' })).item
+    expect(pump.gstRate).toBe('18')
+    // a second item under the same code keeps the rate there; a different rate is said, not saved
+    const again = ok(await h.admin.post('/business/items', { name: 'Pump 2 HP', kind: 'goods', hsn: '84137010', gstRate: '12' })).item
+    expect([again.gstRate, again.rateNote]).toEqual(['18', expect.stringMatching(/already has the rate 18%/)])
+    fails(await h.admin.post('/business/items', { name: 'Odd', hsn: '1234', gstRate: '0.001' }), 422, /equal CGST and SGST/)
+    const cust = ok(await h.admin.post('/business/parties', { name: 'Bhopal Traders', gstin: '23AAAAA0000A1Z5', address: 'MP Nagar, Bhopal' })).party
+    fails(await h.admin.post('/business/bills', { partyId: cust.id, lines: [{ description: 'Something not listed', price: 10 }] }), 422, /not in your products/)
+    const bill = ok(await h.admin.post('/business/bills', { partyId: cust.id, lines: [{ item: 'Monoblock pump', quantity: 2 }], paidNow: '1000' })).bill
+    expect(bill).toMatchObject({ kind: 'gst', title: 'Tax invoice', total: 236000, paid: 100000 })
+    const doc = ok(await h.admin.get(`/accounts/documents/${bill.id}`)).item ?? ok(await h.admin.get(`/accounts/documents/${bill.id}`)).document
+    expect(doc).toMatchObject({ state: 'issued', paymentStatus: 'part-paid' })
+    expect(doc.totals).toMatchObject({ taxable: 200000, cgst: 18000, sgst: 18000, igst: 0 })
+    ok(await h.admin.post('/business/payments', { againstKind: 'gst', againstId: bill.id, amount: '1360' }))
+    const after = ok(await h.admin.get(`/accounts/documents/${bill.id}`))
+    expect((after.item ?? after.document).paymentStatus).toBe('paid')
+    expect(ok(await h.admin.get('/business/summary')).summary).toMatchObject({ sales: 236000, moneyIn: 236000, toCome: 0 })
+  })
+})

@@ -1,6 +1,7 @@
 /**
  * PA Studio, first run (docs/plan/ai-first-restructure.md, phase 1): three questions, then Today. What kind of
- * business, what to help with first, which language. A fourth line asks whether the person also builds apps (the
+ * business (and what it sells: starter products and services for the Business page, docs/plan/pa-business-core.md),
+ * what to help with first, which language. A fourth line asks whether the person also builds apps (the
  * builder is then shown open). Shown once on the computer, until answered or skipped; never on a paired phone.
  */
 import { useState } from 'react'
@@ -10,6 +11,8 @@ import { cn } from '@/lib/utils'
 import { usePlatform } from '@/platform'
 import { errMsg, useToast } from '../kit'
 import { FOCUS, LANGUAGES, TYPES, saveBusiness, useBusiness, type BusinessType, type Focus, type Language } from './business'
+import { starterFor } from '@/platform/business-starter'
+import { biz } from '../business/api'
 
 function Choice({ on, onClick, children, testId, title }: { on: boolean; onClick(): void; children: React.ReactNode; testId: string; title?: string }) {
   return (
@@ -41,12 +44,19 @@ export function WelcomeSetup() {
   // someone who already made apps keeps the builder in view
   const [builds, setBuilds] = useState<boolean | null>(null)
   const [busy, setBusy] = useState(false)
+  // the starter products and services of the kind of business: all ticked; the person takes off what they do not sell
+  const [off, setOff] = useState<string[]>([])
+  const [own, setOwn] = useState('')
   if (!profile || profile.setupDone || device) return null
   const building = builds ?? hasApps
 
   const save = async (skip: boolean) => {
     setBusy(true)
     try {
+      if (!skip) {
+        const picked = [...starterFor(type).filter((i) => !off.includes(i.name)), ...own.split(',').map((n) => n.trim()).filter(Boolean).map((name) => ({ name, kind: 'goods' as const }))]
+        if (picked.length) await biz.addStarter(picked).catch(() => 0)
+      }
       await saveBusiness(skip ? { setupDone: true, level: hasApps ? 'build' : 'ask' } : { type, focus, language, level: building ? 'build' : 'ask', setupDone: true })
     } catch (e) {
       toast(errMsg(e), 'error')
@@ -68,13 +78,26 @@ export function WelcomeSetup() {
           <h3 id="w-type" className="text-sm font-semibold">What is your business?</h3>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {TYPES.map((t) => (
-              <Choice key={t.id} testId={`welcome-type-${t.id}`} on={type === t.id} onClick={() => setType(type === t.id ? '' : t.id)}>
+              <Choice key={t.id} testId={`welcome-type-${t.id}`} on={type === t.id} onClick={() => { setType(type === t.id ? '' : t.id); setOff([]) }}>
                 <span className="block font-medium text-foreground">{t.label}</span>
                 <span className="block text-xs text-muted-foreground">{t.hint}</span>
               </Choice>
             ))}
           </div>
         </section>
+
+        {type && (
+          <section aria-labelledby="w-sell" className="space-y-2" data-testid="welcome-sell">
+            <h3 id="w-sell" className="text-sm font-semibold">What do you sell? <span className="font-normal text-muted-foreground">Take off what you don't; add prices later on the Business page.</span></h3>
+            <div className="flex flex-wrap gap-2">
+              {starterFor(type).map((i) => (
+                <Choice key={i.name} testId={`welcome-sell-${i.name}`} on={!off.includes(i.name)} onClick={() => setOff((x) => (x.includes(i.name) ? x.filter((y) => y !== i.name) : [...x, i.name]))}>{i.name}</Choice>
+              ))}
+            </div>
+            <input value={own} onChange={(e) => setOwn(e.target.value)} maxLength={500} placeholder="Something else? Write it, separated by commas" aria-label="Other products or services"
+              className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/30" data-testid="welcome-sell-own" />
+          </section>
+        )}
 
         <section aria-labelledby="w-focus" className="space-y-2">
           <h3 id="w-focus" className="text-sm font-semibold">What do you want help with first? <span className="font-normal text-muted-foreground">Pick any.</span></h3>

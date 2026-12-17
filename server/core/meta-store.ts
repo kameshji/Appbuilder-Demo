@@ -33,6 +33,7 @@ import { FLOW_TABLES, flowsEnvironmentDdl, upgradeEnvironmentTo8Flows } from './
 import { whiteboardsEnvironmentDdl } from './whiteboards/ddl.ts'
 import { clipboardEnvironmentDdl } from './clipboard/ddl.ts'
 import { calendarEnvironmentDdl } from './calendar/ddl.ts'
+import { businessEnvironmentDdl } from './business/ddl.ts'
 import { assistantEnvironmentDdl } from './assistant/ddl.ts'
 import { mailEnvironmentDdl } from './mail/ddl.ts'
 import { APPROVAL_TABLES, approvalsEnvironmentDdl, upgradeEnvironmentTo9Approvals } from './approvals/ddl.ts'
@@ -335,6 +336,8 @@ export function environmentDdl(schema: string): string[] {
     ...clipboardEnvironmentDdl(schema),
     // PA Studio: the calendar (idempotent; unused in the suite)
     ...calendarEnvironmentDdl(schema),
+    // PA Studio: the business core, after the ledger (idempotent; unused in the suite)
+    ...businessEnvironmentDdl(schema),
     // Appbuilder Personal P6: the assistant (idempotent; unused in the suite)
     ...assistantEnvironmentDdl(schema),
     // PA Studio Mail (idempotent; unused in the suite)
