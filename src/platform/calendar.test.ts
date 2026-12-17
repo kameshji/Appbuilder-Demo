@@ -3,7 +3,7 @@ import { addDays, dayKey, inAllDayRow, lanes, layoutDay, monthGrid, occurrences,
 
 const ev = (p: Partial<CalEvent>): CalEvent => ({
   id: 'e1', title: 'Event', start: new Date(2026, 11, 1, 10).toISOString(), end: new Date(2026, 11, 1, 11).toISOString(), allDay: false, color: '', location: '',
-  description: '', repeat: '', repeatUntil: null, skip: [], createdOn: '', modifiedOn: '', ...p,
+  description: '', repeat: '', repeatUntil: null, skip: [], guests: [], inviteFrom: null, createdOn: '', modifiedOn: '', ...p,
 })
 const days = (list: { start: Date }[]) => list.map((o) => dayKey(o.start))
 

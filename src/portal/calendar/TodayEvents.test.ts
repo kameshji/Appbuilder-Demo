@@ -3,7 +3,7 @@ import type { CalEvent } from '@/platform/calendar'
 import { todaysEvents } from './TodayEvents'
 
 const ev = (id: string, s: Date, e: Date, p: Partial<CalEvent> = {}): CalEvent => ({
-  id, title: id, start: s.toISOString(), end: e.toISOString(), allDay: false, color: '', location: '', description: '', repeat: '', repeatUntil: null, skip: [], createdOn: '', modifiedOn: '', ...p,
+  id, title: id, start: s.toISOString(), end: e.toISOString(), allDay: false, color: '', location: '', description: '', repeat: '', repeatUntil: null, skip: [], guests: [], inviteFrom: null, createdOn: '', modifiedOn: '', ...p,
 })
 const at = (d: number, h: number, m = 0) => new Date(2026, 11, d, h, m)
 

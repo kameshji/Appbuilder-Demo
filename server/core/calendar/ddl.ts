@@ -23,5 +23,9 @@ export function calendarEnvironmentDdl(schema: string): string[] {
       modified_on timestamptz NOT NULL DEFAULT now()
     )`,
     `CREATE INDEX IF NOT EXISTS "ab_events_starts" ON "${schema}"."ab_events" (starts_at)`,
+    // guests (17 Dec 2026): who is invited and their answers; the mailbox the invites went from; the invite's version
+    `ALTER TABLE "${schema}"."ab_events" ADD COLUMN IF NOT EXISTS guests jsonb NOT NULL DEFAULT '[]'::jsonb`,
+    `ALTER TABLE "${schema}"."ab_events" ADD COLUMN IF NOT EXISTS invite_from text NULL`,
+    `ALTER TABLE "${schema}"."ab_events" ADD COLUMN IF NOT EXISTS sequence integer NOT NULL DEFAULT 0`,
   ]
 }

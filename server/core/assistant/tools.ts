@@ -29,7 +29,8 @@ import { currentEnvironment } from '../env-context.ts'
 import { trashItem, type BatchInfo } from '../recycle.ts'
 import { errText, log } from '../util.ts'
 import { addTextClip, keptClipsSql } from '../clipboard/index.ts'
-import { addEvent, eventsBetween, type EventInput } from '../calendar/index.ts'
+import { addEventAndInvite, eventsBetween, type EventInput } from '../calendar/index.ts'
+import { guestsInput } from '../calendar/invites.ts'
 import { REPEATS as EVENT_REPEATS, addDays, occurrences, parseDay, startOfDay, type Repeat } from '../../../src/platform/calendar.ts'
 import { GatewayError } from '../cloud/gateway-client.ts'
 import type { GatewayDevice } from '../cloud/index.ts'
@@ -289,11 +290,13 @@ function remindValue(v: unknown, now = new Date()): string | null {
 export const REPEATS = ['daily', 'weekdays', 'weekly', 'monthly'] as const
 
 /** an event from the assistant's arguments: times without an offset are this computer's local time */
+const GUEST_WORD = { 'needs-action': 'no answer yet', accepted: 'yes', declined: 'no', tentative: 'maybe' } as const
 function eventFromArgs(a: Record<string, unknown>): EventInput {
   const allDay = a.all_day === true
   const repeat = str(a.repeat) as Repeat
   if (repeat && !EVENT_REPEATS.includes(repeat)) throw new Error('repeat is daily, weekdays, weekly, monthly or yearly.')
-  const base = { title: str(a.title).trim().slice(0, 200) || '(No title)', allDay, location: str(a.location).trim().slice(0, 300), description: str(a.description).slice(0, 4000), repeat }
+  const guests = Array.isArray(a.guests) && a.guests.length ? guestsInput(a.guests) : undefined
+  const base = { title: str(a.title).trim().slice(0, 200) || '(No title)', allDay, location: str(a.location).trim().slice(0, 300), description: str(a.description).slice(0, 4000), repeat, ...(guests ? { guests } : {}) }
   if (allDay) {
     const first = parseDay(str(a.start).slice(0, 10))
     if (!first) throw new Error('start is a day: YYYY-MM-DD.')
@@ -816,23 +819,37 @@ export const TOOL_LIST: ToolEntry[] = [
           id: o.event.id, title: o.event.title,
           when: o.event.allDay ? `${day(o.start)}${o.end.getTime() - o.start.getTime() > 86_400_000 ? ` to ${day(addDays(o.end, -1))}` : ''}, all day` : `${day(o.start)}, ${time(o.start)} to ${time(o.end)}`,
           ...(o.event.location ? { place: o.event.location } : {}), ...(o.event.repeat ? { repeats: o.event.repeat } : {}), ...(o.event.description ? { notes: o.event.description.slice(0, 300) } : {}),
+          ...(o.event.guests.length ? { guests: o.event.guests.map((g) => `${g.name || g.email} (${GUEST_WORD[g.status]})`).join(', ') } : {}),
         })),
       }
     },
   },
   {
     name: 'create_event', title: 'Put an event on the calendar', class: 'write',
-    description: 'Puts an event on the person\'s calendar: a meeting, an appointment, a delivery, a day off. start: YYYY-MM-DDTHH:MM in their local time; end likewise (default: an hour after start). For an all-day event: all_day true, start the first day and end the last day (YYYY-MM-DD). repeat: daily, weekdays, weekly, monthly or yearly. For a to-do or "remind me" use create_task instead.',
-    parameters: obj({ title: { type: 'string', maxLength: 200 }, start: { type: 'string', maxLength: 40 }, end: { type: 'string', maxLength: 40 }, all_day: { type: 'boolean' }, location: { type: 'string', maxLength: 300 }, description: { type: 'string', maxLength: 4000 }, repeat: { type: 'string', enum: EVENT_REPEATS.filter(Boolean) } }, ['title', 'start']),
-    preview: async (_c, a) => {
+    description: 'Puts an event on the person\'s calendar: a meeting, an appointment, a delivery, a day off. start: YYYY-MM-DDTHH:MM in their local time; end likewise (default: an hour after start). For an all-day event: all_day true, start the first day and end the last day (YYYY-MM-DD). repeat: daily, weekdays, weekly, monthly or yearly. guests: e-mail addresses of people to invite to a meeting (only addresses the person gave or that are in their contacts; never guess one): each gets an invite by mail from the person\'s own mailbox, with Yes / No / Maybe, and their answers show on the event. For a to-do or "remind me" use create_task instead.',
+    parameters: obj({ title: { type: 'string', maxLength: 200 }, start: { type: 'string', maxLength: 40 }, end: { type: 'string', maxLength: 40 }, all_day: { type: 'boolean' }, location: { type: 'string', maxLength: 300 }, description: { type: 'string', maxLength: 4000 }, repeat: { type: 'string', enum: EVENT_REPEATS.filter(Boolean) }, guests: { type: 'array', items: { type: 'string', maxLength: 320 }, maxItems: 50 } }, ['title', 'start']),
+    preview: async (c, a) => {
       const e = eventFromArgs(a)
+      const g = e.guests ?? []
+      // what is already there at that time (timed events only: an all-day one does not take the hours)
+      let clash = ''
+      if (!e.allDay && c.db) {
+        const s0 = new Date(e.start!), e0 = new Date(e.end!)
+        const over = occurrences(await eventsBetween(c.db, s0.toISOString(), e0.toISOString()), s0, e0).filter((o) => !o.event.allDay && o.start < e0 && o.end > s0).slice(0, 5)
+        if (over.length) clash = `\n\nAt that time you already have: ${over.map((o) => `${o.event.title} (${eventWhen({ start: o.start.toISOString(), end: o.end.toISOString() })})`).join('; ')}.`
+      }
       return `Put ${quote(str(a.title).trim(), 200)} on your calendar: ${eventWhen(e)}${e.location ? `, at ${e.location}` : ''}${e.repeat ? `, repeating ${e.repeat}` : ''}.`
+        + clash
+        + (g.length ? `\n\nEmail an invite to ${g.map((x) => x.email).join(', ')} from your mailbox. It leaves this computer.` : '')
     },
     run: async (c, a) => {
-      const e = await addEvent(c.services, c.db, c.user.user.id, eventFromArgs(a))
+      const e = await addEventAndInvite(c.services, c.db, c.user.user.id, eventFromArgs(a))
+      const inv = e.invites
       return {
         created: 'event', id: e.id, title: e.title, when: eventWhen({ start: e.start, end: e.end, allDay: e.allDay }),
-        record: [['Event', e.title], ['When', eventWhen({ start: e.start, end: e.end, allDay: e.allDay })], ...(e.location ? [['Place', e.location]] : []), ...(e.repeat ? [['Repeats', e.repeat]] : [])],
+        ...(inv ? { invites: inv.problem ? `not sent: ${inv.problem}` : `sent to ${inv.sent} guest${inv.sent === 1 ? '' : 's'} from ${inv.from}` } : {}),
+        record: [['Event', e.title], ['When', eventWhen({ start: e.start, end: e.end, allDay: e.allDay })], ...(e.location ? [['Place', e.location]] : []), ...(e.repeat ? [['Repeats', e.repeat]] : []),
+          ...(e.guests.length ? [['Guests', e.guests.map((g) => g.email).join(', ')]] : [])],
         _undo: { op: 'event', table: '', id: e.id } satisfies UndoPlan,
       }
     },

@@ -19,6 +19,12 @@ export const TEXT_MAX = 4000
 export const PLACE_MAX = 300
 /** occurrences of one event left out ("delete this event only") */
 export const SKIP_MAX = 500
+/** the most guests one event invites */
+export const GUESTS_MAX = 50
+
+/** a guest's answer to the invite (PARTSTAT): not yet, yes, no, maybe */
+export type GuestStatus = 'needs-action' | 'accepted' | 'declined' | 'tentative'
+export interface Guest { email: string; name: string; status: GuestStatus }
 
 export interface CalEvent {
   id: string
@@ -35,6 +41,10 @@ export interface CalEvent {
   repeatUntil: string | null
   /** the starts (ISO) of occurrences left out */
   skip: string[]
+  /** the people invited; their answers come back by mail */
+  guests: Guest[]
+  /** the mail account the invites went out from (the Mail page), null: none sent */
+  inviteFrom: string | null
   createdOn: string
   modifiedOn: string
 }

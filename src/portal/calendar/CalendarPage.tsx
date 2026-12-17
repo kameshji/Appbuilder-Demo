@@ -18,7 +18,7 @@ import {
 } from '@/platform/calendar'
 import { Empty, PageHeader, Segmented, usePageBar, usePhoneWidth, useToast } from '../kit'
 import { appColor } from '../personal/appColors'
-import { createEvent, deleteEvent, eventColor, eventPaint, listEvents, skipOccurrence, unskipOccurrence, updateEvent, type EventChange } from './api'
+import { createEvent, deleteEvent, eventColor, eventPaint, inviteNote, listEvents, skipOccurrence, unskipOccurrence, updateEvent, type EventChange } from './api'
 import { EventDialog, type EditTarget } from './EventDialog'
 
 export type CalView = 'day' | 'week' | 'month' | 'schedule'
@@ -87,7 +87,12 @@ const dueDay = (iso: string): Date | null => (iso.length <= 10 ? parseDay(iso) :
 export function CalendarPage() {
   const phone = usePhoneWidth()
   const bar = usePageBar()
-  const { fail } = useToast()
+  const { fail, toast } = useToast()
+  /** says what went to the guests, when something did (or could not) */
+  const told = useCallback((r: Parameters<typeof inviteNote>[0], kind?: 'sent' | 'cancel') => {
+    const n = inviteNote(r, kind)
+    if (n) toast(n.text, n.ok ? 'success' : 'error')
+  }, [toast])
   const [view, setViewRaw] = useState<CalView>(() => readView(phone))
   const setView = useCallback((v: CalView) => { setViewRaw(v); try { localStorage.setItem(VIEW_KEY, v) } catch { /* private mode */ } }, [])
   const [cursor, setCursor] = useState(() => startOfDay(new Date()))
@@ -157,20 +162,19 @@ export function CalendarPage() {
     if (ns.getTime() === s0.getTime() && ne.getTime() === new Date(e.end).getTime()) return
     setEvents((l) => l?.map((x) => (x.id === e.id ? { ...x, start: ns.toISOString(), end: ne.toISOString() } : x)) ?? l)
     try {
-      await updateEvent(e.id, { start: ns.toISOString(), end: ne.toISOString() })
+      told(await updateEvent(e.id, { start: ns.toISOString(), end: ne.toISOString() }))
       const before = { start: e.start, end: e.end }
-      setUndo({ text: 'Event moved', run: async () => { await updateEvent(e.id, before); await load() } })
+      setUndo({ text: 'Event moved', run: async () => { told(await updateEvent(e.id, before)); await load() } })
     } catch (err) {
       fail(err)
     }
     void load()
-  }, [load, fail])
+  }, [load, fail, told])
 
   const save = async (change: EventChange) => {
     if (!edit) return
     try {
-      if (edit.kind === 'new') await createEvent(change)
-      else await updateEvent(edit.event.id, change)
+      told(edit.kind === 'new' ? await createEvent(change) : await updateEvent(edit.event.id, change))
       setEdit(null)
       await load()
     } catch (e) {
@@ -182,13 +186,17 @@ export function CalendarPage() {
     const e = edit.event
     try {
       if (which === 'one') {
-        await skipOccurrence(e.id, edit.start)
+        told(await skipOccurrence(e.id, edit.start))
         const at = edit.start
-        setUndo({ text: 'Event deleted', run: async () => { await unskipOccurrence(e.id, at); await load() } })
+        setUndo({ text: 'Event deleted', run: async () => { told(await unskipOccurrence(e.id, at)); await load() } })
       } else {
-        await deleteEvent(e.id)
-        const { title, start, end, allDay, color, location, description, repeat, repeatUntil } = e
-        setUndo({ text: 'Event deleted', run: async () => { await createEvent({ title, start, end, allDay, color, location, description, repeat, repeatUntil }); await load() } })
+        const r = await deleteEvent(e.id)
+        told(r, 'cancel')
+        // guests already told it is off: Undo would invite them all over again, so it is not offered
+        if (!r.invites?.sent) {
+          const { title, start, end, allDay, color, location, description, repeat, repeatUntil } = e
+          setUndo({ text: 'Event deleted', run: async () => { await createEvent({ title, start, end, allDay, color, location, description, repeat, repeatUntil, guests: e.guests.map((g) => g.email), sendInvites: false }); await load() } })
+        }
       }
       setEdit(null)
       await load()

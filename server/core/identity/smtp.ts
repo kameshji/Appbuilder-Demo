@@ -63,6 +63,8 @@ export interface MailMessage {
   personal?: boolean
   inReplyTo?: string
   references?: string
+  /** PA Studio calendar: a meeting invite, its cancelling or a reply (text/calendar; method=...) next to the text */
+  calendar?: { method: 'REQUEST' | 'CANCEL' | 'REPLY'; ics: string }
 }
 
 /** every recipient of a message (To, Cc, Bcc), lowercase, without duplicates */
@@ -174,6 +176,16 @@ export function buildMime(msg: MailMessage, o: { date?: Date; messageId?: string
     const contentHeaders = innerHead.split('\r\n').filter((l) => /^Content-(Type|Transfer-Encoding):/i.test(l))
     headers.push(`Content-Type: multipart/mixed; boundary="${mixed}"`)
     body = [`--${mixed}`, ...contentHeaders, '', innerBody.join('\r\n\r\n').replace(/\r\n$/, ''), ...files.map((f) => attachmentPart(f, mixed)), `--${mixed}--`, ''].join('\r\n')
+  } else if (msg.calendar) {
+    // the text (and html) for people, the calendar part for their mail program: it shows Accept / Decline
+    const boundary = o.boundary ?? `=_abc_${randomBytes(12).toString('hex')}`
+    headers.push(`Content-Type: multipart/alternative; boundary="${boundary}"`)
+    body = [
+      `--${boundary}`, 'Content-Type: text/plain; charset=utf-8', 'Content-Transfer-Encoding: base64', '', b64Body(msg.text),
+      ...(msg.html ? [`--${boundary}`, 'Content-Type: text/html; charset=utf-8', 'Content-Transfer-Encoding: base64', '', b64Body(msg.html)] : []),
+      `--${boundary}`, `Content-Type: text/calendar; charset=utf-8; method=${msg.calendar.method}`, 'Content-Transfer-Encoding: base64', '', b64Body(msg.calendar.ics),
+      `--${boundary}--`, '',
+    ].join('\r\n')
   } else if (msg.html) {
     const boundary = o.boundary ?? `=_ab_${randomBytes(12).toString('hex')}`
     headers.push(`Content-Type: multipart/alternative; boundary="${boundary}"`)

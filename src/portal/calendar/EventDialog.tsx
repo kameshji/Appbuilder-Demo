@@ -3,16 +3,16 @@
  * occurrence's times; a change of time moves every occurrence by as much, as the note under Repeat says.
  */
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { AlignLeft, Clock, MapPin, Palette, Repeat as RepeatIcon, Trash2 } from 'lucide-react'
+import { AlignLeft, Check, CircleHelp, Clock, MapPin, Palette, Repeat as RepeatIcon, Trash2, Users, X } from 'lucide-react'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Switch } from '@/components/ui/switch'
 import { cn } from '@/lib/utils'
-import { EVENT_COLORS, PLACE_MAX, REPEATS, TEXT_MAX, TITLE_MAX, addDays, dayKey, parseDay, repeatText, startOfDay, type CalEvent, type EventColor, type Repeat } from '@/platform/calendar'
+import { EVENT_COLORS, GUESTS_MAX, PLACE_MAX, REPEATS, TEXT_MAX, TITLE_MAX, addDays, dayKey, parseDay, repeatText, startOfDay, type CalEvent, type EventColor, type Guest, type Repeat } from '@/platform/calendar'
 import { fieldSelect } from '../ScheduleFields'
-import { COLOR_NAMES, eventColor, type EventChange } from './api'
+import { COLOR_NAMES, eventColor, listMailboxes, type EventChange, type Mailbox } from './api'
 
 /** what the dialog opens on: a new event (its suggested times) or an occurrence of one */
 export type EditTarget =
@@ -22,7 +22,17 @@ export type EditTarget =
 interface Draft {
   title: string; allDay: boolean; startDay: string; startTime: string; endDay: string; endTime: string
   repeat: Repeat; repeatUntil: string; location: string; description: string; color: EventColor
+  guests: Guest[]; sendInvites: boolean; inviteFrom: string
 }
+
+/** "Raja <raja@x.in>" or "raja@x.in" -> a guest not asked yet; null when it is not an address */
+function guestOfText(t: string): Guest | null {
+  const m = /^\s*(.*?)\s*<([^<>\s]+)>\s*$/.exec(t)
+  const email = (m ? m[2]! : t).trim().toLowerCase()
+  const name = m ? m[1]!.replace(/^"|"$/g, '').trim() : ''
+  return /^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/.test(email) ? { email, name, status: 'needs-action' } : null
+}
+const ANSWER: Record<Guest['status'], string> = { 'needs-action': 'No answer yet', accepted: 'Going', declined: 'Not going', tentative: 'Maybe' }
 const hhmm = (d: Date) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 function draftOf(t: EditTarget): Draft {
   const allDay = t.kind === 'new' ? t.allDay : t.event.allDay
@@ -32,6 +42,7 @@ function draftOf(t: EditTarget): Draft {
   return {
     title: e?.title === '(No title)' ? '' : e?.title ?? '', allDay, startDay: dayKey(t.start), startTime: hhmm(t.start), endDay: dayKey(lastDay), endTime: hhmm(t.end),
     repeat: e?.repeat ?? '', repeatUntil: e?.repeatUntil ?? '', location: e?.location ?? '', description: e?.description ?? '', color: e?.color ?? '',
+    guests: e?.guests ?? [], sendInvites: true, inviteFrom: e?.inviteFrom ?? '',
   }
 }
 /** the draft's start and end as instants; null and a reason when they do not make an event */
@@ -63,16 +74,43 @@ export function EventDialog({ target, onClose, onSave, onDelete }: {
   const [busy, setBusy] = useState(false)
   const [asking, setAsking] = useState(false)
   const title = useRef<HTMLInputElement>(null)
-  useEffect(() => { setD(target ? draftOf(target) : null); setAsking(false); setBusy(false) }, [target])
+  const [guestText, setGuestText] = useState('')
+  const [guestProblem, setGuestProblem] = useState<string | null>(null)
+  const [mailboxes, setMailboxes] = useState<Mailbox[] | null>(null)
+  useEffect(() => { setD(target ? draftOf(target) : null); setAsking(false); setBusy(false); setGuestText(''); setGuestProblem(null) }, [target])
+  // the mailboxes an invite can go from, once guests are being added
+  const wantsMail = !!d?.guests.length
+  useEffect(() => { if (wantsMail && mailboxes === null) void listMailboxes().then(setMailboxes) }, [wantsMail, mailboxes])
   const times = useMemo(() => (d ? draftTimes(d) : null), [d])
   if (!target || !d) return <Dialog open={false} />
   const set = (p: Partial<Draft>) => setD((x) => (x ? { ...x, ...p } : x))
   const editing = target.kind === 'edit'
   const series = editing && !!target.event.repeat
 
+  /** the typed addresses (one, or several split by commas) become guests; false when one is not an address */
+  const addGuests = (text: string): boolean => {
+    const parts = text.split(/[,;\n]+/).map((x) => x.trim()).filter(Boolean)
+    if (!parts.length) return true
+    const add: Guest[] = []
+    for (const p of parts) {
+      const g = guestOfText(p)
+      if (!g) { setGuestProblem(`"${p}" is not an e-mail address.`); return false }
+      if (!d.guests.some((x) => x.email === g.email) && !add.some((x) => x.email === g.email)) add.push(g)
+    }
+    if (d.guests.length + add.length > GUESTS_MAX) { setGuestProblem(`An event invites at most ${GUESTS_MAX} guests.`); return false }
+    set({ guests: [...d.guests, ...add] })
+    setGuestText('')
+    setGuestProblem(null)
+    return true
+  }
+
   const submit = async (ev?: FormEvent) => {
     ev?.preventDefault()
     if (!times || 'problem' in times) return
+    // an address still in the box counts too
+    if (guestText.trim() && !addGuests(guestText)) return
+    const typed = guestText.trim() ? guestText.split(/[,;\n]+/).map((x) => guestOfText(x)).filter((g): g is Guest => !!g) : []
+    const guests = [...d.guests, ...typed.filter((g) => !d.guests.some((x) => x.email === g.email))]
     let start = times.start, end = times.end
     if (target.kind === 'edit' && target.event.repeat) {
       // the form shows one occurrence: the series moves by as much as it did
@@ -92,6 +130,9 @@ export function EventDialog({ target, onClose, onSave, onDelete }: {
       await onSave({
         title: d.title.trim(), start: start.toISOString(), end: end.toISOString(), allDay: d.allDay, color: d.color, location: d.location.trim(), description: d.description,
         repeat: d.repeat, repeatUntil: d.repeat && d.repeatUntil ? d.repeatUntil : null,
+        guests: guests.map((g) => (g.name ? `${g.name} <${g.email}>` : g.email)),
+        ...(guests.length || (editing && target.event.guests.length) ? { sendInvites: d.sendInvites } : {}),
+        ...(d.inviteFrom ? { inviteFrom: d.inviteFrom } : {}),
       })
     } finally {
       setBusy(false)
@@ -164,6 +205,52 @@ export function EventDialog({ target, onClose, onSave, onDelete }: {
               </div>
             </Row>
 
+            <Row icon={Users} label="Guests">
+              <div className="grid gap-2" data-testid="calendar-guests">
+                {d.guests.length > 0 && (
+                  <ul className="flex flex-wrap gap-1.5">
+                    {d.guests.map((g) => (
+                      <li key={g.email} data-testid="calendar-guest" data-status={g.status}
+                        className="inline-flex max-w-full items-center gap-1.5 rounded-full border bg-muted/40 py-0.5 pr-1 pl-2 text-xs" title={`${g.email}: ${ANSWER[g.status]}`}>
+                        <GuestMark status={g.status} />
+                        <span className="truncate">{g.name || g.email}</span>
+                        {g.status !== 'needs-action' && <span className="sr-only">: {ANSWER[g.status]}</span>}
+                        <button type="button" className="rounded-full p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground" aria-label={`Remove ${g.name || g.email}`}
+                          onClick={() => set({ guests: d.guests.filter((x) => x.email !== g.email) })}>
+                          <X className="size-3" />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <Input
+                  value={guestText} placeholder="Add guests by e-mail" className="h-8" data-testid="calendar-guest-input" aria-label="Add guests by e-mail" inputMode="email"
+                  onChange={(e) => { setGuestText(e.target.value); setGuestProblem(null) }}
+                  onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ',') && guestText.trim()) { e.preventDefault(); addGuests(guestText) } }}
+                  onBlur={() => { if (guestText.trim()) addGuests(guestText) }}
+                />
+                {guestProblem && <p className="text-xs text-destructive" role="alert">{guestProblem}</p>}
+                {(d.guests.length > 0 || guestText.trim()) && (
+                  mailboxes && mailboxes.length === 0 ? (
+                    <p className="text-xs text-muted-foreground" data-testid="calendar-no-mailbox">To email the invite, add your mailbox on the Mail page. The guests are kept on the event.</p>
+                  ) : (
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                      <label className="flex items-center gap-2">
+                        <Switch checked={d.sendInvites} onCheckedChange={(v) => set({ sendInvites: v })} data-testid="calendar-send-invites" />
+                        {editing && target.event.inviteFrom ? 'Email the guests about changes' : 'Email the guests an invite'}
+                      </label>
+                      {d.sendInvites && mailboxes && mailboxes.length > 1 && (
+                        <select className={cn(fieldSelect, 'h-7 w-fit text-xs')} value={d.inviteFrom || mailboxes[0]!.id} onChange={(e) => set({ inviteFrom: e.target.value })} aria-label="Send from">
+                          {mailboxes.map((m) => <option key={m.id} value={m.id}>from {m.email}</option>)}
+                        </select>
+                      )}
+                      {d.sendInvites && mailboxes && mailboxes.length === 1 && <span>from {mailboxes[0]!.email}</span>}
+                    </div>
+                  )
+                )}
+              </div>
+            </Row>
+
             <Row icon={MapPin} label="Place">
               <Input value={d.location} onChange={(e) => set({ location: e.target.value })} maxLength={PLACE_MAX} placeholder="Add a place or a meeting link" className="h-8" data-testid="calendar-location" />
             </Row>
@@ -212,6 +299,14 @@ export function EventDialog({ target, onClose, onSave, onDelete }: {
       </DialogContent>
     </Dialog>
   )
+}
+
+/** a guest's answer as a small mark: a tick, a cross, a question mark, or an empty ring when not answered yet */
+function GuestMark({ status }: { status: Guest['status'] }) {
+  if (status === 'accepted') return <Check className="size-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden />
+  if (status === 'declined') return <X className="size-3.5 text-destructive" aria-hidden />
+  if (status === 'tentative') return <CircleHelp className="size-3.5 text-amber-600 dark:text-amber-400" aria-hidden />
+  return <span className="size-2.5 rounded-full border border-muted-foreground/60" aria-hidden />
 }
 
 function Row({ icon: Icon, label, children }: { icon: React.ComponentType<{ className?: string }>; label: string; children: React.ReactNode }) {

@@ -12,7 +12,7 @@ import { APP_NOTE, type ChatState } from './run.ts'
 import type { UndoPlan } from './tools.ts'
 import { removeAutomation } from './automate.ts'
 import { undoApp } from './apps.ts'
-import { deleteEvent } from '../calendar/index.ts'
+import { removeEvent } from '../calendar/index.ts'
 import type { AppDef } from '../../../src/contracts.ts'
 
 export class UndoProblem extends Error {}
@@ -44,7 +44,7 @@ export async function undoCall(state: ChatState, services: CoreServices, user: U
       await removeAutomation(services, user, plan.id)
     } else if (plan.op === 'event') {
       const d = services.state.db
-      if (!d || !(await deleteEvent(d, plan.id))) throw new UndoProblem('It is not there any more, so there is nothing to undo.')
+      if (!d || !(await removeEvent(services, d, plan.id))) throw new UndoProblem('It is not there any more, so there is nothing to undo.')
     } else if (plan.op === 'app') {
       try {
         await undoApp(services, user, plan.id, plan.before as AppDef | null, plan.modifiedOn)

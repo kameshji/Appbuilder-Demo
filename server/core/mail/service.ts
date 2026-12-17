@@ -13,6 +13,7 @@ import type { CoreServices } from '../services.ts'
 import { currentEnvironment } from '../env-context.ts'
 import { personalFor } from '../personal/edition.ts'
 import { errText, log } from '../util.ts'
+import { applyInviteReplies } from '../calendar/invites.ts'
 import { SmtpError, buildMime, sendSmtp, verifySmtp, type MailMessage, type SmtpSettings } from '../identity/smtp.ts'
 import { ImapError, findSentFolder, findUseFolder, openImap, uidSet, type ImapConnection, type ImapSettings, type MailboxInfo } from './imap.ts'
 import { parseHeaders, parseMessage, snippetOf, splitMessage, type Address, type ParsedMessage } from './mime.ts'
@@ -261,7 +262,11 @@ async function syncFolder(services: CoreServices, c: ImapConnection, d: SqlDb, a
       for (const it of await c.uidFetch(uidSet(small.slice(i, i + 20)), '(UID BODY.PEEK[])', { timeoutMs: 120_000 })) {
         const raw = it.body['BODY[]']
         const m = byUid.get(it.uid)
-        if (raw && m && await insertMessage(services, d, accountId, role, info.uidValidity, m, raw, false)) added++
+        if (raw && m && await insertMessage(services, d, accountId, role, info.uidValidity, m, raw, false)) {
+          added++
+          // a guest's answer to a meeting invite (Accept / Decline) marks it on the event
+          if (role === 'inbox') await applyInviteReplies(services, d, parseMessage(raw)).catch((e) => log('warn', `reading an invite reply failed: ${errText(e)}`))
+        }
       }
     }
     for (let i = 0; i < big.length; i += 50) {
@@ -491,6 +496,8 @@ export interface SendInput {
   to: string[]; cc: string[]; bcc: string[]
   subject: string; text: string
   inReplyTo?: string; references?: string
+  /** a meeting invite or its cancelling (server/core/calendar) */
+  calendar?: MailMessage['calendar']
 }
 
 export async function sendMail(services: CoreServices, d: SqlDb, i: SendInput): Promise<{ messageId: string; copy: 'appended' | 'provider' | 'failed'; problem: string | null }> {
@@ -499,6 +506,7 @@ export async function sendMail(services: CoreServices, d: SqlDb, i: SendInput): 
     from: { address: a.email, ...(a.from_name ? { name: a.from_name } : {}) },
     to: i.to, cc: i.cc, bcc: i.bcc, subject: i.subject, text: i.text, personal: true,
     ...(i.inReplyTo ? { inReplyTo: i.inReplyTo } : {}), ...(i.references ? { references: i.references } : {}),
+    ...(i.calendar ? { calendar: i.calendar } : {}),
   }
   let mime: { data: string; messageId: string }
   try {
