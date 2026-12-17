@@ -17,7 +17,7 @@ describe('Appbuilder Personal navigation', () => {
   it('is one list for one person: work, build, people (the community), this device, help', () => {
     expect(personalNav('free').map((g) => g.key)).toEqual(['work', 'build', 'people', 'device', 'help'])
     expect(keys('free')).toEqual([
-      'home', 'assistant', 'mailboxes', 'tasks', 'notes', 'whiteboards', 'clipboard', 'browser',
+      'home', 'assistant', 'mailboxes', 'tasks', 'calendar', 'notes', 'whiteboards', 'clipboard', 'browser',
       'apps', 'tables', 'datamodel', 'flows', 'connections', 'dashboards', 'templates', 'marketplace',
       'community',
       'phonesync', 'backups',
@@ -31,10 +31,10 @@ describe('Appbuilder Personal navigation', () => {
     expect(navIsActive(tpl, 'printtemplates')).toBe(true)
     expect(navIsActive(tpl, 'apps')).toBe(false)
   })
-  it('the Ask level (AI first): Today, Chat, Mail, Tasks, Notes first; More and Build folded into one line each', () => {
+  it('the Ask level (AI first): Today, Chat, Mail, Tasks, Calendar, Notes first; More and Build folded into one line each', () => {
     const ask = personalNav('hero', false, 'ask')
     expect(ask.map((g) => [g.key, !!g.folded])).toEqual([['work', false], ['more', true], ['build', true], ['people', false], ['device', false], ['help', false]])
-    expect(ask[0]!.items.map((i) => i.label)).toEqual(['Today', 'Chat', 'Mail', 'Tasks', 'Notes'])
+    expect(ask[0]!.items.map((i) => i.label)).toEqual(['Today', 'Chat', 'Mail', 'Tasks', 'Calendar', 'Notes'])
     expect(ask[1]!.items.map((i) => i.key)).toEqual(['whiteboards', 'clipboard', 'browser'])
     // nothing is lost: the same entries as the Build level, only folded
     const flat = (g: ReturnType<typeof personalNav>) => g.flatMap((x) => x.items.map((i) => i.key)).sort()
@@ -69,7 +69,7 @@ describe('Appbuilder Personal navigation', () => {
   })
   it('the Personal modules stay out of the suite menus and keep the current mode', () => {
     const personal = MODULES.filter((m) => m.product === 'personal').map((m) => m.key)
-    expect(personal).toEqual(['whiteboards', 'mailboxes', 'clipboard', 'browser', 'assistant', 'phonesync', 'cloud'])
+    expect(personal).toEqual(['whiteboards', 'mailboxes', 'calendar', 'clipboard', 'browser', 'assistant', 'phonesync', 'cloud'])
     for (const mode of ['dev', 'user'] as const) {
       for (const k of personal) {
         expect(modulesFor(mode).map((m) => m.key), k).not.toContain(k)

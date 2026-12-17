@@ -78,7 +78,7 @@ function activeNav(route: PortalRoute): string {
   if (route.page === 'printtemplate') return 'printtemplates'
   if (route.page === 'soon') return `soon-${route.id}`
   // built-in User mode pages light up their menu entry (#u-approvals -> Approvals); app tabs keep "My apps"
-  if (route.page === 'u') return 'id' in route ? ({ approvals: 'approvals', tasks: 'tasks', mentions: 'mentions', reports: 'myreports', dashboards: 'dashboards', notes: 'notes', accounts: 'accounts', whiteboards: 'whiteboards', clipboard: 'clipboard', mail: 'mail', browser: 'browser', assistant: 'assistant', phonesync: 'phonesync', help: 'help', community: 'community' } as Record<string, string>)[route.id] ?? 'u' : 'u'
+  if (route.page === 'u') return 'id' in route ? ({ approvals: 'approvals', tasks: 'tasks', mentions: 'mentions', reports: 'myreports', dashboards: 'dashboards', notes: 'notes', accounts: 'accounts', whiteboards: 'whiteboards', clipboard: 'clipboard', calendar: 'calendar', mail: 'mail', browser: 'browser', assistant: 'assistant', phonesync: 'phonesync', help: 'help', community: 'community' } as Record<string, string>)[route.id] ?? 'u' : 'u'
   if (route.page === 'admin') return 'admin'
   return route.page
 }
@@ -320,7 +320,7 @@ export function Shell({ route, mode, canSwitch, onModeChange, activeTab, hidden,
       {/* full-bleed pages (the data model designer's canvas, PA Studio's notes with their side panes, its assistant with the message box at the bottom) fill the area themselves */}
       {/* PA Studio below 640 px: no padding and no max width; a page made of a Screen (kit.tsx) fills it, other
           pages get 16 px sides from phone.css */}
-      {route.page === 'datamodel' || (personal && route.page === 'u' && 'id' in route && (route.id === 'notes' || route.id === 'assistant'))
+      {route.page === 'datamodel' || (personal && route.page === 'u' && 'id' in route && (route.id === 'notes' || route.id === 'assistant' || route.id === 'calendar'))
         ? <div className="h-full w-full">{children}</div>
         : personal
           ? <div data-page-wrap="" className="mx-auto w-full max-w-[1500px] max-sm:h-full sm:px-4 sm:py-4 md:px-8 md:py-7">{children}</div>

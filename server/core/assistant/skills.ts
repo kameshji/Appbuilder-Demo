@@ -23,8 +23,8 @@ export const MAX_OWN_SKILLS = 50
 export const BUILTIN_SKILLS: Omit<Skill, 'enabled' | 'builtin'>[] = [
   {
     id: 'plan-my-day', name: 'Plan my day', description: 'Use when the person asks what to do today, for a plan, or for priorities.',
-    instructions: 'List the open tasks with list_tasks. Put overdue and due-today tasks first, then by priority (Urgent, High, Normal, Low). Give a short numbered plan of at most 7 items with the due date where there is one. Mention how many more tasks are open. If the person names notes to plan from, read them with list_notes and read_note. When something they must do has no task yet, offer it as a task; create it with create_task only after they say yes. Change nothing else.',
-    tools: ['list_tasks', 'list_notes', 'read_note', 'create_task'],
+    instructions: 'Read today\'s events with list_events and the open tasks with list_tasks. Start with the fixed times of the day (meetings, appointments) in order. Then put overdue and due-today tasks first, then by priority (Urgent, High, Normal, Low). Give a short numbered plan of at most 7 items with the due date where there is one. Mention how many more tasks are open. If the person names notes to plan from, read them with list_notes and read_note. When something they must do has no task yet, offer it as a task; create it with create_task only after they say yes. Change nothing else.',
+    tools: ['list_events', 'list_tasks', 'list_notes', 'read_note', 'create_task'],
   },
   {
     id: 'find-in-workspace', name: 'Find in my workspace', description: 'Use when the person asks what they wrote, saved or decided, or to look something up in notes, tasks, clips or tables.',

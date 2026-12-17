@@ -8,8 +8,8 @@ const DAY = 86_400_000
 const keys = (u: AppUses, now: number) => topApps(u, now).map((a) => a.key)
 
 describe('the app launcher: most used and recent first', () => {
-  it('the seven shortcuts of the grid, and with no use yet Chat, Mail, Tasks', () => {
-    expect(LAUNCH_APPS.map((a) => a.label)).toEqual(['Chat', 'Mail', 'Tasks', 'Notes', 'Whiteboard', 'Browser', 'Clipboard'])
+  it('the eight shortcuts of the grid, and with no use yet Chat, Mail, Tasks', () => {
+    expect(LAUNCH_APPS.map((a) => a.label)).toEqual(['Chat', 'Mail', 'Tasks', 'Calendar', 'Notes', 'Whiteboard', 'Browser', 'Clipboard'])
     expect(keys({}, 0)).toEqual(['assistant', 'mail', 'tasks'])
   })
   it('opening a page counts; other pages are not counted', () => {
@@ -34,7 +34,7 @@ describe('the app launcher: most used and recent first', () => {
     expect(keys(u, later)[0]).toBe('tasks')
   })
   it('the menu leaves out what the launcher opens, Today stays', () => {
-    expect(['assistant', 'mailboxes', 'tasks', 'notes', 'whiteboards', 'clipboard', 'browser'].every(inLauncher)).toBe(true)
+    expect(['assistant', 'mailboxes', 'tasks', 'calendar', 'notes', 'whiteboards', 'clipboard', 'browser'].every(inLauncher)).toBe(true)
     expect(['home', 'apps', 'community'].some(inLauncher)).toBe(false)
   })
   it('a tie goes to the most recent', () => {

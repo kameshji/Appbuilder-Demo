@@ -127,6 +127,7 @@ html.reduce-motion *::after {
   --app-assistant: oklch(var(--app-l) var(--app-c) 285);
   --app-mail: oklch(var(--app-l) var(--app-c) 22);
   --app-tasks: oklch(var(--app-l) var(--app-c) 150);
+  --app-calendar: oklch(var(--app-l) var(--app-c) 220);
   --app-notes: oklch(calc(var(--app-l) + 0.08) var(--app-c) 85);
   --app-whiteboards: oklch(var(--app-l) var(--app-c) 345);
   --app-clipboard: oklch(var(--app-l) var(--app-c) 195);

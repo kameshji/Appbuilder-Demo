@@ -7,7 +7,7 @@
  * "appbuilder" so Settings > Data and privacy clears it with the rest).
  */
 import { create } from 'zustand'
-import {
+import { CalendarDays,
   BotMessageSquare, ListChecks, ClipboardList, Globe, Home, LayoutGrid, LifeBuoy, ListPlus, MessageCircle, NotebookPen, Presentation, Search, Settings, Smartphone, SunMoon, Table2, UsersRound, Workflow, type LucideIcon,
 } from 'lucide-react'
 import { go, type Route } from '@/router'
@@ -36,6 +36,7 @@ export const QUICK_ACTIONS: readonly QuickAction[] = [
   { id: 'settings', label: 'Settings', hint: 'Opens Settings.', icon: Settings, group: 'Go to' },
   page('home', 'Home', Home),
   page('tasks', 'Tasks', ListChecks),
+  page('calendar', 'Calendar', CalendarDays),
   page('notes', 'Notes', NotebookPen),
   page('whiteboards', 'Whiteboards', Presentation),
   page('clipboard', 'Clipboard', ClipboardList),
@@ -53,7 +54,7 @@ export const DEFAULT_RING: readonly string[] = ['ask', 'new-task', 'new-note', '
 export const actionById = (id: string): QuickAction | undefined => QUICK_ACTIONS.find((a) => a.id === id)
 
 const ROUTES: Record<string, Route> = {
-  'go-home': { page: 'home' }, 'go-tasks': { page: 'u', id: 'tasks' }, 'go-notes': { page: 'u', id: 'notes' }, 'go-whiteboards': { page: 'u', id: 'whiteboards' },
+  'go-home': { page: 'home' }, 'go-tasks': { page: 'u', id: 'tasks' }, 'go-calendar': { page: 'u', id: 'calendar' }, 'go-notes': { page: 'u', id: 'notes' }, 'go-whiteboards': { page: 'u', id: 'whiteboards' },
   'go-clipboard': { page: 'u', id: 'clipboard' }, 'go-browser': { page: 'u', id: 'browser' }, 'go-assistant': { page: 'u', id: 'assistant' }, 'go-apps': { page: 'apps' },
   'go-tables': { page: 'tables' }, 'go-flows': { page: 'flows' }, 'go-community': { page: 'u', id: 'community' }, 'go-phonesync': { page: 'u', id: 'phonesync' },
   'go-help': { page: 'u', id: 'help' }, settings: { page: 'settings' },

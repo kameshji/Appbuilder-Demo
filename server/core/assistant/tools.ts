@@ -29,6 +29,8 @@ import { currentEnvironment } from '../env-context.ts'
 import { trashItem, type BatchInfo } from '../recycle.ts'
 import { errText, log } from '../util.ts'
 import { addTextClip, keptClipsSql } from '../clipboard/index.ts'
+import { addEvent, eventsBetween, type EventInput } from '../calendar/index.ts'
+import { REPEATS as EVENT_REPEATS, addDays, occurrences, parseDay, startOfDay, type Repeat } from '../../../src/platform/calendar.ts'
 import { GatewayError } from '../cloud/gateway-client.ts'
 import type { GatewayDevice } from '../cloud/index.ts'
 import { asDevice, asOurs, communityAccount } from '../community/index.ts'
@@ -232,6 +234,8 @@ export type UndoPlan =
   | { op: 'undelete'; table: string; id: string; batch: string }
   /** an automation the assistant set up: deleted (automate.ts) */
   | { op: 'flow'; table: ''; id: string }
+  /** an event the assistant put on the calendar: deleted (calendar/index.ts) */
+  | { op: 'event'; table: ''; id: string }
   /** an app the assistant made (before: null, deleted) or changed (its previous definition put back): apps.ts undoApp */
   | { op: 'app'; table: ''; id: string; before: AppDef | null; modifiedOn: string }
 const before = (row: Record<string, QueryValue>, cols: string[]): Record<string, QueryValue> => Object.fromEntries(cols.map((c) => [c, row[c] ?? null]))
@@ -283,6 +287,38 @@ function remindValue(v: unknown, now = new Date()): string | null {
   return d.toISOString()
 }
 export const REPEATS = ['daily', 'weekdays', 'weekly', 'monthly'] as const
+
+/** an event from the assistant's arguments: times without an offset are this computer's local time */
+function eventFromArgs(a: Record<string, unknown>): EventInput {
+  const allDay = a.all_day === true
+  const repeat = str(a.repeat) as Repeat
+  if (repeat && !EVENT_REPEATS.includes(repeat)) throw new Error('repeat is daily, weekdays, weekly, monthly or yearly.')
+  const base = { title: str(a.title).trim().slice(0, 200) || '(No title)', allDay, location: str(a.location).trim().slice(0, 300), description: str(a.description).slice(0, 4000), repeat }
+  if (allDay) {
+    const first = parseDay(str(a.start).slice(0, 10))
+    if (!first) throw new Error('start is a day: YYYY-MM-DD.')
+    const last = str(a.end) ? parseDay(str(a.end).slice(0, 10)) : first
+    if (!last || last < first) throw new Error('end is the last day (YYYY-MM-DD), on or after start.')
+    return { ...base, start: first.toISOString(), end: addDays(last, 1).toISOString() }
+  }
+  const s = new Date(str(a.start))
+  if (!/T\d/.test(str(a.start)) || Number.isNaN(s.getTime())) throw new Error('start is a date and time: YYYY-MM-DDTHH:MM (or give all_day true for a whole day).')
+  const e = str(a.end) ? new Date(str(a.end)) : new Date(s.getTime() + 3_600_000)
+  if (Number.isNaN(e.getTime())) throw new Error('end is a date and time: YYYY-MM-DDTHH:MM.')
+  if (e <= s) throw new Error('The event has to end after it starts.')
+  return { ...base, start: s.toISOString(), end: e.toISOString() }
+}
+/** "Fri, 18 Dec 2026, 3:00 pm to 4:00 pm", or "Fri, 18 Dec 2026, all day" */
+function eventWhen(e: { start?: string; end?: string; allDay?: boolean }): string {
+  const s = new Date(e.start ?? ''), en = new Date(e.end ?? '')
+  const day = (d: Date) => d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: localZone() })
+  const time = (d: Date) => d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: localZone() })
+  if (e.allDay) {
+    const last = addDays(en, -1)
+    return last.getTime() > s.getTime() ? `${day(s)} to ${day(last)}, all day` : `${day(s)}, all day`
+  }
+  return s.toDateString() === en.toDateString() ? `${day(s)}, ${time(s)} to ${time(en)}` : `${day(s)}, ${time(s)} to ${day(en)}, ${time(en)}`
+}
 /** the person's zone: PA Studio runs on their own computer, so it is this computer's zone */
 const localZone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
 /**
@@ -758,6 +794,47 @@ export const TOOL_LIST: ToolEntry[] = [
       // changed in the meantime (the note is open on another page): refused, never overwritten
       const r = await c.services.data.update(c.user, acts, str(row.id), { Body: str(row.Body) + add }, { ifModifiedOn: str(row.modifiedOn) })
       return { appended: 'note', id: str(r.id), title: str(r.Subject), _undo: { op: 'restore', table: acts.id, id: str(r.id), values: { Body: row.Body ?? '' }, modifiedOn: str(r.modifiedOn) } satisfies UndoPlan }
+    },
+  },
+  {
+    name: 'list_events', title: 'Read the calendar', class: 'read',
+    description: 'Lists the events on the person\'s calendar (meetings, appointments, days off) between two days, repeating ones included. from and to: YYYY-MM-DD, their local days, both included; default: today and the next 6 days. Use it for "what is on today", "am I free on Friday" or "kal kya hai".',
+    parameters: obj({ from: { type: 'string', maxLength: 10 }, to: { type: 'string', maxLength: 10 } }),
+    run: async (c, a) => {
+      const from = str(a.from) ? parseDay(str(a.from)) : startOfDay(new Date())
+      if (!from) throw new Error('from is a day: YYYY-MM-DD.')
+      const last = str(a.to) ? parseDay(str(a.to)) : addDays(from, 6)
+      if (!last) throw new Error('to is a day: YYYY-MM-DD.')
+      if (last < from) throw new Error('to is on or after from.')
+      if (last.getTime() - from.getTime() > 92 * 86_400_000) throw new Error('Ask for at most three months at a time.')
+      const to = addDays(last, 1)
+      const list = occurrences(await eventsBetween(c.db, from.toISOString(), to.toISOString()), from, to).slice(0, ROWS_MAX)
+      const day = (d: Date) => d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: localZone() })
+      const time = (d: Date) => d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: localZone() })
+      return {
+        from: str(a.from) || from.toISOString().slice(0, 10), events: list.map((o) => ({
+          id: o.event.id, title: o.event.title,
+          when: o.event.allDay ? `${day(o.start)}${o.end.getTime() - o.start.getTime() > 86_400_000 ? ` to ${day(addDays(o.end, -1))}` : ''}, all day` : `${day(o.start)}, ${time(o.start)} to ${time(o.end)}`,
+          ...(o.event.location ? { place: o.event.location } : {}), ...(o.event.repeat ? { repeats: o.event.repeat } : {}), ...(o.event.description ? { notes: o.event.description.slice(0, 300) } : {}),
+        })),
+      }
+    },
+  },
+  {
+    name: 'create_event', title: 'Put an event on the calendar', class: 'write',
+    description: 'Puts an event on the person\'s calendar: a meeting, an appointment, a delivery, a day off. start: YYYY-MM-DDTHH:MM in their local time; end likewise (default: an hour after start). For an all-day event: all_day true, start the first day and end the last day (YYYY-MM-DD). repeat: daily, weekdays, weekly, monthly or yearly. For a to-do or "remind me" use create_task instead.',
+    parameters: obj({ title: { type: 'string', maxLength: 200 }, start: { type: 'string', maxLength: 40 }, end: { type: 'string', maxLength: 40 }, all_day: { type: 'boolean' }, location: { type: 'string', maxLength: 300 }, description: { type: 'string', maxLength: 4000 }, repeat: { type: 'string', enum: EVENT_REPEATS.filter(Boolean) } }, ['title', 'start']),
+    preview: async (_c, a) => {
+      const e = eventFromArgs(a)
+      return `Put ${quote(str(a.title).trim(), 200)} on your calendar: ${eventWhen(e)}${e.location ? `, at ${e.location}` : ''}${e.repeat ? `, repeating ${e.repeat}` : ''}.`
+    },
+    run: async (c, a) => {
+      const e = await addEvent(c.services, c.db, c.user.user.id, eventFromArgs(a))
+      return {
+        created: 'event', id: e.id, title: e.title, when: eventWhen({ start: e.start, end: e.end, allDay: e.allDay }),
+        record: [['Event', e.title], ['When', eventWhen({ start: e.start, end: e.end, allDay: e.allDay })], ...(e.location ? [['Place', e.location]] : []), ...(e.repeat ? [['Repeats', e.repeat]] : [])],
+        _undo: { op: 'event', table: '', id: e.id } satisfies UndoPlan,
+      }
     },
   },
   {

@@ -331,6 +331,7 @@ export function receiptFor(tool: string, result: unknown): LinkTo | null {
     case 'create_task': case 'update_task': case 'complete_task': return { title: `Task${name('subject')}`, href: '#u-tasks' }
     case 'write_note': case 'append_to_note': return { title: `Note${name('title')}`, href: '#u-notes' }
     case 'add_clip': return { title: 'Clipboard', href: '#u-clipboard' }
+    case 'create_event': return { title: `Event${name('title')}`, href: '#u-calendar' }
     case 'set_up_lists': return { title: `Lists${name('title')}`, href: '#tables' }
     case 'add_columns': return { title: `List${name('title')}`, href: '#tables' }
     case 'change_dashboard': return { title: `Dashboard${name('title')}`, href: typeof r.id === 'string' ? `#u-dashboards?d=${r.id}` : '#u-dashboards' }
@@ -427,6 +428,11 @@ export function viewFor(tool: string, result: unknown): View | null {
       rows: rows.slice(0, VIEW_LIMITS.rows).map((row) => cols.map((c) => cell(row[strOf(c.name)]))), more: r.more === true || rows.length > VIEW_LIMITS.rows, href: '#tables',
     }
   }
+  if (tool === 'list_events' && Array.isArray(r.events)) {
+    const rows = r.events.filter(isObj)
+    if (!rows.length) return null
+    return { type: 'table', title: 'Calendar', columns: ['Event', 'When', 'Place'], rows: rows.slice(0, VIEW_LIMITS.rows).map((e) => [cell(e.title), cell(e.when), cell(e.place)]), more: rows.length > VIEW_LIMITS.rows, href: '#u-calendar' }
+  }
   if (tool === 'summarize_table' && Array.isArray(r.groups)) {
     const g = r.groups.filter(isObj).filter((x) => typeof x.value === 'number' && Number.isFinite(x.value)).slice(0, VIEW_LIMITS.bars)
     if (!g.length) return null
@@ -465,6 +471,7 @@ export function viewFor(tool: string, result: unknown): View | null {
 export interface HelpTopic extends LinkTo { words: string[] }
 export const HELP_TOPICS: HelpTopic[] = [
   { title: 'Tasks', href: '#u-tasks', words: ['task', 'tasks', 'todo', 'to-do', 'due', 'reminder', 'reminders', 'repeating'] },
+  { title: 'Calendar', href: '#u-calendar', words: ['calendar', 'event', 'events', 'meeting', 'meetings', 'appointment', 'appointments', 'schedule'] },
   { title: 'Notes', href: '#u-notes', words: ['note', 'notes', 'notebook', 'journal'] },
   { title: 'Clipboard', href: '#u-clipboard', words: ['clipboard', 'clip', 'clips', 'copied', 'paste'] },
   { title: 'Whiteboards', href: '#u-whiteboards', words: ['whiteboard', 'whiteboards', 'sketch', 'drawing'] },

@@ -6,6 +6,7 @@ import { go, routeToHash, type Route } from '@/router'
 import { platform, usePlatform } from '@/platform'
 import { WhiteboardsPage } from './personal/WhiteboardsPage'
 import { ClipboardPage } from './personal/ClipboardPage'
+import { CalendarPage } from './calendar/CalendarPage'
 import { MailPage } from './personal/MailPage'
 import { BrowserPage } from './personal/BrowserPage'
 import { AssistantPage } from './personal/AssistantPage'
@@ -179,7 +180,7 @@ function Frame({ route }: { route: Route }) {
 
   // built-in User mode pages of the core data model (P0-N): #u-tasks, #u-mentions (not app tabs)
   // (Approvals and Dashboards are also in the Dev menu and then show in Dev mode: modeOfRoute)
-  const builtin = route.page === 'u' && 'id' in route && (route.id === 'tasks' || route.id === 'mentions' || route.id === 'reports' || route.id === 'approvals' || route.id === 'dashboards' || route.id === 'notes' || route.id === 'accounts' || ((route.id === 'whiteboards' || route.id === 'clipboard' || route.id === 'mail' || route.id === 'browser' || route.id === 'assistant' || route.id === 'phonesync' || route.id === 'help' || route.id === 'community') && personal)) ? route.id : null
+  const builtin = route.page === 'u' && 'id' in route && (route.id === 'tasks' || route.id === 'mentions' || route.id === 'reports' || route.id === 'approvals' || route.id === 'dashboards' || route.id === 'notes' || route.id === 'accounts' || ((route.id === 'whiteboards' || route.id === 'clipboard' || route.id === 'calendar' || route.id === 'mail' || route.id === 'browser' || route.id === 'assistant' || route.id === 'phonesync' || route.id === 'help' || route.id === 'community') && personal)) ? route.id : null
   const activeTab = routed === 'user' && route.page === 'u' && 'id' in route && !builtin ? route.id : null
   useTabSync(activeTab)
 
@@ -201,6 +202,7 @@ function Frame({ route }: { route: Route }) {
   else if (builtin === 'notes') page = personal ? <NotesVaultPage /> : <NotesPage />
   else if (builtin === 'whiteboards') page = <WhiteboardsPage />
   else if (builtin === 'clipboard') page = <ClipboardPage />
+  else if (builtin === 'calendar') page = <CalendarPage />
   else if (builtin === 'mail') page = <MailPage />
   else if (builtin === 'browser') page = <BrowserPage />
   else if (builtin === 'assistant') page = <AssistantPage />

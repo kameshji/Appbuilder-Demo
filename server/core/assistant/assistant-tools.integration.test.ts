@@ -512,6 +512,31 @@ describe.skipIf(!PG_URL)('tools across the apps, and the notices (PostgreSQL, a 
     expect((await entry('w1'))?.view).toEqual({ type: 'share', title: 'WhatsApp to Ramesh', text: 'Namaste Ramesh ji, 500 baaki hain.', phone: '919876543210', to: 'Ramesh' })
   })
 
+  it('the calendar: an event is asked first, put on the calendar in local time, read back as a table, and undone', async () => {
+    const chat = await k.newChat()
+    type Full = Entry & { callId?: string; undo?: string; view?: { type: string; title?: string; rows?: string[][] } }
+    const entry = async (callId: string) => ((await h.admin.get(`/assistant/chats/${chat}`)).data.log as Full[]).find((e) => e.kind === 'tool' && e.callId === callId)
+    const day = new Date(Date.now() + 3 * 86_400_000)
+    const two = (n: number) => String(n).padStart(2, '0')
+    const ymd = `${day.getFullYear()}-${two(day.getMonth() + 1)}-${two(day.getDate())}`
+    const r = await k.wait(chat, 'parso 3 baje Ravi ke saath meeting daal do', { id: 'c1', name: 'create_event', args: { title: 'Meeting with Ravi', start: `${ymd}T15:00`, location: 'Shop' } })
+    expect(r.data.pending?.preview).toMatch(/^Put "Meeting with Ravi" on your calendar: [A-Z][a-z]{2}, .*3:00 pm to 4:00 pm, at Shop\.$/)
+    fake.script.push({ text: 'Done.' })
+    await k.decide(chat, 'c1', 'approve')
+    const row = (await h.q<{ id: string; starts_at: Date; ends_at: Date }>(`SELECT id, starts_at, ends_at FROM env_default.ab_events WHERE title = 'Meeting with Ravi'`))[0]!
+    expect([row.starts_at.getTime(), row.ends_at.getTime()]).toEqual([new Date(`${ymd}T15:00`).getTime(), new Date(`${ymd}T16:00`).getTime()])
+    expect(await entry('c1')).toMatchObject({ outcome: 'ok', undo: 'can', link: { href: '#u-calendar' } })
+    // read back: a table of the days asked for
+    await k.one(chat, 'parso kya hai', { id: 'c2', name: 'list_events', args: { from: ymd, to: ymd } })
+    expect((await entry('c2'))?.view).toMatchObject({ type: 'table', title: 'Calendar', rows: [['Meeting with Ravi', expect.stringMatching(/3:00 pm to 4:00 pm/), 'Shop']] })
+    // an end before the start is refused before anything is asked
+    const bad = await k.one(chat, 'x', { name: 'create_event', args: { title: 'x', start: `${ymd}T15:00`, end: `${ymd}T14:00` } })
+    expect([bad.data.pending, k.tools(bad).at(-1)?.note]).toEqual([null, expect.stringMatching(/end after it starts/)])
+    const undo = await h.admin.post(`/assistant/chats/${chat}/undo`, { callId: 'c1' })
+    expect(undo.status, JSON.stringify(undo.data)).toBe(200)
+    expect(await h.q(`SELECT id FROM env_default.ab_events WHERE id = $1`, [row.id])).toEqual([])
+  })
+
   it('phase 5: an automation from a sentence is asked first, saved as a flow that is on, tells only the person; Undo deletes it', async () => {
     const chat = await k.newChat()
     const entry = async (callId: string) => ((await h.admin.get(`/assistant/chats/${chat}`)).data.log as (Entry & { callId?: string; view?: unknown })[]).find((e) => e.kind === 'tool' && e.callId === callId)

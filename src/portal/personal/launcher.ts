@@ -2,7 +2,7 @@
  * The app launcher in the header (AppLauncher.tsx): the everyday pages as shortcuts, the three a person uses most and
  * most recently first. Use is counted on this device only (localStorage), by the shell when a page opens.
  */
-import { BotMessageSquare, ListChecks, ClipboardList, Globe, Mail, Presentation, NotebookPen, type LucideIcon } from 'lucide-react'
+import { BotMessageSquare, CalendarDays, ListChecks, ClipboardList, Globe, Mail, Presentation, NotebookPen, type LucideIcon } from 'lucide-react'
 import type { Route } from '@/router'
 
 export interface LaunchApp { key: string; label: string; icon: LucideIcon; route: Route }
@@ -11,6 +11,7 @@ export const LAUNCH_APPS: LaunchApp[] = [
   { key: 'assistant', label: 'Chat', icon: BotMessageSquare, route: { page: 'u', id: 'assistant' } },
   { key: 'mail', label: 'Mail', icon: Mail, route: { page: 'u', id: 'mail' } },
   { key: 'tasks', label: 'Tasks', icon: ListChecks, route: { page: 'u', id: 'tasks' } },
+  { key: 'calendar', label: 'Calendar', icon: CalendarDays, route: { page: 'u', id: 'calendar' } },
   { key: 'notes', label: 'Notes', icon: NotebookPen, route: { page: 'u', id: 'notes' } },
   { key: 'whiteboards', label: 'Whiteboard', icon: Presentation, route: { page: 'u', id: 'whiteboards' } },
   { key: 'browser', label: 'Browser', icon: Globe, route: { page: 'u', id: 'browser' } },

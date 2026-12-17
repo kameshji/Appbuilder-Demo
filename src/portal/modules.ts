@@ -6,7 +6,7 @@
  * navigates to that route and loses its badge; nothing else needs to change.
  * Phases are the build phases of docs/plan/master-plan.md (section 5).
  */
-import {
+import { CalendarDays,
   Activity, Archive, AtSign, BookOpenCheck, Bot, CalendarClock, CheckSquare, ClipboardCheck, ClipboardList, Cloud, FileText, Folder, Globe, LayoutDashboard, LayoutTemplate, Mail,
   MessagesSquare, Network, PenLine, Printer, ScrollText, ShieldHalf, Smartphone, StickyNote, Workflow, type LucideIcon,
 } from 'lucide-react'
@@ -244,6 +244,14 @@ export const MODULES: readonly ModuleEntry[] = [
     details: [
       'Your own domains (StackCP / 20i), Gmail, Yahoo, Zoho, iCloud or any IMAP and SMTP server; new mail arrives within seconds where the server allows it.',
       'Read, reply and write from the mailbox you choose; mail sent from your phone shows too. Everything is read on this device.',
+    ],
+  },
+  {
+    key: 'calendar', label: 'Calendar', icon: CalendarDays, modes: ['user'], status: 'live', route: { page: 'u', id: 'calendar' }, phase: 'personal', product: 'personal',
+    tagline: 'Your meetings, appointments and days off, by day, week or month.',
+    details: [
+      'Click or drag on the calendar to add an event; drag it to move it. Events can repeat every day, week, month or year.',
+      'Tasks with a due date show on their day. Everything is stored on this device.',
     ],
   },
   {
