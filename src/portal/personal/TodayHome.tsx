@@ -11,6 +11,7 @@ import { ArrowUp, ArrowUpRight, CalendarClock, Plus, Database, FileUp, LayoutGri
 import { platform, usePlatform, type AppMeta } from '@/platform'
 import type { TaskItem } from '@/platform/collab-api'
 import { go } from '@/router'
+import { TodayEvents } from '../calendar/TodayEvents'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { cn } from '@/lib/utils'
@@ -385,6 +386,7 @@ export function TodayHome() {
             </div>
           </section>
 
+          <TodayEvents />
           <DueCard />
 
           {jobs.length > 0 && (
