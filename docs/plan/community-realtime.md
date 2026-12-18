@@ -229,7 +229,15 @@ Built 18 Dec 2026 on `claude/pa-community-realtime` (steps 1 to 3 and 5). Measur
 gateway and the stand-in Realtime server (`scripts/exit-check/personal-realtime-two-copies.mjs`): Send to shown on
 the other screen 0.1 to 0.8 s (average about 0.4 s); a notice while the other copy is on another page 0.14 s with
 the doorbell, 22.6 s without it; with Supabase stopped the copies went back to the old checks and came back live
-on their own. Rings carried only the number. Step 4 (real Supabase) is not done.
+on their own. Rings carried only the number.
+
+Step 4, 18 Dec 2026: gateway deployed to cloud.pothipath.com (health and file checks OK). Against the owner's project
+PAStudio (Mumbai), with a local gateway taking only the realtime_* settings from his config
+(`scripts/exit-check/realtime-supabase-check.mjs`): the gateway's ES256 token is accepted for the account's own private
+topic; the same token is refused on another account's topic (RLS); the secret key's broadcast (202) reaches the
+topic in 0.3 to 0.43 s; rings carry only the number. Not yet checked on the host itself (its PHP's openssl and curl
+to Supabase, the finish-request): that needs `scripts/gateway/host-check.mjs`, which adds a test key to the owner's
+config for its run, so only with his word.
 
 1. Gateway: settings, token call, `pf_ring` with the queue flushed after commit, rings at `pf_event`, message,
    edit, delete, read. Tests in the existing SQLite gateway test (a fake Supabase endpoint records the rings;
