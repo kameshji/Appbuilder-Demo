@@ -478,8 +478,9 @@ function fo_route(GwDb $db, array $config, array $req, int $now, array $device, 
         $brake('fs', 'rate_search');
         $words = pf_text($q['q'] ?? null, 80);
         if ($words === null || mb_strlen($words, 'UTF-8') < 2) throw new GwError(400, 'bad_request', 'Type at least 2 characters.');
-        $like = '%' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], mb_strtolower($words, 'UTF-8')) . '%';
-        $where = fo_listed_clause() . " AND (LOWER(p.title) LIKE ? ESCAPE '\\' OR LOWER(p.body) LIKE ? ESCAPE '\\')";
+        // '!' escapes, as in people.php and circle.php: a backslash in a quoted literal breaks MySQL/MariaDB's parser
+        $like = '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], mb_strtolower($words, 'UTF-8')) . '%';
+        $where = fo_listed_clause() . " AND (LOWER(p.title) LIKE ? ESCAPE '!' OR LOWER(p.body) LIKE ? ESCAPE '!')";
         $params = [$me, $me, $me, $like, $like];
         if (($q['topic'] ?? '') !== '') { $where .= ' AND p.topic_id = ?'; $params[] = fo_topic($db, $q['topic'], $now)['topic_id']; }
         $order = ($q['sort'] ?? 'top') === 'new' ? 'p.created_at DESC' : 'p.score DESC, p.created_at DESC';
