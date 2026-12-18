@@ -346,6 +346,8 @@ export function receiptFor(tool: string, result: unknown): LinkTo | null {
     case 'send_email': return { title: `E-mail${name('subject')}`, href: '#u-mail' }
     // a web page the person asked to see: opened in the in-app browser (the page knows http addresses are web pages)
     case 'open_web_page': return typeof r.opened === 'string' && /^https?:\/\//.test(r.opened) ? { title: `Web page${name('host')}`, href: r.opened } : null
+    // a link saved for the assistant: the chip opens it
+    case 'save_link': return typeof r.address === 'string' && /^https?:\/\//.test(r.address) ? { title: `Link${name('title')}`, href: r.address } : null
     default: return null
   }
 }

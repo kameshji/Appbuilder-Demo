@@ -92,7 +92,11 @@ const api = {
   rebuild: () => idCall<{ chunks: number; added: number; removed: number; embedded: number; withVectors: number; problem: string }>('POST', '/assistant/knowledge/rebuild', {}),
   search: (query: string) => idCall<{ hits: Hit[]; problem: string }>('POST', '/assistant/knowledge/search', { query }),
   audit: () => idCall<{ entries: AuditEntry[] }>('GET', '/assistant/audit?limit=300'),
+  links: () => idCall<{ links: SavedLink[] }>('GET', '/assistant/links'),
+  removeLink: (id: string) => idCall<{ ok: true }>('DELETE', `/assistant/links/${encodeURIComponent(id)}`),
 }
+/** a link saved for the assistant (server/core/assistant/links.ts) */
+interface SavedLink { id: string; url: string; host: string; title: string; description: string; savedOn: string }
 /** the overview the chat needs (the assistant button's side chat, src/portal/quick, loads it the same way) */
 export const loadAssistantOverview = (): Promise<Overview> => api.overview()
 /** the conversation shown last, so the page and the side chat continue the same one */
@@ -989,6 +993,7 @@ function KnowledgeTab({ ov, run, refresh }: { ov: Overview; run: Run; refresh():
         {ov.settings.provider.kind !== 'relay' && <Row label="Search by meaning" hint="The name of an embedding model at your provider. Empty: search by words only."><Input value={embed} onChange={(e) => setEmbed(e.target.value)} placeholder="for example nomic-embed-text" aria-label="Embedding model" data-testid="assistant-knowledge-embed" /></Row>}
         <div className="mt-2 flex justify-end"><Button size="sm" onClick={() => void run(() => api.save({ knowledge: { tables: tables.split(',').map((t) => t.trim()).filter(Boolean), ...(ov.settings.provider.kind !== 'relay' ? { embeddingModel: embed.trim() } : {}) } }), 'Saved.')} data-testid="assistant-knowledge-save">Save</Button></div>
       </Card>
+      <SavedLinksCard run={run} />
       <Card title="The index" testId="assistant-knowledge-index" action={<Button variant="outline" size="sm" disabled={busy} onClick={() => void rebuild()} data-testid="assistant-knowledge-rebuild"><RefreshCw /> Update now</Button>}>
         <p className="text-sm" data-testid="assistant-knowledge-status">{ov.knowledge.chunks} piece{ov.knowledge.chunks === 1 ? '' : 's'} of text{k.embeddingModel ? `, ${ov.knowledge.withVectors} of them searchable by meaning` : ''}.</p>
         {last && <p className="mt-1 text-xs text-muted-foreground" data-testid="assistant-knowledge-last">{last}</p>}
@@ -1008,6 +1013,30 @@ function KnowledgeTab({ ov, run, refresh }: { ov: Overview; run: Run; refresh():
         )}
       </Card>
     </div>
+  )
+}
+
+/** the links saved for the assistant: what each is, where it goes, and Remove; saved in the chat with /save-link */
+function SavedLinksCard({ run }: { run: Run }) {
+  const [links, setLinks] = useState<SavedLink[] | null>(null)
+  const load = () => void api.links().then((r) => setLinks(r.links), () => setLinks([]))
+  useEffect(load, [])
+  return (
+    <Card title="Saved links" testId="assistant-links">
+      <p className="mb-2 text-sm text-muted-foreground">In the chat, type <code className="rounded bg-muted px-1 py-0.5 text-xs">/save-link</code>, the address, then what it is. Later ask for it by name ("open the GST portal") and it opens.</p>
+      {links === null ? null : links.length === 0 ? <p className="text-sm text-muted-foreground" data-testid="assistant-links-empty">No links saved yet.</p> : (
+        <ul className="divide-y divide-border rounded-md border border-border">{links.map((l) => (
+          <li key={l.id} className="flex items-start gap-3 px-3 py-2" data-testid="assistant-link">
+            <div className="min-w-0 flex-1">
+              <a href={l.url} target="_blank" rel="noreferrer" className="block truncate text-sm font-medium hover:underline">{l.title}</a>
+              {l.description && <p className="line-clamp-2 text-xs text-muted-foreground">{l.description}</p>}
+              <p className="truncate text-xs text-muted-foreground/80">{l.url}</p>
+            </div>
+            <Button variant="ghost" size="sm" aria-label={`Remove ${l.title}`} onClick={() => void run(() => api.removeLink(l.id), 'Removed.').then((r) => { if (r) load() })} data-testid="assistant-link-remove">Remove</Button>
+          </li>
+        ))}</ul>
+      )}
+    </Card>
   )
 }
 

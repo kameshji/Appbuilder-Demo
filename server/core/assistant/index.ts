@@ -26,6 +26,10 @@
  *   POST   /api/v1/assistant/chats/:id/rewind     { index, to: answer | before } takes the chat back to one of the
  *                                                  person's messages (run.ts rewindTo); data changes already made stay
  *   GET    /api/v1/assistant/audit?limit=         every model call and tool call, newest first
+ *   GET    /api/v1/assistant/links                the links saved for the assistant (links.ts); DELETE /assistant/links/:id
+ *
+ * A message "/save-link <address> <what it is>" is a command, not a question: the link is saved at once (no model call,
+ * so it works without a provider), the chat shows it with an Undo, and the model reads it with the next message.
  *
  * messages, decision and answer with stream: true in the body answer as NDJSON (application/x-ndjson, one JSON object a
  * line, sent as it happens): the run's events (run.ts RunEvent: status, thinking, text, reset, entry), then
@@ -50,6 +54,8 @@ import { assistantDayUsage, assistantProviderOf, assistantSettingsOf, storedAssi
 import { AnswerProblem, BASE_SYSTEM, EFFORTS, NOTE_MAX, advance, answerAsk, decide, newChatState, rewindTo, startRequest, withEffort, type AuditEntry, type ChatState, type Effort, type RunDeps, type RunEvent } from './run.ts'
 import { checkFeedback, dropFeedbackFrom, feedbackOf, saveFeedback } from './feedback.ts'
 import { chatTitle, DEFAULT_TITLE } from './title.ts'
+import { deleteLink, linkAddress, listLinks, nameFrom, pageAbout, parseSaveLink, saveLink } from './links.ts'
+import { receiptFor } from '../../../src/platform/assistant-ui.ts'
 import { checkDevice, findLocalServers } from './local.ts'
 import { TOOL_LIST, nowText, toolInfo, toolsFor } from './tools.ts'
 import { focusContext, focusOf } from './focus.ts'
@@ -221,6 +227,40 @@ export function assistantRoutes(router: Router, services: CoreServices): void {
       },
     }
   }
+  /** "/save-link <address> <what it is>": saved here, shown in the chat with an Undo, told to the model as an exchange */
+  async function saveLinkCommand(d: SqlDb, ctx: Ctx, row: ChatRow, state: ChatState, text: string, command: NonNullable<ReturnType<typeof parseSaveLink>>) {
+    const at = new Date().toISOString()
+    const first = !state.log.some((e) => e.kind === 'user')
+    state.log.push({ kind: 'user', text, at })
+    let answer: string
+    let saved = ''
+    if ('problem' in command) answer = command.problem
+    else {
+      try {
+        const url = linkAddress(command.url)
+        // the page is read only when the person did not say what it is
+        const about = command.description ? { title: '', description: '' } : await pageAbout(url)
+        const r = await saveLink(d, services.uid('link'), { url, title: nameFrom(command.description) || about.title, description: command.description || about.description })
+        const callId = services.uid('call')
+        state.undo = { ...(state.undo ?? {}), [callId]: { op: 'link', table: '', id: r.link.id, before: r.before ? { title: r.before.title, description: r.before.description } : null } }
+        const link = receiptFor('save_link', { title: r.link.title, address: r.link.url })
+        state.log.push({ kind: 'tool', callId, name: 'save_link', title: 'Save a link', class: 'write', args: JSON.stringify({ url, description: command.description }), decision: 'approved', outcome: 'ok', note: '', at, undo: 'can', ...(link ? { link } : {}) })
+        saved = r.link.title
+        answer = `${r.made ? 'Saved' : 'Saved again, with the new words:'} "${r.link.title}" (${r.link.host}).${r.link.description ? ` ${r.link.description}.` : ''} Ask for it by name to open it, for example "open ${r.link.title}".`.replace(/\.\./g, '.')
+        // the next message finds it: the index is brought up to date now
+        knowledge.stale()
+        const { settings, raw } = await settingsOf(d)
+        await knowledge.refresh(d, ctx.user!, settings, providerOf(settings, raw), { embedMax: 64 }).catch(() => {})
+      } catch (e) {
+        answer = e instanceof HttpError ? e.message : 'The link could not be saved.'
+      }
+    }
+    state.log.push({ kind: 'notice', text: answer, at })
+    state.messages.push({ role: 'user', content: text }, { role: 'assistant', content: answer })
+    const title = first || row.title === DEFAULT_TITLE ? (saved ? `Saved link: ${saved}`.slice(0, 48) : chatTitle(state.log)) : row.title
+    await saveChat(d, row.id, title, state)
+    return view(d, row, state, title)
+  }
   /** runs fn on a chat that is not already running; saves the chat whatever happens */
   async function withChat<R>(d: SqlDb, id: string, fn: (row: ChatRow, state: ChatState) => Promise<R>): Promise<R> {
     if (running.has(id)) throw new HttpError(409, 'conflict', 'The assistant is still working on this chat.')
@@ -311,6 +351,8 @@ export function assistantRoutes(router: Router, services: CoreServices): void {
     if (b.effort !== undefined && !EFFORTS.includes(b.effort as Effort)) throw new HttpError(422, 'invalid', 'effort is "low", "balanced" or "high".', 'effort')
     return streamed(b.stream, (emit) => withChat(d, ctx.params.id, async (row, state) => {
       if (state.pending) throw new HttpError(409, 'conflict', 'A tool call is waiting for your answer first.')
+      const command = parseSaveLink(text)
+      if (command) return saveLinkCommand(d, ctx, row, state, text, command)
       state.skill = typeof b.skill === 'string' && b.skill.trim() ? b.skill.trim() : undefined
       state.effort = b.effort as Effort | undefined
       state.web = b.web === true ? true : undefined
@@ -378,6 +420,7 @@ export function assistantRoutes(router: Router, services: CoreServices): void {
         if (e instanceof UndoProblem) throw new HttpError(409, 'conflict', e.message)
         throw e
       }
+      knowledge.stale()
       await saveChat(d, row.id, row.title, state)
       return view(d, row, state)
     })
@@ -431,6 +474,13 @@ export function assistantRoutes(router: Router, services: CoreServices): void {
   }, { auth: 'user' })
 
   // can this device run a model, and is a local inference app running (the page asks whether to connect it)
+  router.add('GET', '/assistant/links', async () => ({ links: await listLinks(db()) }), { auth: 'user' })
+  router.add('DELETE', '/assistant/links/:id', async (ctx) => {
+    const l = await deleteLink(db(), ctx.params.id)
+    knowledge.stale()
+    return { ok: true, link: l }
+  }, { auth: 'user', pass: 'full' })
+
   router.add('GET', '/assistant/local', async () => {
     db()
     const [device, servers] = await Promise.all([checkDevice(), findLocalServers()])

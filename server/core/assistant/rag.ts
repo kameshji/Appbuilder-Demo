@@ -29,6 +29,7 @@ import { currentEnvironment } from '../env-context.ts'
 import { keptClipsSql } from '../clipboard/index.ts'
 import type { AssistantSettings } from './settings.ts'
 import type { Provider } from './provider.ts'
+import { linkText, listLinks } from './links.ts'
 
 export const CHUNK_CHARS = 1200
 export const CHUNK_OVERLAP = 150
@@ -42,7 +43,7 @@ export const MEANING_STRONG = 0.5
 export const RECALL_MAX = 3
 export const RECALL_CHARS = 700
 /** a source in words: note, task, clip, or the list a row is in */
-export const sourceWord = (kind: string): string => (kind.startsWith('row:') ? `row of ${kind.slice(4)}` : kind)
+export const sourceWord = (kind: string): string => (kind.startsWith('row:') ? `row of ${kind.slice(4)}` : kind === 'link' ? 'saved link' : kind)
 const TEXT_TYPES = new Set(['text', 'multiline', 'email', 'url', 'phone', 'number', 'decimal', 'currency', 'date', 'datetime', 'choice', 'boolean', 'autonumber'])
 
 export interface SourceItem { kind: string; sourceId: string; title: string; text: string; on?: string }
@@ -197,6 +198,8 @@ export function createKnowledge(services: CoreServices) {
       const rows = await d.query<{ id: string; text: string; used_on: unknown }>(`SELECT id, text, used_on FROM ${CLIPS()} WHERE kind = 'text' AND NOT private AND ${keptClipsSql()} ORDER BY used_on DESC LIMIT ${MAX_ITEMS_PER_SOURCE}`)
       for (const r of rows) items.push({ kind: 'clip', sourceId: r.id, title: str(r.text).split('\n')[0]!.slice(0, 80), text: str(r.text), on: str(r.used_on) })
     }
+    // links the person saved (links.ts): always, they were saved for the assistant
+    for (const l of await listLinks(d, '', MAX_ITEMS_PER_SOURCE)) items.push({ kind: 'link', sourceId: l.id, title: l.title, text: linkText(l), on: l.savedOn })
     for (const name of s.knowledge.tables) {
       const t = tables.find((x) => !x.system && (x.name.toLowerCase() === name.toLowerCase() || x.displayName.toLowerCase() === name.toLowerCase()))
       if (!t) continue
@@ -335,7 +338,7 @@ export function createKnowledge(services: CoreServices) {
       const { hits } = await search(d, s, provider, message.slice(0, 500), RECALL_MAX, { wait: false })
       const good = hits.filter((h) => h.fit === 'strong')
       if (!good.length) return ''
-      return `From the person's own ${good.length === 1 ? 'note or list' : 'notes and lists'} (found for this message; use only what answers it, say which one you used by its title, and use search_knowledge for more): ${good.map((h, i) => `[${i + 1}] ${sourceWord(h.kind)} "${h.title}"${h.on ? ` (${h.on})` : ''}: ${h.text.length > RECALL_CHARS ? `${h.text.slice(0, RECALL_CHARS)}...` : h.text}`).join('\n')}`
+      return `From the person's own ${good.length === 1 ? 'note or list' : 'notes and lists'} (found for this message; use only what answers it, say which one you used by its title, and use search_knowledge for more): ${good.map((h, i) => `[${i + 1}] ${sourceWord(h.kind)} "${h.title}"${h.on ? ` (${h.on})` : ''}: ${h.text.length > RECALL_CHARS ? `${h.text.slice(0, RECALL_CHARS)}...` : h.text}`).join('\n')}${good.some((h) => h.kind === 'link') ? '\nA saved link is opened with open_web_page and its Address, when the person asks to open, show or go to it.' : ''}`
     } catch {
       return ''
     }
@@ -349,6 +352,8 @@ export function createKnowledge(services: CoreServices) {
       if (Date.now() - (lastRefresh.get(currentEnvironment().schema) ?? 0) < maxAgeMs) return
       await refresh(d, user, s, provider, { embedMax: 64 }).catch(() => {})
     },
+    /** a source changed here (a link saved): the next refresh is not put off */
+    stale: () => { lastRefresh.delete(currentEnvironment().schema) },
     /** tests: the next request re-reads the sources */
     forget: () => lastRefresh.clear(),
   }

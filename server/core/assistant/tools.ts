@@ -42,6 +42,7 @@ import type { AssistantSettings } from './settings.ts'
 import type { Provider } from './provider.ts'
 import { sourceWord, type Knowledge } from './rag.ts'
 import { checkSkill, createSkill, findSkill, skillText, type Skill } from './skills.ts'
+import { deleteLink, linkAddress, listLinks, nameFrom, pageAbout, saveLink } from './links.ts'
 import { MAIL_TOOLS } from './mail-tools.ts'
 import type { Preview, ToolClass, ToolDef } from './run.ts'
 import { ASK_SPEC, WHATSAPP_MAX, waPhone } from '../../../src/platform/assistant-ui.ts'
@@ -245,6 +246,8 @@ export type UndoPlan =
   | { op: 'app'; table: ''; id: string; before: AppDef | null; modifiedOn: string }
   /** a skill of the person's own the assistant saved (save_skill): deleted (skills.ts deleteSkill) */
   | { op: 'skill'; table: ''; id: string }
+  /** a link the assistant saved (save_link): a new one deleted, one saved again given its earlier words (links.ts) */
+  | { op: 'link'; table: ''; id: string; before: { title: string; description: string } | null }
 const before = (row: Record<string, QueryValue>, cols: string[]): Record<string, QueryValue> => Object.fromEntries(cols.map((c) => [c, row[c] ?? null]))
 
 /**
@@ -725,8 +728,60 @@ export const TOOL_LIST: ToolEntry[] = [
     },
   },
   {
+    name: 'find_saved_link', title: 'Find a saved link', class: 'read', trusted: true,
+    description: 'Finds the links the person saved (with /save-link or save_link): each with its name, what it is in their words, and its address. Use it when the person asks to open, show or give a site or page they saved ("open the GST portal", "my bank\'s site", "the supplier\'s order page"), then open the one that fits with open_web_page. words: the important words of what they asked for; empty lists them all. If several fit, ask which one; if none fits, say so and do not guess an address.',
+    parameters: obj({ words: { type: 'string', maxLength: 200 } }, []),
+    run: async (c, a) => {
+      const words = typeof a.words === 'string' ? a.words : ''
+      let found = await listLinks(c.db, words, 20)
+      // no link has all the words: the ones with any of them
+      if (!found.length && words.trim()) {
+        const seen = new Map<string, Awaited<ReturnType<typeof listLinks>>[number]>()
+        for (const w of words.split(/\s+/).filter((x) => x.length > 2).slice(0, 6)) for (const l of await listLinks(c.db, w, 10)) seen.set(l.id, l)
+        found = [...seen.values()].slice(0, 20)
+      }
+      return found.length
+        ? { links: found.map((l) => ({ name: l.title, about: l.description, address: l.url, saved: l.savedOn.slice(0, 10) })) }
+        : { found: 'nothing', how: 'Say that no saved link fits. The person can save one with /save-link followed by the address and what it is.' }
+    },
+  },
+  {
+    name: 'save_link', title: 'Save a link', class: 'write',
+    description: 'Saves a web address the person wants to keep, with what it is in their own words, so it can be found and opened later by asking for it. Use it only when the person asks to save, keep or remember a link. url: the address; description: what it is and what it is for, in their words. The same address saved again keeps one link with the newer words.',
+    parameters: obj({ url: { type: 'string', maxLength: 2000 }, description: { type: 'string', maxLength: 1000 } }, ['url']),
+    preview: async (_c, a) => `Save the link ${linkAddress(a.url)}${typeof a.description === 'string' && a.description.trim() ? `: ${a.description.trim()}` : ''}`,
+    run: async (c, a) => {
+      const url = linkAddress(a.url)
+      const words = typeof a.description === 'string' ? a.description.trim() : ''
+      const about = words ? { title: '', description: '' } : await pageAbout(url)
+      const r = await saveLink(c.db, c.services.uid('link'), { url, title: nameFrom(typeof a.description === 'string' ? a.description : '') || about.title, description: typeof a.description === 'string' && a.description.trim() ? a.description : about.description })
+      c.knowledge.stale()
+      return { [r.made ? 'created' : 'updated']: 'link', id: r.link.id, title: r.link.title, address: r.link.url, note: 'Saved. The person can ask to open it by its name or what it is for.',
+        _undo: { op: 'link', table: '', id: r.link.id, before: r.before ? { title: r.before.title, description: r.before.description } : null } satisfies UndoPlan }
+    },
+  },
+  {
+    name: 'remove_saved_link', title: 'Remove a saved link', class: 'write',
+    description: 'Removes one link the person saved. Find it first with find_saved_link; id is not shown to the person, so name the link by its name and address. Use it only when the person asks to remove or forget a saved link.',
+    parameters: obj({ address: { type: 'string', maxLength: 2000 } }, ['address']),
+    preview: async (c, a) => {
+      const url = linkAddress(a.address)
+      const l = (await listLinks(c.db)).find((x) => x.url === url)
+      if (!l) throw new Error('No saved link has this address.')
+      return `Remove the saved link "${l.title}" (${l.url}).`
+    },
+    run: async (c, a) => {
+      const url = linkAddress(a.address)
+      const l = (await listLinks(c.db)).find((x) => x.url === url)
+      if (!l) throw new Error('No saved link has this address.')
+      await deleteLink(c.db, l.id)
+      c.knowledge.stale()
+      return { removed: 'link', title: l.title, address: l.url }
+    },
+  },
+  {
     name: 'open_web_page', title: 'Open a web page', class: 'read', trusted: true,
-    description: 'Opens a web page in the browser of this app, for the person to see. Use only when the person asks to open or show a page.',
+    description: 'Opens a web page in the browser of this app, for the person to see. Use only when the person asks to open or show a page. For a site or page they saved, take its address from find_saved_link (or from a saved link found with their message); never guess an address.',
     parameters: obj({ url: { type: 'string', maxLength: 2000 } }, ['url']),
     run: async (_c, a) => {
       const w = webAddress(a.url)

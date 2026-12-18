@@ -70,8 +70,18 @@ export interface ComposerProps {
 }
 
 /** the message box: text, then a row with the + menu, the effort chip and the send arrow */
+/** the chat's commands, done without the model (server/core/assistant/index.ts): offered when the message starts with "/" */
+export const SLASH_COMMANDS = [
+  { name: '/save-link', args: 'address  what it is', about: 'Save a link. Later ask for it by name and it opens.' },
+] as const
+/** the commands that fit what is typed: only while the first word is being typed */
+export const slashFits = (text: string): (typeof SLASH_COMMANDS)[number][] =>
+  /^\/[a-z-]*$/i.test(text) ? SLASH_COMMANDS.filter((c) => c.name.startsWith(text.toLowerCase()) && c.name !== text.toLowerCase()) : []
+
 export function Composer(p: ComposerProps) {
   const area = useRef<HTMLTextAreaElement>(null)
+  const fits = slashFits(p.text)
+  const pick = (name: string) => { p.onText(`${name} `); area.current?.focus() }
   // grows with the text up to a limit, then scrolls
   useEffect(() => {
     const el = area.current
@@ -88,9 +98,25 @@ export function Composer(p: ComposerProps) {
           {p.web && <Chip icon={Globe} onRemove={() => p.onWeb(false)} testId="assistant-web-chip" label="Search the web" />}
         </div>
       )}
+      {fits.length > 0 && (
+        <ul className="mb-1.5 overflow-hidden rounded-2xl border border-border bg-popover text-sm" role="listbox" aria-label="Commands" data-testid="assistant-slash">
+          {fits.map((c) => (
+            <li key={c.name}>
+              <button type="button" role="option" aria-selected={fits[0] === c} onClick={() => pick(c.name)} className="flex w-full items-baseline gap-2 px-3 py-2 text-left hover:bg-muted focus-visible:bg-muted focus-visible:outline-none" data-testid="assistant-slash-option">
+                <span className="font-medium">{c.name}</span><span className="text-xs text-muted-foreground">{c.args}</span>
+                <span className="ml-auto hidden truncate text-xs text-muted-foreground sm:inline">{c.about}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
       <Textarea
         ref={area} value={p.text} onChange={(e) => p.onText(e.target.value)}
-        onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) p.onSend(e) }}
+        onKeyDown={(e) => {
+          // a command being typed: Tab or Enter takes the first that fits
+          if (fits.length && (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey)) && !e.nativeEvent.isComposing) { e.preventDefault(); pick(fits[0]!.name); return }
+          if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) p.onSend(e)
+        }}
         rows={p.large ? 3 : 1} placeholder={p.placeholder} aria-label="Message" disabled={p.disabled} maxLength={20000}
         className={cn('max-h-[220px] min-h-0 resize-none border-0 bg-transparent px-1 py-1 text-[15px] shadow-none focus-visible:ring-0 dark:bg-transparent', p.large && 'min-h-[4.5rem]')}
         data-testid="assistant-text"

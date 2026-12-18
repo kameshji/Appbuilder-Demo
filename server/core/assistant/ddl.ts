@@ -3,7 +3,7 @@
  * start. Everything the assistant keeps is in the device database: settings, the person's own skills, chats, the list
  * of every model call and tool call, and the knowledge index.
  */
-export const ASSISTANT_TABLES = ['ab_assistant_settings', 'ab_assistant_skills', 'ab_assistant_chats', 'ab_assistant_audit', 'ab_assistant_chunks', 'ab_assistant_feedback']
+export const ASSISTANT_TABLES = ['ab_assistant_settings', 'ab_assistant_skills', 'ab_assistant_chats', 'ab_assistant_audit', 'ab_assistant_chunks', 'ab_assistant_feedback', 'ab_assistant_links']
 
 export function assistantEnvironmentDdl(schema: string): string[] {
   const s = `"${schema}"`
@@ -88,5 +88,15 @@ export function assistantEnvironmentDdl(schema: string): string[] {
       modified_on timestamptz NOT NULL DEFAULT now()
     )`,
     `CREATE UNIQUE INDEX IF NOT EXISTS "ab_assistant_feedback_message" ON ${s}."ab_assistant_feedback" (chat_id, message_index)`,
+    // links the person saved for the assistant (links.ts): one per address, with what it is in their own words
+    `CREATE TABLE IF NOT EXISTS ${s}."ab_assistant_links" (
+      id text PRIMARY KEY,
+      url text NOT NULL,
+      title text NOT NULL,
+      description text NOT NULL DEFAULT '',
+      created_on timestamptz NOT NULL DEFAULT now(),
+      modified_on timestamptz NOT NULL DEFAULT now()
+    )`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS "ab_assistant_links_url" ON ${s}."ab_assistant_links" (url)`,
   ]
 }

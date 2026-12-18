@@ -22,6 +22,7 @@ A write tool's `preview` may read but never change. When it finds the call canno
 | **list_notes** (new) | read | no | data service, Activities of Type Note |
 | **read_note** (new; by id or title) | read | no | data service; note body as plain text (`noteToPlain`) |
 | list_clips | read | no | clipboard table; private clips never |
+| **find_saved_link** (new) | read | no | `links.ts`: the links saved with /save-link or save_link, by their words; open one with open_web_page |
 | **list_connections** (new) | read | no | the community's gateway call as this computer; refused when not joined or suspended |
 | create_task | write | yes (preview names it) | data service `insert` (validation, recurrence rules) |
 | **update_task** (new) | write | yes (names the task and each change) | data service `update`; only Type Task |
@@ -29,6 +30,8 @@ A write tool's `preview` may read but never change. When it finds the call canno
 | write_note | write | yes (shows title and text) | data service `insert`; the note sanitiser; text is never markup |
 | **append_to_note** (new; by id or title) | write | yes (names the note, shows the text) | data service `update` with `ifModifiedOn` (a note changed in between is refused, never overwritten); several matches are said with their ids |
 | add_clip | write | yes | clipboard's own `addTextClip` |
+| **save_link** (new) | write | yes (names the address and its words) | `links.ts`: only addresses open_web_page may open; the same address keeps one link; Undo gives the earlier words back or removes it. The chat command `/save-link <address> <what it is>` saves without the model (index.ts) |
+| **remove_saved_link** (new) | write | yes (names the link) | `links.ts`; also Settings, Assistant, Knowledge, Saved links |
 | create_row | write | yes (table and values) | data service `insert` |
 | update_row | write | yes (names the row by its primary column) | data service `update` |
 | **delete_row** (new) | destructive | every time, an ordinary Approve (no typed word since 15 Dec 2026) | data service `deleteRows`: the row goes to the Trash (the table's recycle bin, 30 days for a new table; the hourly purge deletes it for good after that), a notification of kind `trash` shows its main fields with Restore, the receipt's Undo restores it, Settings > Trash lists everything; a table that keeps no deleted rows says "cannot be undone" in the preview; one row per call |

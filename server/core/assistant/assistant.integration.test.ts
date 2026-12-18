@@ -222,7 +222,7 @@ describe.skipIf(!PG_URL)('the suite has no assistant', () => {
   afterAll(async () => { await h?.close() }, 60_000)
   it('every assistant route answers 404', async () => {
     const routes = h.app.router.routes().filter((r) => r.pattern.startsWith('/assistant'))
-    expect(routes.length).toBe(20)
+    expect(routes.length).toBe(22)
     for (const r of routes) {
       const res = await h.admin.req(r.method, r.pattern.replace(':id', 'x'), r.method === 'GET' ? undefined : { text: 'x' })
       expect([res.status, code(res)], r.key).toEqual([404, 'not-found'])
@@ -352,6 +352,58 @@ describe.skipIf(!PG_URL)('the assistant in Appbuilder Personal (PostgreSQL, a sc
     await say(other, 'All tasks?')
     expect(lastResult()).not.toContain('Never created')
     expect((await decide(chat, 'w2', 'reject')).status).toBe(409)
+  }, 60_000)
+
+  it('saved links: "/save-link" saves at once without the model, with an Undo; a message that asks for one brings it along, and the model finds and opens it', async () => {
+    const chat = await newChat()
+    const calls = chatRequests().length
+    type Link = { id: string; url: string; host: string; title: string; description: string }
+    const links = async () => (await h.admin.get('/assistant/links')).data.links as Link[]
+    const saved = await say(chat, '/save-link https://portal.example.invalid/returns#top GST portal, for the monthly returns')
+    expect(saved.status, JSON.stringify(saved.data)).toBe(200)
+    expect(chatRequests()).toHaveLength(calls) // no model call
+    const first = of(saved, 'tool').at(-1) as Entry & { callId: string; undo: string; link: { href: string } }
+    expect(first).toMatchObject({ name: 'save_link', outcome: 'ok', undo: 'can', link: { href: 'https://portal.example.invalid/returns' } })
+    expect(of(saved, 'notice').at(-1)!.text).toBe('Saved "GST portal" (portal.example.invalid). GST portal, for the monthly returns. Ask for it by name to open it, for example "open GST portal".')
+    expect(saved.data.title).toBe('Saved link: GST portal')
+    expect(await links()).toEqual([expect.objectContaining({ url: 'https://portal.example.invalid/returns', host: 'portal.example.invalid', title: 'GST portal', description: 'GST portal, for the monthly returns' })])
+    // no address, or one the assistant may not open: said, nothing saved
+    expect(of(await say(chat, '/save-link please keep this'), 'notice').at(-1)!.text).toMatch(/^Type \/save-link, the address/)
+    expect(of(await say(chat, '/save-link http://192.168.1.1 the router'), 'notice').at(-1)!.text).toMatch(/not this computer or the home network/)
+    expect(await links()).toHaveLength(1)
+    // the same address again (written without https): one link, with the newer words
+    const again = await say(chat, '/save-link the GST returns site portal.example.invalid/returns')
+    const second = of(again, 'tool').at(-1) as Entry & { callId: string }
+    expect(await links()).toEqual([expect.objectContaining({ description: 'the GST returns site' })])
+    expect(chatRequests()).toHaveLength(calls)
+    // asked for by the person: the saved link goes with the message; the model finds it and opens it
+    fake.script.push({ calls: [{ name: 'find_saved_link', args: { words: 'gst returns' } }] }, { calls: [{ name: 'open_web_page', args: { url: 'https://portal.example.invalid/returns' } }] }, { text: 'Opened the GST returns site.' })
+    const opened = await say(chat, 'Open the GST returns site')
+    const asked = chatRequests().at(-3)!.body.messages.filter((m) => m.role === 'user').at(-1)!.content
+    expect(asked).toMatch(/saved link "the GST returns site"/)
+    expect(asked).toContain('Address: https://portal.example.invalid/returns')
+    expect(asked).toMatch(/opened with open_web_page/)
+    // the model also read the earlier exchange of the command
+    expect(JSON.stringify(chatRequests().at(-3)!.body.messages)).toContain('/save-link the GST returns site')
+    expect(chatRequests().at(-2)!.body.messages.filter((m) => m.role === 'tool').at(-1)!.content).toContain('"address":"https://portal.example.invalid/returns"')
+    expect(of(opened, 'tool').slice(-2)).toEqual([expect.objectContaining({ name: 'find_saved_link', outcome: 'ok' }), expect.objectContaining({ name: 'open_web_page', outcome: 'ok', link: expect.objectContaining({ href: 'https://portal.example.invalid/returns' }) })])
+    // nothing fits: the model is told so
+    fake.script.push({ calls: [{ name: 'find_saved_link', args: { words: 'electricity board' } }] }, { text: 'No such link.' })
+    await say(chat, 'open the electricity board site')
+    expect(lastResult()).toMatch(/"found":"nothing"/)
+    // Undo: the second save gives the earlier words back; the first takes the link away
+    const undo = (callId: string) => h.admin.post(`/assistant/chats/${chat}/undo`, { callId })
+    expect((await undo(second.callId)).status).toBe(200)
+    expect(await links()).toEqual([expect.objectContaining({ description: 'GST portal, for the monthly returns' })])
+    expect((await undo(first.callId)).status).toBe(200)
+    expect(await links()).toEqual([])
+    expect((await undo(first.callId)).status).toBe(409)
+    // removed on the settings page
+    await say(chat, '/save-link https://bank.example.invalid/login My bank')
+    const [bank] = await links()
+    expect((await h.admin.req('DELETE', `/assistant/links/${bank!.id}`)).status).toBe(200)
+    expect((await h.admin.req('DELETE', `/assistant/links/${bank!.id}`)).status).toBe(404)
+    expect(await links()).toEqual([])
   }, 60_000)
 
   it('chat elements: a question is answered once; an edited approval creates the edited task, with a receipt', async () => {
