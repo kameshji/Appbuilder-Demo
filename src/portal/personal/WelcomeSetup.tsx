@@ -22,7 +22,7 @@ import { starterFor } from '@/platform/business-starter'
 import { errMsg, useToast } from '../kit'
 import { fieldSelect } from '../ScheduleFields'
 import { biz } from '../business/api'
-import { FOCUS, LANGUAGES, TYPES, saveBusiness, useBusiness, type BusinessType, type Focus, type Language } from './business'
+import { FOCUS, LANGUAGES, TYPES, askAssistant, saveBusiness, useBusiness, type BusinessType, type Focus, type Language } from './business'
 
 function Choice({ on, onClick, children, testId, title }: { on: boolean; onClick(): void; children: ReactNode; testId: string; title?: string }) {
   return (
@@ -111,6 +111,16 @@ export function WelcomeSetup() {
   const skipAll = async () => {
     setBusy(true)
     try { await saveBusiness({ setupDone: true, level: hasApps ? 'build' : 'ask' }) } catch (e) { toast(errMsg(e), 'error') } finally { setBusy(false) }
+  }
+  /** another way in: a sample shop to look around in, or the assistant asking about the business in a chat */
+  const other = async (how: 'sample' | 'assistant') => {
+    setBusy(true)
+    try {
+      if (how === 'sample') await biz.addSample()
+      await saveBusiness({ ...(how === 'sample' ? { type: 'shop' as const } : {}), focus, language, level: building ? 'build' : 'ask', setupDone: true })
+      if (how === 'sample') location.hash = '#u-business'
+      else askAssistant('Help me set up my business in PA Studio. Ask me about it a few questions at a time (name and place, what I sell and at what price, staff, cash and bank today, who owes me and whom I owe), then set it up.')
+    } catch (e) { toast(errMsg(e), 'error') } finally { setBusy(false) }
   }
   const once = async (key: string, fn: () => Promise<unknown>) => {
     if (saved.current.has(key)) return
@@ -222,6 +232,12 @@ export function WelcomeSetup() {
                 <span className="block text-xs text-muted-foreground">Shows the builder (apps, lists, automations) in the menu. Without it the builder is one click away under Build.</span>
               </span>
             </label>
+            <p className="text-xs text-muted-foreground" data-testid="welcome-other">
+              Rather not fill in screens?{' '}
+              <button type="button" disabled={busy} className="underline underline-offset-2 hover:text-foreground" onClick={() => void other('assistant')} data-testid="welcome-assistant">Tell the assistant about your business</button>
+              {' '}or{' '}
+              <button type="button" disabled={busy} className="underline underline-offset-2 hover:text-foreground" onClick={() => void other('sample')} data-testid="welcome-sample">look around a sample shop first</button>.
+            </p>
           </div>
         )}
 

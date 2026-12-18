@@ -48,7 +48,7 @@ export interface AssistantSettings {
   business: BusinessProfile
 }
 
-export const BUSINESS_TYPES = ['shop', 'clinic', 'salon', 'services', 'rentals', 'delivery', 'other'] as const
+export const BUSINESS_TYPES = ['shop', 'clinic', 'salon', 'services', 'rentals', 'delivery', 'workshop', 'food', 'other'] as const
 export const BUSINESS_FOCUS = ['stock', 'bills', 'customers', 'staff', 'appointments'] as const
 export const LANGUAGES = ['en', 'hi', 'hinglish'] as const
 export interface BusinessProfile {
@@ -165,7 +165,7 @@ export function effective(storedIn: unknown, known: { tools: { name: string; wri
   }
 }
 
-const TYPE_TEXT: Record<BusinessProfile['type'], string> = { shop: 'a shop or trading business', clinic: 'a clinic', salon: 'a salon', services: 'a services business', rentals: 'a rentals business', delivery: 'a delivery round business', other: 'a small business', '': '' }
+const TYPE_TEXT: Record<BusinessProfile['type'], string> = { shop: 'a shop or trading business', clinic: 'a clinic', salon: 'a salon', services: 'a services business', rentals: 'a rentals business', delivery: 'a delivery round business', workshop: 'a workshop that makes things to order (furniture, fabrication, tailoring)', food: 'a food business (restaurant, dhaba, sweets, tiffin, catering)', other: 'a small business', '': '' }
 const LANGUAGE_TEXT: Record<BusinessProfile['language'], string> = {
   en: 'Answer in simple English.',
   hi: 'Answer in simple Hindi (Devanagari script).',

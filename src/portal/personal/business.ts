@@ -9,7 +9,7 @@ import { useSyncExternalStore } from 'react'
 import { idCall } from '../identityApi'
 import { go } from '@/router'
 
-export type BusinessType = 'shop' | 'clinic' | 'salon' | 'services' | 'rentals' | 'delivery' | 'other'
+export type BusinessType = 'shop' | 'clinic' | 'salon' | 'services' | 'rentals' | 'delivery' | 'workshop' | 'food' | 'other'
 export type Focus = 'stock' | 'bills' | 'customers' | 'staff' | 'appointments'
 export type Language = 'en' | 'hi' | 'hinglish'
 export type Level = 'ask' | 'build'
@@ -32,6 +32,8 @@ export const TYPES: { id: BusinessType; label: string; hint: string }[] = [
   { id: 'services', label: 'Services', hint: 'Repairs, agency, consulting, contractor' },
   { id: 'rentals', label: 'Rentals', hint: 'Flats, shops, PG, equipment' },
   { id: 'delivery', label: 'Delivery round', hint: 'Milk, newspapers, tiffin, water' },
+  { id: 'workshop', label: 'Workshop or maker', hint: 'Furniture, fabrication, tailoring, made to order' },
+  { id: 'food', label: 'Food or restaurant', hint: 'Dhaba, cafe, sweets, catering, cloud kitchen' },
   { id: 'other', label: 'Something else', hint: 'Tell the assistant in your own words' },
 ]
 export const FOCUS: { id: Focus; label: string }[] = [
@@ -86,6 +88,8 @@ const TYPE_FOCUS: Record<BusinessType, Focus[]> = {
   services: ['customers', 'bills', 'staff'],
   rentals: ['bills', 'customers'],
   delivery: ['customers', 'bills'],
+  workshop: ['customers', 'bills', 'staff'],
+  food: ['bills', 'stock', 'staff'],
   other: ['customers', 'bills', 'stock'],
 }
 /** the ready-made app that fits a kind of business */

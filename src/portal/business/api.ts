@@ -6,6 +6,8 @@ export type Registration = 'regular' | 'composition' | 'unregistered' | 'other'
 export interface BizState {
   business: { legalName: string; tradeName: string; gstin: string; stateCode: string; regType: string; address: string; phone: string; email: string } | null
   extra: BizExtra
+  /** the sample business (Sharma Kirana Store) is in: shown as such, removed in one step */
+  sample: boolean
   registration: Registration; booksReady: boolean; notice: string
   /** bills: sales and purchases made (opening balances not counted); payments: money in or out; pay: salaries paid */
   counts: { staff: number; customers: number; suppliers: number; items: number; bills: number; payments: number; pay: number }
@@ -20,6 +22,8 @@ export interface BillPrint {
   totals: { taxable: number; cgst: number; sgst: number; igst: number; cess: number; roundOff: number; total: number }
   paid: number; due: number; notice: string | null
 }
+export type ImportWhat = 'customers' | 'suppliers' | 'products'
+export interface ImportResult { added: number; skipped: string[]; problems: { row: number; message: string }[]; owed: number }
 export interface OpeningDue { name: string; phone?: string; amount: string }
 export interface Party { id: string; role: 'customer' | 'supplier' | 'both'; name: string; phone: string; email: string; gstin: string; stateCode: string; address: string; notes: string; active: boolean; owesYou: number; youOwe: number; sold: number; bought: number; lastDate: string | null }
 export interface Item { id: string; name: string; kind: 'goods' | 'service'; hsn: string; unitPrice: string | null; gstRate: string | null; active: boolean; rateNote?: string }
@@ -69,6 +73,10 @@ export const biz = {
   opening: (b: { cash?: string; bank?: string; owedBy?: OpeningDue[]; owedTo?: OpeningDue[] }) =>
     idCall<{ opening: { cash: number; bank: number; owedBy: number; owedTo: number } }>('POST', '/business/opening', b).then((r) => r.opening),
   print: (kind: 'bill' | 'gst', id: string) => idCall<{ bill: BillPrint }>('GET', `/business/bills/${kind}/${id}/print`).then((r) => r.bill),
+  readSheet: (fileName: string, data: string) => idCall<{ headers: string[]; records: Record<string, string>[]; more: boolean }>('POST', '/business/import/read', { fileName, data }),
+  importRows: (what: ImportWhat, rows: Record<string, string>[]) => idCall<{ result: ImportResult }>('POST', '/business/import', { what, rows }).then((r) => r.result),
+  addSample: () => idCall<{ ok: true }>('POST', '/business/sample', {}),
+  removeSample: () => idCall<{ ok: true }>('POST', '/business/sample/remove', {}),
   summary: (from?: string, to?: string) => idCall<{ summary: Summary }>('GET', `/business/summary${q({ from, to })}`).then((r) => r.summary),
 }
 

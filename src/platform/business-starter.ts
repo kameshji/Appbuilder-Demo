@@ -15,7 +15,24 @@ export const STARTER_ITEMS: Record<string, StarterItem[]> = {
   services: s('Site visit', 'Repair work (per hour)', 'Installation', 'Annual maintenance', 'Consulting (per hour)'),
   rentals: s('Monthly rent', 'Security deposit', 'Maintenance charge', 'Electricity charge', 'Late fee'),
   delivery: [...g('Milk (litre)', 'Newspaper', 'Tiffin', 'Water can (20 L)'), ...s('Delivery charge')],
+  workshop: [...g('Table', 'Chair', 'Bed', 'Wardrobe', 'Sofa'), ...s('Repair and polish', 'Fitting at site', 'Labour (per day)')],
+  food: [...g('Thali', 'Tea', 'Coffee', 'Samosa', 'Sweets (per kg)', 'Cold drink'), ...s('Party order', 'Home delivery')],
   other: [],
+}
+
+/**
+ * What a kind of business calls the people it sells to, so the Business page and the bills use its words: a clinic
+ * has patients, rentals have tenants. The tables stay the same.
+ */
+export interface BusinessWords { customer: string; customers: string }
+const WORDS: Record<string, BusinessWords> = {
+  clinic: { customer: 'Patient', customers: 'Patients' },
+  salon: { customer: 'Client', customers: 'Clients' },
+  services: { customer: 'Client', customers: 'Clients' },
+  rentals: { customer: 'Tenant', customers: 'Tenants' },
+}
+export function wordsFor(type: string): BusinessWords {
+  return WORDS[type] ?? { customer: 'Customer', customers: 'Customers' }
 }
 
 /** the starter items for a kind of business ('' or unknown: none) */

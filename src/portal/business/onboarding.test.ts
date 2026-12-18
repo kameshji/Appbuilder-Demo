@@ -43,3 +43,21 @@ describe('Getting started', () => {
     expect(guideSteps({ counts: null, model: null, phone: null, backup: null }).some((x) => x.done)).toBe(false)
   })
 })
+
+describe('moving in (phase B)', () => {
+  it('matches sheet columns to fields by their headings', async () => {
+    const { matchColumns } = await import('./ImportDialog')
+    expect(matchColumns('customers', ['Customer Name', 'Mobile No.', 'Baaki', 'City'])).toEqual({ name: 'Customer Name', phone: 'Mobile No.', owes: 'Baaki', address: 'City' })
+    expect(matchColumns('products', ['Item', 'MRP', 'GST %'])).toEqual({ name: 'Item', price: 'MRP', gstRate: 'GST %' })
+    expect(matchColumns('suppliers', ['Party', 'Contact'])).toEqual({ name: 'Party', phone: 'Contact' })
+    expect(matchColumns('customers', ['A', 'B'])).toEqual({ name: 'A' })
+  })
+  it('a kind of business has its own words and starter items', async () => {
+    const { wordsFor, starterFor } = await import('@/platform/business-starter')
+    expect(wordsFor('clinic')).toEqual({ customer: 'Patient', customers: 'Patients' })
+    expect(wordsFor('rentals').customers).toBe('Tenants')
+    expect(wordsFor('shop').customer).toBe('Customer')
+    expect(starterFor('workshop').map((i) => i.name)).toContain('Fitting at site')
+    expect(starterFor('food').map((i) => i.name)).toContain('Thali')
+  })
+})

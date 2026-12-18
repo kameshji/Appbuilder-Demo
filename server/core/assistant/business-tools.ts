@@ -9,6 +9,9 @@ import {
   findParty, findStaff, listItems2, listParties, listStaff, money, monthOf, paySheet, readBill, readPay, recordBill, recordPay, recordPayment, register, registration,
   saveItem2, saveParty2, saveStaff, summary, today, workOutPay, type MoneyAccount,
 } from '../business/service.ts'
+import { setUp, type SetUpIn } from '../business/onboarding.ts'
+import { INDIA_STATES } from '../../../src/platform/system-tables.ts'
+import { BUSINESS_TYPES } from './settings.ts'
 
 const obj = (properties: Record<string, unknown>, required: string[] = []) => ({ type: 'object', properties, required, additionalProperties: false })
 const str = (v: unknown): string => (v === null || v === undefined ? '' : String(v))
@@ -157,6 +160,38 @@ export const BUSINESS_TOOLS: ToolEntry[] = [
     },
   },
   {
+    name: 'set_up_business', title: 'Set up the business', class: 'write',
+    description: 'Sets up the business in one go from what the person told you about it: its name, kind, address, State (name or two-digit code), phone and UPI ID (printed on bills), the products and services it sells with prices (service: true for a service), the people on staff with their pay, cash in hand and in the bank today, and who owes money (owed_by) or is owed money (owed_to) today. Use it when the person describes their business to get started ("meri kirana dukaan hai Indore mein..."). Give only what the person said; ask for the address and State if they want bills to show them. Products left out: the usual ones for its kind are added. Amounts in rupees.',
+    parameters: obj({
+      name: { type: 'string', maxLength: 200 }, kind: { type: 'string', enum: [...BUSINESS_TYPES] }, address: { type: 'string', maxLength: 500 }, state: { type: 'string', maxLength: 60 },
+      phone: { type: 'string', maxLength: 40 }, upi_id: { type: 'string', maxLength: 300 },
+      products: { type: 'array', maxItems: 100, items: { type: 'object', properties: { name: { type: 'string', maxLength: 200 }, price: { type: 'number' }, service: { type: 'boolean' } }, required: ['name'], additionalProperties: false } },
+      staff: { type: 'array', maxItems: 50, items: { type: 'object', properties: { name: { type: 'string', maxLength: 200 }, pay_type: { type: 'string', enum: ['monthly', 'daily'] }, pay: { type: 'number' } }, required: ['name'], additionalProperties: false } },
+      cash: { type: 'number' }, bank: { type: 'number' },
+      owed_by: { type: 'array', maxItems: 100, items: { type: 'object', properties: { name: { type: 'string', maxLength: 200 }, amount: { type: 'number' } }, required: ['name', 'amount'], additionalProperties: false } },
+      owed_to: { type: 'array', maxItems: 100, items: { type: 'object', properties: { name: { type: 'string', maxLength: 200 }, amount: { type: 'number' } }, required: ['name', 'amount'], additionalProperties: false } },
+    }),
+    preview: async (c, a) => {
+      db(c)
+      const s = setUpArgs(a)
+      const lines = [
+        s.name || s.address ? `Business: ${[s.name, s.address, INDIA_STATES.find((x) => x[0] === s.stateCode)?.[1], s.phone].filter(Boolean).join(', ')}` : '',
+        s.upiId ? `UPI ID on bills: ${s.upiId}` : '',
+        s.products.length ? `Products and services: ${s.products.map((p) => `${p.name}${p.price ? ` ₹${p.price}` : ''}`).join(', ')}` : s.type ? 'The usual products and services for this kind of business' : '',
+        s.staff.length ? `Staff: ${s.staff.map((p) => `${p.name}${p.pay ? ` ₹${p.pay} a ${p.payType === 'daily' ? 'day' : 'month'}` : ''}`).join(', ')}` : '',
+        s.cash || s.bank ? `Today: cash ₹${s.cash || 0}, bank ₹${s.bank || 0}` : '',
+        s.owedBy.length ? `Owe you: ${s.owedBy.map((d) => `${d.name} ₹${d.amount}`).join(', ')}` : '',
+        s.owedTo.length ? `You owe: ${s.owedTo.map((d) => `${d.name} ₹${d.amount}`).join(', ')}` : '',
+      ].filter(Boolean)
+      if (!lines.length) throw new Error('Nothing to set up: tell me the business name, what it sells, staff or who owes money.')
+      return `Set up your business:\n${lines.map((l) => `- ${l}`).join('\n')}\nOpening amounts go into your books.`
+    },
+    run: async (c, a) => {
+      const done = await setUp(db(c), setUpArgs(a), c.user.user.id)
+      return { done, note: 'Change any of it on the Business page.' }
+    },
+  },
+  {
     name: 'pay_staff', title: 'Pay a person on the staff', class: 'write',
     description: 'Records the pay of one person for one month and puts it in the books (salaries and wages). month: YYYY-MM (default this month). days: days worked (needed for someone paid by the day). bonus and deductions (an advance taken back, leave) in rupees. Find who is still to be paid with find_in_business what=pay.',
     parameters: obj({ name: { type: 'string', maxLength: 200 }, month: { type: 'string', maxLength: 7 }, days: { type: 'number' }, bonus: { type: 'number' }, deductions: { type: 'number' }, paid_by: PAID_BY }, ['name']),
@@ -171,6 +206,23 @@ export const BUSINESS_TOOLS: ToolEntry[] = [
     },
   },
 ]
+
+/** the set_up_business arguments as the service wants them; a State by name or by its two-digit code */
+function setUpArgs(a: Record<string, unknown>): SetUpIn {
+  const list = <T,>(v: unknown, f: (o: Record<string, unknown>) => T | null): T[] => (Array.isArray(v) ? v : []).slice(0, 100).map((x) => f((x ?? {}) as Record<string, unknown>)).filter((x): x is T => x !== null)
+  const st = str(a.state).trim().toLowerCase()
+  const state = INDIA_STATES.find(([code, name, , live]) => live && (code === st.padStart(2, '0') || name.toLowerCase() === st))
+  const amount = (v: unknown) => (v === undefined || v === null || v === '' ? '' : String(v))
+  return {
+    name: str(a.name).trim().slice(0, 200), address: str(a.address).trim().slice(0, 500), stateCode: state?.[0] ?? '', phone: str(a.phone).trim().slice(0, 40), upiId: str(a.upi_id).replace(/\s+/g, '').slice(0, 300),
+    type: (BUSINESS_TYPES as readonly string[]).includes(str(a.kind)) ? str(a.kind) : '',
+    products: list(a.products, (o) => (str(o.name).trim() ? { name: str(o.name).trim().slice(0, 200), kind: o.service === true ? 'service' as const : 'goods' as const, ...(amount(o.price) ? { price: amount(o.price) } : {}) } : null)),
+    staff: list(a.staff, (o) => (str(o.name).trim() ? { name: str(o.name).trim().slice(0, 200), payType: o.pay_type === 'daily' ? 'daily' as const : 'monthly' as const, pay: amount(o.pay) } : null)),
+    cash: amount(a.cash), bank: amount(a.bank),
+    owedBy: list(a.owed_by, (o) => (str(o.name).trim() && amount(o.amount) ? { name: str(o.name).trim().slice(0, 200), amount: amount(o.amount) } : null)),
+    owedTo: list(a.owed_to, (o) => (str(o.name).trim() && amount(o.amount) ? { name: str(o.name).trim().slice(0, 200), amount: amount(o.amount) } : null)),
+  }
+}
 
 async function payArgs(c: ToolContext, a: Record<string, unknown>) {
   const s = await findStaff(db(c), str(a.name))

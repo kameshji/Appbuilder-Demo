@@ -15,6 +15,10 @@
  *   POST /business/extra { upiId?, logo? }        the UPI ID and logo printed on bills (GET /business/state has them)
  *   POST /business/opening { date?, cash?, bank?, owedBy: [{ name, phone?, amount }], owedTo: [...] }   day-one balances
  *   GET  /business/bills/:kind/:id/print          what a printed bill shows
+ *   POST /business/import/read { fileName, data (base64) }   the first sheet of an .xlsx or .csv: headers and rows
+ *   POST /business/import { what: customers|suppliers|products, rows: [{ name, phone?, ..., owes? }] }
+ *   POST /business/sample                         a sample business, into an empty one only
+ *   POST /business/sample/remove                  removes the sample (and anything added to it)
  */
 import { HttpError } from '../contracts.ts'
 import type { Ctx, Router, SqlDb } from '../contracts.ts'
@@ -27,6 +31,7 @@ import {
   addStarter, billLines, billPrint, getExtra, putExtra, readOpening, recordOpening, cancelBill, ensureBooks, listItems2, listParties, listPayments, listStaff, monthOf, paySheet, readBill, readPay, readPayment, recordBill, recordPay, recordPayment, register,
   registration, removeStaff, saveItem2, saveParty2, saveStaff, summary, today, undoPay, undoPayment,
 } from './service.ts'
+import { IMPORT_MAX_BYTES, addSample, importItems, importParties, isSample, readSheet, removeSample } from './onboarding.ts'
 
 export function businessRoutes(router: Router, services: CoreServices): void {
   const db = (): SqlDb => {
@@ -51,7 +56,7 @@ export function businessRoutes(router: Router, services: CoreServices): void {
     const pays = await d.query<{ p: number; s: number }>(`SELECT (SELECT count(*) FROM ${T('ab_biz_payments')} WHERE NOT reversed)::int AS p, (SELECT count(*) FROM ${T('ab_biz_pay')})::int AS s`)
     const years = await d.query<{ n: number }>(`SELECT count(*)::int AS n FROM ${T('ab_led_years')}`)
     return {
-      business, extra, registration: reg, booksReady: Number(years[0]?.n) > 0, notice: DRAFT_NOTICE,
+      business, extra, sample: await isSample(d), registration: reg, booksReady: Number(years[0]?.n) > 0, notice: DRAFT_NOTICE,
       counts: { staff: staff.filter((s) => s.active).length, customers: parties.filter((p) => p.role !== 'supplier').length, suppliers: parties.filter((p) => p.role !== 'customer').length, items: items.length, bills: Number(bills[0]?.n ?? 0), payments: Number(pays[0]?.p ?? 0), pay: Number(pays[0]?.s ?? 0) },
     }
   })
@@ -84,6 +89,23 @@ export function businessRoutes(router: Router, services: CoreServices): void {
   add('GET', '/business/bills/:kind/:id/print', async (ctx, d) => ({ bill: await billPrint(d, oneOf(ctx.params.kind, ['bill', 'gst'], 'kind', 'kind'), ctx.params.id, DRAFT_NOTICE) }))
   add('POST', '/business/extra', async (ctx, d) => ({ extra: await putExtra(d, body(ctx)) }))
   add('POST', '/business/opening', async (ctx, d) => ({ opening: await recordOpening(d, readOpening(body(ctx)), by(ctx)) }))
+  router.add('POST', '/business/import/read', async (ctx) => {
+    const d = db()
+    void d
+    return guarded(async () => {
+      const b = body(ctx)
+      return readSheet(String(b.fileName ?? ''), String(b.data ?? ''))
+    })
+  }, { auth: 'user', maxBodyMB: Math.ceil((IMPORT_MAX_BYTES * 4) / 3 / 1024 / 1024) + 1 })
+  add('POST', '/business/import', async (ctx, d) => {
+    const b = body(ctx)
+    const what = oneOf(b.what, ['customers', 'suppliers', 'products'], 'what', 'what')
+    if (!Array.isArray(b.rows)) throw invalid('rows is a list.', 'rows')
+    const rows = b.rows.filter(isObj)
+    return { result: what === 'products' ? await importItems(d, rows, by(ctx)) : await importParties(d, what === 'customers' ? 'customer' : 'supplier', rows, by(ctx)) }
+  })
+  add('POST', '/business/sample', async (ctx, d) => { await addSample(d, by(ctx)); return { ok: true } })
+  add('POST', '/business/sample/remove', async (_ctx, d) => { await removeSample(d); return { ok: true } })
   add('GET', '/business/bills/:kind/:id/lines', async (ctx, d) => ({ lines: await billLines(d, oneOf(ctx.params.kind, ['bill', 'gst'], 'kind', 'kind'), ctx.params.id) }))
   add('POST', '/business/bills/:kind/:id/cancel', async (ctx, d) => {
     const b = isObj(ctx.body) ? ctx.body : {}

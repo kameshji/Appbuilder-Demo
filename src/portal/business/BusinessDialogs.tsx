@@ -6,6 +6,8 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { fieldSelect } from '../ScheduleFields'
 import { useToast } from '../kit'
+import { useBusiness } from '../personal/business'
+import { wordsFor } from '@/platform/business-starter'
 import { biz, inr, type Bill, type Item, type Party, type PayLine, type Registration, type Staff } from './api'
 
 function Field({ label, children, hint }: { label: string; children: ReactNode; hint?: string }) {
@@ -64,6 +66,7 @@ export function BillDialog({ open, direction, registration, parties, items, onCl
   onDone(saved?: { kind: 'bill' | 'gst'; id: string }): void
 }) {
   const saved = useRef<{ kind: 'bill' | 'gst'; id: string } | undefined>(undefined)
+  const customerWord = wordsFor(useBusiness()?.type ?? '').customer
   const [partyId, setPartyId] = useState('')
   const [lines, setLines] = useState<LineDraft[]>([{ item: '', quantity: '1', price: '' }])
   const [paidNow, setPaidNow] = useState('')
@@ -91,7 +94,7 @@ export function BillDialog({ open, direction, registration, parties, items, onCl
         saved.current = { kind: b.kind, id: b.id }
         return `${b.title} ${b.number} saved: ${inr(b.total)}.`
       })}>
-      <Field label={direction === 'sale' ? 'Customer' : 'Supplier'}>
+      <Field label={direction === 'sale' ? customerWord : 'Supplier'}>
         <select className={fieldSelect} value={partyId} onChange={(e) => setPartyId(e.target.value)} data-testid="biz-bill-party">
           {direction === 'sale' ? <option value="">Cash sale (no name)</option> : <option value="">Choose the supplier</option>}
           {who.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}

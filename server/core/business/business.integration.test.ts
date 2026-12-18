@@ -280,3 +280,69 @@ describe.skipIf(!PG_URL)('day one: details on the bill, opening balances, a prin
     expect(ok(await h.admin.get('/business/state')).counts).toMatchObject({ bills: 1 })
   })
 })
+
+describe.skipIf(!PG_URL)('moving in: a sample, set up by the assistant, import from a sheet (PostgreSQL)', () => {
+  let p: PersonalHarness
+  let h: KernelHarness
+  beforeAll(async () => { p = await startPersonalHarness('biz4', 'free'); h = p.h }, 120_000)
+  afterAll(async () => { await p?.close() }, 120_000)
+
+  it('a sample business to look around in, then removed in one step', async () => {
+    ok(await h.admin.post('/business/sample', {}))
+    const s = ok(await h.admin.get('/business/state'))
+    expect(s).toMatchObject({ sample: true, business: { legalName: 'Sharma Kirana Store (sample)' }, extra: { upiId: 'sharma.kirana@okaxis' }, counts: { customers: 4, suppliers: 2, staff: 2, pay: 1 } })
+    expect(s.counts.bills).toBe(10)
+    const sum = ok(await h.admin.get(`/business/summary?from=${new Date(Date.now() - 70 * 864e5).toISOString().slice(0, 10)}`)).summary
+    expect(sum.owedBy.map((x: any) => x.name)).toEqual(expect.arrayContaining(['Ravi Kumar', 'Anil Joshi']))
+    expect(sum.bestRates[0]).toMatchObject({ item: 'Sugar', cheapest: 'Jain Traders' })
+    fails(await h.admin.post('/business/sample', {}), 409, /entries already/)
+
+    ok(await h.admin.post('/business/sample/remove', {}))
+    const after = ok(await h.admin.get('/business/state'))
+    expect(after).toMatchObject({ sample: false, business: null, extra: { upiId: '' }, counts: { customers: 0, suppliers: 0, staff: 0, items: 0, bills: 0, payments: 0, pay: 0 } })
+    expect((await h.q<{ n: number }>(`SELECT count(*)::int AS n FROM env_default.ab_led_journals`))[0]!.n).toBe(0)
+    fails(await h.admin.post('/business/sample/remove', {}), 409, /not the sample/)
+  })
+
+  it('the assistant sets up the business from what the person said; shown first', async () => {
+    const c = { services: h.app.services, db: h.app.services.state.db!, user: { user: { id: 'u_owner' } } } as unknown as ToolContext
+    const inEnv = <T>(f: () => Promise<T>) => runInEnvironment('default', f)
+    const tool = toolByName('set_up_business')!
+    const args = {
+      name: 'Verma Furniture', kind: 'workshop', address: 'Sector 5, Bhilai', state: 'Chhattisgarh', upi_id: 'verma@oksbi',
+      products: [{ name: 'Dining table', price: 18000 }, { name: 'Polish work', price: 2500, service: true }],
+      staff: [{ name: 'Raju', pay_type: 'daily', pay: 700 }], cash: 15000, owed_by: [{ name: 'Mrs Kapoor', amount: 9000 }],
+    }
+    const pv = String(await inEnv(() => tool.preview!(c, args)))
+    expect(pv).toMatch(/Business: Verma Furniture, Sector 5, Bhilai, Chhattisgarh/)
+    expect(pv).toMatch(/Dining table ₹18000, Polish work ₹2500/)
+    expect(pv).toMatch(/Staff: Raju ₹700 a day/)
+    expect(pv).toMatch(/Owe you: Mrs Kapoor ₹9000/)
+    await expect(inEnv(() => tool.preview!(c, {}))).rejects.toThrow(/Nothing to set up/)
+    const r = await inEnv(() => tool.run(c, args)) as any
+    expect(r.done).toEqual(['Business: Verma Furniture, Sector 5, Bhilai', 'UPI ID: verma@oksbi', '2 products and services', 'Staff: Raju', 'Opening balances'])
+    const s = ok(await h.admin.get('/business/state'))
+    expect(s).toMatchObject({ business: { legalName: 'Verma Furniture', stateCode: '22' }, counts: { customers: 1, staff: 1, items: 2 } })
+    expect(ok(await h.admin.get('/business/items')).items.find((i: any) => i.name === 'Polish work')).toMatchObject({ kind: 'service', unitPrice: '2500.00' })
+    // the sample cannot go over a business that has entries
+    fails(await h.admin.post('/business/sample', {}), 409)
+  })
+
+  it('reads a CSV and imports customers with what they owe; names there already are skipped', async () => {
+    const csv = 'Customer name,Mobile,Baaki\r\nMrs Kapoor,98000 00001,500\r\nAmit Shah,98000 00002,1200\r\n,98000 00003,\r\nNeha Gupta,,abc\r\nRohan,98000 00004,\r\n'
+    const read = ok(await h.admin.post('/business/import/read', { fileName: 'khata.csv', data: Buffer.from(csv).toString('base64') }))
+    expect(read.headers).toEqual(['Customer name', 'Mobile', 'Baaki'])
+    expect(read.records).toHaveLength(5)
+    fails(await h.admin.post('/business/import/read', { fileName: 'x.pdf', data: Buffer.from('x').toString('base64') }), 422, /Excel/)
+    const rows = read.records.map((r: any) => ({ name: r['Customer name'], phone: r.Mobile, owes: r.Baaki }))
+    const res = ok(await h.admin.post('/business/import', { what: 'customers', rows })).result
+    expect(res).toMatchObject({ added: 2, skipped: ['Mrs Kapoor'], owed: 120000 })
+    expect(res.problems.map((x: any) => x.row)).toEqual([3, 4])
+    const ps = ok(await h.admin.get('/business/parties?role=customer')).items
+    expect(ps.find((x: any) => x.name === 'Amit Shah')).toMatchObject({ phone: '98000 00002', owesYou: 120000 })
+
+    const items = ok(await h.admin.post('/business/import', { what: 'products', rows: [{ name: 'Sofa set', price: '₹32,000' }, { name: 'Carving', kind: 'Service' }, { name: 'Dining table' }] })).result
+    expect(items).toMatchObject({ added: 2, skipped: ['Dining table'], problems: [] })
+    expect(ok(await h.admin.get('/business/items?find=sofa')).items[0]).toMatchObject({ unitPrice: '32000.00', kind: 'goods' })
+  })
+})

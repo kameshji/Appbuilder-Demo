@@ -106,7 +106,20 @@ Where it is in the code:
 - The "Getting started" card on Today.
 - Tests: every setup screen, skip on each screen, opening entries in the books, bill PDF.
 
-**Phase B: easier moving in**
+**Phase B: easier moving in (built 18 Dec 2026)**
+
+What was built differs from the plan below in three places:
+- The sample is not in a book of its own. It goes into the person's own business, only while that business is empty, and is marked as a sample. "Start my own business" removes everything in the business and its books.
+- Each type has its own words for the people it sells to (Patients, Clients, Tenants) and its own starter items. The "Turned on first" column above is not built.
+- Import reads the first sheet only, up to 2,000 rows and 5 MB. A name that is already there is skipped, with what it owes.
+
+Where it is in the code:
+- Server: `server/core/business/onboarding.ts`; routes `POST /business/import/read`, `POST /business/import`, `POST /business/sample` and `POST /business/sample/remove`.
+- The assistant's `set_up_business` tool, in `server/core/assistant/business-tools.ts`. It is shown first, like every write.
+- The import dialog: `src/portal/business/ImportDialog.tsx`, under "From Excel" on the customers and products tabs.
+- The two other ways in are on the first setup screen.
+- The words: `wordsFor` in `src/platform/business-starter.ts`.
+
 
 - Import customers, suppliers and products from Excel or CSV. The app offers a template file, and the owner checks the matched columns.
 - The setup done by talking to the assistant (the "Tell the assistant" way in).

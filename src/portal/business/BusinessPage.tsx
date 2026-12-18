@@ -3,20 +3,24 @@
  * products and services, staff and pay. Every bill, payment and pay also goes into the books (Accounts).
  */
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Briefcase, Crown, IndianRupee, Package, Plus, ReceiptText, TrendingDown, TrendingUp, UserRound, Users } from 'lucide-react'
+import { Briefcase, Crown, FileSpreadsheet, IndianRupee, Package, Plus, ReceiptText, TrendingDown, TrendingUp, UserRound, Users } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { Empty, PageHeader, Segmented, usePageBar, useToast } from '../kit'
 import { appColor } from '../personal/appColors'
-import { askAssistant } from '../personal/business'
+import { askAssistant, useBusiness } from '../personal/business'
+import { wordsFor, type BusinessWords } from '@/platform/business-starter'
 import { biz, day, inr, thisMonth, type Bill, type BizState, type Item, type Party, type PayLine, type Staff, type Summary } from './api'
 import { BillView } from './BillView'
+import { ImportDialog } from './ImportDialog'
 import { BillDialog, GstDialog, ItemDialog, PartyDialog, PayDialog, PaymentDialog, StaffDialog } from './BusinessDialogs'
 
 type Tab = 'summary' | 'bills' | 'people' | 'items' | 'staff'
 const TABS: { value: Tab; label: string }[] = [
   { value: 'summary', label: 'Summary' }, { value: 'bills', label: 'Bills' }, { value: 'people', label: 'Customers' }, { value: 'items', label: 'Products' }, { value: 'staff', label: 'Staff & pay' },
 ]
+/** the people the business sells to, in its own words (a clinic's patients, rentals' tenants) */
+const useWords = (): BusinessWords => wordsFor(useBusiness()?.type ?? '')
 
 /** #u-business?tab=bills&new=1 (the setup's "Make your first bill") opens a new sale */
 const newBillInHash = () => new URLSearchParams(location.hash.split('?')[1] ?? '').get('new') === '1'
@@ -27,6 +31,7 @@ const tabOfHash = (): Tab | null => {
 
 export function BusinessPage() {
   const bar = usePageBar()
+  const words = useWords()
   const { fail } = useToast()
   const [tab, setTab] = useState<Tab>(() => tabOfHash() ?? 'summary')
   // a link to a tab (#u-business?tab=bills, from a receipt in the chat) while the page is open
@@ -50,8 +55,9 @@ export function BusinessPage() {
       {bar && <PageHeader title="Business" />}
       <div className="flex flex-wrap items-center gap-3 pb-4 max-sm:pt-3">
         {!bar && <h1 className="mr-2 flex items-center gap-2 text-xl font-semibold tracking-tight"><Briefcase className="size-5" style={{ color: appColor('business') }} aria-hidden /> Business</h1>}
-        <Segmented<Tab> value={tab} onChange={setTab} label="Show" size="sm" options={TABS} />
+        <Segmented<Tab> value={tab} onChange={setTab} label="Show" size="sm" options={TABS.map((t) => (t.value === 'people' ? { ...t, label: words.customers } : t))} />
       </div>
+      {state?.sample && <SampleNote onRemoved={reload} />}
       {state && <RegistrationNote state={state} onSetUp={() => setGstOpen(true)} />}
       {tab === 'summary' && <SummaryView tick={tick} onTab={setTab} />}
       {tab === 'bills' && state && <BillsView state={state} parties={parties} items={items} onChanged={reload} tick={tick} />}
@@ -59,6 +65,25 @@ export function BusinessPage() {
       {tab === 'items' && state && <ItemsView items={items} gst={state.registration !== 'unregistered'} onChanged={reload} />}
       {tab === 'staff' && <StaffView tick={tick} onChanged={reload} />}
       <GstDialog open={gstOpen} onClose={() => setGstOpen(false)} onDone={() => { setGstOpen(false); reload() }} />
+    </div>
+  )
+}
+
+/** the sample shop is in: say so, and remove it in one step when the person is ready for their own */
+function SampleNote({ onRemoved }: { onRemoved(): void }) {
+  const { fail, toast } = useToast()
+  const [sure, setSure] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const remove = async () => {
+    setBusy(true)
+    try { await biz.removeSample(); toast('The sample is removed. Your business starts empty.', 'success'); onRemoved() } catch (e) { fail(e) } finally { setBusy(false); setSure(false) }
+  }
+  return (
+    <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-amber-300/60 bg-amber-50 px-3 py-2 text-sm dark:border-amber-500/30 dark:bg-amber-500/10" data-testid="biz-sample">
+      <span className="min-w-0 flex-1">This is a sample shop with made-up customers and bills, to look around in. Change anything; nothing is real.</span>
+      {sure
+        ? <><span className="text-xs">Remove every customer, product, bill and entry?</span><Button size="sm" variant="destructive" disabled={busy} onClick={() => void remove()} data-testid="biz-sample-remove-yes">Remove</Button><Button size="sm" variant="ghost" disabled={busy} onClick={() => setSure(false)}>Keep</Button></>
+        : <Button size="sm" variant="outline" onClick={() => setSure(true)} data-testid="biz-sample-remove">Start my own business</Button>}
     </div>
   )
 }
@@ -100,6 +125,7 @@ const Row = ({ left, right, sub }: { left: ReactNode; right: ReactNode; sub?: Re
 
 function SummaryView({ tick, onTab }: { tick: number; onTab(t: Tab): void }) {
   const { fail } = useToast()
+  const words = useWords()
   const [range, setRange] = useState<'month' | 'year'>('month')
   const [s, setS] = useState<Summary | null>(null)
   useEffect(() => {
@@ -130,7 +156,7 @@ function SummaryView({ tick, onTab }: { tick: number; onTab(t: Tab): void }) {
         <Block title="Pay due this month" icon={Users} empty="Everyone on your staff is paid for this month." action={<Button variant="ghost" size="sm" onClick={() => onTab('staff')}>Staff</Button>}>
           {s.payDue.map((x) => <Row key={x.staffId} left={x.name} right={x.expected === null ? 'by the day' : inr(x.expected)} />)}
         </Block>
-        <Block title="Best customers" icon={Crown} empty="Bills with a customer's name show here.">
+        <Block title={`Best ${words.customers.toLowerCase()}`} icon={Crown} empty={`Bills with a ${words.customer.toLowerCase()}'s name show here.`}>
           {s.heroes.map((x) => <Row key={x.partyId} left={x.name} sub={`${x.bills} bill${x.bills === 1 ? '' : 's'}, ${x.paidShare}% paid`} right={inr(x.total)} />)}
         </Block>
         <Block title="Who sells cheaper" icon={Package} empty="When you buy the same thing from two suppliers, the cheaper one shows here.">
@@ -207,15 +233,18 @@ function BillsView({ state, parties, items, onChanged, tick }: { state: BizState
 
 function PeopleView({ parties, onChanged }: { parties: Party[]; onChanged(): void }) {
   const [role, setRole] = useState<'customer' | 'supplier'>('customer')
+  const words = useWords()
   const [edit, setEdit] = useState<Party | null | 'new'>(null)
+  const [importing, setImporting] = useState(false)
   const list = useMemo(() => parties.filter((p) => p.active && (p.role === role || p.role === 'both')), [parties, role])
   return (
     <div className="grid gap-3" data-testid="biz-people">
       <div className="flex items-center gap-2">
-        <Segmented<'customer' | 'supplier'> value={role} onChange={setRole} label="Who" size="sm" options={[{ value: 'customer', label: 'Customers' }, { value: 'supplier', label: 'Suppliers' }]} />
-        <Button size="sm" className="ml-auto" onClick={() => setEdit('new')} data-testid="biz-new-party"><Plus /> {role === 'customer' ? 'New customer' : 'New supplier'}</Button>
+        <Segmented<'customer' | 'supplier'> value={role} onChange={setRole} label="Who" size="sm" options={[{ value: 'customer', label: words.customers }, { value: 'supplier', label: 'Suppliers' }]} />
+        <Button size="sm" variant="outline" className="ml-auto" onClick={() => setImporting(true)} data-testid="biz-import-parties"><FileSpreadsheet /> From Excel</Button>
+        <Button size="sm" onClick={() => setEdit('new')} data-testid="biz-new-party"><Plus /> {role === 'customer' ? `New ${words.customer.toLowerCase()}` : 'New supplier'}</Button>
       </div>
-      {!list.length ? <Empty icon={Users} title={role === 'customer' ? 'No customers yet' : 'No suppliers yet'} description="Add them once; bills and payments then keep track of who owes what." />
+      {!list.length ? <Empty icon={Users} title={role === 'customer' ? `No ${words.customers.toLowerCase()} yet` : 'No suppliers yet'} description="Add them once; bills and payments then keep track of who owes what." />
         : (
           <ul className="divide-y divide-border rounded-2xl border border-border bg-card" data-testid="biz-party-list">
             {list.map((p) => (
@@ -229,6 +258,7 @@ function PeopleView({ parties, onChanged }: { parties: Party[]; onChanged(): voi
             ))}
           </ul>
         )}
+      <ImportDialog what={role === 'customer' ? 'customers' : 'suppliers'} open={importing} onClose={() => setImporting(false)} onDone={onChanged} />
       <PartyDialog open={edit !== null} party={edit === 'new' ? null : edit} role={role} onClose={() => setEdit(null)} onDone={() => { setEdit(null); onChanged() }} />
     </div>
   )
@@ -238,10 +268,12 @@ function PeopleView({ parties, onChanged }: { parties: Party[]; onChanged(): voi
 
 function ItemsView({ items, gst, onChanged }: { items: Item[]; gst: boolean; onChanged(): void }) {
   const [edit, setEdit] = useState<Item | null | 'new'>(null)
+  const [importing, setImporting] = useState(false)
   const list = items.filter((i) => i.active)
   return (
     <div className="grid gap-3" data-testid="biz-items">
-      <div className="flex items-center"><Button size="sm" className="ml-auto" onClick={() => setEdit('new')} data-testid="biz-new-item"><Plus /> New product or service</Button></div>
+      <ImportDialog what="products" open={importing} onClose={() => setImporting(false)} onDone={onChanged} />
+      <div className="flex items-center gap-2"><Button size="sm" variant="outline" className="ml-auto" onClick={() => setImporting(true)} data-testid="biz-import-items"><FileSpreadsheet /> From Excel</Button><Button size="sm" onClick={() => setEdit('new')} data-testid="biz-new-item"><Plus /> New product or service</Button></div>
       {!list.length ? <Empty icon={Package} title="No products or services yet" description="Add what you sell, with its price, so bills fill themselves in." />
         : (
           <ul className="divide-y divide-border rounded-2xl border border-border bg-card" data-testid="biz-item-list">
