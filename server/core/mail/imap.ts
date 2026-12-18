@@ -369,6 +369,23 @@ export class ImapConnection {
     return out
   }
 
+  /** STATUS (RFC 3501 6.3.10): the number of messages and of unread ones, without selecting the folder */
+  async status(name: string): Promise<{ messages: number; unseen: number }> {
+    const r = await this.command(['STATUS', arg(name, 'The folder'), '(MESSAGES UNSEEN)'], { shown: `STATUS ${name}` })
+    const out = { messages: 0, unseen: 0 }
+    for (const u of r.untagged) {
+      if (str(u.values[0]).toUpperCase() !== 'STATUS') continue
+      const l = u.values[2]
+      if (!Array.isArray(l)) continue
+      for (let i = 0; i + 1 < l.length; i += 2) {
+        const k = str(l[i]).toUpperCase()
+        if (k === 'MESSAGES') out.messages = Number(str(l[i + 1])) || 0
+        if (k === 'UNSEEN') out.unseen = Number(str(l[i + 1])) || 0
+      }
+    }
+    return out
+  }
+
   /** SELECT (read-write) or EXAMINE (read-only) a mailbox by the name the server listed */
   async select(name: string, readOnly = true): Promise<SelectInfo> {
     const r = await this.command([readOnly ? 'EXAMINE' : 'SELECT', arg(name, 'The folder')], { shown: `${readOnly ? 'EXAMINE' : 'SELECT'} ${name}` })
@@ -594,6 +611,60 @@ export function findUseFolder(boxes: MailboxInfo[], use: FolderUse): string | nu
     if (hit) return hit
   }
   return findFolder(boxes, '', FOLDER_NAMES[use])
+}
+
+/** what a folder is for, as the folder list shows it */
+export type FolderKind = 'inbox' | 'sent' | 'drafts' | 'archive' | 'junk' | 'trash' | 'other'
+export interface FolderEntry {
+  /** the name on the server (for SELECT) */
+  path: string
+  /** the name shown: the last part of the path, decoded ("[Gmail]/Sent Mail" -> "Sent Mail") */
+  name: string
+  kind: FolderKind
+  /** how deep under other folders (0 = top) among the person's own folders */
+  depth: number
+}
+const KIND_ORDER: FolderKind[] = ['inbox', 'sent', 'drafts', 'archive', 'junk', 'trash']
+const DRAFT_NAMES = ['drafts', 'draft', 'inbox.drafts', 'entwürfe', 'brouillons', 'borradores']
+
+/**
+ * The folders of a mailbox in the order a mail program shows them: Inbox, Sent, Drafts, Archive, Spam, Trash (each
+ * found by its special-use flag, RFC 6154, else by the usual names), then the account's own folders by name. Folders
+ * that cannot be opened (\Noselect, \NonExistent: Gmail's "[Gmail]") are left out.
+ */
+export function classifyFolders(boxes: MailboxInfo[]): FolderEntry[] {
+  const selectable = boxes.filter((b) => !b.flags.some((f) => /^\\(noselect|nonexistent)$/i.test(f)))
+  const special = new Map<string, FolderKind>()
+  const inbox = selectable.find((b) => b.name.toUpperCase() === 'INBOX')
+  if (inbox) special.set(inbox.name, 'inbox')
+  const put = (kind: FolderKind, path: string | null) => { if (path && !special.has(path)) special.set(path, kind) }
+  put('sent', findSentFolder(selectable))
+  put('drafts', findFolder(selectable, '\\drafts', DRAFT_NAMES))
+  put('archive', findUseFolder(selectable, 'archive'))
+  put('junk', findUseFolder(selectable, 'junk'))
+  put('trash', findUseFolder(selectable, 'trash'))
+  const out: FolderEntry[] = []
+  const last = (b: MailboxInfo) => {
+    const parts = b.delimiter ? b.name.split(b.delimiter) : [b.name]
+    return decodeMailboxName(parts[parts.length - 1] || b.name)
+  }
+  for (const kind of KIND_ORDER) {
+    for (const [path, k] of special) {
+      if (k !== kind) continue
+      const b = selectable.find((x) => x.name === path)!
+      out.push({ path, name: kind === 'inbox' ? 'Inbox' : last(b), kind, depth: 0 })
+    }
+  }
+  // by the whole path, so a folder's children follow it
+  const own = selectable.filter((b) => !special.has(b.name))
+    .sort((a, b) => decodeMailboxName(a.name).localeCompare(decodeMailboxName(b.name), undefined, { sensitivity: 'base' }))
+  for (const b of own) {
+    const parts = b.delimiter ? b.name.split(b.delimiter) : [b.name]
+    // Gmail's own labels live under "[Gmail]/"; INBOX.x on Courier / Dovecot style servers: not deeper for that
+    const top = parts[0]!.toUpperCase() === 'INBOX' || /^\[.*\]$/.test(parts[0]!) ? 1 : 0
+    out.push({ path: b.name, name: last(b), kind: 'other', depth: Math.max(0, Math.min(3, parts.length - 1 - top)) })
+  }
+  return out
 }
 
 /** COPYUID response codes (RFC 4315) as old UID -> new UID */

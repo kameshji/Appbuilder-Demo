@@ -86,45 +86,47 @@ Sent copies: Gmail, Outlook / M365 and Zoho file sent mail themselves (Zoho by d
 iCloud (L) nothing is documented, so Mail appends. Gmail and the others ignore a duplicate Message-ID only partly, so
 the preset decides, and the person may change it.
 
-### OAuth: what the owner would have to create
+### Sign in with Microsoft (built 18 Dec 2026)
 
-Only Outlook.com / Microsoft 365 needs it. Gmail works with an app password.
+Only Outlook.com / Hotmail / Live / MSN / Microsoft 365 needs it. Gmail, Yahoo, Zoho and iCloud keep app passwords.
 
-- **Microsoft (Outlook.com and M365):** an app registration in the Microsoft Entra admin center (free with any Microsoft
-  account): supported accounts "any organizational directory and personal Microsoft accounts"; platform "Mobile and
-  desktop applications" with redirect `http://localhost`; "Allow public client flows" on; delegated API permissions
-  `IMAP.AccessAsUser.All`, `SMTP.Send`, `offline_access` (Office 365 Exchange Online / outlook.office.com). No secret
-  is needed (public client with PKCE). Give PA Studio the application (client) id.
-- **Google (only if he does not want app passwords):** a Google Cloud project; OAuth consent screen "External" in
-  "Testing" with himself as test user (no verification or CASA assessment for testing); an OAuth client of type
-  "Desktop app". Drawback: refresh tokens of a testing app expire after 7 days, so he would sign in again every week.
-  A Workspace domain can use "Internal" instead (no expiry, no verification).
+- **Flow:** OAuth 2.0 device code (RFC 8628), public client, tenant `common`, scopes
+  `https://outlook.office.com/IMAP.AccessAsUser.All https://outlook.office.com/SMTP.Send offline_access`. Mail shows the
+  code and the link (microsoft.com/devicelogin); the person signs in on Microsoft's own page in any browser; PA Studio
+  polls (at Microsoft's interval, +5 s on `slow_down`). No redirect address, no secret, no local listener.
+- **Hosts:** IMAP outlook.office365.com 993 TLS, SMTP smtp.office365.com 587 STARTTLS, XOAUTH2 for both.
+- **Tokens:** refresh and access token sealed like passwords (`secret_sealed`, `{v:1, refresh, access, expiresAt}`),
+  never sent to the page. Renewed 2 minutes before expiry and once more when the server refuses the token; a rotated
+  refresh token replaces the old one. A withdrawn sign-in (`invalid_grant`, `interaction_required`) gives
+  "Sign in with Microsoft again (Mail > Accounts > Sign in again)".
+- **The app's client id:** never in the code. `APPBUILDER_MS_MAIL_CLIENT_ID`, else the install setting
+  `ms-mail-client-id` (`PUT /mail/oauth/microsoft`). Without one, Mail explains the registration in plain words and
+  takes the pasted id. What the owner creates once, free, in the Microsoft Entra admin center (entra.microsoft.com):
+  App registrations > New registration, "PA Studio Mail", accounts "any organizational directory and personal
+  Microsoft accounts", no redirect; Authentication > "Allow public client flows" on; API permissions > Microsoft Graph,
+  delegated: `IMAP.AccessAsUser.All`, `SMTP.Send`, `offline_access`; copy the Application (client) ID.
+- **Routes:** `GET/PUT /mail/oauth/microsoft` (setup), `POST /mail/oauth/microsoft/start` (`flowId`, `userCode`,
+  `verificationUri`; the device code stays on the server), `POST /mail/oauth/microsoft/poll` (pending / declined /
+  expired / done with the new or reconnected account). Saving an `oauth2` account with a password is refused (422,
+  field `auth`).
+- **Google OAuth** is not built: app passwords work, and a "Testing" Google app's refresh tokens expire after 7 days.
 
-### The hook
+## Folders (built 18 Dec 2026)
 
-Accounts carry `auth: 'password' | 'oauth2'`. The IMAP client already signs in with `AUTHENTICATE XOAUTH2` and the
-SMTP client with `AUTH XOAUTH2` when given an access token. Missing: the browser sign-in (authorization code with PKCE
-to a loopback redirect on this server) and storing the refresh token. Until that is built, an `oauth2` account cannot
-be saved (the page says what to create; the server answers 501). Building it is about a day once the owner has created
-the Microsoft app.
+"All inboxes" (and Important, Starred, All sent) on top of the left column, then each mailbox with its folders as its
+server lists them: Inbox, Sent, Drafts, Archive, Spam, Trash (SPECIAL-USE flags, else the usual names), then its own
+folders, nested. Counts: unread (STATUS). `GET /mail/folders?account=&fresh=1` (kept 2 minutes),
+`POST /mail/folders/sync {accountId, path}` reads a folder no regular sync reads (newest 100 first) and pushes read
+flags changed there. Cached messages of a folder that is gone are dropped. Inbox, Sent and Spam stay in the regular
+sync. In Trash, Delete is "delete for good" (asked first).
 
-## Colours, actions, categories (owner, 6 Dec 2026: "color code all mail boxes", "delete, mark as spam", "mark it as lead and important")
+## Provider help and detection
 
-- Colour per mailbox, chosen in Accounts from the quiet palette (sky, emerald, amber, violet, rose, teal, orange,
-  indigo); a new mailbox gets the first colour not used yet. Shown as a thin bar on the left of every row and of the
-  reader, a dot in the mailbox filter and in Write's From, a chip on the reader's Mailbox line.
-- Actions on the mail server (IMAP), for the open message or for the ticked rows: Archive, Delete (to Trash), Mark as
-  spam (to Spam/Junk), Not spam (back to the Inbox, in the Spam view), Star (`\Flagged`), read / unread. Folders are
-  found by SPECIAL-USE (`\Trash`, `\Junk`, `\Archive` or `\All`), else by the usual names. UID MOVE where the server
-  has it, else UID COPY, `\Deleted` and (UID) EXPUNGE. A move is shown at once and has Undo for 15 minutes (the new UID from
-  COPYUID, else found again by Message-ID). A mailbox without a Trash folder: the page asks, then deletes for good
-  (no Undo). Star and read are written at the next sync. The Spam folder is read (newest 50) so "Not spam" works.
-- Categories are PA Studio's own and never written to the mail server: a name, a colour, Important on or off. Lead and
-  Partnership (both important) are there at the start; more under Categories. They belong to a conversation (the
-  first Message-ID of References, else In-Reply-To, else the message's own), so every mail of it, in every mailbox
-  and in Sent, shows them, and they stay when a message is moved away and back. A conversation can have several.
-- Views: Inbox, Sent, Both, Important (conversations with an important category, every mailbox, received and sent),
-  Starred, Spam; a category filter on top of any of them. A short private note per conversation ("follow up Monday").
+The address picks the provider (gmail.com, googlemail.com, yahoo.*, ymail.com, rocketmail.com, zoho.com,
+zohomail.com, zoho.in, icloud.com, me.com, mac.com, outlook.*, hotmail.*, live.*, msn.com); Workspace, Microsoft 365 and
+own domains are picked by hand. Each preset shows short steps and a link (Google App passwords, Yahoo account security,
+Zoho "IMAP Access" and app passwords, Apple Account app-specific passwords).
+
 - Routes: `POST /mail/messages/actions`, `POST /mail/undo`, `GET/POST/PATCH/DELETE /mail/categories`,
   `PUT /mail/messages/:id/thread`; list filters `folder=junk`, `important=1`, `category=`, `flagged=1`.
 

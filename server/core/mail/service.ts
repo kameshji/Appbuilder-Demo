@@ -15,7 +15,8 @@ import { personalFor } from '../personal/edition.ts'
 import { errText, log } from '../util.ts'
 import { applyInviteReplies } from '../calendar/invites.ts'
 import { SmtpError, buildMime, sendSmtp, verifySmtp, type MailMessage, type SmtpSettings } from '../identity/smtp.ts'
-import { ImapError, findSentFolder, findUseFolder, openImap, uidSet, type ImapConnection, type ImapSettings, type MailboxInfo } from './imap.ts'
+import { ImapError, classifyFolders, findSentFolder, findUseFolder, openImap, uidSet, type FolderEntry, type ImapConnection, type ImapSettings, type MailboxInfo } from './imap.ts'
+import { accessTokenFor } from './oauth.ts'
 import { parseHeaders, parseMessage, snippetOf, splitMessage, type Address, type ParsedMessage } from './mime.ts'
 import { cleanHtml } from './sanitize.ts'
 
@@ -41,11 +42,24 @@ export const MAIL_LIMITS = {
   firstJunk: 50,
   /** how long an Undo of a move stays possible */
   undoMs: 15 * 60_000,
+  /** messages of another folder (Drafts, Archive, Trash, the person's own) when it is first opened */
+  firstFolder: 100,
+  /** folders whose unread counts are asked for (STATUS) */
+  statusFolders: 60,
+  /** how long a mailbox's folder list is kept before it is asked for again */
+  folderListMs: 2 * 60_000,
 }
 
 /** junk: the provider's Spam / Junk folder, read so "Not spam" can bring a message back */
 export type Role = 'inbox' | 'sent' | 'junk'
 export const ROLES: Role[] = ['inbox', 'sent', 'junk']
+/**
+ * Where a cached message is: one of the three folders every sync reads (Role), or another folder of the account read
+ * when it is opened ('f:' + its path on the server: Drafts, Archive, Trash, the person's own folders).
+ */
+export type FolderKey = Role | `f:${string}`
+export const folderKeyOf = (path: string): `f:${string}` => `f:${path}`
+export const isFolderKey = (v: string): v is FolderKey => (ROLES as string[]).includes(v) || (v.startsWith('f:') && v.length > 2 && v.length <= 1002 && !/[\r\n\0]/.test(v))
 
 /** the conversation of a message (ddl.ts): the start of References, else In-Reply-To, else its own Message-ID */
 export function threadKeyOf(refs: string, inReplyTo: string, messageId: string, id: string): string {
@@ -85,15 +99,45 @@ export function smtpSettingsOf(services: CoreServices, a: Pick<AccountRow, 'smtp
   }
 }
 function secretOf(services: CoreServices, a: Pick<AccountRow, 'auth' | 'secret_sealed'>): string {
-  if (a.auth === 'oauth2') throw oauthNotBuilt()
-  if (!a.secret_sealed) return ''
+  // an OAuth account has no password: its sealed secret is the tokens (oauth.ts), sent as an access token
+  if (a.auth === 'oauth2' || !a.secret_sealed) return ''
   try {
     return services.secrets.decrypt(a.secret_sealed)
   } catch {
     throw new HttpError(422, 'invalid', 'The stored password cannot be read (the workspace\'s secret key changed). Enter the password again in the account\'s settings.')
   }
 }
-export const oauthNotBuilt = (): HttpError => new HttpError(501, 'unavailable', 'Signing in with Microsoft or Google (OAuth) is not built yet. It needs an app you register yourself first; see the Mail guide. Gmail works with an app password today.')
+
+/**
+ * Signs in to an account's IMAP server: with its password, or (Sign in with Microsoft) with an access token that is
+ * renewed first when it is about to expire, and once more when the server refuses it.
+ */
+export async function openAccountImap(services: CoreServices, d: SqlDb, a: AccountRow): Promise<ImapConnection> {
+  if (a.auth !== 'oauth2') return openImap(imapSettingsOf(services, a))
+  const base = imapSettingsOf(services, a)
+  try {
+    return await openImap({ ...base, password: undefined, accessToken: await accessTokenFor(services, d, a) })
+  } catch (e) {
+    if (!(e instanceof ImapError && e.kind === 'auth')) throw e
+    return openImap({ ...base, password: undefined, accessToken: await accessTokenFor(services, d, a, { force: true }) })
+  }
+}
+
+/** sends through an account's SMTP server, as openAccountImap signs in */
+async function sendThroughAccount(services: CoreServices, d: SqlDb, a: AccountRow, msg: MailMessage, mime: { data: string; messageId: string }): Promise<void> {
+  if (a.auth !== 'oauth2') {
+    await sendSmtp(smtpSettingsOf(services, a), msg, mime)
+    return
+  }
+  const base = smtpSettingsOf(services, a)
+  try {
+    await sendSmtp({ ...base, password: undefined, accessToken: await accessTokenFor(services, d, a) }, msg, mime)
+  } catch (e) {
+    // a refused sign-in happens before anything is sent: safe to try once more with a renewed token
+    if (!(e instanceof SmtpError && (e.code === 535 || e.code === 534 || e.code === 530))) throw e
+    await sendSmtp({ ...base, password: undefined, accessToken: await accessTokenFor(services, d, a, { force: true }) }, msg, mime)
+  }
+}
 
 /** a mail server's refusal as the person should read it (never with the password) */
 export function mailProblem(e: unknown, side: 'IMAP' | 'SMTP'): string {
@@ -165,7 +209,7 @@ export function storedBody(p: ParsedMessage): { text: string; html: string; remo
 const json = (v: unknown) => JSON.stringify(v)
 const firstAddr = (l: Address[]): Address => l[0] ?? { name: '', address: '' }
 
-async function insertMessage(services: CoreServices, d: SqlDb, accountId: string, role: Role, uidValidity: number, item: { uid: number; flags: string[]; size: number | null; internalDate: Date | null }, raw: Buffer, headersOnly: boolean): Promise<boolean> {
+async function insertMessage(services: CoreServices, d: SqlDb, accountId: string, role: FolderKey, uidValidity: number, item: { uid: number; flags: string[]; size: number | null; internalDate: Date | null }, raw: Buffer, headersOnly: boolean): Promise<boolean> {
   let p: ParsedMessage
   if (headersOnly) {
     const head = parseMessage(Buffer.concat([splitMessage(raw).head, Buffer.from('\r\n\r\n')]))
@@ -192,12 +236,13 @@ async function insertMessage(services: CoreServices, d: SqlDb, accountId: string
 
 /* ------------------------------------------------------------------ sync */
 
-interface FolderRow { role: Role; path: string; uid_validity: string; last_uid: string }
+interface FolderRow { role: FolderKey; path: string; uid_validity: string; last_uid: string }
 
-async function pushDirtyFlags(c: ImapConnection, d: SqlDb, accountId: string, paths: Partial<Record<Role, string>>): Promise<void> {
-  const rows = await d.query<{ id: string; role: Role; uid: string; uid_validity: string; seen: boolean; flagged: boolean; answered: boolean }>(
+/** read state and stars changed here, written to the server: per folder, by the path each folder key stands for */
+async function pushDirtyFlags(c: ImapConnection, d: SqlDb, accountId: string, paths: Partial<Record<FolderKey, string>>): Promise<void> {
+  const rows = await d.query<{ id: string; role: FolderKey; uid: string; uid_validity: string; seen: boolean; flagged: boolean; answered: boolean }>(
     `SELECT id, role, uid, uid_validity, seen, flagged, answered FROM ${T.messages()} WHERE account_id = $1 AND flags_dirty`, [accountId])
-  for (const role of ROLES) {
+  for (const role of [...new Set(rows.map((r) => r.role))]) {
     const mine = rows.filter((r) => r.role === role)
     const path = paths[role]
     if (!mine.length || !path) continue
@@ -214,7 +259,7 @@ async function pushDirtyFlags(c: ImapConnection, d: SqlDb, accountId: string, pa
   }
 }
 
-async function syncFolder(services: CoreServices, c: ImapConnection, d: SqlDb, accountId: string, role: Role, path: string): Promise<number> {
+async function syncFolder(services: CoreServices, c: ImapConnection, d: SqlDb, accountId: string, role: FolderKey, path: string): Promise<number> {
   const info = await c.select(path, true)
   const prev = (await d.query<FolderRow>(`SELECT role, path, uid_validity, last_uid FROM ${T.folders()} WHERE account_id = $1 AND role = $2`, [accountId, role]))[0]
   let last = prev && Number(prev.uid_validity) === info.uidValidity ? Number(prev.last_uid) : 0
@@ -249,7 +294,7 @@ async function syncFolder(services: CoreServices, c: ImapConnection, d: SqlDb, a
   // new messages
   let uids: number[] = []
   if (info.exists > 0) {
-    if (last === 0) uids = (await c.uidSearch('ALL')).sort((a, b) => a - b).slice(-(role === 'junk' ? MAIL_LIMITS.firstJunk : MAIL_LIMITS.first))
+    if (last === 0) uids = (await c.uidSearch('ALL')).sort((a, b) => a - b).slice(-(role === 'junk' ? MAIL_LIMITS.firstJunk : role.startsWith('f:') ? MAIL_LIMITS.firstFolder : MAIL_LIMITS.first))
     else uids = (await c.uidSearch(`UID ${last + 1}:*`)).filter((u) => u > last).sort((a, b) => a - b).slice(0, MAIL_LIMITS.perRun)
   }
   let added = 0
@@ -295,13 +340,16 @@ export async function syncAccount(services: CoreServices, d: SqlDb, accountId: s
     const result: SyncResult = { accountId, ok: false, problem: null, added: { inbox: 0, sent: 0, junk: 0 }, sentFolder: null }
     let c: ImapConnection | null = null
     try {
-      c = await openImap(imapSettingsOf(services, a))
+      c = await openAccountImap(services, d, a)
       const boxes: MailboxInfo[] = await c.list()
       const inbox = boxes.find((b) => b.name.toUpperCase() === 'INBOX')?.name ?? 'INBOX'
       const sent = findSentFolder(boxes)
       const junk = findUseFolder(boxes, 'junk')
       result.sentFolder = sent
-      await pushDirtyFlags(c, d, accountId, { inbox, ...(sent ? { sent } : {}), ...(junk ? { junk } : {}) })
+      // the other folders opened here before: their read state goes back too
+      const others = Object.fromEntries((await d.query<FolderRow>(`SELECT role, path FROM ${T.folders()} WHERE account_id = $1 AND role LIKE 'f:%'`, [accountId]))
+        .filter((f) => boxes.some((b) => b.name === f.path)).map((f) => [f.role, f.path]))
+      await pushDirtyFlags(c, d, accountId, { ...others, inbox, ...(sent ? { sent } : {}), ...(junk ? { junk } : {}) })
       result.added.inbox = await syncFolder(services, c, d, accountId, 'inbox', inbox)
       if (sent) result.added.sent = await syncFolder(services, c, d, accountId, 'sent', sent)
       if (junk) result.added.junk = await syncFolder(services, c, d, accountId, 'junk', junk)
@@ -324,10 +372,100 @@ export async function syncAccount(services: CoreServices, d: SqlDb, accountId: s
 }
 
 export async function syncAll(services: CoreServices, d: SqlDb): Promise<SyncResult[]> {
-  const ids = await d.query<{ id: string }>(`SELECT id FROM ${T.accounts()} WHERE sync_enabled AND auth = 'password' ORDER BY sort, created_on`)
+  const ids = await d.query<{ id: string }>(`SELECT id FROM ${T.accounts()} WHERE sync_enabled ORDER BY sort, created_on`)
   const out: SyncResult[] = []
   for (const r of ids) out.push(await syncAccount(services, d, r.id))
   return out
+}
+
+/* ------------------------------------------------------------------ the folders of a mailbox */
+
+export interface FolderView extends FolderEntry {
+  /** what the message list asks for: inbox / sent / junk (read by every sync), else 'f:' + the path (read when opened) */
+  key: FolderKey
+  /** from STATUS; null when the server did not say */
+  unread: number | null
+  total: number | null
+}
+
+const keyOfEntry = (e: FolderEntry): FolderKey => (e.kind === 'inbox' || e.kind === 'sent' || e.kind === 'junk' ? e.kind : folderKeyOf(e.path))
+
+/**
+ * The folders of one mailbox as its server lists them (LIST, RFC 6154 flags and name fallbacks: imap.ts
+ * classifyFolders), with unread counts (STATUS) where the server answers. Kept for MAIL_LIMITS.folderListMs unless
+ * `fresh`. The copy here of a folder that is gone from the server goes too.
+ */
+export async function listFolders(services: CoreServices, d: SqlDb, accountId: string, o: { fresh?: boolean } = {}): Promise<FolderView[]> {
+  const s = stateOf(services)
+  const cacheKey = `${currentEnvironment().schema}\u0000${accountId}`
+  const hit = s.folderLists.get(cacheKey)
+  if (hit && !o.fresh && Date.now() - hit.at < MAIL_LIMITS.folderListMs) return hit.folders
+  const a = (await d.query<AccountRow>(`SELECT * FROM ${T.accounts()} WHERE id = $1`, [accountId]))[0]
+  if (!a) throw new HttpError(404, 'not-found', 'Mail account not found.')
+  let c: ImapConnection | null = null
+  let out: FolderView[]
+  try {
+    c = await openAccountImap(services, d, a)
+    const entries = classifyFolders(await c.list())
+    out = []
+    for (const [i, e] of entries.entries()) {
+      let counts: { messages: number; unseen: number } | null = null
+      if (i < MAIL_LIMITS.statusFolders) counts = await c.status(e.path).catch(() => null)
+      out.push({ ...e, key: keyOfEntry(e), unread: counts?.unseen ?? null, total: counts?.messages ?? null })
+    }
+  } catch (e) {
+    if (e instanceof HttpError) throw e
+    throw new HttpError(502, 'unavailable', mailProblem(e, 'IMAP'))
+  } finally {
+    await c?.logout()
+  }
+  const keep = out.filter((f) => f.key.startsWith('f:')).map((f) => f.key)
+  await d.exec(`DELETE FROM ${T.messages()} WHERE account_id = $1 AND role LIKE 'f:%' AND NOT (role = ANY($2::text[]))`, [accountId, keep])
+  await d.exec(`DELETE FROM ${T.folders()} WHERE account_id = $1 AND role LIKE 'f:%' AND NOT (role = ANY($2::text[]))`, [accountId, keep])
+  s.folderLists.set(cacheKey, { at: Date.now(), folders: out })
+  return out
+}
+
+/**
+ * Reads one folder of a mailbox now (the person opened it): Inbox, Sent and Spam with the whole account's sync; any
+ * other folder on its own, the newest MAIL_LIMITS.firstFolder messages the first time, new ones after that.
+ */
+export async function syncNamedFolder(services: CoreServices, d: SqlDb, accountId: string, path: string): Promise<{ key: FolderKey; added: number; ok: boolean; problem: string | null }> {
+  const s = stateOf(services)
+  const lockKey = `${currentEnvironment().schema}\u0000${accountId}\u0000${path}`
+  const running = s.folderBusy.get(lockKey)
+  if (running) return running
+  const run = (async () => {
+    const a = (await d.query<AccountRow>(`SELECT * FROM ${T.accounts()} WHERE id = $1`, [accountId]))[0]
+    if (!a) throw new HttpError(404, 'not-found', 'Mail account not found.')
+    let c: ImapConnection | null = null
+    let key: FolderKey = folderKeyOf(path)
+    try {
+      c = await openAccountImap(services, d, a)
+      const entry = classifyFolders(await c.list()).find((e) => e.path === path)
+      if (!entry) throw new HttpError(404, 'not-found', 'This folder is no longer on the mail server. Refresh the folder list.')
+      key = keyOfEntry(entry)
+      if (key.startsWith('f:')) {
+        // what was read or starred here in this folder goes to the server first
+        await pushDirtyFlags(c, d, accountId, { [key]: path })
+        const added = await syncFolder(services, c, d, accountId, key, path)
+        return { key, added, ok: true, problem: null }
+      }
+    } catch (e) {
+      if (e instanceof HttpError) throw e
+      return { key, added: 0, ok: false, problem: mailProblem(e, 'IMAP') }
+    } finally {
+      await c?.logout()
+    }
+    const r = await syncAccount(services, d, accountId)
+    return { key, added: key === 'inbox' || key === 'sent' || key === 'junk' ? r.added[key] : 0, ok: r.ok, problem: r.problem }
+  })()
+  s.folderBusy.set(lockKey, run)
+  try {
+    return await run
+  } finally {
+    s.folderBusy.delete(lockKey)
+  }
 }
 
 /* ------------------------------------------------------------------ one message from the server */
@@ -338,7 +476,7 @@ async function withFolder<T>(services: CoreServices, d: SqlDb, m: { account_id: 
   if (!a || !f) throw new HttpError(404, 'not-found', 'Message not found.')
   let c: ImapConnection | null = null
   try {
-    c = await openImap(imapSettingsOf(services, a))
+    c = await openAccountImap(services, d, a)
     const info = await c.select(f.path, readOnly)
     if (info.uidValidity !== Number(m.uid_validity)) throw new HttpError(409, 'conflict', 'The folder changed on the mail server. Refresh and open the message again.')
     return await fn(c)
@@ -401,7 +539,7 @@ export async function moveMessages(services: CoreServices, d: SqlDb, rows: MoveR
     const folders = await d.query<FolderRow>(`SELECT role, path, uid_validity, last_uid FROM ${T.folders()} WHERE account_id = $1`, [accountId])
     let c: ImapConnection | null = null
     try {
-      c = await openImap(imapSettingsOf(services, a))
+      c = await openAccountImap(services, d, a)
       const boxes = await c.list()
       const inbox = boxes.find((b) => b.name.toUpperCase() === 'INBOX')?.name ?? 'INBOX'
       let target: string | null = null
@@ -420,7 +558,7 @@ export async function moveMessages(services: CoreServices, d: SqlDb, rows: MoveR
           continue
         }
       }
-      for (const role of ROLES) {
+      for (const role of [...new Set(mine.map((r) => r.role))]) {
         const f = folders.find((x) => x.role === role)
         // nothing to do for a message already where it is sent; "not spam" only for what is in Spam
         const applies = action === 'notjunk' ? role === 'junk' : !(action === 'junk' && role === 'junk')
@@ -469,7 +607,7 @@ export async function undoMove(services: CoreServices, d: SqlDb, token: string):
     if (!a) continue
     let c: ImapConnection | null = null
     try {
-      c = await openImap(imapSettingsOf(services, a))
+      c = await openAccountImap(services, d, a)
       await c.select(e.from, false)
       let uids = e.uids
       if (uids.length < e.messageIds.length) {
@@ -515,7 +653,7 @@ export async function sendMail(services: CoreServices, d: SqlDb, i: SendInput): 
     throw new HttpError(422, 'invalid', (e as Error).message)
   }
   try {
-    await sendSmtp(smtpSettingsOf(services, a), msg, mime)
+    await sendThroughAccount(services, d, a, msg, mime)
   } catch (e) {
     if (e instanceof HttpError) throw e
     throw new HttpError(502, 'unavailable', mailProblem(e, 'SMTP'))
@@ -525,7 +663,7 @@ export async function sendMail(services: CoreServices, d: SqlDb, i: SendInput): 
   if (a.sent_copy === 'append') {
     let c: ImapConnection | null = null
     try {
-      c = await openImap(imapSettingsOf(services, a))
+      c = await openAccountImap(services, d, a)
       const sent = findSentFolder(await c.list())
       if (!sent) throw new ImapError('No Sent folder was found on the mail server.')
       // the copy keeps the blind copies (only the sender sees it)
@@ -556,12 +694,16 @@ interface MailState {
   soon: Map<string, ReturnType<typeof setTimeout>>
   /** moves that can still be undone (moveMessages) */
   undo: Map<string, { at: number; entries: UndoEntry[] }>
+  /** each mailbox's folder list, for a short while (listFolders) */
+  folderLists: Map<string, { at: number; folders: FolderView[] }>
+  /** folders being read now (syncNamedFolder) */
+  folderBusy: Map<string, Promise<{ key: FolderKey; added: number; ok: boolean; problem: string | null }>>
 }
 const states = new WeakMap<CoreServices, MailState>()
 function stateOf(services: CoreServices): MailState {
   let s = states.get(services)
   if (!s) {
-    s = { busy: new Map(), timer: null, watchers: new Map(), intervalMs: 5 * 60_000, idle: true, started: false, soon: new Map(), undo: new Map() }
+    s = { busy: new Map(), timer: null, watchers: new Map(), intervalMs: 5 * 60_000, idle: true, started: false, soon: new Map(), undo: new Map(), folderLists: new Map(), folderBusy: new Map() }
     states.set(services, s)
   }
   return s
@@ -597,8 +739,8 @@ function watch(services: CoreServices, accountId: string): Watcher {
         const d = mailDb(services)
         if (!d) return
         const a = (await d.query<AccountRow>(`SELECT * FROM ${T.accounts()} WHERE id = $1`, [accountId]))[0]
-        if (!a || !a.sync_enabled || a.auth !== 'password') return
-        conn = await openImap(imapSettingsOf(services, a))
+        if (!a || !a.sync_enabled) return
+        conn = await openAccountImap(services, d, a)
         if (!conn.capabilities.has('IDLE')) { await conn.logout(); return }
         const boxes = await conn.list()
         await conn.select(boxes.find((b) => b.name.toUpperCase() === 'INBOX')?.name ?? 'INBOX', true)
@@ -630,7 +772,7 @@ export async function refreshWatchers(services: CoreServices): Promise<void> {
   const s = stateOf(services)
   if (!s.started || !s.idle) return
   const d = mailDb(services)
-  const ids = d ? (await d.query<{ id: string }>(`SELECT id FROM ${T.accounts()} WHERE sync_enabled AND auth = 'password'`)).map((r) => r.id) : []
+  const ids = d ? (await d.query<{ id: string }>(`SELECT id FROM ${T.accounts()} WHERE sync_enabled`)).map((r) => r.id) : []
   for (const [id, w] of s.watchers) if (!ids.includes(id)) { w.stop(); s.watchers.delete(id) }
   for (const id of ids) if (!s.watchers.has(id)) s.watchers.set(id, watch(services, id))
 }

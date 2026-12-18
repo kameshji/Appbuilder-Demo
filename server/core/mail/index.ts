@@ -21,6 +21,13 @@
  *   POST   /api/v1/mail/undo                       { token } -> a move put back (15 minutes)
  *   GET    /api/v1/mail/categories                 PA Studio's own categories (Lead, Partnership, ...); POST, PATCH, DELETE /:id
  *   PUT    /api/v1/mail/messages/:id/thread        { categories?, note? } for the message's whole conversation
+ *   GET    /api/v1/mail/folders?account=&fresh=1    one mailbox's folders (Inbox, Sent, Drafts, Archive, Spam, Trash, own)
+ *   POST   /api/v1/mail/folders/sync               { accountId, path } -> reads that folder now (then list folder=<key>)
+ *   GET    /api/v1/mail/messages?folder=f:<path>&account=   a folder other than Inbox, Sent and Spam
+ *   GET    /api/v1/mail/oauth/microsoft            is Sign in with Microsoft set up (the app's client id)
+ *   PUT    /api/v1/mail/oauth/microsoft            { clientId } the client id of the owner's Entra app ('' removes it)
+ *   POST   /api/v1/mail/oauth/microsoft/start      { email, label?, fromName?, color?, accountId? } -> a code to type at Microsoft
+ *   POST   /api/v1/mail/oauth/microsoft/poll       { flowId } -> pending | done (the mailbox) | declined | expired
  */
 import { HttpError } from '../contracts.ts'
 import type { Ctx, Router, SqlDb } from '../contracts.ts'
@@ -33,9 +40,11 @@ import { textToHtml } from './sanitize.ts'
 import { AI_LIMITS, DRAFT_MODES, draftPrompt, parseDraft, type DraftMode, type ThreadMail } from './ai.ts'
 import { askModelOnce } from '../assistant/access.ts'
 import {
-  MAIL_LIMITS, MOVE_ACTIONS, T, checkAccount, fetchRaw, imapSettingsOf, moveMessages, oauthNotBuilt, refreshWatchers, sendMail, smtpSettingsOf, storedBody, syncAccount, syncAll, syncSoon, undoMove,
+  MAIL_LIMITS, MOVE_ACTIONS, T, checkAccount, fetchRaw, imapSettingsOf, isFolderKey, listFolders, mailProblem, moveMessages, openAccountImap, refreshWatchers, sendMail, smtpSettingsOf, storedBody,
+  syncAccount, syncAll, syncNamedFolder, syncSoon, undoMove,
   type AccountRow, type MoveAction, type MoveRow,
 } from './service.ts'
+import { MS_CLIENT_ENV, MS_OAUTH, MS_SCOPES, OAuthError, msClientId, pollDeviceCode, saveMsClientId, sealTokens, startDeviceCode } from './oauth.ts'
 import { MAIL_COLORS, type MailColor } from './ddl.ts'
 
 export { MAIL_TABLES, mailEnvironmentDdl } from './ddl.ts'
@@ -51,7 +60,7 @@ function accountView(a: AccountRow, unread: number) {
     id: a.id, label: a.label, email: a.email, fromName: a.from_name, preset: a.preset, color: a.color,
     imap: { host: a.imap_host, port: a.imap_port, security: a.imap_security },
     smtp: { host: a.smtp_host, port: a.smtp_port, security: a.smtp_security },
-    username: a.username, auth: a.auth, hasPassword: !!a.secret_sealed, sentCopy: a.sent_copy, syncEnabled: a.sync_enabled,
+    username: a.username, auth: a.auth, hasPassword: a.auth !== 'oauth2' && !!a.secret_sealed, signedIn: a.auth === 'oauth2' && !!a.secret_sealed, sentCopy: a.sent_copy, syncEnabled: a.sync_enabled,
     lastSyncOn: iso(a.last_sync_on), lastError: a.last_error, unread,
   }
 }
@@ -177,7 +186,21 @@ async function threadOf(d: SqlDb, key: string): Promise<{ threadKey: string; cat
   return { threadKey: key, categories: cats.map((c) => c.category_id), note }
 }
 
+/** a mailbox that signs in through Microsoft (index.ts flows): never by a password */
+const useMicrosoftSignIn = (): HttpError => new HttpError(422, 'invalid', 'Outlook.com and Microsoft 365 mailboxes are added with "Sign in with Microsoft" (Mail > Accounts > Outlook), not with a password.', 'auth')
+
+/** a sign-in at Microsoft under way: the device code stays here, never sent to the page */
+interface MsFlow {
+  clientId: string; deviceCode: string; expiresAt: number; intervalMs: number; nextAt: number
+  email: string; label: string; fromName: string; color: string
+  /** Sign in again of this mailbox; null: a new mailbox */
+  accountId: string | null
+  /** the mailbox being stored after the sign-in (a second poll at that moment waits for it) */
+  finishing: Promise<unknown> | null
+}
+
 export function mailRoutes(router: Router, services: CoreServices): void {
+  const flows = new Map<string, MsFlow>()
   const db = (): SqlDb => {
     if (!personalFor(services).personal) throw new HttpError(404, 'not-found', 'Unknown API route.')
     const d = services.state.db
@@ -231,7 +254,7 @@ export function mailRoutes(router: Router, services: CoreServices): void {
     const b = body(ctx)
     const prev = typeof b.id === 'string' ? await account(d, b.id) : undefined
     const i = accountInput(b, prev)
-    if (i.auth === 'oauth2') throw oauthNotBuilt()
+    if (i.auth === 'oauth2') throw useMicrosoftSignIn()
     if (!i.password && !prev?.secret_sealed) throw new HttpError(422, 'invalid', 'Enter the password (or app password).', 'password')
     const r = rowFor(i, prev?.secret_sealed ?? '')
     return checkAccount(imapSettingsOf(services, r, i.password), smtpSettingsOf(services, r, i.password))
@@ -241,7 +264,7 @@ export function mailRoutes(router: Router, services: CoreServices): void {
     const d = db()
     const b = body(ctx)
     const i = accountInput(b)
-    if (i.auth === 'oauth2') throw oauthNotBuilt()
+    if (i.auth === 'oauth2') throw useMicrosoftSignIn()
     if (!i.password) throw new HttpError(422, 'invalid', 'Enter the password (or app password).', 'password')
     const dup = await d.query(`SELECT 1 FROM ${T.accounts()} WHERE lower(email) = lower($1)`, [i.email])
     if (dup.length) throw new HttpError(409, 'conflict', `${i.email} is already added.`, 'email')
@@ -271,8 +294,9 @@ export function mailRoutes(router: Router, services: CoreServices): void {
     const prev = await account(d, ctx.params.id!)
     const b = body(ctx)
     const i = accountInput(b, prev)
-    if (i.auth === 'oauth2') throw oauthNotBuilt()
-    const sealed = i.password ? services.secrets.encrypt(i.password) : prev.secret_sealed
+    // the way of signing in stays: a Microsoft mailbox signs in again through Microsoft, never with a password
+    if (i.auth !== prev.auth) throw useMicrosoftSignIn()
+    const sealed = i.password && i.auth === 'password' ? services.secrets.encrypt(i.password) : prev.secret_sealed
     // a changed server or address means another mailbox: its copy here starts again
     const otherMailbox = i.imap.host !== prev.imap_host || i.imap.port !== prev.imap_port || i.username !== prev.username
     await d.tx(async (t) => {
@@ -317,13 +341,14 @@ export function mailRoutes(router: Router, services: CoreServices): void {
     const params: unknown[] = []
     const p = (v: unknown) => { params.push(v); return `$${params.length}` }
     const folder = ctx.query.get('folder') ?? 'inbox'
-    // all = received and sent (Spam only on its own)
+    const acct = ctx.query.get('account')
+    // all = received and sent (Spam only on its own); f:<path> = another folder of one mailbox
     if (folder === 'all') where.push(`role IN ('inbox', 'sent')`)
     else {
-      if (folder !== 'inbox' && folder !== 'sent' && folder !== 'junk') throw new HttpError(422, 'invalid', 'folder is inbox, sent, junk or all.', 'folder')
+      if (!isFolderKey(folder)) throw new HttpError(422, 'invalid', 'folder is inbox, sent, junk, all or f: and a folder of one mailbox.', 'folder')
+      if (folder.startsWith('f:') && !acct) throw new HttpError(422, 'invalid', 'A folder other than Inbox, Sent and Spam needs account.', 'account')
       where.push(`role = ${p(folder)}`)
     }
-    const acct = ctx.query.get('account')
     if (acct) where.push(`account_id = ${p(acct)}`)
     if (ctx.query.get('unread') === '1') where.push('NOT seen')
     if (ctx.query.get('flagged') === '1') where.push('flagged')
@@ -528,7 +553,6 @@ body{padding:16px}img{max-width:100%;height:auto}table{max-width:100%}pre{white-
     const d = db()
     const b = body(ctx)
     const a = await account(d, S(b.accountId, 'accountId', 100, true))
-    if (a.auth === 'oauth2') throw oauthNotBuilt()
     const to = addressList(b.to, 'to', true)
     const cc = addressList(b.cc, 'cc')
     const bcc = addressList(b.bcc, 'bcc')
@@ -551,6 +575,142 @@ body{padding:16px}img{max-width:100%;height:auto}table{max-width:100%}pre{white-
     syncSoon(services, a.id, 300)
     return r
   }, { auth: 'user', maxBodyMB: 2 })
+
+  /* ---------------------------------------------- the folders of one mailbox */
+
+  router.add('GET', '/mail/folders', async (ctx) => {
+    const d = db()
+    const a = await account(d, S(ctx.query.get('account'), 'account', 100, true))
+    return { accountId: a.id, folders: await listFolders(services, d, a.id, { fresh: ctx.query.get('fresh') === '1' }) }
+  }, { auth: 'user' })
+
+  router.add('POST', '/mail/folders/sync', async (ctx) => {
+    const d = db()
+    const b = body(ctx)
+    const a = await account(d, S(b.accountId, 'accountId', 100, true))
+    if (typeof b.path !== 'string' || !b.path || b.path.length > 1000 || /[\r\n\0]/.test(b.path)) throw new HttpError(422, 'invalid', 'path is the folder\'s name on the server.', 'path')
+    return syncNamedFolder(services, d, a.id, b.path)
+  }, { auth: 'user' })
+
+  /* ---------------------------------------------- Sign in with Microsoft (oauth.ts): device code, then XOAUTH2 */
+
+  router.add('GET', '/mail/oauth/microsoft', async () => {
+    const d = db()
+    const c = await msClientId(d)
+    return { configured: !!c, source: c?.source ?? null, clientId: c?.clientId ?? '', env: MS_CLIENT_ENV, scopes: MS_SCOPES.split(' '), tenant: MS_OAUTH.tenant }
+  }, { auth: 'user' })
+
+  router.add('PUT', '/mail/oauth/microsoft', async (ctx) => {
+    const d = db()
+    const b = body(ctx)
+    if (typeof b.clientId !== 'string') throw new HttpError(422, 'invalid', 'clientId is text.', 'clientId')
+    await saveMsClientId(d, b.clientId)
+    const c = await msClientId(d)
+    return { configured: !!c, source: c?.source ?? null, clientId: c?.clientId ?? '' }
+  }, { auth: 'user' })
+
+  router.add('POST', '/mail/oauth/microsoft/start', async (ctx) => {
+    const d = db()
+    const b = body(ctx)
+    const c = await msClientId(d)
+    if (!c) throw new HttpError(422, 'invalid', 'Sign in with Microsoft needs your app\'s client id first (Mail > Accounts > Outlook).', 'clientId')
+    let reconnect: AccountRow | undefined
+    if (b.accountId !== undefined && b.accountId !== null && b.accountId !== '') {
+      reconnect = await account(d, S(b.accountId, 'accountId', 100, true))
+      if (reconnect.auth !== 'oauth2') throw new HttpError(422, 'invalid', 'This mailbox signs in with a password.', 'accountId')
+    }
+    const email = reconnect?.email ?? S(b.email, 'email', 254, true)
+    if (!validAddress(email)) throw new HttpError(422, 'invalid', `"${email}" is not an e-mail address.`, 'email')
+    if (!reconnect && (await d.query(`SELECT 1 FROM ${T.accounts()} WHERE lower(email) = lower($1)`, [email])).length) throw new HttpError(409, 'conflict', `${email} is already added.`, 'email')
+    const color = reconnect ? '' : colorOf(b.color ?? '', true)
+    let code
+    try {
+      code = await startDeviceCode(c.clientId)
+    } catch (e) {
+      throw new HttpError(502, 'unavailable', e instanceof OAuthError ? e.message : String(e))
+    }
+    const now = Date.now()
+    for (const [k, f] of flows) if (f.expiresAt < now) flows.delete(k)
+    if (flows.size >= 20) flows.delete(flows.keys().next().value!)
+    const flowId = services.uid('msflow')
+    flows.set(flowId, {
+      clientId: c.clientId, deviceCode: code.deviceCode, expiresAt: now + code.expiresIn * 1000, intervalMs: code.interval * 1000, nextAt: now + code.interval * 1000,
+      email, label: reconnect ? reconnect.label : S(b.label, 'label', 100) || email, fromName: reconnect ? reconnect.from_name : S(b.fromName, 'fromName', 100), color,
+      accountId: reconnect?.id ?? null, finishing: null,
+    })
+    return { flowId, userCode: code.userCode, verificationUri: code.verificationUri, expiresIn: code.expiresIn, interval: code.interval, message: code.message }
+  }, { auth: 'user' })
+
+  router.add('POST', '/mail/oauth/microsoft/poll', async (ctx) => {
+    const d = db()
+    const flowId = S(body(ctx).flowId, 'flowId', 100, true)
+    const f = flows.get(flowId)
+    if (!f || f.expiresAt < Date.now()) {
+      flows.delete(flowId)
+      return { status: 'expired' as const, problem: 'The code expired before the sign-in was finished. Start again for a new code.' }
+    }
+    if (f.finishing) return f.finishing
+    // Microsoft asks not to be asked more often than its interval
+    if (Date.now() < f.nextAt) return { status: 'pending' as const, interval: Math.ceil(f.intervalMs / 1000) }
+    f.nextAt = Date.now() + f.intervalMs
+    let r
+    try {
+      r = await pollDeviceCode(f.clientId, f.deviceCode)
+    } catch (e) {
+      throw new HttpError(502, 'unavailable', e instanceof OAuthError ? e.message : String(e))
+    }
+    if (r.status === 'pending' || r.status === 'slow_down') {
+      if (r.status === 'slow_down') f.intervalMs += 5000
+      f.nextAt = Date.now() + f.intervalMs
+      return { status: 'pending' as const, interval: Math.ceil(f.intervalMs / 1000) }
+    }
+    if (r.status !== 'done') {
+      flows.delete(flowId)
+      return r
+    }
+    const tokens = r.tokens
+    f.finishing = (async () => {
+      const sealed = sealTokens(services, tokens)
+      let id = f.accountId
+      if (id) {
+        await d.exec(`UPDATE ${T.accounts()} SET secret_sealed = $2, last_error = NULL WHERE id = $1`, [id, sealed])
+      } else {
+        id = services.uid('mbox')
+        const sort = (await d.query<{ n: number }>(`SELECT COALESCE(max(sort), 0)::int + 1 AS n FROM ${T.accounts()}`))[0]!.n
+        const used = new Set((await d.query<{ color: string }>(`SELECT color FROM ${T.accounts()}`)).map((x) => x.color))
+        const color = f.color || MAIL_COLORS.find((x) => !used.has(x)) || MAIL_COLORS[(sort - 1) % MAIL_COLORS.length]!
+        const { imap, smtp } = MS_OAUTH
+        const preset = presetByKey('outlook')!
+        await d.exec(
+          `INSERT INTO ${T.accounts()} (id, label, email, from_name, preset, imap_host, imap_port, imap_security, smtp_host, smtp_port, smtp_security, username, auth, secret_sealed, sent_copy, sync_enabled, verify_certificate, sort, color)
+           VALUES ($1,$2,$3,$4,'outlook',$5,$6,$7,$8,$9,$10,$11,'oauth2',$12,$13,true,$14,$15,$16)`,
+          [id, f.label, f.email, f.fromName, imap.host, imap.port, imap.security, smtp.host, smtp.port, smtp.security, f.email, sealed, preset.sentCopy,
+            !(isLoopback(imap.host) && isLoopback(smtp.host)), sort, color],
+        )
+      }
+      // one sign-in to the mailbox now, so a mailbox without IMAP (turned off by its administrator) says so at once
+      let problem: string | null = null
+      let c = null
+      try {
+        c = await openAccountImap(services, d, await account(d, id))
+        await c.list()
+      } catch (e) {
+        problem = e instanceof HttpError ? e.message : mailProblem(e, 'IMAP')
+        await d.exec(`UPDATE ${T.accounts()} SET last_error = $2 WHERE id = $1`, [id, problem])
+      } finally {
+        await c?.logout()
+      }
+      syncSoon(services, id, 100)
+      void refreshWatchers(services).catch(() => {})
+      const n = (await d.query<{ n: number }>(`SELECT count(*)::int AS n FROM ${T.messages()} WHERE account_id = $1 AND role = 'inbox' AND NOT seen`, [id]))[0]!.n
+      return { status: 'done' as const, account: accountView(await account(d, id), n), problem }
+    })()
+    try {
+      return await f.finishing
+    } finally {
+      flows.delete(flowId)
+    }
+  }, { auth: 'user' })
 
   // an AI draft for the compose box (ai.ts): never sent from here. The model is the assistant's (assistant/access.ts).
   // { mode: reply, messageId, instruction?, text? } | { mode: compose, accountId?, instruction, subject?, text? } |

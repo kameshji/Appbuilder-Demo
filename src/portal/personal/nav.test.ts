@@ -4,6 +4,7 @@ import { MODULES, modeOfRoute, moduleByKey, modulesFor } from '../modules'
 import { settingsSections } from '../Settings'
 import { limitText, updatesText } from './api'
 import { PERSONAL_HIDDEN, navIsActive, personalNav } from './nav'
+import { inLauncher } from './launcher'
 import { atLimit, boardAddress, countText } from './WhiteboardsPage'
 import { areaRect, tabLabel } from './BrowserPage'
 import { argLines, toolOutcome, usageText } from './AssistantPage'
@@ -23,6 +24,12 @@ describe('Appbuilder Personal navigation', () => {
       'phonesync', 'backups',
       'help',
     ])
+  })
+  it('Mail stays in the menu on a computer (not only in the header launcher), at both levels', () => {
+    // what the shell shows from 768 px: the entries the launcher does not take over
+    const desktop = (g: ReturnType<typeof personalNav>) => g.flatMap((x) => x.items).filter((i) => !inLauncher(i.key)).map((i) => i.label)
+    expect(desktop(personalNav('free'))).toContain('Mail')
+    expect(desktop(personalNav('hero', false, 'ask')).slice(0, 2)).toEqual(['Today', 'Mail'])
   })
   it('one Templates entry for app and print templates (one page with a pill bar)', () => {
     const tpl = personalNav('free').flatMap((g) => g.items).find((i) => i.key === 'templates')!

@@ -5,12 +5,14 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { selfSignedCert } from '../identity/fake-smtp.ts'
 import { buildMime } from '../identity/smtp.ts'
-import { ImapError, copyUids, decodeMailboxName, findSentFolder, findUseFolder, openImap, parseValues, uidSet } from './imap.ts'
+import { ImapError, classifyFolders, copyUids, decodeMailboxName, findSentFolder, findUseFolder, openImap, parseValues, uidSet, type MailboxInfo } from './imap.ts'
 import { threadKeyOf } from './service.ts'
 import { startFakeImap, type FakeImap } from './fake-imap.ts'
 import { decodeWords, htmlToText, parseAddresses, parseMessage, parseParams, snippetOf } from './mime.ts'
 import { cleanHtml } from './sanitize.ts'
-import { MAIL_PRESETS } from './presets.ts'
+import { MAIL_PRESETS, domainMatches, presetForEmail } from './presets.ts'
+import { MS_OAUTH, MS_SCOPES, OAuthError, pollDeviceCode, refreshTokens, startDeviceCode } from './oauth.ts'
+import { startFakeMsToken } from './fake-ms-token.ts'
 import { AI_LIMITS, draftPrompt, parseDraft, withoutQuote } from './ai.ts'
 
 const plain = (o: Partial<{ port: number; username: string; password: string }>) => ({ host: '127.0.0.1', port: o.port!, security: 'none' as const, username: o.username ?? 'a@x.test', password: o.password ?? 'pw', timeoutMs: 5000 })
@@ -248,6 +250,86 @@ describe('presets', () => {
     }
     expect(MAIL_PRESETS.find((p) => p.key === 'outlook')!.auth).toBe('oauth2')
     expect(MAIL_PRESETS.find((p) => p.key === 'gmail')!.sentCopy).toBe('provider')
+    // Microsoft's OAuth hosts: IMAP on 993, SMTP submission with STARTTLS on 587
+    const ms = MAIL_PRESETS.find((p) => p.key === 'outlook')!
+    expect([ms.imap, ms.smtp]).toEqual([{ host: 'outlook.office365.com', port: 993, security: 'tls' }, { host: 'smtp.office365.com', port: 587, security: 'starttls' }])
+    // every app-password provider says where the password is made
+    for (const k of ['gmail', 'yahoo', 'zoho', 'zoho-in', 'icloud']) expect(MAIL_PRESETS.find((p) => p.key === k)!.link?.url, k).toMatch(/^https:\/\//)
+    expect(MAIL_PRESETS.find((p) => p.key === 'zoho')!.steps!.join(' ')).toMatch(/IMAP Access/)
+  })
+  it('picks the provider from the address; own domains pick none', () => {
+    const k = (e: string) => presetForEmail(e)?.key ?? null
+    expect(['a@gmail.com', 'a@googlemail.com', 'a@GMAIL.COM'].map(k)).toEqual(['gmail', 'gmail', 'gmail'])
+    expect(['a@yahoo.com', 'a@yahoo.co.in', 'a@ymail.com', 'a@rocketmail.com'].map(k)).toEqual(['yahoo', 'yahoo', 'yahoo', 'yahoo'])
+    expect(['a@zoho.com', 'a@zohomail.com', 'a@zoho.in'].map(k)).toEqual(['zoho', 'zoho', 'zoho-in'])
+    expect(['a@icloud.com', 'a@me.com', 'a@mac.com'].map(k)).toEqual(['icloud', 'icloud', 'icloud'])
+    expect(['a@outlook.com', 'a@hotmail.com', 'a@hotmail.co.uk', 'a@live.com', 'a@live.in', 'a@msn.com', 'a@outlook.in'].map(k)).toEqual(Array(7).fill('outlook'))
+    expect(['a@kameshji.in', 'a@workspace-company.com', 'a@notyahoo.com', 'a@yahoo.evil.example.com', 'not-an-address'].map(k)).toEqual([null, null, null, null, null])
+    expect(domainMatches('yahoo.co.uk', ['yahoo.*'])).toBe(true)
+    expect(domainMatches('yahoo', ['yahoo.*'])).toBe(false)
+  })
+})
+
+describe('the folders of a mailbox', () => {
+  const box = (name: string, ...flags: string[]): MailboxInfo => ({ name, delimiter: '/', flags: ['\\HasNoChildren', ...flags] })
+  it('special-use flags first, then names; the own folders after them by name; nothing that cannot be opened', () => {
+    const gmail = [
+      box('INBOX'), box('[Gmail]', '\\Noselect', '\\HasChildren'), box('[Gmail]/All Mail', '\\All'), box('[Gmail]/Drafts', '\\Drafts'), box('[Gmail]/Sent Mail', '\\Sent'),
+      box('[Gmail]/Spam', '\\Junk'), box('[Gmail]/Trash', '\\Trash'), box('[Gmail]/Starred', '\\Flagged'), box('Clients'), box('Clients/Acme'),
+    ]
+    const g = classifyFolders(gmail)
+    expect(g.slice(0, 6).map((f) => f.name)).toEqual(['Inbox', 'Sent Mail', 'Drafts', 'All Mail', 'Spam', 'Trash'])
+    expect(g.slice(0, 6).map((f) => f.kind)).toEqual(['inbox', 'sent', 'drafts', 'archive', 'junk', 'trash'])
+    expect(g.slice(6).map((f) => f.path).sort()).toEqual(['Clients', 'Clients/Acme', '[Gmail]/Starred'])
+    expect(g.find((f) => f.path === 'Clients/Acme')!.depth).toBe(1)
+    expect(g.find((f) => f.path === '[Gmail]/Starred')!.depth).toBe(0)
+    expect(g.some((f) => f.path === '[Gmail]')).toBe(false)
+    // no flags at all (an older hosting server): the usual names, also under INBOX.
+    const dot = (name: string): MailboxInfo => ({ name, delimiter: '.', flags: [] })
+    const plainServer = classifyFolders([dot('INBOX'), dot('INBOX.Sent'), dot('INBOX.Drafts'), dot('INBOX.Trash'), dot('INBOX.spam'), dot('INBOX.Invoices'), dot('INBOX.Invoices.2026')])
+    expect(plainServer.map((f) => [f.kind, f.name, f.depth])).toEqual([
+      ['inbox', 'Inbox', 0], ['sent', 'Sent', 0], ['drafts', 'Drafts', 0], ['junk', 'spam', 0], ['trash', 'Trash', 0], ['other', 'Invoices', 0], ['other', '2026', 1],
+    ])
+  })
+})
+
+describe('Sign in with Microsoft against a fake token server', () => {
+  const CLIENT = '11111111-2222-3333-4444-555555555555'
+  const saved = { ...MS_OAUTH }
+  afterAll(() => { Object.assign(MS_OAUTH, saved) })
+  it('device code, pending, then tokens; refresh rotates; refusals carry the code only', async () => {
+    const t = await startFakeMsToken({ clientId: CLIENT })
+    MS_OAUTH.loginBase = t.base
+    try {
+      const code = await startDeviceCode(CLIENT)
+      expect(code).toMatchObject({ userCode: 'FAKE-CODE', verificationUri: 'https://microsoft.com/devicelogin', interval: 0, expiresIn: 900 })
+      expect(t.requests[0]).toMatchObject({ path: 'devicecode', clientId: CLIENT, scope: MS_SCOPES })
+      expect(MS_SCOPES.split(' ')).toEqual(['https://outlook.office.com/IMAP.AccessAsUser.All', 'https://outlook.office.com/SMTP.Send', 'offline_access'])
+      expect(await pollDeviceCode(CLIENT, code.deviceCode)).toEqual({ status: 'pending' })
+      const done = await pollDeviceCode(CLIENT, code.deviceCode)
+      expect(done.status).toBe('done')
+      const tokens = (done as { tokens: { access: string; refresh: string; expiresAt: number } }).tokens
+      expect(tokens).toMatchObject({ access: 'at-1', refresh: 'rt-1' })
+      expect(tokens.expiresAt).toBeGreaterThan(Date.now() + 3500_000)
+      const next = await refreshTokens(CLIENT, tokens.refresh)
+      expect(next).toMatchObject({ access: 'at-2', refresh: 'rt-2' })
+      const old = await refreshTokens(CLIENT, 'rt-1').catch((e) => e)
+      expect(old).toBeInstanceOf(OAuthError)
+      expect(old.code).toBe('invalid_grant')
+      expect(old.message).not.toContain('rt-1')
+      t.failNext = 'authorization_declined'
+      expect((await pollDeviceCode(CLIENT, code.deviceCode)).status).toBe('declined')
+      t.failNext = 'expired_token'
+      expect((await pollDeviceCode(CLIENT, code.deviceCode)).status).toBe('expired')
+      await expect(startDeviceCode('99999999-0000-0000-0000-000000000000')).rejects.toMatchObject({ code: 'unauthorized_client' })
+    } finally {
+      await t.close()
+    }
+  })
+  it('only https (http to this computer only)', async () => {
+    MS_OAUTH.loginBase = 'http://login.example.com'
+    await expect(startDeviceCode(CLIENT)).rejects.toThrow(/https/)
+    Object.assign(MS_OAUTH, saved)
   })
 })
 

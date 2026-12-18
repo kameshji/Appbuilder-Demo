@@ -33,9 +33,11 @@ describe('the app launcher: most used and recent first', () => {
     u = withUse(withUse(u, 'tasks', later), 'tasks', later)
     expect(keys(u, later)[0]).toBe('tasks')
   })
-  it('the menu leaves out what the launcher opens, Today stays', () => {
-    expect(['assistant', 'mailboxes', 'tasks', 'calendar', 'notes', 'whiteboards', 'clipboard', 'browser'].every(inLauncher)).toBe(true)
-    expect(['home', 'apps', 'community'].some(inLauncher)).toBe(false)
+  it('the menu leaves out what the launcher opens; Today and Mail stay', () => {
+    expect(['assistant', 'tasks', 'calendar', 'notes', 'whiteboards', 'clipboard', 'browser'].every(inLauncher)).toBe(true)
+    expect(['home', 'apps', 'community', 'mailboxes'].some(inLauncher)).toBe(false)
+    // Mail is still a shortcut in the launcher too
+    expect(LAUNCH_APPS.some((a) => a.key === 'mail')).toBe(true)
   })
   it('a tie goes to the most recent', () => {
     let u: AppUses = {}

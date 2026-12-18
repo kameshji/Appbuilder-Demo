@@ -3,7 +3,7 @@
  * CAPABILITY, NOOP, LOGOUT, STARTTLS (with a certificate), LOGIN, AUTHENTICATE PLAIN / XOAUTH2, LIST (special-use flags),
  * SELECT / EXAMINE, UID SEARCH (ALL, UID n:*), UID FETCH (UID FLAGS RFC822.SIZE INTERNALDATE BODY[] BODY[HEADER],
  * with PEEK), UID STORE, UID SEARCH HEADER Message-ID, UID MOVE / COPY / EXPUNGE (MOVE and UIDPLUS, COPYUID), EXPUNGE,
- * APPEND, IDLE / DONE, CLOSE. Synchronising literals in commands, literals in answers.
+ * APPEND, IDLE / DONE, CLOSE, STATUS (MESSAGES UNSEEN). Synchronising literals in commands, literals in answers.
  * `deliver` puts a message into a mailbox and tells IDLE sessions at once.
  */
 import net from 'node:net'
@@ -38,6 +38,8 @@ export interface FakeImap {
   mailbox(user: string, name: string): FakeMailbox
   /** a new message in a mailbox (IDLE sessions on it hear EXISTS) */
   deliver(user: string, mailbox: string, raw: string | Buffer, flags?: string[], date?: Date): FakeMessage
+  /** a further folder (Drafts, a folder of the person's own, "Clients/Acme" nested with "/") */
+  addFolder(user: string, name: string, specialUse?: string): FakeMailbox
   /** removes a message (IDLE sessions hear EXPUNGE) */
   expunge(user: string, mailbox: string, uid: number): void
   /** a new UIDVALIDITY: every UID is new */
@@ -96,6 +98,13 @@ export async function startFakeImap(o: FakeImapOptions = {}): Promise<FakeImap> 
     b.messages.push(m)
     for (const i of idlers) if (i.user === user && i.box === box) i.write(`* ${b.messages.length} EXISTS\r\n`)
     return m
+  }
+  const addFolder = (user: string, name: string, specialUse?: string): FakeMailbox => {
+    const u = users.get(user)
+    if (!u) throw new Error(`no user ${user}`)
+    const b: FakeMailbox = { name, ...(specialUse ? { specialUse } : {}), uidValidity: ++validity, uidNext: 1, messages: [] }
+    u.mailboxes.set(name, b)
+    return b
   }
   const expunge = (user: string, box: string, uid: number) => {
     const b = mailbox(user, box)
@@ -260,6 +269,12 @@ export async function startFakeImap(o: FakeImapOptions = {}): Promise<FakeImap> 
         }
         return ok()
       }
+      if (cmd === 'STATUS') {
+        const b = u.mailboxes.get(str(values[1]))
+        if (!b) return no('no such mailbox')
+        write(`* STATUS ${quote(b.name)} (MESSAGES ${b.messages.length} UNSEEN ${b.messages.filter((m) => !m.flags.has('\\Seen')).length})\r\n`)
+        return ok()
+      }
       if (cmd === 'SELECT' || cmd === 'EXAMINE') {
         const b = u.mailboxes.get(str(values[1]))
         if (!b) { box = null; return no('no such mailbox') }
@@ -369,7 +384,7 @@ export async function startFakeImap(o: FakeImapOptions = {}): Promise<FakeImap> 
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', () => r()))
   const port = (server.address() as net.AddressInfo).port
   return {
-    port, users, addUser, mailbox, deliver, expunge, renumber, log,
+    port, users, addUser, addFolder, mailbox, deliver, expunge, renumber, log,
     idling: () => idlers.size,
     get logins() { return logins },
     async close() {

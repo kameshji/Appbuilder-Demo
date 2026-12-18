@@ -5,7 +5,7 @@
  * Not there in the suite. In Personal: two accounts in one list (inbox and sent, also mail sent from another client),
  * read state both ways, search and filters, reading (HTML cleaned, attachments), sending with a copy in Sent (or not,
  * when the provider files it), replies, a changed UIDVALIDITY, deletions on the server, IDLE, the password never
- * returned, OAuth refused with 501; AI drafts on a scripted model server (never sent, nothing from another mailbox).
+ * returned, a password refused for a Microsoft mailbox; AI drafts on a scripted model server (never sent, nothing from another mailbox).
  */
 import http from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -17,6 +17,9 @@ import { startPersonalHarness, type PersonalHarness } from '../personal/testkit.
 import { startFakeSmtp, type FakeSmtp } from '../identity/fake-smtp.ts'
 import { startFakeImap, type FakeImap } from './fake-imap.ts'
 import { startMail, stopMail } from './index.ts'
+import { MS_CLIENT_ENV, MS_OAUTH } from './oauth.ts'
+import { startFakeMsToken, type FakeMsToken } from './fake-ms-token.ts'
+import { T } from './service.ts'
 import { runInEnvironment } from '../env-context.ts'
 import { toolByName, type ToolContext } from '../assistant/tools.ts'
 
@@ -114,10 +117,10 @@ describe.skipIf(!PG_URL)('mail in PA Studio (PostgreSQL)', () => {
     expect(check.data).toMatchObject({ imap: { ok: true, sentFolder: 'Sent' }, smtp: { ok: true } })
   })
 
-  it('OAuth sign-in is a hook only (501), plain connections only to this computer', async () => {
+  it('a Microsoft mailbox is never added with a password; plain connections only to this computer', async () => {
     const o = await h.admin.post('/mail/accounts', { ...account('x@outlook.test', 'p'), auth: 'oauth2' })
-    expect(o.status).toBe(501)
-    expect(o.data.error.message).toMatch(/OAuth/)
+    expect([o.status, o.data.error.field]).toEqual([422, 'auth'])
+    expect(o.data.error.message).toMatch(/Sign in with Microsoft/)
     const plainRemote = await h.admin.post('/mail/accounts', { ...account('y@x.test', 'p'), imap: { host: 'imap.example.com', port: 143, security: 'none' } })
     expect([plainRemote.status, plainRemote.data.error.field]).toEqual([422, 'imap.security'])
     const noCert = await h.admin.post('/mail/accounts', { ...account('y@x.test', 'p'), imap: { host: 'imap.example.com', port: 993, security: 'tls' }, verifyCertificate: false })
@@ -508,5 +511,164 @@ describe.skipIf(!PG_URL)('mail in PA Studio (PostgreSQL)', () => {
     expect((await list(`?folder=all&account=${idA}`)).messages).toEqual([])
     expect(imap.mailbox(A, 'INBOX').messages.length).toBe(onServer)
     expect((await h.admin.get('/mail/messages/nope')).status).toBe(404)
+  })
+})
+
+describe.skipIf(!PG_URL)('Sign in with Microsoft and the folders of a mailbox (PostgreSQL)', () => {
+  let p: PersonalHarness
+  let h: KernelHarness
+  let imap: FakeImap
+  let smtp: FakeSmtp
+  let ms: FakeMsToken
+  // the fake servers accept one bearer token at a time; the test moves it as the fake token server hands out new ones
+  const imapOpts: { oauthToken?: string } = { oauthToken: 'none-yet' }
+  const smtpOpts: { oauthToken?: string; user?: string } = { oauthToken: 'none-yet' }
+  const CLIENT = '0f0f0f0f-1234-4abc-8def-0123456789ab'
+  const M = 'owner@outlook.test'
+  let id = ''
+  const saved = { ...MS_OAUTH }
+  const envBefore = process.env[MS_CLIENT_ENV]
+  const accept = (token: string) => { imapOpts.oauthToken = token; smtpOpts.oauthToken = token }
+  const sealedRow = () => runInEnvironment('default', async () => (await h.app.services.state.db!.query<{ secret_sealed: string; auth: string }>(`SELECT secret_sealed, auth FROM ${T.accounts()} WHERE id = $1`, [id]))[0]!)
+
+  beforeAll(async () => {
+    delete process.env[MS_CLIENT_ENV]
+    imap = await startFakeImap(imapOpts)
+    smtp = await startFakeSmtp(smtpOpts)
+    smtpOpts.user = M
+    ms = await startFakeMsToken({ clientId: CLIENT })
+    imap.addUser(M, 'never-used')
+    imap.addFolder(M, 'Drafts', '\\Drafts')
+    imap.addFolder(M, 'Clients')
+    imap.addFolder(M, 'Clients/Acme')
+    Object.assign(MS_OAUTH, { loginBase: ms.base, imap: { host: '127.0.0.1', port: imap.port, security: 'none' }, smtp: { host: '127.0.0.1', port: smtp.port, security: 'none' } })
+    p = await startPersonalHarness('mail2', 'free')
+    h = p.h
+  }, 90_000)
+  afterAll(async () => {
+    Object.assign(MS_OAUTH, saved)
+    if (envBefore !== undefined) process.env[MS_CLIENT_ENV] = envBefore
+    stopMail(h?.app.services)
+    await p?.close()
+    await imap?.close()
+    await smtp?.close()
+    await ms?.close()
+  }, 60_000)
+
+  it('without a client id it says what to set up; a client id is checked and kept', async () => {
+    expect((await h.admin.get('/mail/oauth/microsoft')).data).toMatchObject({ configured: false, env: MS_CLIENT_ENV, scopes: ['https://outlook.office.com/IMAP.AccessAsUser.All', 'https://outlook.office.com/SMTP.Send', 'offline_access'] })
+    const early = await h.admin.post('/mail/oauth/microsoft/start', { email: M })
+    expect([early.status, early.data.error.field]).toEqual([422, 'clientId'])
+    expect((await h.admin.req('PUT', '/mail/oauth/microsoft', { clientId: 'not-a-guid' })).status).toBe(422)
+    const put = await h.admin.req('PUT', '/mail/oauth/microsoft', { clientId: CLIENT })
+    expect(put.data).toEqual({ configured: true, source: 'setting', clientId: CLIENT })
+  })
+
+  it('device code: the code to type, pending, then the mailbox; the tokens are sealed and never shown', async () => {
+    const start = await h.admin.post('/mail/oauth/microsoft/start', { email: M, fromName: 'Kamesh', label: 'Outlook' })
+    expect(start.status).toBe(200)
+    expect(start.data).toMatchObject({ userCode: 'FAKE-CODE', verificationUri: 'https://microsoft.com/devicelogin' })
+    expect(JSON.stringify(start.data)).not.toContain('device-code-secret')
+    expect((await h.admin.post('/mail/oauth/microsoft/poll', { flowId: start.data.flowId })).data).toMatchObject({ status: 'pending' })
+    accept('at-1')
+    const done = await h.admin.post('/mail/oauth/microsoft/poll', { flowId: start.data.flowId })
+    expect(done.data).toMatchObject({ status: 'done', problem: null, account: { email: M, auth: 'oauth2', preset: 'outlook', signedIn: true, hasPassword: false, username: M } })
+    id = done.data.account.id
+    expect(JSON.stringify(done.data)).not.toMatch(/at-1|rt-1/)
+    expect(JSON.stringify((await h.admin.get('/mail/accounts')).data)).not.toMatch(/at-1|rt-1/)
+    // sealed with the workspace key, like a password
+    const row = await sealedRow()
+    expect(row.secret_sealed).not.toMatch(/at-1|rt-1/)
+    expect(JSON.parse(h.app.services.secrets.decrypt(row.secret_sealed))).toMatchObject({ v: 1, access: 'at-1', refresh: 'rt-1' })
+    expect(imap.log).toContain('AUTHENTICATE XOAUTH2')
+    // the flow is used up; a second mailbox with the same address is refused
+    expect((await h.admin.post('/mail/oauth/microsoft/poll', { flowId: start.data.flowId })).data.status).toBe('expired')
+    expect((await h.admin.post('/mail/oauth/microsoft/start', { email: M })).status).toBe(409)
+  })
+
+  it('the folders over IMAP: Inbox, Sent, Drafts, Archive, Spam, Trash, then the own ones, with unread counts', async () => {
+    imap.deliver(M, 'INBOX', mail('Client <c@example.test>', M, 'Hello Outlook', 'Hi'))
+    imap.deliver(M, 'Clients/Acme', mail('Acme <a@acme.test>', M, 'Acme invoice', 'Rs 900'))
+    imap.deliver(M, 'Clients/Acme', mail('Acme <a@acme.test>', M, 'Acme old', 'x'), ['\\Seen'])
+    const f = await h.admin.get(`/mail/folders?account=${id}&fresh=1`)
+    expect(f.status).toBe(200)
+    const folders = f.data.folders as { key: string; name: string; kind: string; depth: number; unread: number | null; total: number | null }[]
+    expect(folders.map((x) => [x.kind, x.key])).toEqual([
+      ['inbox', 'inbox'], ['sent', 'sent'], ['drafts', 'f:Drafts'], ['archive', 'f:Archive'], ['junk', 'junk'], ['trash', 'f:Trash'], ['other', 'f:Clients'], ['other', 'f:Clients/Acme'],
+    ])
+    expect(folders.find((x) => x.key === 'f:Clients/Acme')).toMatchObject({ name: 'Acme', depth: 1, unread: 1, total: 2 })
+    expect(folders[0]).toMatchObject({ name: 'Inbox', unread: 1 })
+  })
+
+  it('a folder is read when opened; its mail opens, is marked read on the server, and moves to Trash', async () => {
+    expect((await h.admin.get(`/mail/messages?folder=${encodeURIComponent('f:Clients/Acme')}`)).status).toBe(422)
+    const s = await h.admin.post('/mail/folders/sync', { accountId: id, path: 'Clients/Acme' })
+    expect(s.data).toMatchObject({ key: 'f:Clients/Acme', added: 2, ok: true })
+    expect((await h.admin.post('/mail/folders/sync', { accountId: id, path: 'Nope' })).status).toBe(404)
+    const l = await h.admin.get(`/mail/messages?folder=${encodeURIComponent('f:Clients/Acme')}&account=${id}`)
+    expect(l.data.messages.map((m: { subject: string }) => m.subject).sort()).toEqual(['Acme invoice', 'Acme old'])
+    expect(l.data.messages[0].folder).toBe('f:Clients/Acme')
+    // the unified inbox shows only inboxes
+    const all = await h.admin.get('/mail/messages?folder=inbox')
+    expect(all.data.messages.map((m: { subject: string }) => m.subject)).not.toContain('Acme invoice')
+    const invoice = l.data.messages.find((m: { subject: string }) => m.subject === 'Acme invoice')
+    expect((await h.admin.get(`/mail/messages/${invoice.id}`)).data.text).toContain('Rs 900')
+    await h.admin.post('/mail/folders/sync', { accountId: id, path: 'Clients/Acme' })
+    expect([...imap.mailbox(M, 'Clients/Acme').messages.find((m) => m.raw.toString().includes('Acme invoice'))!.flags]).toContain('\\Seen')
+    const t = await h.admin.post('/mail/messages/actions', { ids: [invoice.id], action: 'trash' })
+    expect(t.data).toMatchObject({ done: 1, problems: [] })
+    expect(imap.mailbox(M, 'Trash').messages).toHaveLength(1)
+    expect(imap.mailbox(M, 'Clients/Acme').messages).toHaveLength(1)
+  })
+
+  it('syncs and sends with XOAUTH2', async () => {
+    const r = await h.admin.post('/mail/sync', { accountId: id })
+    expect(r.data.results[0]).toMatchObject({ ok: true })
+    expect((await h.admin.get(`/mail/messages?account=${id}`)).data.messages.map((m: { subject: string }) => m.subject)).toContain('Hello Outlook')
+    const sent = await h.admin.post('/mail/send', { accountId: id, to: ['client@example.test'], subject: 'From Outlook', text: 'Hi' })
+    expect(sent.status).toBe(200)
+    // Microsoft files a copy in Sent itself
+    expect(sent.data.copy).toBe('provider')
+    const got = await smtp.waitFor(1)
+    expect(got[0]!.subject).toBe('From Outlook')
+  })
+
+  it('renews the access token before it expires, and once more when a server refuses it', async () => {
+    const before = ms.requests.filter((r) => r.grant === 'refresh_token').length
+    // two hours later: the stored token is about to expire -> renewed before signing in
+    MS_OAUTH.now = () => Date.now() + 2 * 3600_000
+    accept('at-2')
+    expect((await h.admin.post('/mail/sync', { accountId: id })).data.results[0]).toMatchObject({ ok: true })
+    MS_OAUTH.now = saved.now
+    expect(ms.requests.filter((r) => r.grant === 'refresh_token').length).toBe(before + 1)
+    let t = JSON.parse(h.app.services.secrets.decrypt((await sealedRow()).secret_sealed))
+    expect(t).toMatchObject({ access: 'at-2', refresh: 'rt-2' })
+    // the token still looks valid here, but the server no longer takes it -> renewed and tried again
+    accept('at-3')
+    expect((await h.admin.post('/mail/sync', { accountId: id })).data.results[0]).toMatchObject({ ok: true })
+    t = JSON.parse(h.app.services.secrets.decrypt((await sealedRow()).secret_sealed))
+    expect(t).toMatchObject({ access: 'at-3', refresh: 'rt-3' })
+    // SMTP too
+    accept('at-4')
+    expect((await h.admin.post('/mail/send', { accountId: id, to: ['client@example.test'], subject: 'After renewal', text: 'Hi' })).status).toBe(200)
+  })
+
+  it('a withdrawn sign-in asks to sign in again; Sign in again keeps the mailbox', async () => {
+    ms.refreshTokens.clear()
+    accept('at-new')
+    const r = await h.admin.post('/mail/sync', { accountId: id })
+    expect(r.data.results[0].ok).toBe(false)
+    expect(r.data.results[0].problem).toMatch(/Sign in with Microsoft again/)
+    const start = await h.admin.post('/mail/oauth/microsoft/start', { accountId: id })
+    expect(start.status).toBe(200)
+    ms.pendingPolls = 0
+    const done = await h.admin.post('/mail/oauth/microsoft/poll', { flowId: start.data.flowId })
+    expect(done.data).toMatchObject({ status: 'done', account: { id } })
+    accept(ms.lastAccess)
+    expect((await h.admin.post('/mail/sync', { accountId: id })).data.results[0]).toMatchObject({ ok: true })
+    expect((await h.admin.get('/mail/accounts')).data.accounts).toHaveLength(1)
+    // a Microsoft mailbox does not turn into a password one
+    expect((await h.admin.patch(`/mail/accounts/${id}`, { auth: 'password', password: 'x' })).status).toBe(422)
+    expect((await h.admin.patch(`/mail/accounts/${id}`, { label: 'Work' })).data).toMatchObject({ label: 'Work', auth: 'oauth2', signedIn: true })
   })
 })

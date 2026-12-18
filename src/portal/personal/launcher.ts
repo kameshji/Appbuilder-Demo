@@ -19,9 +19,13 @@ export const LAUNCH_APPS: LaunchApp[] = [
 ]
 const KEYS = new Set(LAUNCH_APPS.map((a) => a.key))
 
-/** a menu entry (personal/nav.ts key; the menu calls Mail "mailboxes") that the launcher opens, so the menu leaves it out from 768 px */
+/**
+ * a menu entry (personal/nav.ts key) that the launcher opens, so the menu leaves it out from 768 px. Mail stays in the
+ * menu as well (key "mailboxes"): people look for it there, and a launcher shortcut alone made it seem gone.
+ */
+const ALSO_IN_MENU = new Set(['mailboxes'])
 export function inLauncher(navKey: string): boolean {
-  return KEYS.has(navKey === 'mailboxes' ? 'mail' : navKey)
+  return !ALSO_IN_MENU.has(navKey) && KEYS.has(navKey)
 }
 
 /** per app: how often it was opened (weighted down as it ages) and when last */
