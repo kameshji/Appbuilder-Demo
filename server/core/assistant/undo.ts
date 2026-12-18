@@ -14,6 +14,7 @@ import { removeAutomation } from './automate.ts'
 import { undoApp } from './apps.ts'
 import { removeEvent } from '../calendar/index.ts'
 import { undoBusiness } from '../business/service.ts'
+import { deleteSkill } from './skills.ts'
 import type { AppDef } from '../../../src/contracts.ts'
 
 export class UndoProblem extends Error {}
@@ -25,7 +26,7 @@ const isPlan = (v: unknown): v is UndoPlan => {
   if (p.op === 'app') return typeof p.modifiedOn === 'string' && (p.before === null || (!!p.before && typeof p.before === 'object'))
   if (p.op === 'undelete') return typeof p.batch === 'string' && !!p.batch
   if (p.op === 'business') return ['party', 'item', 'staff', 'pay', 'payment', 'bill', 'gst'].includes(p.table) && (p.payment === undefined || typeof p.payment === 'string')
-  return p.op === 'delete' || p.op === 'flow' || p.op === 'event' || (p.op === 'restore' && !!p.values && typeof p.values === 'object' && typeof p.modifiedOn === 'string')
+  return p.op === 'delete' || p.op === 'flow' || p.op === 'event' || p.op === 'skill' || (p.op === 'restore' && !!p.values && typeof p.values === 'object' && typeof p.modifiedOn === 'string')
 }
 
 async function tableOf(services: CoreServices, id: string) {
@@ -47,6 +48,14 @@ export async function undoCall(state: ChatState, services: CoreServices, user: U
     } else if (plan.op === 'event') {
       const d = services.state.db
       if (!d || !(await removeEvent(services, d, plan.id))) throw new UndoProblem('It is not there any more, so there is nothing to undo.')
+    } else if (plan.op === 'skill') {
+      const d = services.state.db
+      if (!d) throw new UndoProblem('The database is not there.')
+      try {
+        await deleteSkill(d, plan.id)
+      } catch {
+        throw new UndoProblem('It is not there any more, so there is nothing to undo.')
+      }
     } else if (plan.op === 'business') {
       const d = services.state.db
       if (!d) throw new UndoProblem('The database is not there.')

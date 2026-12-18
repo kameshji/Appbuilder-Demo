@@ -41,7 +41,8 @@ import { personalFor } from '../personal/edition.ts'
 import type { AssistantSettings } from './settings.ts'
 import type { Provider } from './provider.ts'
 import { sourceWord, type Knowledge } from './rag.ts'
-import { findSkill, skillText, type Skill } from './skills.ts'
+import { checkSkill, createSkill, findSkill, skillText, type Skill } from './skills.ts'
+import { MAIL_TOOLS } from './mail-tools.ts'
 import type { Preview, ToolClass, ToolDef } from './run.ts'
 import { ASK_SPEC, WHATSAPP_MAX, waPhone } from '../../../src/platform/assistant-ui.ts'
 import { readPage, webAddress, webSearch, type WebDeps } from './web.ts'
@@ -242,6 +243,8 @@ export type UndoPlan =
   | { op: 'business'; table: 'party' | 'item' | 'staff' | 'pay' | 'payment' | 'bill' | 'gst'; id: string; payment?: string }
   /** an app the assistant made (before: null, deleted) or changed (its previous definition put back): apps.ts undoApp */
   | { op: 'app'; table: ''; id: string; before: AppDef | null; modifiedOn: string }
+  /** a skill of the person's own the assistant saved (save_skill): deleted (skills.ts deleteSkill) */
+  | { op: 'skill'; table: ''; id: string }
 const before = (row: Record<string, QueryValue>, cols: string[]): Record<string, QueryValue> => Object.fromEntries(cols.map((c) => [c, row[c] ?? null]))
 
 /**
@@ -570,6 +573,19 @@ export const TOOL_LIST: ToolEntry[] = [
       const s = findSkill(c.skills, str(a.name))
       if (!s) throw new Error(`There is no skill called "${str(a.name)}". Skills: ${c.skills.filter((x) => x.enabled).map((x) => x.name).join(', ') || 'none'}.`)
       return skillText(s)
+    },
+  },
+  {
+    name: 'save_skill', title: 'Save a skill', class: 'write',
+    description: 'Saves a way of working as one of the person\'s own skills, so it can be run again by name ("run my weekly sales report"): a report they described, a check they repeat, a message they send often. Use it only when the person asks to save, keep or reuse it. name: short (at most 60 characters). description: when to use it (at most 300). instructions: exactly what to do, step by step, naming the tools and the lists, columns and dates as the person gave them (relative dates such as "this month", never fixed ones). tools: the tool names it needs. The person sees it first and can change it later in Settings, Assistant.',
+    parameters: obj({ name: { type: 'string', maxLength: 60 }, description: { type: 'string', maxLength: 300 }, instructions: { type: 'string', maxLength: 8000 }, tools: { type: 'array', maxItems: 20, items: { type: 'string', maxLength: 60 } } }, ['name', 'description', 'instructions']),
+    preview: async (_c, a) => {
+      const k = checkSkill(a, TOOL_LIST.map((t) => t.name))
+      return `Save the skill "${k.name}": ${k.description}\n\n${k.instructions}${k.tools.length ? `\n\nTools: ${k.tools.join(', ')}.` : ''}`
+    },
+    run: async (c, a) => {
+      const k = await createSkill(c.db, c.services.uid('skill'), a, TOOL_LIST.map((t) => t.name))
+      return { created: 'skill', id: k.id, title: k.name, note: `Saved. The person can run it by asking for "${k.name}", and change it in Settings, Assistant.`, _undo: { op: 'skill', table: '', id: k.id } satisfies UndoPlan }
     },
   },
   {
@@ -1169,6 +1185,7 @@ export const TOOL_LIST: ToolEntry[] = [
     },
   },
   ...BUSINESS_TOOLS,
+  ...MAIL_TOOLS,
 ]
 
 /** what the settings and the page need to know about the tools of this version */

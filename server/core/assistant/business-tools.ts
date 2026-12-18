@@ -14,6 +14,43 @@ import { listRepeats, stockList } from '../business/upkeep.ts'
 import { INDIA_STATES } from '../../../src/platform/system-tables.ts'
 import { BUSINESS_TYPES } from './settings.ts'
 
+/** days from one YYYY-MM-DD to another */
+const daysBetween = (from: string, to: string): number => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000)
+
+type Party = { id: string; name: string; phone: string; email: string }
+type Sale = { direction: 'sale' | 'purchase'; partyId: string | null; date: string; total: number; paid: number; due: number; opening: boolean }
+
+/**
+ * Customers to chase: those with sales not paid, oldest first (then by amount), with how they usually pay (the share
+ * of all they were billed that is paid). Cash sales without a customer cannot be chased; they are only counted.
+ */
+export function overdueCustomers(sales: Sale[], parties: Party[], on: string) {
+  const byId = new Map(parties.map((p) => [p.id, p]))
+  const m = new Map<string, { party: Party; due: number; bills: number; oldest: string; billed: number; paid: number }>()
+  let cash = 0
+  for (const r of sales.filter((x) => x.direction === 'sale')) {
+    if (!r.partyId || !byId.has(r.partyId)) { if (r.due > 0) cash++; continue }
+    const g = m.get(r.partyId) ?? { party: byId.get(r.partyId)!, due: 0, bills: 0, oldest: r.date, billed: 0, paid: 0 }
+    g.billed += r.total; g.paid += r.paid
+    if (r.due > 0) { g.due += r.due; g.bills++; if (r.date < g.oldest || g.bills === 1) g.oldest = r.date }
+    m.set(r.partyId, g)
+  }
+  const list = [...m.values()].filter((g) => g.due > 0).map((g) => ({ ...g, days: Math.max(0, daysBetween(g.oldest, on)), paidShare: g.billed > 0 ? Math.round((g.paid / g.billed) * 100) : 0 }))
+  return { list: list.sort((a, b) => b.days - a.days || b.due - a.due), cashBillsUnpaid: cash }
+}
+
+/** customers who bought before but nothing for `days` days: the biggest buyers first */
+export function lapsedCustomers(sales: Sale[], parties: Party[], on: string, days: number) {
+  const byId = new Map(parties.map((p) => [p.id, p]))
+  const m = new Map<string, { party: Party; last: string; bought: number; bills: number }>()
+  for (const r of sales.filter((x) => x.direction === 'sale' && !x.opening && x.partyId && byId.has(x.partyId))) {
+    const g = m.get(r.partyId!) ?? { party: byId.get(r.partyId!)!, last: r.date, bought: 0, bills: 0 }
+    g.bought += r.total; g.bills++; if (r.date > g.last) g.last = r.date
+    m.set(r.partyId!, g)
+  }
+  return [...m.values()].map((g) => ({ ...g, quiet: daysBetween(g.last, on) })).filter((g) => g.quiet >= days).sort((a, b) => b.bought - a.bought)
+}
+
 const obj = (properties: Record<string, unknown>, required: string[] = []) => ({ type: 'object', properties, required, additionalProperties: false })
 const str = (v: unknown): string => (v === null || v === undefined ? '' : String(v))
 const PAID_BY = { type: 'string', enum: ['cash', 'bank'] }
@@ -60,15 +97,31 @@ export const BUSINESS_TOOLS: ToolEntry[] = [
   },
   {
     name: 'find_in_business', title: 'Look up customers, suppliers, staff, products or bills', class: 'read',
-    description: 'Looks up the business records: what: customers, suppliers, staff, products (products and services with price and GST rate), bills (sales), purchases, pay (this month\'s pay sheet), stock (products on hand, low ones first) or monthly_bills (bills made again every month, and whether this month\'s is made). find: a name, phone or word to narrow it. Customers show what they still owe; suppliers what is still owed to them.',
-    parameters: obj({ what: { type: 'string', enum: ['customers', 'suppliers', 'staff', 'products', 'bills', 'purchases', 'pay', 'stock', 'monthly_bills'] }, find: { type: 'string', maxLength: 100 } }, ['what']),
+    description: 'Looks up the business records: what: customers, suppliers, staff, products (products and services with price and GST rate), bills (sales), purchases, pay (this month\'s pay sheet), stock (products on hand, low ones first), monthly_bills (bills made again every month, and whether this month\'s is made), overdue (customers who still owe, oldest first, with phone, how many days and how they usually pay: for chasing payments) or lapsed (customers who bought before but nothing for `days` days, default 60, biggest buyers first: for winning them back). find: a name, phone or word to narrow it. Customers show what they still owe and their last bill; suppliers what is still owed to them.',
+    parameters: obj({ what: { type: 'string', enum: ['customers', 'suppliers', 'staff', 'products', 'bills', 'purchases', 'pay', 'stock', 'monthly_bills', 'overdue', 'lapsed'] }, find: { type: 'string', maxLength: 100 }, days: { type: 'integer', minimum: 7, maximum: 730 } }, ['what']),
     run: async (c, a) => {
       const d = db(c)
       const find = str(a.find)
       switch (a.what) {
         case 'customers': case 'suppliers': {
           const role = a.what === 'customers' ? 'customer' : 'supplier'
-          return { items: (await listParties(d, { role, find })).slice(0, 50).map((p) => ({ name: p.name, phone: p.phone, email: p.email, gstin: p.gstin, ...(role === 'customer' ? { owes_you: money(p.owesYou), bought: money(p.sold) } : { you_owe: money(p.youOwe), bought_from: money(p.bought) }) })) }
+          return { items: (await listParties(d, { role, find })).slice(0, 50).map((p) => ({ name: p.name, phone: p.phone, email: p.email, gstin: p.gstin, last_bill: p.lastDate ? day(p.lastDate) : null, ...(role === 'customer' ? { owes_you: money(p.owesYou), bought: money(p.sold) } : { you_owe: money(p.youOwe), bought_from: money(p.bought) }) })) }
+        }
+        case 'overdue': case 'lapsed': {
+          const parties = (await listParties(d, { role: 'customer', find })).filter((p) => p.active !== false)
+          const sales = await register(d, { direction: 'sale' })
+          const on = today()
+          const contact = (p: Party) => ({ name: p.name, phone: p.phone || null, email: p.email || null })
+          if (a.what === 'overdue') {
+            const o = overdueCustomers(sales, parties, on)
+            return {
+              on: day(on), total_due: money(o.list.reduce((x, g) => x + g.due, 0)),
+              items: o.list.slice(0, 30).map((g) => ({ ...contact(g.party), owes: money(g.due), bills: g.bills, oldest_bill: day(g.oldest), days_waiting: g.days, usually_pays: `${g.paidShare}% of what was billed` })),
+              ...(o.cashBillsUnpaid ? { note: `${o.cashBillsUnpaid} unpaid bill(s) have no customer, so they cannot be chased.` } : {}),
+            }
+          }
+          const days = Math.min(730, Math.max(7, Number(a.days) || 60))
+          return { on: day(on), quiet_for_at_least_days: days, items: lapsedCustomers(sales, parties, on, days).slice(0, 30).map((g) => ({ ...contact(g.party), last_bill: day(g.last), days_quiet: g.quiet, bought_in_all: money(g.bought), bills: g.bills })) }
         }
         case 'staff': return { items: (await listStaff(d, find)).slice(0, 50).map((s) => ({ name: s.name, role: s.role, phone: s.phone, pay: `${money(s.payRate)} a ${s.payType === 'daily' ? 'day' : 'month'}`, still_working: s.active })) }
         case 'products': return { items: (await listItems2(d, find)).slice(0, 50).map((i) => ({ name: i.name, kind: i.kind, price: i.unitPrice, hsn_sac: i.hsn, gst_rate: i.gstRate === null ? null : `${i.gstRate}%` })) }

@@ -66,6 +66,30 @@ Legend:
 | build-agent (turn a repeated task into a skill or schedule) | Own skills, automations from a sentence (notices only) | 🟡 Let a skill run on a schedule, with changes still needing approval. |
 | build-connector | Connections (databases, files, Google Sheets) | 🟡 Add REST and webhook connections. |
 
+## Built: skill pack 1 (18 Dec 2026)
+
+Built-in skills in `server/core/assistant/skills.ts`:
+- Weekly brief
+- Payment reminders
+- Win back customers
+- Sort my inbox
+- Reply to a customer
+- Save as a report
+
+New tools:
+- `find_in_business`, with `overdue` (oldest dues first, days waiting, how the customer usually pays) and `lapsed` (customers quiet for N days);
+- `list_mail` and `read_mail` (read only; the model reads mail only when the person asks);
+- `save_skill` (a report saved as the person's own skill; shown first, can be undone).
+
+WhatsApp works as Boss confirmed on 18 Dec 2026:
+1. The assistant writes the draft (`draft_whatsapp`).
+2. "Open in WhatsApp" opens WhatsApp Web under Socials with the text ready.
+3. The person presses Send there.
+
+E-mail goes out only through `send_email`, which needs the word "send" every time.
+
+Not yet tested with a real AI model.
+
 ## Suggested order
 
 1. **Skill pack 1, prompts over existing tools, low cost:**

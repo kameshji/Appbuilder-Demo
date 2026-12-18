@@ -99,7 +99,8 @@ describe('the parts of the notices without a database', () => {
   it('the ready-made agents name only tools that exist; the message tool always asks', () => {
     const names = KNOWN_TOOLS.map((t) => t.name)
     for (const s of BUILTIN_SKILLS) for (const t of s.tools) expect(names, `${s.id} -> ${t}`).toContain(t)
-    expect(BUILTIN_SKILLS.map((s) => s.name)).toEqual(['Plan my day', 'Find in my workspace', 'Note taker', 'Task keeper', 'Follow up', 'Log to a table'])
+    expect(BUILTIN_SKILLS.map((s) => s.name)).toEqual(['Plan my day', 'Find in my workspace', 'Note taker', 'Task keeper', 'Follow up', 'Log to a table',
+      'Weekly brief', 'Payment reminders', 'Win back customers', 'Sort my inbox', 'Reply to a customer', 'Save as a report'])
     expect(KNOWN_TOOLS.filter((t) => t.alwaysAsk).map((t) => t.name)).toEqual(['delete_row', 'send_message', 'send_email'])
     for (const t of ['list_notes', 'read_note', 'append_to_note', 'update_task', 'complete_task', 'delete_row', 'list_connections', 'send_message']) expect(names).toContain(t)
   })

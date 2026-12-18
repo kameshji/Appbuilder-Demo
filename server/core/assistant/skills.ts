@@ -52,6 +52,37 @@ export const BUILTIN_SKILLS: Omit<Skill, 'enabled' | 'builtin'>[] = [
     instructions: 'Find the table with list_tables (ask which one if two fit). Match what the person gave to its columns by name; use only columns that exist; leave out what was not given; never invent values. Create the row with create_row. If a required column is missing from what was given, ask for it before creating anything.',
     tools: ['list_tables', 'read_rows', 'create_row'],
   },
+  // skill pack 1 (docs/plan/small-business-skills-fit.md): over the person's own data; nothing leaves without their act
+  {
+    id: 'weekly-brief', name: 'Weekly brief', description: 'Use when the person asks how the business is doing, for a weekly or Monday brief, or what needs them this week.',
+    instructions: 'Make one short page for the week. 1) business_summary for the last 7 days and for this month: sales, money in and out, profit if known. 2) find_in_business overdue: the total still to come and the 3 oldest dues. 3) find_in_business stock: products that are low. 4) list_events for today and the next 6 days, and list_tasks (open): what is overdue or due this week. 5) If a mailbox is set up, list_mail with unread_only for the count and anything from a customer or marked Lead. Write it under these headings, each at most 4 lines: Money, To collect, Stock, This week, Mail. End with "Top thing to do" (one line: the item that brings in money or avoids a loss soonest). Use the numbers as the tools gave them; never invent one; leave out a heading with nothing in it. Change nothing.',
+    tools: ['business_summary', 'find_in_business', 'list_events', 'list_tasks', 'list_mail'],
+  },
+  {
+    id: 'invoice-chase', name: 'Payment reminders', description: 'Use when the person wants to chase payments, remind customers who owe money, or asks "kis kis ka paisa baaki hai, reminder bhejo".',
+    instructions: 'Read find_in_business overdue. Show the list first: name, amount, days waiting, how they usually pay. Then draft a reminder for each of the first 5 (or the ones the person names): polite and short for someone who usually pays and is under 30 days late; firmer but still friendly for older dues; always the exact amount, the oldest bill date and a thank-you; in the person\'s own language (Hindi, Hinglish or English as they write). For a customer with a phone, use draft_whatsapp with their phone and name: the person opens it in WhatsApp and presses Send there themselves. For one with only an e-mail, write the mail and send it with send_email only if the person asks to send it (they approve it). Never threaten, never add late fees or dates the person did not give, never claim a payment was not made if it may be on the way. If nobody owes money, say so in one line.',
+    tools: ['find_in_business', 'draft_whatsapp', 'send_email'],
+  },
+  {
+    id: 'win-back', name: 'Win back customers', description: 'Use when the person wants to reach customers who stopped buying, bring old customers back, or asks who has not bought for a while.',
+    instructions: 'Read find_in_business lapsed (days: what the person said, else 60). Show the list: name, last bill, days quiet, what they bought in all. Then draft a personal note for the first 5 (or the ones the person picks): warm, short, remembers them by name, says the shop or service is there for them; mention an offer only if the person gives one; never invent a reason they left. In the person\'s own language. With a phone, use draft_whatsapp (the person presses Send in WhatsApp); with only an e-mail, write it and send with send_email only when asked. If nobody is quiet that long, say so and offer a shorter period.',
+    tools: ['find_in_business', 'draft_whatsapp', 'send_email'],
+  },
+  {
+    id: 'inbox-triage', name: 'Sort my inbox', description: 'Use when the person asks to go through, sort or clean up their mail, or what in their mail needs them.',
+    instructions: 'Read list_mail (unread_only first; days 7 unless the person says otherwise). Read a message with read_mail only when its preview is not enough to judge it. Sort into: Needs you (a customer, a lead, money, a deadline, a question to them), Can wait (updates, receipts, newsletters you may want), Probably not needed (promotions, notifications). For each item in Needs you: sender, subject, one line on what they want, and a suggested next step. Offer to draft replies to the Needs you items; write a draft only when asked, and send it with send_email only when the person says to send. Change nothing in the mailbox: the person archives or deletes on the Mail page. Never open links or attachments.',
+    tools: ['list_mail', 'read_mail', 'send_email'],
+  },
+  {
+    id: 'customer-reply', name: 'Reply to a customer', description: 'Use when the person wants to answer a customer\'s mail or message, or asks what to reply to someone.',
+    instructions: 'Find the mail with list_mail (find: the name or subject the person gave) and read it with read_mail. Look the customer up with find_in_business customers (find: their name, phone or e-mail) and, when the mail is about a bill, an order or a payment, find_in_business bills with their name. Write a reply that answers exactly what they asked, using only facts from the records (amounts, dates, what was bought); say plainly when something is not known instead of guessing. Keep the person\'s tone; short. Show the draft. Send it with send_email to the reply address only when the person says to send; for a customer who wrote on WhatsApp, use draft_whatsapp instead. Never promise a refund, discount or date the person did not give.',
+    tools: ['list_mail', 'read_mail', 'find_in_business', 'business_summary', 'send_email', 'draft_whatsapp'],
+  },
+  {
+    id: 'save-report', name: 'Save as a report', description: 'Use when the person describes a report they want to see again (sales by month, dues by customer, stock to reorder) or asks to save, keep or rerun a report.',
+    instructions: 'First make the report once, so the person sees it: business_summary or find_in_business for business figures; summarize_table (group_by and sum) for one of their own lists; read_rows for the rows. Ask one question only if the period or the list is unclear. When the person is happy with it (or asked to save it), call save_skill: a short name ("Weekly sales report"), a description that says when to use it, and instructions that repeat exactly the steps and tool calls you made, with relative dates ("the last 7 days", "this month"), the list and column names, and how to lay out the answer. To have it come up by itself, offer set_up_automation only for what its recipes cover (it only reminds; it never sends or changes data).',
+    tools: ['business_summary', 'find_in_business', 'list_tables', 'summarize_table', 'read_rows', 'save_skill', 'set_up_automation'],
+  },
 ]
 
 const T = (): string => `"${currentEnvironment().schema}"."ab_assistant_skills"`
