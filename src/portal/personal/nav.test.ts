@@ -17,7 +17,7 @@ describe('Appbuilder Personal navigation', () => {
   it('is one list for one person: work, build, people (the community), this device, help', () => {
     expect(personalNav('free').map((g) => g.key)).toEqual(['work', 'build', 'people', 'device', 'help'])
     expect(keys('free')).toEqual([
-      'home', 'assistant', 'mailboxes', 'tasks', 'calendar', 'business', 'notes', 'whiteboards', 'clipboard', 'browser',
+      'home', 'assistant', 'mailboxes', 'tasks', 'calendar', 'business', 'notes', 'whiteboards', 'clipboard', 'browser', 'socials',
       'apps', 'tables', 'datamodel', 'flows', 'connections', 'dashboards', 'templates', 'marketplace',
       'community',
       'phonesync', 'backups',
@@ -35,7 +35,7 @@ describe('Appbuilder Personal navigation', () => {
     const ask = personalNav('hero', false, 'ask')
     expect(ask.map((g) => [g.key, !!g.folded])).toEqual([['work', false], ['more', true], ['build', true], ['people', false], ['device', false], ['help', false]])
     expect(ask[0]!.items.map((i) => i.label)).toEqual(['Today', 'Chat', 'Mail', 'Tasks', 'Calendar', 'Business', 'Notes'])
-    expect(ask[1]!.items.map((i) => i.key)).toEqual(['whiteboards', 'clipboard', 'browser'])
+    expect(ask[1]!.items.map((i) => i.key)).toEqual(['whiteboards', 'clipboard', 'browser', 'socials'])
     // nothing is lost: the same entries as the Build level, only folded
     const flat = (g: ReturnType<typeof personalNav>) => g.flatMap((x) => x.items.map((i) => i.key)).sort()
     expect(flat(ask)).toEqual(flat(personalNav('hero')))
@@ -69,7 +69,7 @@ describe('Appbuilder Personal navigation', () => {
   })
   it('the Personal modules stay out of the suite menus and keep the current mode', () => {
     const personal = MODULES.filter((m) => m.product === 'personal').map((m) => m.key)
-    expect(personal).toEqual(['whiteboards', 'mailboxes', 'calendar', 'clipboard', 'browser', 'assistant', 'phonesync', 'cloud'])
+    expect(personal).toEqual(['whiteboards', 'mailboxes', 'calendar', 'clipboard', 'browser', 'socials', 'assistant', 'phonesync', 'cloud'])
     for (const mode of ['dev', 'user'] as const) {
       for (const k of personal) {
         expect(modulesFor(mode).map((m) => m.key), k).not.toContain(k)
@@ -202,5 +202,18 @@ describe('Appbuilder Personal navigation', () => {
     expect(updatesText({ edition: 'hero', updatesUntil: '2028-11-21T00:00:00.000Z', updatesForLife: false })).toBe('Updates until 2028-11-21.')
     expect(updatesText({ edition: 'hero', updatesUntil: null, updatesForLife: false })).toMatch(/2 years/)
     expect(updatesText({ edition: 'free', updatesUntil: null, updatesForLife: false })).toMatch(/after the Hero and Super Hero/)
+  })
+})
+
+describe('Socials', () => {
+  it('turns a WhatsApp link into the same chat on WhatsApp Web', async () => {
+    const { whatsAppWebUrl, networkOf } = await import('./socials')
+    expect(whatsAppWebUrl('https://wa.me/919826011111?text=Namaste%20Ravi')).toBe('https://web.whatsapp.com/send?phone=919826011111&text=Namaste+Ravi')
+    expect(whatsAppWebUrl('https://wa.me/?text=Bill%20%E2%82%B9500')).toBe('https://web.whatsapp.com/send?text=Bill+%E2%82%B9500')
+    expect(whatsAppWebUrl('https://api.whatsapp.com/send?phone=919826011111')).toBe('https://web.whatsapp.com/send?phone=919826011111')
+    expect(whatsAppWebUrl('https://wa.me/evil.example')).toBeNull()
+    expect(whatsAppWebUrl('https://example.com/?text=x')).toBeNull()
+    expect(networkOf({ social: true, home: 'https://web.whatsapp.com/' })?.key).toBe('whatsapp')
+    expect(networkOf({ social: false, home: 'https://web.whatsapp.com/' })).toBeNull()
   })
 })

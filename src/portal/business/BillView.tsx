@@ -1,7 +1,7 @@
 /**
  * A bill as the customer sees it (GET /business/bills/:kind/:id/print): the business with its logo, the customer, the
  * lines, GST when there is any, what is paid and due, and a UPI QR to pay the rest. Print (paper.ts: straight to the
- * chosen printer in the app, A4 or a receipt roll), save as PDF, and share on WhatsApp (wa.me: the app opens it outside).
+ * chosen printer in the app, A4 or a receipt roll), save as PDF, and share on WhatsApp (wa.me: in the desktop app it opens WhatsApp Web under Socials, ./personal/socials.ts; elsewhere it opens outside).
  * One markup for the screen and the print: plain class names and PAPER_CSS, no Tailwind inside the paper.
  */
 import { useEffect, useRef, useState } from 'react'

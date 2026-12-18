@@ -10,6 +10,7 @@ import { CalendarPage } from './calendar/CalendarPage'
 import { BusinessPage } from './business/BusinessPage'
 import { MailPage } from './personal/MailPage'
 import { BrowserPage } from './personal/BrowserPage'
+import { useWhatsAppInSocials } from './personal/socials'
 import { AssistantPage } from './personal/AssistantPage'
 import { PhonePage } from './personal/PhonePage'
 import { HelpPage } from './personal/HelpPage'
@@ -123,6 +124,8 @@ function Frame({ route }: { route: Route }) {
   // the user's preferences first: the start mode below depends on them (first render; later user changes in an effect)
   useState(() => usePrefs.getState().load(user))
   useEffect(() => usePrefs.getState().load(user), [user])
+  // in the desktop app a WhatsApp link opens WhatsApp Web under Socials
+  useWhatsAppInSocials(personal)
   const startMode = (): ShellMode => {
     const pref = usePrefs.getState().startMode
     return pref === 'last' ? (readMode(user) ?? 'dev') : pref
@@ -181,7 +184,7 @@ function Frame({ route }: { route: Route }) {
 
   // built-in User mode pages of the core data model (P0-N): #u-tasks, #u-mentions (not app tabs)
   // (Approvals and Dashboards are also in the Dev menu and then show in Dev mode: modeOfRoute)
-  const builtin = route.page === 'u' && 'id' in route && (route.id === 'tasks' || route.id === 'mentions' || route.id === 'reports' || route.id === 'approvals' || route.id === 'dashboards' || route.id === 'notes' || route.id === 'accounts' || ((route.id === 'whiteboards' || route.id === 'clipboard' || route.id === 'calendar' || route.id === 'business' || route.id === 'mail' || route.id === 'browser' || route.id === 'assistant' || route.id === 'phonesync' || route.id === 'help' || route.id === 'community') && personal)) ? route.id : null
+  const builtin = route.page === 'u' && 'id' in route && (route.id === 'tasks' || route.id === 'mentions' || route.id === 'reports' || route.id === 'approvals' || route.id === 'dashboards' || route.id === 'notes' || route.id === 'accounts' || ((route.id === 'whiteboards' || route.id === 'clipboard' || route.id === 'calendar' || route.id === 'business' || route.id === 'mail' || route.id === 'browser' || route.id === 'socials' || route.id === 'assistant' || route.id === 'phonesync' || route.id === 'help' || route.id === 'community') && personal)) ? route.id : null
   const activeTab = routed === 'user' && route.page === 'u' && 'id' in route && !builtin ? route.id : null
   useTabSync(activeTab)
 
@@ -206,7 +209,8 @@ function Frame({ route }: { route: Route }) {
   else if (builtin === 'calendar') page = <CalendarPage />
   else if (builtin === 'business') page = <BusinessPage />
   else if (builtin === 'mail') page = <MailPage />
-  else if (builtin === 'browser') page = <BrowserPage />
+  else if (builtin === 'browser') page = <BrowserPage key="browser" />
+  else if (builtin === 'socials') page = <BrowserPage key="socials" mode="socials" />
   else if (builtin === 'assistant') page = <AssistantPage />
   else if (builtin === 'phonesync') page = <PhonePage />
   else if (builtin === 'help') page = <HelpPage />

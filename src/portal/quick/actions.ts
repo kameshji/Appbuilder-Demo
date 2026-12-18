@@ -8,7 +8,7 @@
  */
 import { create } from 'zustand'
 import { CalendarDays,
-  BotMessageSquare, ListChecks, ClipboardList, Globe, Home, LayoutGrid, LifeBuoy, ListPlus, MessageCircle, NotebookPen, Presentation, Search, Settings, Smartphone, SunMoon, Table2, UsersRound, Workflow, type LucideIcon,
+  BotMessageSquare, ListChecks, ClipboardList, Globe, Home, LayoutGrid, LifeBuoy, ListPlus, MessageCircle, Share2, NotebookPen, Presentation, Search, Settings, Smartphone, SunMoon, Table2, UsersRound, Workflow, type LucideIcon,
 } from 'lucide-react'
 import { go, type Route } from '@/router'
 import { usePrefs } from '@/platform/preferences'
@@ -41,6 +41,7 @@ export const QUICK_ACTIONS: readonly QuickAction[] = [
   page('whiteboards', 'Whiteboards', Presentation),
   page('clipboard', 'Clipboard', ClipboardList),
   page('browser', 'Browser', Globe),
+  page('socials', 'Socials', Share2),
   page('assistant', 'Assistant', BotMessageSquare),
   page('apps', 'Apps', LayoutGrid),
   page('tables', 'Tables', Table2),
@@ -55,7 +56,7 @@ export const actionById = (id: string): QuickAction | undefined => QUICK_ACTIONS
 
 const ROUTES: Record<string, Route> = {
   'go-home': { page: 'home' }, 'go-tasks': { page: 'u', id: 'tasks' }, 'go-calendar': { page: 'u', id: 'calendar' }, 'go-notes': { page: 'u', id: 'notes' }, 'go-whiteboards': { page: 'u', id: 'whiteboards' },
-  'go-clipboard': { page: 'u', id: 'clipboard' }, 'go-browser': { page: 'u', id: 'browser' }, 'go-assistant': { page: 'u', id: 'assistant' }, 'go-apps': { page: 'apps' },
+  'go-clipboard': { page: 'u', id: 'clipboard' }, 'go-browser': { page: 'u', id: 'browser' }, 'go-socials': { page: 'u', id: 'socials' }, 'go-assistant': { page: 'u', id: 'assistant' }, 'go-apps': { page: 'apps' },
   'go-tables': { page: 'tables' }, 'go-flows': { page: 'flows' }, 'go-community': { page: 'u', id: 'community' }, 'go-phonesync': { page: 'u', id: 'phonesync' },
   'go-help': { page: 'u', id: 'help' }, settings: { page: 'settings' },
 }

@@ -7,7 +7,7 @@
  * Phases are the build phases of docs/plan/master-plan.md (section 5).
  */
 import { CalendarDays,
-  Activity, Archive, AtSign, BookOpenCheck, Bot, CalendarClock, CheckSquare, ClipboardCheck, ClipboardList, Cloud, FileText, Folder, Globe, LayoutDashboard, LayoutTemplate, Mail,
+  Activity, Archive, AtSign, BookOpenCheck, Bot, CalendarClock, CheckSquare, ClipboardCheck, ClipboardList, Cloud, FileText, Share2, Folder, Globe, LayoutDashboard, LayoutTemplate, Mail,
   MessagesSquare, Network, PenLine, Printer, ScrollText, ShieldHalf, Smartphone, StickyNote, Workflow, type LucideIcon,
 } from 'lucide-react'
 import type { Route } from '@/router'
@@ -268,6 +268,14 @@ export const MODULES: readonly ModuleEntry[] = [
     details: [
       'Tabs inside the desktop app; each profile keeps its own sign-ins, also for messaging and social sites.',
       'Downloads ask first and nothing is opened automatically.',
+    ],
+  },
+  {
+    key: 'socials', label: 'Socials', icon: Share2, modes: ['user'], status: 'live', route: { page: 'u', id: 'socials' }, phase: 'personal', product: 'personal',
+    tagline: 'WhatsApp, Instagram, LinkedIn and others, signed in once, next to your work.',
+    details: [
+      'Each account is the site\'s own web page in the desktop app; you sign in there yourself.',
+      'A WhatsApp message from a bill or a reminder opens here, ready; you press Send.',
     ],
   },
   {

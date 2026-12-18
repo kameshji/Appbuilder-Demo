@@ -5,14 +5,16 @@
  * keeps its own sign-ins; a social profile is for the official web page of a messaging site.
  * Because the shell's view lies over this page, nothing of the portal may be drawn inside the page area: the view is
  * hidden while a dialog or menu of the portal is open, and while the profiles are managed.
+ * The same page in "socials" mode is Socials (#u-socials, ./socials.ts): only the social profiles and their tabs, each
+ * network one button; the Browser page then shows only the other profiles.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
-import { ArrowLeft, ArrowRight, Globe, MessageCircle, Plus, RotateCw, Settings2, Trash2, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Globe, MessageCircle, Plus, RotateCw, Settings2, Share2, Trash2, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 import { ConfirmDialog, Empty } from '../kit'
+import { NETWORKS, networkOf } from './socials'
 
 export interface BrowserProfile { id: string; name: string; social: boolean; home: string }
 export interface BrowserTab { id: string; profileId: string; url: string; title: string; loading: boolean; canGoBack: boolean; canGoForward: boolean; problem: string }
@@ -38,17 +40,20 @@ export function areaRect(r: { left: number; top: number; width: number; height: 
 /** something of the portal that would be drawn under the shell's view (a dialog, a menu, a list) */
 const OVERLAYS = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [data-radix-popper-content-wrapper]'
 
-export const SOCIAL_NOTICE = 'A social account opens the site\'s own web page; you sign in there yourself. Appbuilder does not read these pages and does not type or send anything in them. A site can change or block browsers like this one at any time, and using several accounts may be against a site\'s terms: that is between you and the site.'
+export const SOCIAL_NOTICE = 'A social account opens the site\'s own web page; you sign in there yourself. PA Studio does not read these pages and does not type or send anything in them: a WhatsApp message from PA Studio opens there ready, and you press Send yourself. A site can change or block browsers like this one at any time, and using several accounts may be against a site\'s terms: that is between you and the site.'
 
-export function BrowserPage() {
+export type BrowserMode = 'browser' | 'socials'
+
+export function BrowserPage({ mode = 'browser' }: { mode?: BrowserMode }) {
   const shell = shellBrowser()
+  const socials = mode === 'socials'
   const [state, setState] = useState<BrowserState | null>(null)
   const [address, setAddress] = useState('')
   const [problem, setProblem] = useState('')
   const [managing, setManaging] = useState(false)
   const [covered, setCovered] = useState(false)
   const [height, setHeight] = useState(400)
-  const [form, setForm] = useState({ name: '', home: '', social: false })
+  const [form, setForm] = useState({ name: '', home: '', social: socials })
   const [confirm, setConfirm] = useState<{ kind: 'clear' | 'remove'; profile: BrowserProfile } | null>(null)
   const area = useRef<HTMLDivElement>(null)
   const editing = useRef(false)
@@ -67,7 +72,14 @@ export function BrowserPage() {
     return shell.onState(setState)
   }, [shell, run])
 
-  const active = state?.tabs.find((t) => t.id === state.activeTabId) ?? null
+  // this page's profiles and tabs: the social ones on Socials, the others on Browser
+  const mine = (p: BrowserProfile | undefined) => !!p && p.social === socials
+  const profilesHere = state?.profiles.filter(mine) ?? []
+  const tabsHere = state?.tabs.filter((t) => mine(state.profiles.find((p) => p.id === t.profileId))) ?? []
+  const active = tabsHere.find((t) => t.id === state?.activeTabId) ?? null
+  // the shell shows its active tab: on this page that must be one of this page's
+  const firstHere = tabsHere[0]?.id ?? ''
+  useEffect(() => { if (!active && firstHere) void run('activate', { tabId: firstHere }) }, [active, firstHere, run])
   const activeUrl = active?.url ?? ''
   const activeId = active?.id ?? ''
   // the address bar follows the tab, except while the person types in it
@@ -90,8 +102,8 @@ export function BrowserPage() {
     return () => mo.disconnect()
   }, [])
 
-  const hasTabs = (state?.tabs.length ?? 0) > 0
-  const show = !!shell && hasTabs && !managing && !covered
+  const hasTabs = tabsHere.length > 0
+  const show = !!shell && !!active && !managing && !covered
   // tell the shell where the page area is, whenever it may have moved
   useEffect(() => {
     if (!shell) return
@@ -116,7 +128,9 @@ export function BrowserPage() {
   // leaving the page hides the tabs (they stay open)
   useEffect(() => () => { void shellBrowser()?.call('setBounds', null) }, [])
 
-  if (!shell) return <Empty icon={Globe} title="Browser" description="The browser is part of the PA Studio desktop app. It is not available when the portal is opened in another browser." />
+  if (!shell) return socials
+    ? <Empty icon={Share2} title="Socials" description="Socials is part of the PA Studio desktop app: WhatsApp, Instagram, LinkedIn and others, each signed in once, next to your work. WhatsApp links here open WhatsApp as usual." />
+    : <Empty icon={Globe} title="Browser" description="The browser is part of the PA Studio desktop app. It is not available when the portal is opened in another browser." />
   if (!state) return <p className="text-sm text-muted-foreground">Loading...</p>
 
   const profileOf = (id: string) => state.profiles.find((p) => p.id === id)
@@ -124,12 +138,12 @@ export function BrowserPage() {
     e.preventDefault()
     editing.current = false
     if (active) void run('navigate', { tabId: active.id, address })
-    else void run('newTab', { profileId: state.profiles[0]!.id, address })
+    else if (profilesHere[0]) void run('newTab', { profileId: profilesHere[0].id, address })
   }
   const addProfile = async (e: FormEvent) => {
     e.preventDefault()
     const r = await run('addProfile', form)
-    if (r.ok) setForm({ name: '', home: '', social: false })
+    if (r.ok) setForm({ name: '', home: '', social: socials })
   }
   const confirmed = async () => {
     if (!confirm) return
@@ -138,31 +152,63 @@ export function BrowserPage() {
     await run(c.kind === 'clear' ? 'clearProfile' : 'removeProfile', { profileId: c.profile.id })
   }
   const full = state.tabs.length >= state.limits.tabs
+  // a network's button: its tab, else a new tab in its profile, else the profile made first
+  const openNetwork = async (n: (typeof NETWORKS)[number]) => {
+    setManaging(false)
+    let p = profilesHere.find((x) => networkOf(x)?.key === n.key)
+    if (!p) {
+      const r = await run('addProfile', { name: n.name, home: n.home, social: true })
+      if (!r.ok || !r.profileId) return
+      p = r.state?.profiles.find((x) => x.id === r.profileId)
+      if (!p) return
+    }
+    const t = tabsHere.find((x) => x.profileId === p.id)
+    if (t) void run('activate', { tabId: t.id })
+    else { const r = await run('newTab', { profileId: p.id }); if (r.ok && r.tabId) void run('activate', { tabId: r.tabId }) }
+  }
+  const others = profilesHere.filter((p) => !networkOf(p))
 
   return (
-    <div data-testid="browser-page" data-tabs={state.tabs.length} data-active={state.activeTabId ?? ''}>
+    <div data-testid={socials ? 'socials-page' : 'browser-page'} data-tabs={tabsHere.length} data-active={active?.id ?? ''}>
+      {socials && (
+        <div className="mb-3 flex flex-wrap items-center gap-1.5" data-testid="socials-networks">
+          {NETWORKS.map((n) => {
+            const p = profilesHere.find((x) => networkOf(x)?.key === n.key)
+            const on = !!p && active?.profileId === p.id
+            return (
+              <Button key={n.key} variant={on ? 'secondary' : 'outline'} size="sm" disabled={!p && (full || state.profiles.length >= state.limits.profiles)} onClick={() => void openNetwork(n)} aria-pressed={on}
+                title={p ? `Open ${n.name}` : `Add ${n.name}: you sign in on its own page`} data-testid="socials-network" data-network={n.key} data-added={p ? '1' : '0'}>
+                {!p && <Plus />} {n.name}
+              </Button>
+            )
+          })}
+          {others.map((p) => (
+            <Button key={p.id} variant={active?.profileId === p.id ? 'secondary' : 'outline'} size="sm" onClick={() => { const t = tabsHere.find((x) => x.profileId === p.id); void (t ? run('activate', { tabId: t.id }) : run('newTab', { profileId: p.id })) }} data-testid="socials-network" data-profile={p.id}>{p.name}</Button>
+          ))}
+        </div>
+      )}
       <div className="mb-2 flex flex-wrap items-center gap-1" role="tablist" aria-label="Tabs" data-testid="browser-tabs">
-        {state.tabs.map((t) => {
+        {tabsHere.map((t) => {
           const p = profileOf(t.profileId)
           return (
             <div key={t.id} className={cn('flex max-w-56 items-center rounded-md border text-xs', t.id === state.activeTabId ? 'border-primary/40 bg-primary/10' : 'border-border bg-card')} data-testid="browser-tab" data-tab-id={t.id} data-profile={t.profileId}>
               <button type="button" role="tab" aria-selected={t.id === state.activeTabId} className="flex min-w-0 items-center gap-1.5 px-2 py-1.5 outline-none focus-visible:ring-2 focus-visible:ring-ring/40" onClick={() => void run('activate', { tabId: t.id })} title={t.url} data-testid="browser-tab-select">
                 {p?.social ? <MessageCircle className="size-3.5 shrink-0" /> : <Globe className="size-3.5 shrink-0" />}
                 <span className="truncate">{tabLabel(t)}</span>
-                {p && p.id !== state.profiles[0]!.id && <span className="shrink-0 rounded bg-muted px-1 text-[10px] text-muted-foreground">{p.name}</span>}
+                {p && p.id !== 'browsing' && <span className="shrink-0 rounded bg-muted px-1 text-[10px] text-muted-foreground">{p.name}</span>}
               </button>
               <button type="button" aria-label={`Close ${tabLabel(t)}`} title="Close tab" className="px-1.5 py-1.5 text-muted-foreground hover:text-foreground" onClick={() => void run('closeTab', { tabId: t.id })} data-testid="browser-tab-close"><X className="size-3.5" /></button>
             </div>
           )
         })}
-        <span className="mx-1 text-xs text-muted-foreground">New tab in:</span>
-        {state.profiles.map((p) => (
+        {!socials && <span className="mx-1 text-xs text-muted-foreground">New tab in:</span>}
+        {!socials && profilesHere.map((p) => (
           <Button key={p.id} variant="outline" size="sm" disabled={full} onClick={() => { setManaging(false); void run('newTab', { profileId: p.id }) }} title={p.social ? `Open ${p.home}` : `A new tab in the profile "${p.name}"`} data-testid="browser-new-tab" data-profile={p.id}>
             <Plus /> {p.name}
           </Button>
         ))}
         <span className="flex-1" />
-        <Button variant={managing ? 'secondary' : 'ghost'} size="sm" onClick={() => setManaging((m) => !m)} aria-pressed={managing} data-testid="browser-manage"><Settings2 /> Profiles</Button>
+        <Button variant={managing ? 'secondary' : 'ghost'} size="sm" onClick={() => setManaging((m) => !m)} aria-pressed={managing} data-testid="browser-manage"><Settings2 /> {socials ? 'Accounts' : 'Profiles'}</Button>
       </div>
 
       <form onSubmit={go} className="mb-2 flex items-center gap-1">
@@ -179,31 +225,30 @@ export function BrowserPage() {
 
       {managing ? (
         <div data-slot="panel" className="rounded-xl border border-border bg-card p-4" data-testid="browser-profiles">
-          <h2 className="text-sm font-semibold">Profiles</h2>
-          <p className="mt-1 text-xs text-muted-foreground">Each profile keeps its own sign-ins, cookies and site data, apart from every other profile and from Appbuilder itself. {SOCIAL_NOTICE}</p>
+          <h2 className="text-sm font-semibold">{socials ? 'Accounts' : 'Profiles'}</h2>
+          <p className="mt-1 text-xs text-muted-foreground">{socials ? SOCIAL_NOTICE : 'Each profile keeps its own sign-ins, cookies and site data, apart from every other profile and from PA Studio itself. WhatsApp, Instagram and other social accounts are under Socials.'}</p>
           <ul className="mt-3 grid gap-2">
-            {state.profiles.map((p, i) => (
+            {profilesHere.map((p) => (
               <li key={p.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm" data-testid="browser-profile" data-profile={p.id}>
                 {p.social ? <MessageCircle className="size-4 text-muted-foreground" /> : <Globe className="size-4 text-muted-foreground" />}
                 <span className="font-medium">{p.name}</span>
                 <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{p.social ? `Social account, ${p.home}` : p.home || 'Starts with an empty tab'}</span>
                 <Button variant="outline" size="sm" onClick={() => setConfirm({ kind: 'clear', profile: p })} data-testid="browser-profile-clear">Sign out and clear</Button>
-                {i > 0 && <Button variant="ghost" size="icon-sm" aria-label={`Remove ${p.name}`} title="Remove profile" onClick={() => setConfirm({ kind: 'remove', profile: p })} data-testid="browser-profile-remove"><Trash2 /></Button>}
+                {p.id !== 'browsing' && <Button variant="ghost" size="icon-sm" aria-label={`Remove ${p.name}`} title="Remove profile" onClick={() => setConfirm({ kind: 'remove', profile: p })} data-testid="browser-profile-remove"><Trash2 /></Button>}
               </li>
             ))}
           </ul>
           <form onSubmit={(e) => void addProfile(e)} className="mt-4 flex flex-wrap items-center gap-2">
-            <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Name of a new profile" aria-label="Name of a new profile" maxLength={40} className="w-52" data-testid="browser-profile-name" />
-            <Input value={form.home} onChange={(e) => setForm({ ...form, home: e.target.value })} placeholder="Start address (needed for a social account)" aria-label="Start address" className="w-80" spellCheck={false} data-testid="browser-profile-home" />
-            <label className="flex items-center gap-2 text-xs text-muted-foreground">
-              <Checkbox checked={form.social} onCheckedChange={(v) => setForm({ ...form, social: v === true })} data-testid="browser-profile-social" /> Social account
-            </label>
-            <Button type="submit" size="sm" disabled={!form.name.trim() || state.profiles.length >= state.limits.profiles} data-testid="browser-profile-add">Add profile</Button>
+            <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder={socials ? 'Name of another account' : 'Name of a new profile'} aria-label={socials ? 'Name of another account' : 'Name of a new profile'} maxLength={40} className="w-52" data-testid="browser-profile-name" />
+            <Input value={form.home} onChange={(e) => setForm({ ...form, home: e.target.value })} placeholder={socials ? 'Address of its web page' : 'Start address (optional)'} aria-label="Start address" className="w-80" spellCheck={false} data-testid="browser-profile-home" />
+            <Button type="submit" size="sm" disabled={!form.name.trim() || state.profiles.length >= state.limits.profiles} data-testid="browser-profile-add">{socials ? 'Add account' : 'Add profile'}</Button>
           </form>
         </div>
       ) : (
         <div ref={area} style={{ height }} className="grid place-items-center rounded-lg border border-border bg-muted/40" data-testid="browser-area" data-shown={show ? '1' : '0'}>
-          {!hasTabs && <Empty icon={Globe} title="No tab is open" description="Type an address above, or open a new tab in one of the profiles." />}
+          {!hasTabs && (socials
+            ? <Empty icon={Share2} title="Choose an account" description="Press WhatsApp, Instagram or another one above and sign in on its own page, once. A WhatsApp message from a bill or a reminder opens here, ready to send." />
+            : <Empty icon={Globe} title="No tab is open" description="Type an address above, or open a new tab in one of the profiles." />)}
           {hasTabs && covered && <p className="text-xs text-muted-foreground">The page is hidden while a menu or dialog is open.</p>}
         </div>
       )}

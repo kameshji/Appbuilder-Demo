@@ -133,6 +133,7 @@ html.reduce-motion *::after {
   --app-whiteboards: oklch(var(--app-l) var(--app-c) 345);
   --app-clipboard: oklch(var(--app-l) var(--app-c) 195);
   --app-browser: oklch(var(--app-l) var(--app-c) 245);
+  --app-socials: oklch(var(--app-l) var(--app-c) 320);
   --app-apps: oklch(var(--app-l) var(--app-q) 268);
   --app-tables: oklch(var(--app-l) var(--app-q) 160);
   --app-datamodel: oklch(var(--app-l) var(--app-q) 215);

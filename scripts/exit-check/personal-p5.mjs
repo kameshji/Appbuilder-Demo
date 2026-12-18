@@ -21,7 +21,7 @@
  *  B5. a page that opens a window gets a tab in its own profile;
  *  B6. a permission is asked once per site and profile, and the answer is kept;
  *  B7. the page text of a tab can be read for a normal profile and is refused for a social profile, in the shell;
- *      removing a profile closes its tabs;
+ *      social accounts are added and opened on the Socials page, not the Browser page; removing a profile closes its tabs;
  *  B8. leaving the Browser page hides the tabs and coming back shows them; a thirteenth tab is refused; back works.
  *
  * Settings: as personal-p1.mjs (EXIT_DB_*, PUPPETEER_CORE, KEEP); OUT defaults to .sandbox/personal-p5; EXIT_DB_NAME to
@@ -446,26 +446,32 @@ try {
     `the page was told: ${reports.perm1}, ${reports.perm2}, ${reports.perm3}; questions asked: ${asked.length} (${asked.map((e) => e.profile === 'browsing' ? 'Browsing' : 'Second account').join(', ')}); kept in browser.json: ${Object.keys(stored6).length}`)
 
   /* ---------------------------------------------------------------- B7. reading a page; social profiles; removing a profile */
+  // social accounts live on the Socials page
+  await wclick('[data-testid="personal-nav"] [data-testid="nav-socials"]')
+  await win.page.waitForSelector('[data-testid="socials-page"]', { timeout: 10_000 })
   await wclick('[data-testid="browser-manage"]')
   await wfill('[data-testid="browser-profile-name"]', 'Chat site')
   await wfill('[data-testid="browser-profile-home"]', `${SITE}/text`)
-  await wclick('[data-testid="browser-profile-social"]')
   await wclick('[data-testid="browser-profile-add"]')
   const social = await until(async () => (await bstate()).profiles.find((p) => p.name === 'Chat site') ?? null, 10_000)
   // a social account without its address is refused
   await wfill('[data-testid="browser-profile-name"]', 'No address')
-  await wclick('[data-testid="browser-profile-social"]')
   await wclick('[data-testid="browser-profile-add"]')
   await sleep(500)
   const noAddress = await shownProblem()
   await wclick('[data-testid="browser-manage"]')
   if (!social) throw new Error(`The social profile was not added: ${await shownProblem()}`)
-  // its "new tab" button opens its site
-  await newTabIn(social.id)
+  // its button on Socials opens its site
+  await win.page.evaluate((id) => document.querySelector(`[data-testid="socials-network"][data-profile="${id}"]`).click(), social.id)
   const socialTab = await until(async () => (await bstate()).tabs.find((t) => t.profileId === social.id && t.url.includes('/text') && !t.loading) ?? null, 20_000)
+  await wclick('[data-testid="personal-nav"] [data-testid="nav-browser"]')
+  await win.page.waitForSelector('[data-testid="browser-page"]', { timeout: 10_000 })
+  const socialOnBrowser = await win.page.evaluate((id) => !!document.querySelector(`[data-testid="browser-new-tab"][data-profile="${id}"], [data-testid="browser-tab"][data-profile="${id}"]`), social.id)
   const normalTab = await visit('browsing', `${SITE}/text`, '/text')
   const readNormal = await call('test:text', { tabId: normalTab.id })
   const readSocial = socialTab ? await call('test:text', { tabId: socialTab.id }) : null
+  await wclick('[data-testid="personal-nav"] [data-testid="nav-socials"]')
+  await win.page.waitForSelector('[data-testid="socials-page"]', { timeout: 10_000 })
   await wclick('[data-testid="browser-manage"]')
   await win.page.evaluate((id) => document.querySelector(`[data-testid="browser-profile"][data-profile="${id}"] [data-testid="browser-profile-remove"]`).click(), social.id)
   await win.page.waitForSelector('[data-testid="confirm-dialog"]', { timeout: 10_000 })
@@ -473,8 +479,10 @@ try {
   const s7 = await until(async () => { const s = await bstate(); return s.profiles.some((p) => p.id === social.id) ? null : s }, 15_000)
   const cannotRemoveDefault = await call('removeProfile', { profileId: 'browsing' })
   await wclick('[data-testid="browser-manage"]')
+  await wclick('[data-testid="personal-nav"] [data-testid="nav-browser"]')
+  await win.page.waitForSelector('[data-testid="browser-page"]', { timeout: 10_000 })
   record('B7', 'the text of a page can be read from a tab of a normal profile and is refused for a social profile, in the shell; removing a profile closes its tabs; "Browsing" cannot be removed',
-    !!social && social.social === true && social.home === `${SITE}/text` && /needs the address/.test(noAddress) && !!socialTab && readNormal.ok === true && /page text 4711/.test(readNormal.text) && readSocial?.ok === false && /never read/.test(readSocial.problem ?? '') && !('text' in readSocial)
+    !!social && social.social === true && social.home === `${SITE}/text` && /needs the address/.test(noAddress) && !socialOnBrowser && !!socialTab && readNormal.ok === true && /page text 4711/.test(readNormal.text) && readSocial?.ok === false && /never read/.test(readSocial.problem ?? '') && !('text' in readSocial)
       && !!s7 && s7.tabs.length === 1 && s7.tabs[0].id === normalTab.id && cannotRemoveDefault.ok === false,
     `normal profile: ${readNormal.ok ? `read (${readNormal.text.replace(/\s+/g, ' ').slice(0, 40)})` : 'refused'}; social profile: ${readSocial?.ok ? 'READ' : `refused ("${readSocial?.problem}")`}; a social account without an address: "${noAddress}"; after removing it: ${s7?.profiles.length} profiles, ${s7?.tabs.length} tab`)
 

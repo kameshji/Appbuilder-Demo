@@ -7,7 +7,7 @@
  * Presentation only: what a person may do is decided on the server (the edition gate: server/core/personal/edition.ts).
  */
 import { Briefcase, CalendarDays,
-  Archive, BotMessageSquare, Cable, Mail, ListChecks, ClipboardList, Cloud, Globe, Home, LayoutDashboard, LayoutGrid, LayoutTemplate, Network, Presentation,
+  Archive, BotMessageSquare, Share2, Cable, Mail, ListChecks, ClipboardList, Cloud, Globe, Home, LayoutDashboard, LayoutGrid, LayoutTemplate, Network, Presentation,
   LifeBuoy, Smartphone, Store, NotebookPen, Table2, UsersRound, Workflow, type LucideIcon,
 } from 'lucide-react'
 import type { Route } from '@/router'
@@ -55,6 +55,7 @@ const GROUPS: PersonalNavGroup[] = [
       { key: 'whiteboards', label: 'Whiteboards', icon: Presentation, route: { page: 'u', id: 'whiteboards' }, active: 'whiteboards' },
       { key: 'clipboard', label: 'Clipboard', icon: ClipboardList, route: { page: 'u', id: 'clipboard' }, active: 'clipboard' },
       { key: 'browser', label: 'Browser', icon: Globe, route: { page: 'u', id: 'browser' }, active: 'browser' },
+      { key: 'socials', label: 'Socials', icon: Share2, route: { page: 'u', id: 'socials' }, active: 'socials' },
     ],
   },
   {
