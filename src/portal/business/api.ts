@@ -8,6 +8,8 @@ export interface BizState {
   extra: BizExtra
   /** the sample business (Sharma Kirana Store) is in: shown as such, removed in one step */
   sample: boolean
+  /** the first day in the books; when each customer was last reminded of what they owe (partyId -> date) */
+  startedOn: string | null; reminded: Record<string, string>
   registration: Registration; booksReady: boolean; notice: string
   /** bills: sales and purchases made (opening balances not counted); payments: money in or out; pay: salaries paid */
   counts: { staff: number; customers: number; suppliers: number; items: number; bills: number; payments: number; pay: number }
@@ -22,6 +24,9 @@ export interface BillPrint {
   totals: { taxable: number; cgst: number; sgst: number; igst: number; cess: number; roundOff: number; total: number }
   paid: number; due: number; notice: string | null
 }
+export interface StockRow { itemId: string; name: string; onHand: string; counted: { date: string; qty: string } | null; bought: string; sold: string; reorderAt: string | null; low: boolean }
+export interface RepeatLine { item: string; quantity: string; price: string }
+export interface Repeat { id: string; partyId: string; partyName: string; lines: RepeatLine[]; day: number; note: string; active: boolean; lastMonth: string | null; total: number }
 export type ImportWhat = 'customers' | 'suppliers' | 'products'
 export interface ImportResult { added: number; skipped: string[]; problems: { row: number; message: string }[]; owed: number }
 export interface OpeningDue { name: string; phone?: string; amount: string }
@@ -73,7 +78,16 @@ export const biz = {
   opening: (b: { cash?: string; bank?: string; owedBy?: OpeningDue[]; owedTo?: OpeningDue[] }) =>
     idCall<{ opening: { cash: number; bank: number; owedBy: number; owedTo: number } }>('POST', '/business/opening', b).then((r) => r.opening),
   print: (kind: 'bill' | 'gst', id: string) => idCall<{ bill: BillPrint }>('GET', `/business/bills/${kind}/${id}/print`).then((r) => r.bill),
-  readSheet: (fileName: string, data: string) => idCall<{ headers: string[]; records: Record<string, string>[]; more: boolean }>('POST', '/business/import/read', { fileName, data }),
+  readSheet: (fileName: string, data: string, what: ImportWhat = 'customers') => idCall<{ headers: string[]; records: Record<string, string>[]; more: boolean }>('POST', '/business/import/read', { fileName, data, what }),
+  stock: () => idCall<{ items: StockRow[] }>('GET', '/business/stock').then((r) => r.items),
+  count: (counts: { itemId: string; counted: string }[], date?: string) => idCall<{ changes: { item: string; expected: string; counted: string }[] }>('POST', '/business/stock/count', { counts, ...(date ? { date } : {}) }).then((r) => r.changes),
+  reorder: (itemId: string, at: string) => idCall<{ ok: true }>('POST', '/business/stock/reorder', { itemId, at: at === '' ? null : at }),
+  repeats: (due?: string) => idCall<{ items: Repeat[] }>('GET', `/business/repeats${due ? `?due=${due}` : ''}`).then((r) => r.items),
+  saveRepeat: (r: { id?: string; partyId: string; day: number; lines: RepeatLine[]; note?: string; active?: boolean }) => idCall<{ item: Repeat }>('POST', '/business/repeats', r).then((x) => x.item),
+  deleteRepeat: (id: string) => idCall<{ ok: true }>('POST', `/business/repeats/${id}/delete`, {}),
+  makeRepeats: (month: string, bills: { id: string; lines?: RepeatLine[] }[]) =>
+    idCall<{ result: { made: { id: string; number: string; party: string; total: number }[]; problems: { party: string; message: string }[] } }>('POST', '/business/repeats/make', { month, bills }).then((r) => r.result),
+  reminded: (partyId: string) => idCall<{ reminded: Record<string, string> }>('POST', '/business/reminded', { partyId }).then((r) => r.reminded),
   importRows: (what: ImportWhat, rows: Record<string, string>[]) => idCall<{ result: ImportResult }>('POST', '/business/import', { what, rows }).then((r) => r.result),
   addSample: () => idCall<{ ok: true }>('POST', '/business/sample', {}),
   removeSample: () => idCall<{ ok: true }>('POST', '/business/sample/remove', {}),

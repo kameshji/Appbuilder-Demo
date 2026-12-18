@@ -11,6 +11,7 @@ import { T, conflict, getSetting, invalid, putSetting, text } from '../ledger/co
 import { getBusiness, putBusiness } from '../gst/reference.ts'
 import { paise } from '../gst/money.ts'
 import { kindOf, parseCsv, parseXlsx, type RawSheet } from '../../connectors/files/formats.ts'
+import { tallyRows, xmlText } from './upkeep.ts'
 import { starterFor, type StarterItem } from '../../../src/platform/business-starter.ts'
 import {
   addStarter, ensureBooks, listItems2, listParties, putExtra, recordBill, recordOpening, recordPay, recordPayment, saveItem2, saveParty2, saveStaff, today,
@@ -23,17 +24,19 @@ export const IMPORT_MAX_ROWS = 2000
 export const IMPORT_MAX_BYTES = 5 * 1024 * 1024
 
 /** the first sheet of an .xlsx or .csv file: its headers and every row as text by header */
-export async function readSheet(fileName: string, base64: string): Promise<{ headers: string[]; records: Record<string, string>[]; more: boolean }> {
+export async function readSheet(fileName: string, base64: string, what: 'customers' | 'suppliers' | 'products' = 'customers'): Promise<{ headers: string[]; records: Record<string, string>[]; more: boolean }> {
   const bytes = Buffer.from(base64, 'base64')
   if (!bytes.length) throw invalid('The file is empty.', 'data')
   if (bytes.length > IMPORT_MAX_BYTES) throw invalid('The file is larger than 5 MB. Keep only the sheet with the names.', 'data')
+  // a Tally masters export: the ledgers of the group asked for, or the stock items
+  if (/\.xml$/i.test(fileName)) return { ...tallyRows(xmlText(bytes), what), more: false }
   let kind: string
   try { kind = kindOf(fileName) } catch { kind = '' }
   let sheets: RawSheet[]
   try {
     if (kind === 'xlsx') sheets = await parseXlsx(bytes)
     else if (kind === 'csv') sheets = parseCsv(bytes, 'Sheet')
-    else throw invalid('Choose an Excel (.xlsx) or CSV file.', 'fileName')
+    else throw invalid('Choose an Excel (.xlsx), CSV or Tally (.xml) file.', 'fileName')
   } catch (e) {
     if (e instanceof HttpError) throw invalid(e.message, 'data')
     throw e
@@ -209,10 +212,10 @@ export async function addSample(db: SqlDb, by: string | null): Promise<void> {
 export async function removeSample(db: SqlDb): Promise<void> {
   if (!(await isSample(db))) throw conflict('This is not the sample business. Nothing was removed.')
   await db.tx(async (tx) => {
-    for (const t of ['ab_biz_payments', 'ab_biz_pay', 'ab_biz_bill_lines', 'ab_biz_bills', 'ab_biz_employees', 'ab_gst_document_lines', 'ab_gst_documents', 'ab_gst_rcm', 'ab_gst_series_counters', 'ab_led_lines', 'ab_led_journals', 'ab_gst_items', 'ab_gst_parties']) {
+    for (const t of ['ab_biz_stock_counts', 'ab_biz_repeats', 'ab_biz_payments', 'ab_biz_pay', 'ab_biz_bill_lines', 'ab_biz_bills', 'ab_biz_employees', 'ab_gst_document_lines', 'ab_gst_documents', 'ab_gst_rcm', 'ab_gst_series_counters', 'ab_led_lines', 'ab_led_journals', 'ab_gst_items', 'ab_gst_parties']) {
       await tx.exec(`DELETE FROM ${T(t)}`)
     }
     await tx.exec(`DELETE FROM ${T('ab_counters')} WHERE k LIKE 'biz.%'`)
-    await tx.exec(`DELETE FROM ${T('ab_led_settings')} WHERE k IN ('business', 'biz.extra', 'biz.opening.money', '${SAMPLE_KEY}')`)
+    await tx.exec(`DELETE FROM ${T('ab_led_settings')} WHERE k IN ('business', 'biz.extra', 'biz.opening.money', 'biz.reminded', '${SAMPLE_KEY}')`)
   })
 }

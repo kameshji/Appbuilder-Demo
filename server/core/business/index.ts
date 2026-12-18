@@ -19,6 +19,10 @@
  *   POST /business/import { what: customers|suppliers|products, rows: [{ name, phone?, ..., owes? }] }
  *   POST /business/sample                         a sample business, into an empty one only
  *   POST /business/sample/remove                  removes the sample (and anything added to it)
+ *   GET  /business/stock, POST /business/stock/count { date?, counts: [{ itemId, counted }] }, POST /business/stock/reorder
+ *   GET  /business/repeats[?due=YYYY-MM], POST /business/repeats (new or { id, ... }), POST /business/repeats/:id/delete,
+ *   POST /business/repeats/make { month, bills: [{ id, lines? }] }   the month's monthly bills, each at most once
+ *   POST /business/reminded { partyId }           someone was reminded of what they owe, today
  */
 import { HttpError } from '../contracts.ts'
 import type { Ctx, Router, SqlDb } from '../contracts.ts'
@@ -31,6 +35,7 @@ import {
   addStarter, billLines, billPrint, getExtra, putExtra, readOpening, recordOpening, cancelBill, ensureBooks, listItems2, listParties, listPayments, listStaff, monthOf, paySheet, readBill, readPay, readPayment, recordBill, recordPay, recordPayment, register,
   registration, removeStaff, saveItem2, saveParty2, saveStaff, summary, today, undoPay, undoPayment,
 } from './service.ts'
+import { deleteRepeat, dueRepeats, listRepeats, makeRepeats, markReminded, recordCount, reminded, saveRepeat, setReorder, startedOn, stockList } from './upkeep.ts'
 import { IMPORT_MAX_BYTES, addSample, importItems, importParties, isSample, readSheet, removeSample } from './onboarding.ts'
 
 export function businessRoutes(router: Router, services: CoreServices): void {
@@ -56,7 +61,7 @@ export function businessRoutes(router: Router, services: CoreServices): void {
     const pays = await d.query<{ p: number; s: number }>(`SELECT (SELECT count(*) FROM ${T('ab_biz_payments')} WHERE NOT reversed)::int AS p, (SELECT count(*) FROM ${T('ab_biz_pay')})::int AS s`)
     const years = await d.query<{ n: number }>(`SELECT count(*)::int AS n FROM ${T('ab_led_years')}`)
     return {
-      business, extra, sample: await isSample(d), registration: reg, booksReady: Number(years[0]?.n) > 0, notice: DRAFT_NOTICE,
+      business, extra, sample: await isSample(d), startedOn: await startedOn(d), reminded: await reminded(d), registration: reg, booksReady: Number(years[0]?.n) > 0, notice: DRAFT_NOTICE,
       counts: { staff: staff.filter((s) => s.active).length, customers: parties.filter((p) => p.role !== 'supplier').length, suppliers: parties.filter((p) => p.role !== 'customer').length, items: items.length, bills: Number(bills[0]?.n ?? 0), payments: Number(pays[0]?.p ?? 0), pay: Number(pays[0]?.s ?? 0) },
     }
   })
@@ -94,7 +99,7 @@ export function businessRoutes(router: Router, services: CoreServices): void {
     void d
     return guarded(async () => {
       const b = body(ctx)
-      return readSheet(String(b.fileName ?? ''), String(b.data ?? ''))
+      return readSheet(String(b.fileName ?? ''), String(b.data ?? ''), b.what === 'suppliers' || b.what === 'products' ? b.what : 'customers')
     })
   }, { auth: 'user', maxBodyMB: Math.ceil((IMPORT_MAX_BYTES * 4) / 3 / 1024 / 1024) + 1 })
   add('POST', '/business/import', async (ctx, d) => {
@@ -106,6 +111,18 @@ export function businessRoutes(router: Router, services: CoreServices): void {
   })
   add('POST', '/business/sample', async (ctx, d) => { await addSample(d, by(ctx)); return { ok: true } })
   add('POST', '/business/sample/remove', async (_ctx, d) => { await removeSample(d); return { ok: true } })
+  add('GET', '/business/stock', async (_ctx, d) => ({ items: await stockList(d) }))
+  add('POST', '/business/stock/count', async (ctx, d) => ({ changes: await recordCount(d, body(ctx), by(ctx)) }))
+  add('POST', '/business/stock/reorder', async (ctx, d) => { const b = body(ctx); await setReorder(d, String(b.itemId ?? ''), b.at); return { ok: true } })
+  add('GET', '/business/repeats', async (ctx, d) => ({ items: q(ctx, 'due') ? await dueRepeats(d, q(ctx, 'due')) : await listRepeats(d) }))
+  add('POST', '/business/repeats', async (ctx, d) => { const b = body(ctx); return { item: await saveRepeat(d, b.id ? String(b.id) : null, b, by(ctx)) } })
+  add('POST', '/business/repeats/:id/delete', async (ctx, d) => { await deleteRepeat(d, ctx.params.id); return { ok: true } })
+  add('POST', '/business/repeats/make', async (ctx, d) => {
+    const b = body(ctx)
+    const picks = (Array.isArray(b.bills) ? b.bills : []).filter(isObj).map((x) => ({ id: String(x.id ?? ''), ...(x.lines !== undefined ? { lines: x.lines } : {}) }))
+    return { result: await makeRepeats(d, String(b.month ?? ''), picks, by(ctx)) }
+  })
+  add('POST', '/business/reminded', async (ctx, d) => ({ reminded: await markReminded(d, String(body(ctx).partyId ?? '')) }))
   add('GET', '/business/bills/:kind/:id/lines', async (ctx, d) => ({ lines: await billLines(d, oneOf(ctx.params.kind, ['bill', 'gst'], 'kind', 'kind'), ctx.params.id) }))
   add('POST', '/business/bills/:kind/:id/cancel', async (ctx, d) => {
     const b = isObj(ctx.body) ? ctx.body : {}

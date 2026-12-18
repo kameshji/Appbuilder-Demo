@@ -3,16 +3,18 @@
  * products and services, staff and pay. Every bill, payment and pay also goes into the books (Accounts).
  */
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Briefcase, Crown, FileSpreadsheet, IndianRupee, Package, Plus, ReceiptText, TrendingDown, TrendingUp, UserRound, Users } from 'lucide-react'
+import { Briefcase, CalendarSync, ClipboardList, Crown, FileSpreadsheet, Printer, IndianRupee, Package, Plus, ReceiptText, TrendingDown, TrendingUp, UserRound, Users } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { Empty, PageHeader, Segmented, usePageBar, useToast } from '../kit'
 import { appColor } from '../personal/appColors'
 import { askAssistant, useBusiness } from '../personal/business'
 import { wordsFor, type BusinessWords } from '@/platform/business-starter'
-import { biz, day, inr, thisMonth, type Bill, type BizState, type Item, type Party, type PayLine, type Staff, type Summary } from './api'
+import { biz, day, inr, thisMonth, type Bill, type BizState, type Item, type Party, type PayLine, type Staff, type StockRow, type Summary } from './api'
 import { BillView } from './BillView'
 import { ImportDialog } from './ImportDialog'
+import { PrinterDialog } from './PrinterDialog'
+import { MonthlyBillsDialog, RemindLink, StockCountDialog, reminderText } from './Upkeep'
 import { BillDialog, GstDialog, ItemDialog, PartyDialog, PayDialog, PaymentDialog, StaffDialog } from './BusinessDialogs'
 
 type Tab = 'summary' | 'bills' | 'people' | 'items' | 'staff'
@@ -49,6 +51,7 @@ export function BusinessPage() {
     Promise.all([biz.state(), biz.parties(), biz.items()]).then(([s, p, i]) => { setState(s); setParties(p); setItems(i) }).catch(fail)
   }, [tick, fail])
   const [gstOpen, setGstOpen] = useState(false)
+  const [printerOpen, setPrinterOpen] = useState(false)
 
   return (
     <div className="mx-auto flex h-full min-h-0 w-full max-w-5xl flex-col overflow-y-auto px-3 pb-8 sm:px-6 sm:pt-5" data-testid="business-page">
@@ -56,13 +59,15 @@ export function BusinessPage() {
       <div className="flex flex-wrap items-center gap-3 pb-4 max-sm:pt-3">
         {!bar && <h1 className="mr-2 flex items-center gap-2 text-xl font-semibold tracking-tight"><Briefcase className="size-5" style={{ color: appColor('business') }} aria-hidden /> Business</h1>}
         <Segmented<Tab> value={tab} onChange={setTab} label="Show" size="sm" options={TABS.map((t) => (t.value === 'people' ? { ...t, label: words.customers } : t))} />
+        <Button variant="ghost" size="sm" className="ml-auto text-muted-foreground" onClick={() => setPrinterOpen(true)} data-testid="biz-printer"><Printer /> Printer</Button>
       </div>
+      <PrinterDialog open={printerOpen} onClose={() => setPrinterOpen(false)} />
       {state?.sample && <SampleNote onRemoved={reload} />}
       {state && <RegistrationNote state={state} onSetUp={() => setGstOpen(true)} />}
-      {tab === 'summary' && <SummaryView tick={tick} onTab={setTab} />}
+      {tab === 'summary' && state && <SummaryView tick={tick} onTab={setTab} state={state} parties={parties} />}
       {tab === 'bills' && state && <BillsView state={state} parties={parties} items={items} onChanged={reload} tick={tick} />}
       {tab === 'people' && <PeopleView parties={parties} onChanged={reload} />}
-      {tab === 'items' && state && <ItemsView items={items} gst={state.registration !== 'unregistered'} onChanged={reload} />}
+      {tab === 'items' && state && <ItemsView items={items} gst={state.registration !== 'unregistered'} onChanged={reload} tick={tick} />}
       {tab === 'staff' && <StaffView tick={tick} onChanged={reload} />}
       <GstDialog open={gstOpen} onClose={() => setGstOpen(false)} onDone={() => { setGstOpen(false); reload() }} />
     </div>
@@ -123,8 +128,11 @@ const Row = ({ left, right, sub }: { left: ReactNode; right: ReactNode; sub?: Re
   <li className="flex items-baseline gap-2"><span className="min-w-0 flex-1 truncate">{left}{sub && <span className="ml-1.5 text-xs text-muted-foreground">{sub}</span>}</span><span className="shrink-0 tabular-nums">{right}</span></li>
 )
 
-function SummaryView({ tick, onTab }: { tick: number; onTab(t: Tab): void }) {
+function SummaryView({ tick, onTab, state, parties }: { tick: number; onTab(t: Tab): void; state: BizState; parties: Party[] }) {
   const { fail } = useToast()
+  const language = useBusiness()?.language ?? 'en'
+  const [reminded, setReminded] = useState(state.reminded)
+  const phoneOf = (id: string | null) => parties.find((p) => p.id === id)?.phone ?? ''
   const words = useWords()
   const [range, setRange] = useState<'month' | 'year'>('month')
   const [s, setS] = useState<Summary | null>(null)
@@ -151,7 +159,11 @@ function SummaryView({ tick, onTab }: { tick: number; onTab(t: Tab): void }) {
       </p>
       <div className="grid gap-4 md:grid-cols-2">
         <Block title="Who owes you" icon={UserRound} empty="Nobody owes you money." action={<Button variant="ghost" size="sm" onClick={() => onTab('bills')}>Bills</Button>}>
-          {s.owedBy.map((x) => <Row key={x.partyId ?? x.name} left={x.name} sub={`since ${day(x.oldest)}`} right={inr(x.due)} />)}
+          {s.owedBy.map((x) => (
+            <Row key={x.partyId ?? x.name} left={x.name} sub={`since ${day(x.oldest)}`}
+              right={<span className="flex items-center gap-2">{x.partyId && <RemindLink partyId={x.partyId} phone={phoneOf(x.partyId)} last={reminded[x.partyId]} onReminded={setReminded}
+                text={reminderText({ name: x.name, due: x.due, oldest: x.oldest, business: state.business?.tradeName || state.business?.legalName || '', upiId: state.extra.upiId, language })} />}{inr(x.due)}</span>} />
+          ))}
         </Block>
         <Block title="Pay due this month" icon={Users} empty="Everyone on your staff is paid for this month." action={<Button variant="ghost" size="sm" onClick={() => onTab('staff')}>Staff</Button>}>
           {s.payDue.map((x) => <Row key={x.staffId} left={x.name} right={x.expected === null ? 'by the day' : inr(x.expected)} />)}
@@ -180,8 +192,9 @@ function BillsView({ state, parties, items, onChanged, tick }: { state: BizState
   const [dir, setDir] = useState<'sale' | 'purchase'>('sale')
   const [list, setList] = useState<Bill[] | null>(null)
   const [adding, setAdding] = useState(newBillInHash)
+  const [monthly, setMonthly] = useState(() => location.hash.includes('monthly=1'))
   const [paying, setPaying] = useState<Bill | null>(null)
-  const [viewing, setViewing] = useState<{ kind: 'bill' | 'gst'; id: string } | null>(null)
+  const [viewing, setViewing] = useState<{ kind: 'bill' | 'gst'; id: string; justSaved?: boolean } | null>(null)
   const closeView = useCallback(() => setViewing(null), [])
   useEffect(() => {
     // the link is used once: a reload does not open the dialog again
@@ -200,7 +213,8 @@ function BillsView({ state, parties, items, onChanged, tick }: { state: BizState
     <div className="grid gap-3" data-testid="biz-bills">
       <div className="flex items-center gap-2">
         <Segmented<'sale' | 'purchase'> value={dir} onChange={setDir} label="Bills" size="sm" options={[{ value: 'sale', label: 'Sales' }, { value: 'purchase', label: 'Purchases' }]} />
-        <Button size="sm" className="ml-auto" onClick={() => setAdding(true)} data-testid="biz-new-bill"><Plus /> {dir === 'sale' ? 'New bill' : 'New purchase'}</Button>
+        {dir === 'sale' && <Button variant="outline" size="sm" className="ml-auto" onClick={() => setMonthly(true)} data-testid="biz-monthly-open"><CalendarSync /> Monthly bills</Button>}
+        <Button size="sm" className={dir === 'sale' ? '' : 'ml-auto'} onClick={() => setAdding(true)} data-testid="biz-new-bill"><Plus /> {dir === 'sale' ? 'New bill' : 'New purchase'}</Button>
       </div>
       {list === null ? <p className="text-sm text-muted-foreground">Loading…</p> : !list.length
         ? <Empty icon={ReceiptText} title={dir === 'sale' ? 'No bills yet' : 'No purchases yet'} description={dir === 'sale' ? 'Make a bill here, or tell the assistant: "Ravi ko 10 kilo cheeni di, 450".' : 'Note what you buy, to see who sells cheaper.'} />
@@ -222,8 +236,9 @@ function BillsView({ state, parties, items, onChanged, tick }: { state: BizState
           </ul>
         )}
       <BillDialog open={adding} direction={dir} registration={state.registration} parties={parties} items={items} onClose={() => setAdding(false)}
-        onDone={(saved) => { setAdding(false); onChanged(); if (saved && dir === 'sale') setViewing(saved) }} />
-      <BillView bill={viewing} onClose={closeView} />
+        onDone={(saved) => { setAdding(false); onChanged(); if (saved && dir === 'sale') setViewing({ ...saved, justSaved: true }) }} />
+      <BillView bill={viewing} onClose={closeView} autoPrint={!!viewing?.justSaved} />
+      <MonthlyBillsDialog open={monthly} parties={parties} onClose={() => { setMonthly(false); if (location.hash.includes('monthly=1')) history.replaceState(null, '', location.hash.replace(/&monthly=1/, '')) }} onDone={onChanged} />
       <PaymentDialog bill={paying} onClose={() => setPaying(null)} onDone={() => { setPaying(null); onChanged() }} />
     </div>
   )
@@ -266,14 +281,22 @@ function PeopleView({ parties, onChanged }: { parties: Party[]; onChanged(): voi
 
 /* ------------------------------------------------------------------ products and services */
 
-function ItemsView({ items, gst, onChanged }: { items: Item[]; gst: boolean; onChanged(): void }) {
+function ItemsView({ items, gst, onChanged, tick }: { items: Item[]; gst: boolean; onChanged(): void; tick: number }) {
+  const { fail } = useToast()
   const [edit, setEdit] = useState<Item | null | 'new'>(null)
   const [importing, setImporting] = useState(false)
+  const [counting, setCounting] = useState(false)
+  const [stock, setStock] = useState<StockRow[]>([])
+  useEffect(() => { biz.stock().then(setStock).catch(fail) }, [tick, fail])
+  const stockOf = useMemo(() => new Map(stock.map((x) => [x.itemId, x])), [stock])
+  const low = stock.filter((x) => x.low)
   const list = items.filter((i) => i.active)
   return (
     <div className="grid gap-3" data-testid="biz-items">
       <ImportDialog what="products" open={importing} onClose={() => setImporting(false)} onDone={onChanged} />
-      <div className="flex items-center gap-2"><Button size="sm" variant="outline" className="ml-auto" onClick={() => setImporting(true)} data-testid="biz-import-items"><FileSpreadsheet /> From Excel</Button><Button size="sm" onClick={() => setEdit('new')} data-testid="biz-new-item"><Plus /> New product or service</Button></div>
+      <StockCountDialog open={counting} stock={stock} onClose={() => setCounting(false)} onDone={() => { setCounting(false); onChanged() }} />
+      {low.length > 0 && <p className="rounded-xl border border-amber-300/60 bg-amber-50 px-3 py-2 text-sm dark:border-amber-500/30 dark:bg-amber-500/10" data-testid="biz-stock-low">Running low: {low.map((x) => `${x.name} (${x.onHand} left)`).join(', ')}.</p>}
+      <div className="flex items-center gap-2">{stock.length > 0 && <Button size="sm" variant="outline" onClick={() => setCounting(true)} data-testid="biz-stock-open"><ClipboardList /> Count stock</Button>}<Button size="sm" variant="outline" className="ml-auto" onClick={() => setImporting(true)} data-testid="biz-import-items"><FileSpreadsheet /> From Excel</Button><Button size="sm" onClick={() => setEdit('new')} data-testid="biz-new-item"><Plus /> New product or service</Button></div>
       {!list.length ? <Empty icon={Package} title="No products or services yet" description="Add what you sell, with its price, so bills fill themselves in." />
         : (
           <ul className="divide-y divide-border rounded-2xl border border-border bg-card" data-testid="biz-item-list">
@@ -282,6 +305,7 @@ function ItemsView({ items, gst, onChanged }: { items: Item[]; gst: boolean; onC
                 <button type="button" onClick={() => setEdit(i)} className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm hover:bg-muted/50">
                   <span className="min-w-0 flex-1 truncate font-medium">{i.name}</span>
                   <span className="text-xs text-muted-foreground">{i.kind === 'service' ? 'Service' : 'Product'}</span>
+                  {stockOf.get(i.id) && <span className={cn('w-20 text-right text-xs tabular-nums', stockOf.get(i.id)!.low ? 'font-medium text-amber-700 dark:text-amber-400' : 'text-muted-foreground')} title={stockOf.get(i.id)!.counted ? `Counted ${day(stockOf.get(i.id)!.counted!.date)}` : 'Not counted yet: from purchases and sales'} data-testid="biz-item-stock">{stockOf.get(i.id)!.onHand} in stock</span>}
                   {gst && <span className="w-24 text-right text-xs text-muted-foreground">{i.gstRate !== null ? `GST ${i.gstRate}%` : i.hsn ? `HSN ${i.hsn}` : 'no GST rate'}</span>}
                   <span className="w-20 text-right tabular-nums">{i.unitPrice !== null ? `₹${i.unitPrice}` : <span className="text-xs text-muted-foreground">no price</span>}</span>
                 </button>

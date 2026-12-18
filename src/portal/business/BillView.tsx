@@ -1,34 +1,20 @@
 /**
  * A bill as the customer sees it (GET /business/bills/:kind/:id/print): the business with its logo, the customer, the
- * lines, GST when there is any, what is paid and due, and a UPI QR to pay the rest. Print or save as PDF (the
- * browser's print, from a frame holding only the bill) and share on WhatsApp (wa.me: the desktop app opens it outside).
+ * lines, GST when there is any, what is paid and due, and a UPI QR to pay the rest. Print (paper.ts: straight to the
+ * chosen printer in the app, A4 or a receipt roll), save as PDF, and share on WhatsApp (wa.me: the app opens it outside).
  * One markup for the screen and the print: plain class names and PAPER_CSS, no Tailwind inside the paper.
  */
 import { useEffect, useRef, useState } from 'react'
-import { MessageCircle, Printer } from 'lucide-react'
+import { FileDown, MessageCircle, Printer, Settings2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { QrSvg } from '@/phone/QrCode'
 import { useToast } from '../kit'
 import { useBusiness } from '../personal/business'
 import { biz, inr, type BillPrint } from './api'
+import { PAPER_CSS, PAPER_LABEL, printBill, printerPrefs, shellPrinter } from './paper'
+import { PrinterDialog } from './PrinterDialog'
 
-const PAPER_CSS = `
-.pab{font:13px/1.45 system-ui,-apple-system,'Segoe UI',sans-serif;color:#1f2328;background:#fff;padding:24px;border-radius:12px}
-.pab h1{font-size:18px;margin:0}.pab h2{font-size:14px;margin:0;font-weight:600;letter-spacing:.02em}
-.pab .top{display:flex;gap:12px;align-items:flex-start;justify-content:space-between;border-bottom:1px solid #d8dde3;padding-bottom:12px;margin-bottom:12px}
-.pab .who{display:flex;gap:12px;align-items:flex-start}.pab .logo{width:52px;height:52px;object-fit:contain;border-radius:8px}
-.pab .muted{color:#5b636d;font-size:12px}.pab .right{text-align:right}
-.pab .to{margin-bottom:12px}.pab table{width:100%;border-collapse:collapse;margin:8px 0}
-.pab th{font-size:11px;font-weight:600;color:#5b636d;text-align:left;border-bottom:1px solid #d8dde3;padding:6px 4px}
-.pab td{padding:6px 4px;border-bottom:1px solid #eef0f3;vertical-align:top}.pab .num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
-.pab .sum{margin-left:auto;width:min(260px,100%)}.pab .sum div{display:flex;justify-content:space-between;padding:2px 0}
-.pab .total{font-weight:700;font-size:15px;border-top:1px solid #d8dde3;margin-top:4px;padding-top:6px!important}
-.pab .due{font-weight:600;color:#9a3412}.pab .pay{display:flex;gap:12px;align-items:center;margin-top:14px;padding-top:12px;border-top:1px dashed #d8dde3}
-.pab .pay svg{width:96px;height:96px}.pab .foot{margin-top:14px;font-size:11px;color:#5b636d;white-space:pre-line}
-.pab .void{color:#b91c1c;font-weight:700}
-@media print{@page{margin:12mm}.pab{padding:0}}
-`
 
 const rupees = (p: number) => (p / 100).toFixed(2)
 /** upi://pay for the amount still due: any UPI app reads it */
@@ -82,10 +68,10 @@ export function BillPaper({ b }: { b: BillPrint }) {
       </div>
       {b.lines.length > 0 && (
         <table>
-          <thead><tr><th>Item</th>{gst && <th>HSN/SAC</th>}<th className="num">Qty</th><th className="num">Rate</th>{gst && <th className="num">GST</th>}<th className="num">Amount</th></tr></thead>
+          <thead><tr><th>Item</th>{gst && <th className="hsn">HSN/SAC</th>}<th className="num">Qty</th><th className="num">Rate</th>{gst && <th className="num gstcol">GST</th>}<th className="num">Amount</th></tr></thead>
           <tbody>
             {b.lines.map((l, i) => (
-              <tr key={i}><td>{l.description}</td>{gst && <td>{l.hsn}</td>}<td className="num">{l.quantity}</td><td className="num">₹{l.unitPrice}</td>{gst && <td className="num">{l.gstRate ? `${l.gstRate}%` : ''}</td>}<td className="num">{inr(l.amount)}</td></tr>
+              <tr key={i}><td>{l.description}</td>{gst && <td className="hsn">{l.hsn}</td>}<td className="num">{l.quantity}</td><td className="num">₹{l.unitPrice}</td>{gst && <td className="num gstcol">{l.gstRate ? `${l.gstRate}%` : ''}</td>}<td className="num">{inr(l.amount)}</td></tr>
             ))}
           </tbody>
         </table>
@@ -112,25 +98,11 @@ export function BillPaper({ b }: { b: BillPrint }) {
   )
 }
 
-/** prints only the bill: a hidden frame with the paper's markup and its CSS; "Save as PDF" is in the print window */
-function printPaper(node: HTMLElement, title: string) {
-  const f = document.createElement('iframe')
-  f.setAttribute('aria-hidden', 'true')
-  Object.assign(f.style, { position: 'fixed', right: '0', bottom: '0', width: '0', height: '0', border: '0' })
-  document.body.appendChild(f)
-  const doc = f.contentDocument!
-  doc.open()
-  doc.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title></title><style>${PAPER_CSS}</style></head><body>${node.outerHTML}</body></html>`)
-  doc.close()
-  doc.title = title
-  const go = () => { f.contentWindow?.focus(); f.contentWindow?.print(); setTimeout(() => f.remove(), 1000) }
-  const imgs = [...doc.images]
-  if (imgs.every((i) => i.complete)) go()
-  else Promise.all(imgs.map((i) => new Promise((r) => { i.onload = i.onerror = r }))).then(go)
-}
-
-export function BillView({ bill, onClose }: { bill: { kind: 'bill' | 'gst'; id: string } | null; onClose(): void }) {
-  const { fail } = useToast()
+export function BillView({ bill, onClose, autoPrint = false }: { bill: { kind: 'bill' | 'gst'; id: string } | null; onClose(): void; autoPrint?: boolean }) {
+  const { fail, toast } = useToast()
+  const [printerOpen, setPrinterOpen] = useState(false)
+  const [printing, setPrinting] = useState(false)
+  const printed = useRef<string | null>(null)
   const language = useBusiness()?.language ?? 'en'
   const [b, setB] = useState<BillPrint | null>(null)
   const paper = useRef<HTMLDivElement>(null)
@@ -140,6 +112,23 @@ export function BillView({ bill, onClose }: { bill: { kind: 'bill' | 'gst'; id: 
     biz.print(bill.kind, bill.id).then((x) => { if (live) setB(x) }).catch((e) => { fail(e); onClose() })
     return () => { live = false; setB(null) }
   }, [bill, fail, onClose])
+  const print = async (pdf = false) => {
+    const node = paper.current?.firstElementChild as HTMLElement | null
+    if (!b || !node) return
+    setPrinting(true)
+    try {
+      const r = await printBill(node, `${b.title} ${b.number}`, { pdf })
+      if (r.direct) toast(r.ok ? `Sent to ${printerPrefs().printer}.` : r.problem ?? 'The bill was not printed.', r.ok ? 'success' : 'error')
+    } catch (e) { fail(e) } finally { setPrinting(false) }
+  }
+  // a sale just saved prints by itself when the person asked for that (Printer), once
+  useEffect(() => {
+    if (!autoPrint || !b || printed.current === b.number || !printerPrefs().autoPrint) return
+    printed.current = b.number
+    const t = setTimeout(() => void print(), 50)
+    return () => clearTimeout(t)
+  })
+  const direct = !!shellPrinter() && !!printerPrefs().printer
   const wa = b ? `https://wa.me/${b.party?.phone ? waPhone(b.party.phone) : ''}?text=${encodeURIComponent(shareText(b, language))}` : ''
   return (
     <Dialog open={!!bill} onOpenChange={(o) => { if (!o) onClose() }}>
@@ -152,12 +141,15 @@ export function BillView({ bill, onClose }: { bill: { kind: 'bill' | 'gst'; id: 
         {b ? <div ref={paper} className="rounded-xl border border-border"><BillPaper b={b} /></div> : <p className="text-sm text-muted-foreground">Loading…</p>}
         {b && (
           <div className="flex flex-wrap justify-end gap-2">
-            <Button variant="outline" onClick={() => paper.current?.firstElementChild && printPaper(paper.current.firstElementChild as HTMLElement, `${b.title} ${b.number}`)} data-testid="bill-print"><Printer /> Print or PDF</Button>
+            <Button variant="ghost" size="sm" className="mr-auto text-muted-foreground" onClick={() => setPrinterOpen(true)} data-testid="bill-printer"><Settings2 /> Printer: {direct ? printerPrefs().printer : PAPER_LABEL[printerPrefs().paper]}</Button>
+            {direct && <Button variant="outline" onClick={() => void print(true)} data-testid="bill-pdf"><FileDown /> PDF</Button>}
+            <Button variant="outline" disabled={printing} onClick={() => void print()} data-testid="bill-print"><Printer /> {direct ? 'Print' : 'Print or PDF'}</Button>
             <Button asChild data-testid="bill-whatsapp">
               <a href={wa} target="_blank" rel="noreferrer"><MessageCircle /> {b.party?.phone ? `Send to ${b.party.name} on WhatsApp` : 'Send on WhatsApp'}</a>
             </Button>
           </div>
         )}
+        <PrinterDialog open={printerOpen} onClose={() => setPrinterOpen(false)} />
       </DialogContent>
     </Dialog>
   )

@@ -346,3 +346,71 @@ describe.skipIf(!PG_URL)('moving in: a sample, set up by the assistant, import f
     expect(ok(await h.admin.get('/business/items?find=sofa')).items[0]).toMatchObject({ unitPrice: '32000.00', kind: 'goods' })
   })
 })
+
+describe.skipIf(!PG_URL)('staying with the owner: stock, monthly bills, reminders, Tally (PostgreSQL)', () => {
+  let p: PersonalHarness
+  let h: KernelHarness
+  beforeAll(async () => { p = await startPersonalHarness('biz5', 'free'); h = p.h }, 120_000)
+  afterAll(async () => { await p?.close() }, 120_000)
+
+  it('stock: purchases add, sales take away, a count corrects it, a reorder level flags it', async () => {
+    ok(await h.admin.post('/business/start', { legalName: 'Gupta Store', address: 'Indore', stateCode: '23' }))
+    const sup = ok(await h.admin.post('/business/parties', { name: 'Jain Traders', role: 'supplier' })).party
+    const sugar = ok(await h.admin.post('/business/items', { name: 'Sugar', kind: 'goods', unitPrice: '45' })).item
+    ok(await h.admin.post('/business/items', { name: 'Delivery', kind: 'service', unitPrice: '30' }))
+    ok(await h.admin.post('/business/bills', { direction: 'purchase', partyId: sup.id, date: '2026-12-01', lines: [{ item: 'Sugar', quantity: '50', price: '40' }] }))
+    ok(await h.admin.post('/business/bills', { direction: 'sale', date: '2026-12-02', lines: [{ item: 'Sugar', quantity: '8' }] }))
+    let st = ok(await h.admin.get('/business/stock')).items
+    expect(st).toEqual([expect.objectContaining({ name: 'Sugar', onHand: '42', bought: '50', sold: '8', counted: null, low: false })])
+    const ch = ok(await h.admin.post('/business/stock/count', { date: '2026-12-02', counts: [{ itemId: sugar.id, counted: '40' }] })).changes
+    expect(ch).toEqual([{ item: 'Sugar', expected: '42', counted: '40' }])
+    ok(await h.admin.post('/business/bills', { direction: 'sale', date: '2026-12-03', lines: [{ item: 'Sugar', quantity: '35' }] }))
+    ok(await h.admin.post('/business/stock/reorder', { itemId: sugar.id, at: 10 }))
+    st = ok(await h.admin.get('/business/stock')).items
+    expect(st[0]).toMatchObject({ onHand: '5', counted: { date: '2026-12-02', qty: '40' }, reorderAt: '10', low: true })
+    fails(await h.admin.post('/business/stock/count', { counts: [{ itemId: sugar.id, counted: 'lots' }] }), 422, /not a number/)
+  })
+
+  it('monthly bills: made once a month for each customer, with this month\'s quantities', async () => {
+    const tenant = ok(await h.admin.post('/business/parties', { name: 'Mr Sinha', role: 'customer', phone: '98000 11111' })).party
+    const milk = ok(await h.admin.post('/business/parties', { name: 'Mrs Rao', role: 'customer' })).party
+    const r1 = ok(await h.admin.post('/business/repeats', { partyId: tenant.id, day: 5, lines: [{ item: 'Monthly rent', quantity: '1', price: '8000' }] })).item
+    const r2 = ok(await h.admin.post('/business/repeats', { partyId: milk.id, day: 28, lines: [{ item: 'Milk (litre)', quantity: '30', price: '60' }] })).item
+    expect(r1).toMatchObject({ partyName: 'Mr Sinha', total: 800000, lastMonth: null })
+    fails(await h.admin.post('/business/repeats', { partyId: tenant.id, day: 31, lines: [{ item: 'x' }] }), 422, /1 to 28/)
+    expect(ok(await h.admin.get('/business/repeats?due=2026-11')).items).toHaveLength(2)
+    const res = ok(await h.admin.post('/business/repeats/make', { month: '2026-11', bills: [{ id: r1.id }, { id: r2.id, lines: [{ item: 'Milk (litre)', quantity: '27', price: '60' }] }] })).result
+    expect(res.problems).toEqual([])
+    expect(res.made.map((m: any) => [m.party, m.total])).toEqual([['Mr Sinha', 800000], ['Mrs Rao', 162000]])
+    // twice for the same month makes nothing
+    expect(ok(await h.admin.post('/business/repeats/make', { month: '2026-11', bills: [{ id: r1.id }, { id: r2.id }] })).result.made).toEqual([])
+    expect(ok(await h.admin.get('/business/repeats?due=2026-11')).items).toEqual([])
+    expect(ok(await h.admin.get('/business/parties?role=customer')).items.find((x: any) => x.name === 'Mr Sinha').owesYou).toBe(800000)
+    fails(await h.admin.post('/business/repeats/make', { month: '2099-01', bills: [] }), 422, /this month or one before/)
+    // reminded today
+    const rem = ok(await h.admin.post('/business/reminded', { partyId: tenant.id })).reminded
+    expect(Object.keys(rem)).toEqual([tenant.id])
+    const s = ok(await h.admin.get('/business/state'))
+    expect(s.reminded[tenant.id]).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+    expect(s.startedOn).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+  })
+
+  it('reads customers and stock items from a Tally export (UTF-16)', async () => {
+    const xml = `<ENVELOPE><BODY><IMPORTDATA><REQUESTDATA>
+      <TALLYMESSAGE><LEDGER NAME="Sharma &amp; Sons" RESERVEDNAME=""><PARENT>Sundry Debtors</PARENT><ADDRESS.LIST><ADDRESS>12 MG Road</ADDRESS><ADDRESS>Indore</ADDRESS></ADDRESS.LIST>
+        <LEDGERMOBILE>9826012345</LEDGERMOBILE><PARTYGSTIN>23ABCDE1234F1Z5</PARTYGSTIN><OPENINGBALANCE>-2500.00</OPENINGBALANCE></LEDGER></TALLYMESSAGE>
+      <TALLYMESSAGE><LEDGER NAME="Advance Party"><PARENT>Sundry Debtors</PARENT><OPENINGBALANCE>300.00</OPENINGBALANCE></LEDGER></TALLYMESSAGE>
+      <TALLYMESSAGE><LEDGER NAME="Jain Traders"><PARENT>Sundry Creditors</PARENT><OPENINGBALANCE>4000.00</OPENINGBALANCE></LEDGER></TALLYMESSAGE>
+      <TALLYMESSAGE><STOCKITEM NAME="Basmati Rice"><OPENINGRATE>95.00/kg</OPENINGRATE><HSNCODE>1006</HSNCODE></STOCKITEM></TALLYMESSAGE>
+    </REQUESTDATA></IMPORTDATA></BODY></ENVELOPE>`
+    const utf16 = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(xml, 'utf16le')]).toString('base64')
+    const cust = ok(await h.admin.post('/business/import/read', { fileName: 'Master.xml', what: 'customers', data: utf16 }))
+    expect(cust.records).toEqual([
+      { Name: 'Sharma & Sons', Phone: '9826012345', Email: '', Address: '12 MG Road, Indore', GSTIN: '23ABCDE1234F1Z5', 'They owe you': '2500.00' },
+      { Name: 'Advance Party', Phone: '', Email: '', Address: '', GSTIN: '', 'They owe you': '' },
+    ])
+    expect(ok(await h.admin.post('/business/import/read', { fileName: 'Master.xml', what: 'suppliers', data: utf16 })).records).toEqual([expect.objectContaining({ Name: 'Jain Traders', 'You owe them': '4000.00' })])
+    expect(ok(await h.admin.post('/business/import/read', { fileName: 'Master.xml', what: 'products', data: utf16 })).records).toEqual([{ Name: 'Basmati Rice', Price: '95', 'HSN/SAC': '1006', 'GST %': '' }])
+    fails(await h.admin.post('/business/import/read', { fileName: 'x.xml', data: Buffer.from('<html></html>').toString('base64') }), 422, /not a Tally export/)
+  })
+})

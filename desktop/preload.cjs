@@ -1,6 +1,6 @@
 /**
  * Appbuilder Personal: the only things a page of the window can ask the shell for: the system clipboard for the
- * Clipboard page (package P4) and the in-app browser for the Browser page (package P5). The shell answers only its
+ * Clipboard page (package P4), the in-app browser for the Browser page (package P5) and the printers (bills). The shell answers only its
  * own server's pages (desktop/main.mjs checks who asks). Tabs of the in-app browser do not get this script.
  * CommonJS: a sandboxed preload script cannot be an ES module.
  */
@@ -12,6 +12,12 @@ contextBridge.exposeInMainWorld('appbuilderDesktop', {
     read: () => ipcRenderer.invoke('ab:clipboard:read'),
     /** puts text or an image on the system clipboard: { ok, problem? } */
     write: (item) => ipcRenderer.invoke('ab:clipboard:write', item),
+  },
+  printer: {
+    /** the system's printers: { printers: [{ name, displayName, isDefault }], problem? } */
+    list: () => ipcRenderer.invoke('ab:printers'),
+    /** prints a whole HTML document to a printer without a print window: { html, printer, paper: a4|80mm|58mm, copies } -> { ok, problem? } */
+    print: (job) => ipcRenderer.invoke('ab:print', job),
   },
   update: {
     /** quit and install the update the server has checked (desktop/install.mjs swaps the program folders): { ok, problem? } */

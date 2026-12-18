@@ -61,3 +61,24 @@ describe('moving in (phase B)', () => {
     expect(starterFor('food').map((i) => i.name)).toContain('Thali')
   })
 })
+
+describe('staying with the owner (phase C)', () => {
+  it('writes a reminder in the person\'s language', async () => {
+    const { reminderText } = await import('./Upkeep')
+    const o = { name: 'Ravi', due: 150000, oldest: '2026-11-02', business: 'Asha Repairs', upiId: 'asha@okaxis' }
+    expect(reminderText({ ...o, language: 'en' })).toMatch(/^Hello Ravi, a gentle reminder from Asha Repairs: ₹1,500(\.00)? is due since .*\. You can pay by UPI to asha@okaxis\. Thank you\.$/)
+    expect(reminderText({ ...o, language: 'hinglish' })).toMatch(/^Namaste Ravi, Asha Repairs ki taraf se yaad dilana tha: .* baaki hai/)
+    expect(reminderText({ ...o, language: 'hi', upiId: '' })).not.toMatch(/UPI/)
+  })
+  it('picks one note for Today at the right moment', async () => {
+    const { businessNote } = await import('../personal/BusinessNote')
+    const base = { startedOn: '2026-12-01', bills: 3, staff: 0, owedCount: 2, toCome: 50000, dueMonthly: 0, low: [] as string[], weekSales: 120000 }
+    expect(businessNote({ ...base, today: '2026-12-02' })?.key).toBe('day-2')
+    expect(businessNote({ ...base, today: '2026-12-09' })).toMatchObject({ key: 'week-1', text: expect.stringMatching(/in sales this week/) })
+    expect(businessNote({ ...base, today: '2026-12-20' })).toBeNull()
+    expect(businessNote({ ...base, today: '2026-12-29', staff: 1 })).toMatchObject({ key: 'month-2026-12', text: expect.stringMatching(/^Pay your staff, count your stock, remind 2 customers who owe ₹500/) })
+    expect(businessNote({ ...base, today: '2027-01-02', dueMonthly: 3 })).toMatchObject({ key: 'monthly-2026-12', href: '#u-business?tab=bills&monthly=1' })
+    expect(businessNote({ ...base, today: '2026-12-20', low: ['Sugar'] })?.title).toBe('Running low')
+    expect(businessNote({ ...base, startedOn: null, today: '2026-12-02' })).toBeNull()
+  })
+})

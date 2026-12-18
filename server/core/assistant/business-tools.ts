@@ -10,6 +10,7 @@ import {
   saveItem2, saveParty2, saveStaff, summary, today, workOutPay, type MoneyAccount,
 } from '../business/service.ts'
 import { setUp, type SetUpIn } from '../business/onboarding.ts'
+import { listRepeats, stockList } from '../business/upkeep.ts'
 import { INDIA_STATES } from '../../../src/platform/system-tables.ts'
 import { BUSINESS_TYPES } from './settings.ts'
 
@@ -59,8 +60,8 @@ export const BUSINESS_TOOLS: ToolEntry[] = [
   },
   {
     name: 'find_in_business', title: 'Look up customers, suppliers, staff, products or bills', class: 'read',
-    description: 'Looks up the business records: what: customers, suppliers, staff, products (products and services with price and GST rate), bills (sales), purchases, or pay (this month\'s pay sheet). find: a name, phone or word to narrow it. Customers show what they still owe; suppliers what is still owed to them.',
-    parameters: obj({ what: { type: 'string', enum: ['customers', 'suppliers', 'staff', 'products', 'bills', 'purchases', 'pay'] }, find: { type: 'string', maxLength: 100 } }, ['what']),
+    description: 'Looks up the business records: what: customers, suppliers, staff, products (products and services with price and GST rate), bills (sales), purchases, pay (this month\'s pay sheet), stock (products on hand, low ones first) or monthly_bills (bills made again every month, and whether this month\'s is made). find: a name, phone or word to narrow it. Customers show what they still owe; suppliers what is still owed to them.',
+    parameters: obj({ what: { type: 'string', enum: ['customers', 'suppliers', 'staff', 'products', 'bills', 'purchases', 'pay', 'stock', 'monthly_bills'] }, find: { type: 'string', maxLength: 100 } }, ['what']),
     run: async (c, a) => {
       const d = db(c)
       const find = str(a.find)
@@ -71,6 +72,11 @@ export const BUSINESS_TOOLS: ToolEntry[] = [
         }
         case 'staff': return { items: (await listStaff(d, find)).slice(0, 50).map((s) => ({ name: s.name, role: s.role, phone: s.phone, pay: `${money(s.payRate)} a ${s.payType === 'daily' ? 'day' : 'month'}`, still_working: s.active })) }
         case 'products': return { items: (await listItems2(d, find)).slice(0, 50).map((i) => ({ name: i.name, kind: i.kind, price: i.unitPrice, hsn_sac: i.hsn, gst_rate: i.gstRate === null ? null : `${i.gstRate}%` })) }
+        case 'stock': return { items: (await stockList(d)).filter((x) => !find || x.name.toLowerCase().includes(find.toLowerCase())).slice(0, 50).map((x) => ({ name: x.name, on_hand: x.onHand, low: x.low, reorder_at: x.reorderAt, last_counted: x.counted ? day(x.counted.date) : 'never' })) }
+        case 'monthly_bills': {
+          const m = monthOf(today())
+          return { month: m, items: (await listRepeats(d)).filter((r) => r.active).map((r) => ({ customer: r.partyName, amount: money(r.total), day: r.day, made_this_month: !!r.lastMonth && r.lastMonth >= m })) }
+        }
         case 'pay': return { month: monthOf(today()), items: (await paySheet(d, monthOf(today()))).map((l) => ({ name: l.staff.name, paid: l.pay ? `${money(l.pay.net)} on ${day(l.pay.paidOn)}` : 'not yet', expected: l.expected === null ? null : money(l.expected) })) }
         default: {
           const rows = (await register(d, { direction: a.what === 'purchases' ? 'purchase' : 'sale' })).filter((r) => !find || r.partyName.toLowerCase().includes(find.toLowerCase()) || r.number.toLowerCase().includes(find.toLowerCase()))

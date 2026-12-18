@@ -44,6 +44,7 @@ import {
 import { DB_NAME, DB_USER, binariesProblem, newPassword } from './postgres.mjs'
 import { fileClipboard, readClips, writeClip } from './clipboard.mjs'
 import { createBrowser } from './browser.mjs'
+import { printJob, printerList } from './printer.mjs'
 import { OLD_SHORTCUT_NAMES, PRODUCT_NAME, iconFor, ROOT_FOLDER, UNINSTALL_KEY, copyIntoPlace, programExe, folderVersion, installRoot, runsInstalled, swapScript, uninstallEntry, uninstallScript, updatesDir } from './install.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
@@ -378,6 +379,24 @@ function repairShortcuts() {
 }
 
 /** the page's "Restart and update": the server has checked updates\staged; swap the folders once this program ended */
+/**
+ * Printing a bill straight to the printer the person chose (desktop/printer.mjs). Answered only for the server's own
+ * pages; the bill is printed from a hidden, sandboxed window with no preload script.
+ */
+function printerBridge() {
+  ipcMain.handle('ab:printers', async (event) => {
+    if (!own(event)) return { printers: [], problem: 'Not available on this page.' }
+    try { return { printers: printerList(await event.sender.getPrintersAsync()) } } catch { return { printers: [], problem: 'The printers could not be listed.' } }
+  })
+  ipcMain.handle('ab:print', async (event, job) => {
+    if (!own(event)) return { ok: false, problem: 'Not available on this page.' }
+    return printJob(job, {
+      printers: async () => printerList(await event.sender.getPrintersAsync()),
+      makeWindow: () => new BrowserWindow({ show: false, width: 800, height: 1000, webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, webviewTag: false, javascript: true } }),
+    })
+  })
+}
+
 function updateBridge() {
   ipcMain.handle('ab:update:restart', (event) => {
     if (!own(event)) return { ok: false, problem: 'Not available on this page.' }
@@ -458,6 +477,7 @@ if (!app.requestSingleInstanceLock()) {
     // downloads from the portal (exports, PDFs) ask where to save; nothing is opened automatically
     clipboardBridge()
     browserBridge()
+    printerBridge()
     updateBridge()
     ses.on('will-download', (_event, item) => { if (!TEST) item.setSaveDialogOptions({ title: 'Save' }) })
     if (process.argv.includes('--uninstall')) return uninstall()

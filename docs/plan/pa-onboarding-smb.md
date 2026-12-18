@@ -126,7 +126,18 @@ Where it is in the code:
 - Sample data in its own book, with a "Start my own business" button that removes it.
 - The words for each type, and the two new types.
 
-**Phase C: staying with the owner**
+**Phase C: staying with the owner (built 18 Dec 2026)**
+
+What was built:
+- Notes on Today, one at a time, each put away for good with its close button: day 2 (money to come in), the first week, the month end, monthly bills to make, and stock running low. They show once the Getting started card is finished.
+- Reminders: a "Remind" link next to each person under "Who owes you" on the summary. It opens WhatsApp with a polite message in the chosen language (the amount, since when, and the UPI ID) and records the day of the reminder. It is a WhatsApp message only; mail is not built.
+- Monthly bills: set once per customer (lines, day of the month). They are made for a month in one step, with this month's quantities editable (for a delivery round), and never twice for the same month.
+- Stock: on hand = the last count, plus purchases and minus sales since. "Count stock" corrects it, and "Order at" flags a product as low.
+- Tally: customers, suppliers and stock items from a Tally masters XML export (UTF-16 or UTF-8), through the same import. Vyapar's Excel export goes through the Excel import.
+- Printer (not in the plan; the owner asked for it): choose a printer, A4 or a 58/80 mm receipt roll, copies, and print each sale as soon as it is saved. In the app the bill goes straight to the printer (`desktop/printer.mjs`). In a browser the print window opens. Not yet tried on a real thermal printer.
+
+Where it is in the code: `server/core/business/upkeep.ts`, `src/portal/business/Upkeep.tsx`, `src/portal/business/paper.ts`, `src/portal/business/PrinterDialog.tsx`, `src/portal/personal/BusinessNote.tsx`.
+
 
 - The Day 2 / Day 7 / month notes.
 - Reminders for money owed, as drafts for WhatsApp or mail.

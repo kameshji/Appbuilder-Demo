@@ -22,14 +22,14 @@ const PARTY = (owes: string): FieldDef[] => [
   { key: 'email', label: 'E-mail', words: ['email', 'e-mail', 'mail'] },
   { key: 'address', label: 'Address', words: ['address', 'pata', 'city', 'area'] },
   { key: 'gstin', label: 'GSTIN', words: ['gstin', 'gst'] },
-  { key: 'owes', label: owes, words: ['owe', 'due', 'baaki', 'baki', 'udhaar', 'udhar', 'balance', 'outstanding', 'amount'] },
+  { key: 'owes', label: owes, words: ['owe', 'due', 'baaki', 'baki', 'udhaar', 'udhar', 'balance', 'outstanding', 'receivable', 'payable', 'amount'] },
 ]
 export const FIELDS: Record<ImportWhat, FieldDef[]> = {
   customers: PARTY('They owe you (₹)'),
   suppliers: PARTY('You owe them (₹)'),
   products: [
     { key: 'name', label: 'Name', words: ['name', 'naam', 'product', 'item', 'service', 'saman'], required: true },
-    { key: 'price', label: 'Price (₹)', words: ['price', 'rate', 'mrp', 'amount', 'daam'] },
+    { key: 'price', label: 'Price (₹)', words: ['sale price', 'price', 'rate', 'mrp', 'amount', 'daam'] },
     { key: 'kind', label: 'Goods or service', words: ['kind', 'type'] },
     { key: 'hsn', label: 'HSN/SAC', words: ['hsn', 'sac'] },
     { key: 'gstRate', label: 'GST %', words: ['gst', 'tax'] },
@@ -47,7 +47,9 @@ export function matchColumns(what: ImportWhat, headers: string[]): Record<string
   const out: Record<string, string> = {}
   const used = new Set<string>()
   for (const f of FIELDS[what]) {
-    const h = headers.find((x) => !used.has(x) && f.words.some((w) => x.toLowerCase().includes(w)))
+    // the words in order: "sale price" wins over "price" (a Vyapar export has both a sale and a purchase price)
+    let h: string | undefined
+    for (const w of f.words) if (!h) h = headers.find((x) => !used.has(x) && x.toLowerCase().includes(w))
     if (h) { out[f.key] = h; used.add(h) }
   }
   if (!out.name && headers[0] && !used.has(headers[0])) out.name = headers[0]
@@ -76,7 +78,7 @@ export function ImportDialog({ what, open, onClose, onDone }: { what: ImportWhat
     if (!f) return
     setBusy(true)
     try {
-      const s = await biz.readSheet(f.name, await readBase64(f))
+      const s = await biz.readSheet(f.name, await readBase64(f), what)
       if (!s.records.length) { toast('That sheet has no rows under its headings.', 'error'); return }
       setSheet({ name: f.name, ...s })
       setCols(matchColumns(what, s.headers))
@@ -99,7 +101,7 @@ export function ImportDialog({ what, open, onClose, onDone }: { what: ImportWhat
       <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-2xl" data-testid="biz-import">
         <DialogHeader>
           <DialogTitle>Bring in your {word}</DialogTitle>
-          <DialogDescription>From the Excel or CSV sheet you keep now. Names already in PA Studio are left as they are.</DialogDescription>
+          <DialogDescription>From the sheet you keep now, or from Tally or Vyapar. Names already in PA Studio are left as they are.</DialogDescription>
         </DialogHeader>
 
         {result ? (
@@ -117,9 +119,9 @@ export function ImportDialog({ what, open, onClose, onDone }: { what: ImportWhat
           <div className="grid gap-3">
             <label className={cn('flex cursor-pointer flex-col items-center gap-2 rounded-xl border border-dashed border-border px-4 py-8 text-center text-sm hover:bg-muted/50', busy && 'pointer-events-none opacity-60')}>
               <FileSpreadsheet className="size-6 text-muted-foreground" aria-hidden />
-              <span className="font-medium">{busy ? 'Reading…' : 'Choose an Excel or CSV file'}</span>
-              <span className="text-xs text-muted-foreground">The first sheet is read: one row each, headings in the first row. Up to 2,000 rows.</span>
-              <input type="file" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" className="sr-only" onChange={(e) => void pick(e.target.files?.[0])} data-testid="biz-import-file" />
+              <span className="font-medium">{busy ? 'Reading…' : 'Choose an Excel, CSV or Tally file'}</span>
+              <span className="text-xs text-muted-foreground">The first sheet is read: one row each, headings in the first row. Up to 2,000 rows. From Vyapar: its Excel export. From Tally: Display &gt; List of Accounts, export as XML.</span>
+              <input type="file" accept=".xlsx,.csv,.xml,text/csv,text/xml,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" className="sr-only" onChange={(e) => void pick(e.target.files?.[0])} data-testid="biz-import-file" />
             </label>
             <button type="button" onClick={template} className="flex w-fit items-center gap-1.5 text-sm text-muted-foreground underline underline-offset-2 hover:text-foreground" data-testid="biz-import-template">
               <Download className="size-3.5" aria-hidden /> Get a ready sheet to fill in
