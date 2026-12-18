@@ -739,6 +739,11 @@ final class Community {
      * conversations got a new message that is still unread here: [{ id, name, unread }]. A muted conversation makes no
      * event at the gateway, and one marked muted is left out too. Nothing of a message's text is read here.
      */
+    /** per conversation with unread messages: the last message the phone knows of (told about or there before) */
+    private final Map<String, Long> toldUpTo = new HashMap<>();
+    /** false until the first check: what is unread then was there before, and is only noted */
+    private boolean toldBaseline;
+
     synchronized JSONArray checkForNotices() throws Exception {
         JSONArray out = new JSONArray();
         if (!cloud.hasDevice() || account() == null) return out;
@@ -750,16 +755,32 @@ final class Community {
             JSONObject e = kept.optJSONObject(i);
             if (e != null && e.optLong("seq") > before && "message".equals(str(e, "kind")) && str(e, "ref").matches(CONV_RE)) rang.add(str(e, "ref"));
         }
-        if (rang.isEmpty()) return out;
+        // The gateway makes an event for the first message of a stretch of unread ones only; the next ones only ring.
+        // So a conversation is told about again when its last message is later than the one it was told about. A
+        // conversation seen here for the first time without an event is only noted: what was unread before this
+        // check is not told about again after the app starts.
+        if (rang.isEmpty() && toldUpTo.isEmpty() && toldBaseline) return out;
         JSONArray list = get("/v1/pf/conversations").optJSONArray("conversations");
+        Map<String, Long> now = new HashMap<>();
         for (int i = 0; list != null && i < list.length(); i++) {
             JSONObject c = list.optJSONObject(i);
-            if (c == null || !rang.contains(str(c, "id")) || c.optBoolean("muted") || c.optLong("unread") <= 0) continue;
+            if (c == null) continue;
+            String id = str(c, "id");
+            long last = c.optLong("lastSeq");
+            if (c.optBoolean("muted") || c.optLong("unread") <= 0) continue;
+            now.put(id, last);
+            Long told = toldUpTo.get(id);
+            boolean news = rang.contains(id) || (told != null ? last > told : toldBaseline);
+            if (!news) continue;
             JSONObject with = c.optJSONObject("with");
             String name = with == null ? "" : str(with, "name");
             if (name.isEmpty() && with != null) name = "@" + str(with, "handle");
-            out.put(new JSONObject().put("id", str(c, "id")).put("name", name.isEmpty() ? "Someone" : name).put("unread", c.optLong("unread")));
+            out.put(new JSONObject().put("id", id).put("name", name.isEmpty() ? "Someone" : name).put("unread", c.optLong("unread")));
         }
+        // read or muted meanwhile: forgotten, so the next message is news again
+        toldUpTo.clear();
+        toldUpTo.putAll(now);
+        toldBaseline = true;
         return out;
     }
 

@@ -108,7 +108,9 @@ final class Background {
                     long seen = community.seen();
                     android.util.Log.i(LOG, "ring " + s + " (seen " + seen + ")");
                     community.rung();
-                    if (s > seen) checks.execute(Background::checkAndTell);
+                    // a later message of a stretch still unread rings with the same number (the gateway makes one event
+                    // per stretch): with the app closed every ring is checked, so its notification counts it too
+                    if (s > seen || !visible) checks.execute(Background::checkAndTell);
                 }
                 @Override public void joined() {
                     // whatever was rung while not live is asked for now

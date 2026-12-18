@@ -452,6 +452,35 @@ public class CommunityTest {
         }
     }
 
+    @Test
+    public void aLaterMessageOfAnUnreadStretchIsToldButWhatWasUnreadBeforeIsNot() throws Exception {
+        Phone p = new Phone();
+        assertTrue(p.enrol());
+        Conversation c = p.openDirect();
+        Conversation old = p.gw.add("cnv_0000000000000000000000e3", "direct");
+        old.messages.add(new JSONObject().put("seq", 1));
+        assertEquals("unread before the first check: only noted", 0, p.community.checkForNotices().length());
+
+        c.messages.add(new JSONObject().put("seq", 1));
+        p.gw.events.add(new JSONObject().put("seq", 1).put("kind", "message").put("ref", c.id).put("at", "2026-12-02T09:00:00.000Z"));
+        JSONArray first = p.community.checkForNotices();
+        assertEquals(first.toString(), 1, first.length());
+        assertEquals(1, first.getJSONObject(0).getLong("unread"));
+
+        // the second message of the stretch: the gateway only rings, no event
+        c.messages.add(new JSONObject().put("seq", 2));
+        JSONArray second = p.community.checkForNotices();
+        assertEquals(second.toString(), 1, second.length());
+        assertEquals(c.id, second.getJSONObject(0).getString("id"));
+        assertEquals(2, second.getJSONObject(0).getLong("unread"));
+        assertEquals("a ring with nothing new (a read, an edit): nothing told again", 0, p.community.checkForNotices().length());
+
+        old.messages.add(new JSONObject().put("seq", 2));
+        JSONArray grown = p.community.checkForNotices();
+        assertEquals("the old conversation got a new message: told now", 1, grown.length());
+        assertEquals(old.id, grown.getJSONObject(0).getString("id"));
+    }
+
     /* ------------------------------------------------------------------ enrolment */
 
     @Test
