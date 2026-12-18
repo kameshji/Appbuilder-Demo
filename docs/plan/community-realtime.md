@@ -140,7 +140,8 @@ What was built on the phone (18 Dec 2026, branch claude/pa-community-realtime):
   computer (the view says `live`; an open conversation is answered from memory until a ring, safety read every 15 s).
   `CommunityTest` +2.
 - `Background.java`: one Cloud, one Community and one Bell for the whole app; the bell is held while the screen is in
-  front or the service runs. A ring above what the phone took: the check, and with the app not in front one
+  front and its page asks the community through the app (away from home; at home the computer's doorbell serves the
+  pages and the phone does not ask the gateway), or while the service runs. A ring above what the phone took: the check, and with the app not in front one
   notification per conversation ("Ravi Kumar" / "New message", "3 new messages"), on the channel "New messages"; the
   service's lasting notification on the quiet channel "Messages on". Notifications go when the app comes to the front.
 - `BellService` (foreground service, type remoteMessaging), `BellJob` (every 15 minutes with a network: the service

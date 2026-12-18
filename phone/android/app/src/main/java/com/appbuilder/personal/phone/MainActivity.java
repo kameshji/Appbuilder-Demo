@@ -121,10 +121,10 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        // in front: the doorbell is held for the screen, the page shows what is new (no notifications meanwhile)
+        // in front: the page shows what is new (no notifications meanwhile). The screen holds the doorbell only once
+        // the page asks the community through this app (away from home); at home the computer's doorbell serves it
         Background.visible = true;
         Background.clearMessages(this);
-        Background.screen(this, true);
         Background.startService(this);
         Background.schedule(this);
     }
@@ -526,6 +526,7 @@ public class MainActivity extends Activity {
                     String request = asked.toString();
                     // the community away from home goes the same way: asked by the main page only, answered to it only
                     boolean forCommunity = "community".equals(asked.optString("type"));
+                    if (forCommunity && Background.visible) Background.screen(MainActivity.this, true);
                     cloudIo.execute(() -> {
                         String answer = forCommunity ? community.handle(request) : cloud.handle(request);
                         ui.post(() -> {
@@ -665,7 +666,6 @@ public class MainActivity extends Activity {
                 if (at != screen) return;
                 pageReady = true;
                 openPending();
-                Background.again(MainActivity.this);
                 if (keptPage != null || !Door.inside(origin, url)) return;
                 // connected: keep what a start without the computer needs
                 keepPage(origin, pin);
