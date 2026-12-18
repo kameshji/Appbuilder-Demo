@@ -326,3 +326,13 @@ key was out of the settings again afterwards.
    R2 app closed (Home) with the switch on: "Ravi Kumar / New message" in about 0.9-1 s, no text of the message in
    it. R3 a tap opens the conversation. R4 the stand-in away: back to one read a second. At home the phone does not
    ask the gateway (A1 unchanged). Not yet: a real phone, the real Supabase from the phone.
+7. Real phone (18 Dec 2026): OnePlus Nord 4, Android 16, release build signed with the owner's key, paired with a
+   live dev copy (dev-hero), the deployed gateway and the owner's Supabase project. On home Wi-Fi the phone's bell is
+   live in 0.75 s; a ring reaches it at once. App closed: "Dev Free (test) / 5 new messages" 0.4-1 s after the ring;
+   a tap opens the conversation and clears the notification. Found and fixed (5f73cb8): the gateway makes one event
+   per stretch of unread messages, so later messages rang with the same number and the phone told nothing; now every
+   ring is checked while the app is closed, and a conversation is told again when its last message is later.
+   Open: on Airtel mobile data the phone cannot open the connection to `<project>.supabase.co` (10 s, every try;
+   Chrome on the same phone reaches it): probably the operator blocks the name; the phone then checks as before.
+   A custom domain for the Supabase project would avoid the name (owner's decision, paid add-on). Not yet: Doze over
+   hours, a phone left alone overnight.
