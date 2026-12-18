@@ -88,7 +88,9 @@ export function agoText(iso: string | undefined | null, nowMs: number): string {
 
 /** the letters shown where somebody has no photo: "Asha Rao" -> "AR" */
 export function initials(name: string): string {
-  const words = name.trim().split(/\s+/).filter(Boolean)
+  // what is in brackets is a note ("Asha (dev)"), and signs are no letters: "PA Studio Test (dev)" -> "PT"
+  const bare = name.replace(/\([^)]*\)|\[[^\]]*\]|\{[^}]*\}/g, ' ')
+  const words = bare.split(/\s+/).map((w) => w.replace(/[^\p{L}\p{N}]/gu, '')).filter(Boolean)
   const first = (w: string | undefined): string => (w ? [...w][0] ?? '' : '')
   const out = words.length > 1 ? first(words[0]) + first(words[words.length - 1]) : first(words[0])
   return out.toUpperCase() || '?'
@@ -110,6 +112,8 @@ export const PICTURE_SEND_BYTES = 380 * 1024
 /** the long side of a profile photo and of a post's picture, in pixels */
 export const PHOTO_SIDE = 512
 export const POST_PICTURE_SIDE = 1280
+/** the long side of a link preview's picture (shown at most about 600 pixels wide) */
+export const PREVIEW_PICTURE_SIDE = 960
 
 /** the size a picture is drawn at so that its long side is at most `max`; never made larger */
 export function fitInside(width: number, height: number, max: number): { width: number; height: number } {

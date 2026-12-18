@@ -118,7 +118,7 @@ function pf_cleanup(GwDb $db, array $config, int $now): int
 {
     return $db->run('DELETE FROM pf_events WHERE at < ?', [$now - (int) $config['pf_event_keep_ms']])->rowCount()
         + $db->run('DELETE FROM pf_audit WHERE at < ?', [$now - 365 * 86400000])->rowCount()
-        + px_cleanup($db, $now) + po_cleanup($db, $now);
+        + px_cleanup($db, $now) + po_cleanup($db, $now) + fo_cleanup($db);
 }
 
 /* ------------------------------------------------------------------ the ticket */

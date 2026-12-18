@@ -76,10 +76,12 @@ export const SECURITY_HEADERS: Record<string, string> = {
  * React and Radix set style attributes at run time (positions of popovers, sizes, transforms), which hashes cannot cover.
  * font-src allows data: because the single-file build puts the fonts inside the page's own stylesheet as data: URLs
  * (IBM Plex Sans in the app, the drawing program's fonts on the whiteboard page). Nothing is fetched, and a font runs no script.
+ * frame-src names the two video players a community post may play (CommunityLinkPreview.tsx): loaded only when the
+ * reader presses Play, in a sandboxed frame; no other site can be framed.
  */
 export function htmlCsp(scriptHashes: string[] = []): string {
   const scripts = ["'self'", ...scriptHashes.map((h) => `'sha256-${h}'`)].join(' ')
-  return `default-src 'self'; img-src 'self' data: blob:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src ${scripts}; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'`
+  return `default-src 'self'; img-src 'self' data: blob:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src ${scripts}; connect-src 'self'; frame-src 'self' https://www.youtube-nocookie.com https://player.vimeo.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'`
 }
 /** CSP for an HTML file without inline scripts */
 export const HTML_CSP = htmlCsp()

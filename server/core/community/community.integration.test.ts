@@ -104,6 +104,15 @@ describe.skipIf(!PG_URL || !havePhp)('PA Studio: the community on the computer, 
     expect(w.data.post).toMatchObject({ topic: 'help', title: 'A first question', mine: true, by: { handle: 'asha_rao' } })
     expect((await h.admin.get('/personal/community/forum/posts?topic=help&sort=new')).data.posts.map((x: { id: string }) => x.id)).toEqual([w.data.post.id])
     expect((await h.admin.post(`/personal/community/forum/posts/${w.data.post.id}/delete`, {})).status).toBe(200)
+    // a link with the preview this computer made: its picture goes up first and comes back as one of the post's
+    const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
+    const lw = await h.admin.post('/personal/community/forum/posts', { topic: 'help', title: 'A good article', link: 'https://example.com/gst', preview: { kind: 'page', title: 'GST made simple', description: 'For small shops', site: 'Example', image: png } })
+    expect(lw.status, JSON.stringify(lw.data)).toBe(200)
+    expect(lw.data.post.preview).toMatchObject({ kind: 'page', title: 'GST made simple', site: 'Example', video: null })
+    const pic = await h.admin.get(`/personal/community/pictures/${lw.data.post.preview.image}`)
+    expect(pic.status, JSON.stringify(pic.data).slice(0, 200)).toBe(200)
+    expect(code(await h.admin.post('/personal/community/forum/posts', { topic: 'help', title: 'Bad', link: 'https://example.com/x', preview: { kind: 'film' } }))).toBe('invalid')
+    expect((await h.admin.post(`/personal/community/forum/posts/${lw.data.post.id}/delete`, {})).status).toBe(200)
     // the Free edition still has no cloud feature
     expect(code(await h.admin.post('/personal/cloud/sync/collect'))).toBe('edition_required')
   })

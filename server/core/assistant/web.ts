@@ -114,6 +114,17 @@ async function publicHost(host: string, deps: WebDeps): Promise<boolean> {
 
 /** GET a public address: redirects followed by hand (each checked), at most PAGE_MAX_BYTES read */
 export async function webGet(start: URL, deps: WebDeps = {}, accept = 'text/html,text/plain;q=0.9,*/*;q=0.5'): Promise<{ url: string; type: string; body: string }> {
+  const got = await webGetBytes(start, deps, accept, PAGE_MAX_BYTES, (type) => {
+    if (type && !/text\/|html|xml|json/.test(type)) throw new Error(`This address is not a page of text (${type.split(';')[0]}).`)
+  })
+  return { url: got.url, type: got.type, body: new TextDecoder().decode(got.bytes) }
+}
+
+/**
+ * The bytes at a public address (webGet's rules): `check` sees the content type before anything is read and throws to
+ * refuse it; at most `maxBytesFor` bytes are read (a number, or one chosen by the content type; `cut` says there was more).
+ */
+export async function webGetBytes(start: URL, deps: WebDeps, accept: string, maxBytesFor: number | ((type: string) => number), check: (type: string) => void = () => {}): Promise<{ url: string; type: string; bytes: Buffer; cut: boolean }> {
   const f = deps.fetchImpl ?? fetch
   let url = start
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
@@ -132,22 +143,29 @@ export async function webGet(start: URL, deps: WebDeps = {}, accept = 'text/html
     }
     if (!res.ok) throw new Error(`${url.host} answered ${res.status}.`)
     const type = (res.headers.get('content-type') ?? '').toLowerCase()
-    if (type && !/text\/|html|xml|json/.test(type)) throw new Error(`This address is not a page of text (${type.split(';')[0]}).`)
+    check(type)
+    const maxBytes = typeof maxBytesFor === 'number' ? maxBytesFor : maxBytesFor(type)
     const reader = res.body?.getReader()
-    if (!reader) return { url: url.href, type, body: await res.text() }
+    if (!reader) {
+      const all = Buffer.from(await res.arrayBuffer())
+      return { url: url.href, type, bytes: all.subarray(0, maxBytes), cut: all.length > maxBytes }
+    }
     const chunks: Uint8Array[] = []
     let size = 0
+    let cut = false
     for (;;) {
       const { done, value } = await reader.read()
       if (done) break
       chunks.push(value)
       size += value.byteLength
-      if (size >= PAGE_MAX_BYTES) {
+      if (size >= maxBytes) {
+        cut = true
         await reader.cancel().catch(() => {})
         break
       }
     }
-    return { url: url.href, type, body: new TextDecoder().decode(Buffer.concat(chunks)) }
+    const bytes = Buffer.concat(chunks)
+    return { url: url.href, type, bytes: bytes.subarray(0, maxBytes), cut }
   }
   throw new Error('The page sent too many redirects.')
 }

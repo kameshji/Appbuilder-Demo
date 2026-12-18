@@ -253,10 +253,18 @@ export const fetchForum = () => communityCall<{ topics: Topic[]; me: ForumMe }>(
 export const fetchForumPosts = (o: { topic?: string; sort: Sort; t?: Span; page?: number }) =>
   communityCall<ForumPage>('GET', `${FORUM}/posts${qs([['topic', o.topic], ['sort', o.sort], ['t', o.sort === 'top' ? o.t : undefined], ['page', o.page && o.page > 1 ? o.page : undefined]])}`)
 export const searchForum = (q: string, topic?: string, sort: 'top' | 'new' = 'top') => communityCall<{ posts: ForumPost[] }>('GET', `${FORUM}/search${qs([['q', q], ['topic', topic], ['sort', sort]])}`)
-export interface ForumPostInput { topic: string; title: string; body?: string; link?: string; images?: string[]; listing?: string; flair?: string }
+/** a link's preview as this computer made it (server/core/community/link-preview.ts); the picture still at full size */
+export interface LinkPreviewMade {
+  url: string; kind: 'page' | 'image' | 'video'; title: string; description: string; site: string
+  video: { provider: 'youtube' | 'vimeo'; id: string } | null; image: { type: string; data: string } | null
+}
+/** a preview sent with a post: the picture made small (base64 JPEG) */
+export interface PreviewInput { kind: 'page' | 'image' | 'video'; title: string; description: string; site: string; image?: string }
+export interface ForumPostInput { topic: string; title: string; body?: string; link?: string; preview?: PreviewInput; images?: string[]; listing?: string; flair?: string }
+export const fetchLinkPreview = (link: string) => communityCall<{ preview: LinkPreviewMade }>('POST', `${FORUM}/preview`, { link })
 export const sendForumPost = (p: ForumPostInput) => communityCall<{ post: ForumPost }>('POST', `${FORUM}/posts`, p)
 export const fetchForumPost = (id: string) => communityCall<{ post: ForumPost; comments: ForumComment[] }>('GET', `${FORUM}/posts/${encodeURIComponent(id)}`)
-export const editForumPost = (id: string, change: { body?: string; link?: string | null; flair?: string }) => communityCall<{ post: ForumPost }>('POST', `${FORUM}/posts/${encodeURIComponent(id)}/edit`, change)
+export const editForumPost = (id: string, change: { body?: string; link?: string | null; preview?: PreviewInput; flair?: string }) => communityCall<{ post: ForumPost }>('POST', `${FORUM}/posts/${encodeURIComponent(id)}/edit`, change)
 export const deleteForumPost = (id: string) => communityCall<unknown>('POST', `${FORUM}/posts/${encodeURIComponent(id)}/delete`, {})
 export const sendForumComment = (post: string, body: string, parent?: string) => communityCall<{ comment: ForumComment }>('POST', `${FORUM}/posts/${encodeURIComponent(post)}/comments`, parent ? { body, parent } : { body })
 export const editForumComment = (id: string, body: string) => communityCall<{ comment: ForumComment }>('POST', `${FORUM}/comments/${encodeURIComponent(id)}/edit`, { body })

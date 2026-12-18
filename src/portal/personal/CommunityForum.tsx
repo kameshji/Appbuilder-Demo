@@ -18,12 +18,13 @@ import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
 import { PlatformError } from '@/platform'
 import { ConfirmDialog, Empty, Field, Panel, Segmented, errMsg, useToast } from '../kit'
-import { Avatar, PictureButton, PostPictures } from './CommunityPicture'
+import { Avatar, PictureButton, PostPictures, shrinkFetched } from './CommunityPicture'
+import { LinkCard, MadePreview, PreviewNote, PreviewThumb, hostOf, useLinkPreview } from './CommunityLinkPreview'
 import { reportLink, useReport } from './CommunityReport'
 import {
   chooseName, deleteForumComment, deleteForumPost, editForumComment, editForumPost, fetchForum, fetchForumMember, fetchForumPost, fetchForumPosts, fetchSharing,
-  moderateForum, searchForum, sendForumComment, sendForumPost, tidyHandle, HANDLE_RE, voteForum,
-  type CommunityView, type ModAction, type MyListing,
+  fetchLinkPreview, moderateForum, searchForum, sendForumComment, sendForumPost, tidyHandle, HANDLE_RE, voteForum,
+  type CommunityView, type LinkPreviewMade, type ModAction, type MyListing, type PreviewInput,
 } from './communityApi'
 import {
   AUTO_HANDLE_RE, COMMENT_SORTS, DEPTH_MAX, FORUM_COMMENT_MAX, LEAVES_THE_COMPUTER, SORTS, SPANS, STAYS_HERE, TITLE_MAX, BODY_MAX,
@@ -31,7 +32,7 @@ import {
   placeholderText, postKind, postableTopics, scoreAfter, scoreText, titleProblem, topicOf, withComment, writerMayChangeFlair,
   type CommentNode, type CommentSort, type ForumBy, type ForumComment, type ForumMe, type ForumMember, type ForumPost, type MemberComment, type Sort, type Span, type Topic, type Vote,
 } from './forumRules'
-import { POST_LINK_MAX, POST_PICTURE_SIDE, POST_PICTURES_MAX, agoText, isHttpsLink } from './postRules'
+import { POST_LINK_MAX, POST_PICTURE_SIDE, POST_PICTURES_MAX, PREVIEW_PICTURE_SIDE, agoText, isHttpsLink } from './postRules'
 import { offered } from './phoneRules'
 import { useOnPhone } from './useOnPhone'
 
@@ -313,17 +314,16 @@ function PostRow({ post: p, forum, showTopic, onChange }: { post: ForumPost; for
         </h3>
         {p.deleted && <p className="mt-0.5 text-sm text-muted-foreground">[deleted]</p>}
         {!p.deleted && kind === 'text' && p.body && <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">{excerpt(p.body)}</p>}
-        {kind === 'link' && p.link && <p className="mt-1 flex items-center gap-1 truncate text-xs text-muted-foreground"><Link2 className="size-3.5" aria-hidden />{hostOf(p.link)}</p>}
+        {kind === 'link' && p.link && <p className="mt-1 flex items-center gap-1 truncate text-xs text-muted-foreground"><Link2 className="size-3.5 shrink-0" aria-hidden />{p.preview?.site || hostOf(p.link)}</p>}
         {kind === 'pictures' && <p className="mt-1 flex items-center gap-1 text-xs text-muted-foreground"><ImagePlus className="size-3.5" aria-hidden />{p.images.length === 1 ? '1 picture' : `${p.images.length} pictures`}</p>}
         {kind === 'template' && p.listing && <p className="mt-1 flex items-center gap-1 text-xs text-muted-foreground"><LayoutTemplate className="size-3.5" aria-hidden />{p.listing.name}</p>}
         <p className="mt-1.5 flex items-center gap-1 text-xs text-muted-foreground"><MessageSquare className="size-3.5" aria-hidden />{p.comments === 1 ? '1 comment' : `${p.comments} comments`}</p>
         {ownStateLine(p) && <p className="mt-1 text-xs text-muted-foreground">{ownStateLine(p)}</p>}
       </div>
+      {!p.deleted && <PreviewThumb image={p.images[0] ?? p.preview?.image} video={!p.images.length && p.preview?.kind === 'video'} />}
     </div>
   )
 }
-
-const hostOf = (link: string): string => { try { return new URL(link).host } catch { return link } }
 
 function FlairMark({ label }: { label: string }) {
   return <span className="mr-1.5 inline-flex translate-y-[-1px] items-center rounded-full bg-accent px-2 py-px align-middle text-[11px] font-medium text-accent-foreground">{label}</span>
@@ -456,9 +456,7 @@ function PostScreen({ id, forum, onBack }: { id: string; forum: Forum; onBack():
           {ownStateLine(post) && <p className="mt-2 rounded-md bg-muted/60 px-3 py-2 text-xs text-muted-foreground" data-testid="forum-own-state">{ownStateLine(post)}</p>}
           {post.deleted && <p className="mt-2 text-sm text-muted-foreground">[deleted]</p>}
           {!post.deleted && post.body && <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed" data-testid="forum-post-body">{post.body}</p>}
-          {!post.deleted && post.link && (
-            <p className="mt-2 text-sm">{isHttpsLink(post.link) ? <a className="inline-flex items-center gap-1 text-primary underline-offset-2 hover:underline" href={post.link} target="_blank" rel="noopener noreferrer"><Link2 className="size-3.5" />{post.link}</a> : post.link}</p>
-          )}
+          {!post.deleted && post.link && <LinkCard link={post.link} preview={post.preview} postId={post.id} />}
           {!post.deleted && <PostPictures ids={post.images} by={post.by?.name ?? 'a member'} postId={post.id} />}
           {!post.deleted && post.listing && (
             <div className="mt-3 flex items-center gap-3 rounded-lg border border-border px-3 py-2.5" data-testid="forum-post-listing">
@@ -665,6 +663,17 @@ function CommentMenu({ id, mine, staff, removed, onEdit, onDelete, onReport, onM
 
 type PostKind = 'text' | 'link' | 'pictures' | 'template'
 
+/** a preview this computer made, ready to post: its picture made small (none when it cannot be) */
+async function previewInput(made: LinkPreviewMade | null): Promise<PreviewInput | null> {
+  if (!made) return null
+  let image: string | undefined
+  if (made.image) {
+    try { image = await shrinkFetched(made.image.type, made.image.data, PREVIEW_PICTURE_SIDE) } catch { image = undefined }
+  }
+  if (made.kind === 'image' && !image) return null
+  return { kind: made.kind, title: made.title, description: made.description, site: made.site, ...(image ? { image } : {}) }
+}
+
 function ComposeDialog({ open, forum, topic: startTopic, onClose, onPosted }: { open: boolean; forum: Forum; topic: string | null; onClose(): void; onPosted(p: ForumPost): void }) {
   const onPhone = useOnPhone()
   const cards = offered('postTemplateCard', onPhone)
@@ -680,6 +689,7 @@ function ComposeDialog({ open, forum, topic: startTopic, onClose, onPosted }: { 
   const [listings, setListings] = useState<MyListing[]>([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [preview, dropPreview] = useLinkPreview(link, open && kind === 'link')
 
   useEffect(() => {
     if (!open) return
@@ -699,10 +709,11 @@ function ComposeDialog({ open, forum, topic: startTopic, onClose, onPosted }: { 
     if (kind === 'template' && !listing) { setError('Choose one of your public templates.'); return }
     setBusy(true)
     setError('')
-    sendForumPost({
+    const made = kind === 'link' && preview.status === 'ready' && preview.link === link.trim() ? preview.made : null
+    void previewInput(made).then((pv) => sendForumPost({
       topic, title: title.trim().replace(/\s+/g, ' '), ...(body.trim() ? { body: body.trim() } : {}), ...(flair ? { flair } : {}),
-      ...(kind === 'link' ? { link: link.trim() } : {}), ...(kind === 'pictures' ? { images } : {}), ...(kind === 'template' ? { listing } : {}),
-    }).then((r) => onPosted(r.post), (err) => { if (!forum.nameNeeded(err)) setError(errMsg(err)) }).finally(() => setBusy(false))
+      ...(kind === 'link' ? { link: link.trim(), ...(pv ? { preview: pv } : {}) } : {}), ...(kind === 'pictures' ? { images } : {}), ...(kind === 'template' ? { listing } : {}),
+    })).then((r) => onPosted(r.post), (err) => { if (!forum.nameNeeded(err)) setError(errMsg(err)) }).finally(() => setBusy(false))
   }
   const kinds: { value: PostKind; label: string }[] = [
     { value: 'text', label: 'Text' }, { value: 'link', label: 'Link' }, { value: 'pictures', label: 'Pictures' },
@@ -733,7 +744,13 @@ function ComposeDialog({ open, forum, topic: startTopic, onClose, onPosted }: { 
           <Field label="Title" htmlFor="fo-title"><Input id="fo-title" value={title} maxLength={TITLE_MAX} onChange={(e) => setTitle(e.target.value)} data-testid="forum-compose-title" /></Field>
           <Segmented label="What the post carries" size="sm" value={kind} onChange={setKind} options={kinds} />
           {kind === 'link' && (
-            <Field label="Link" htmlFor="fo-link"><Input id="fo-link" inputMode="url" value={link} maxLength={POST_LINK_MAX} spellCheck={false} placeholder="https://" onChange={(e) => setLink(e.target.value)} data-testid="forum-compose-link" /></Field>
+            <div className="grid gap-2">
+              <Field label="Link" htmlFor="fo-link" hint="An article, a blog, a picture or a video (YouTube, Vimeo). Its preview is made on this computer and posted with it.">
+                <Input id="fo-link" inputMode="url" value={link} maxLength={POST_LINK_MAX} spellCheck={false} placeholder="https://" onChange={(e) => setLink(e.target.value)} data-testid="forum-compose-link" />
+              </Field>
+              {preview.status === 'ready' && preview.link === link.trim() && <MadePreview made={preview.made} onRemove={dropPreview} />}
+              <PreviewNote state={preview} />
+            </div>
           )}
           {kind === 'pictures' && (
             <div className="grid gap-2">
@@ -792,7 +809,10 @@ function EditPostDialog({ open, post, forum, onClose, onSaved }: { open: boolean
     if (post.link !== null && link.trim() && !isHttpsLink(link.trim())) { setError('A link starts with https://'); return }
     setBusy(true)
     try {
-      const r = await editForumPost(post.id, { body, ...(post.link !== null ? { link: link.trim() || null } : {}), ...(mayFlair ? { flair } : {}) })
+      // another link: its preview is made now (none when the site does not answer)
+      const changed = post.link !== null && link.trim() !== post.link && isHttpsLink(link.trim())
+      const pv = changed ? await fetchLinkPreview(link.trim()).then((r) => previewInput(r.preview), () => null) : null
+      const r = await editForumPost(post.id, { body, ...(post.link !== null ? { link: link.trim() || null, ...(pv ? { preview: pv } : {}) } : {}), ...(mayFlair ? { flair } : {}) })
       onSaved(r.post)
     } catch (err) {
       setError(errMsg(err))

@@ -17,7 +17,7 @@ const ALLOWED = [
   'GET /conversations', 'POST /conversations', 'GET /conversations/:id/messages', 'POST /conversations/:id/messages', 'POST /conversations/:id/read', 'POST /conversations/:id/messages/:seq/delete', 'POST /conversations/:id/messages/:seq/edit', 'POST /conversations/:id/mute', 'GET /conversations/:id/devices',
   'POST /conversations/:id/messages/:seq/status', 'POST /conversations/:id/tasks', 'GET /tasks', 'GET /circles', 'GET /circles/:id', 'POST /circle-code', 'GET /conversations/:id/tasks',
   'GET /feed', 'GET /posts', 'POST /posts', 'GET /posts/:id', 'POST /posts/:id/:action', 'POST /comments/:id/delete', 'GET /pictures/:id', 'POST /reports',
-  'GET /forum', 'GET /forum/posts', 'GET /forum/search', 'POST /forum/posts', 'GET /forum/posts/:id', 'POST /forum/posts/:id/:action', 'POST /forum/comments/:id/:action', 'POST /forum/vote', 'GET /forum/people/:handle',
+  'GET /forum', 'GET /forum/posts', 'GET /forum/search', 'POST /forum/posts', 'GET /forum/posts/:id', 'POST /forum/posts/:id/:action', 'POST /forum/comments/:id/:action', 'POST /forum/vote', 'GET /forum/people/:handle', 'POST /forum/preview',
 ]
 const REFUSED = [
   'DELETE ', 'POST /join', 'POST /profile', 'POST /photo', 'POST /connections/remove', 'POST /blocks/remove', 'POST /circles', 'POST /circles/:id', 'POST /circles/:id/channels/:channel',

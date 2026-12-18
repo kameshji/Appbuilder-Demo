@@ -14,9 +14,12 @@
  *     GET  /v1/pf/forum                     the topics and my member row
  *     GET  /v1/pf/forum/posts?topic=&sort=hot|new|top&t=day|week|month|year|all&page=N
  *     GET  /v1/pf/forum/search?q=&topic=&sort=new|top
- *     POST /v1/pf/forum/posts               { topic, title, body?, link?, images?, listing?, flair? }
+ *     POST /v1/pf/forum/posts               { topic, title, body?, link?, preview?, images?, listing?, flair? }
+ *                                           preview (with a link): { kind: page|image|video, title, description?, site?, image? }
+ *                                           made on the writer's computer (server/core/community/link-preview.ts); a
+ *                                           video (YouTube, Vimeo) is read from the link here, never taken from the computer
  *     GET  /v1/pf/forum/posts/{id}          the post and its comments
- *     POST /v1/pf/forum/posts/{id}/edit     { body?, link?, flair? }
+ *     POST /v1/pf/forum/posts/{id}/edit     { body?, link?, preview?, flair? }   a changed link drops the old preview
  *     POST /v1/pf/forum/posts/{id}/delete
  *     POST /v1/pf/forum/posts/{id}/comments { body, parent? }
  *     POST /v1/pf/forum/comments/{id}/edit  { body }
@@ -50,6 +53,7 @@ const FO_EPOCH_S = 1735689600;
 const FO_SORTS = ['hot', 'new', 'top'];
 const FO_TOP_SPANS = ['day' => 86400000, 'week' => 7 * 86400000, 'month' => 30 * 86400000, 'year' => 365 * 86400000, 'all' => 0];
 const FO_NAME_DEFAULT = 'PA Studio member';
+const FO_PREVIEW_KINDS = ['page', 'image', 'video'];
 
 /**
  * The first topics (section 17.2). A flair: [id, label, who sets it: 'writer' (the writer or staff) | 'staff'].
@@ -180,10 +184,71 @@ function fo_block_clause(string $col): string
 }
 
 const FO_POST_SELECT = 'SELECT p.post_id, p.topic_id, p.account_id, p.title, p.body, p.link, p.images, p.listing_id, p.flair, p.ups, p.downs, p.score, p.comments, p.pinned, p.locked, p.status, p.created_at, p.edited_at,'
-    . ' a.handle, a.name, a.status AS a_status, ph.upload_id AS photo, m.role AS by_role, v.value AS my_vote, l.name AS l_name, l.kind AS l_kind, l.status AS l_status'
+    . ' a.handle, a.name, a.status AS a_status, ph.upload_id AS photo, m.role AS by_role, v.value AS my_vote, l.name AS l_name, l.kind AS l_kind, l.status AS l_status,'
+    . ' pv.kind AS pv_kind, pv.title AS pv_title, pv.description AS pv_description, pv.site AS pv_site, pv.image AS pv_image, pv.video AS pv_video'
     . ' FROM pf_threads p LEFT JOIN pf_accounts a ON a.account_id = p.account_id LEFT JOIN pf_photos ph ON ph.account_id = p.account_id'
     . ' LEFT JOIN pf_forum_members m ON m.account_id = p.account_id LEFT JOIN pf_votes v ON v.target = p.post_id AND v.account_id = ?'
-    . ' LEFT JOIN pf_listings l ON l.listing_id = p.listing_id';
+    . ' LEFT JOIN pf_listings l ON l.listing_id = p.listing_id LEFT JOIN pf_previews pv ON pv.post_id = p.post_id';
+
+/** the video a link shows, as "youtube:ID" or "vimeo:ID"; null for any other link (the gateway decides, not the computer) */
+function fo_video_of(string $link): ?string
+{
+    $u = parse_url($link);
+    if (!is_array($u) || ($u['scheme'] ?? '') !== 'https') return null;
+    $host = strtolower(preg_replace('/^(www|m|music)\./', '', (string) ($u['host'] ?? '')));
+    $path = (string) ($u['path'] ?? '');
+    parse_str((string) ($u['query'] ?? ''), $q);
+    $yt = '/^[A-Za-z0-9_-]{11}$/';
+    if ($host === 'youtu.be' && preg_match('#^/([A-Za-z0-9_-]{11})/?$#', $path, $m)) return 'youtube:' . $m[1];
+    if ($host === 'youtube.com' || $host === 'youtube-nocookie.com') {
+        if ($path === '/watch' && is_string($q['v'] ?? null) && preg_match($yt, $q['v'])) return 'youtube:' . $q['v'];
+        if (preg_match('#^/(shorts|embed|live|v)/([A-Za-z0-9_-]{11})/?$#', $path, $m)) return 'youtube:' . $m[2];
+    }
+    if ($host === 'vimeo.com' && preg_match('#^/(?:video/)?([0-9]{1,12})/?$#', $path, $m)) return 'vimeo:' . $m[1];
+    if ($host === 'player.vimeo.com' && preg_match('#^/video/([0-9]{1,12})/?$#', $path, $m)) return 'vimeo:' . $m[1];
+    return null;
+}
+
+/** the preview sent with a link, checked; its picture is taken from the writer's unused uploads (inside the transaction) */
+function fo_preview_in(GwDb $db, string $me, string $link, $p): ?array
+{
+    if ($p === null || $link === '') return null;
+    $bad = new GwError(400, 'bad_request', 'The link preview is not one this gateway takes.');
+    if (!is_array($p)) throw $bad;
+    $video = fo_video_of($link);
+    $kind = $video !== null ? 'video' : ($p['kind'] ?? 'page');
+    if (!in_array($kind, FO_PREVIEW_KINDS, true) || ($kind === 'video' && $video === null)) throw $bad;
+    $line = function ($v, int $max): string {
+        if ($v === null) return '';
+        if (!is_string($v)) return '';
+        $t = trim(preg_replace('/\s+/u', ' ', preg_replace('/[\x00-\x1F\x7F]/u', ' ', $v)));
+        return mb_substr($t, 0, $max, 'UTF-8');
+    };
+    $image = $p['image'] ?? '';
+    if ($image !== '' && $image !== null) {
+        if (!is_string($image) || !preg_match(PO_UPLOAD_RE, $image) || !$db->one('SELECT upload_id FROM pf_uploads WHERE upload_id = ? AND account_id = ? AND kind = ? AND used = 0', [$image, $me, 'post'])) throw new GwError(400, 'bad_request', 'Send the picture first.');
+        $db->run('UPDATE pf_uploads SET used = 1 WHERE upload_id = ?', [$image]);
+    } else {
+        $image = '';
+    }
+    if ($kind === 'image' && $image === '') throw $bad;
+    return ['kind' => $kind, 'title' => $line($p['title'] ?? '', 300), 'description' => $line($p['description'] ?? '', 500), 'site' => $line($p['site'] ?? '', 100), 'image' => $image, 'video' => $video ?? ''];
+}
+
+function fo_preview_save(GwDb $db, string $postId, ?array $pv): void
+{
+    if ($pv === null) return;
+    $db->run('INSERT INTO pf_previews (post_id, kind, title, description, site, image, video) VALUES (?, ?, ?, ?, ?, ?, ?)', [$postId, $pv['kind'], $pv['title'], $pv['description'], $pv['site'], $pv['image'], $pv['video']]);
+}
+
+/** the preview of a post goes, and its picture */
+function fo_preview_drop(GwDb $db, string $postId): void
+{
+    $pv = $db->one('SELECT image FROM pf_previews WHERE post_id = ?', [$postId]);
+    if (!$pv) return;
+    if ($pv['image'] !== '') $db->run('DELETE FROM pf_uploads WHERE upload_id = ?', [$pv['image']]);
+    $db->run('DELETE FROM pf_previews WHERE post_id = ?', [$postId]);
+}
 
 /** what makes a post shown to $me in a list (a writer's own hidden post is only on their profile and by its link) */
 function fo_listed_clause(): string
@@ -207,6 +272,11 @@ function fo_post_view(array $r, string $me): array
         'body' => $r['body'], 'link' => $r['link'] === '' ? null : $r['link'], 'images' => $images,
         'listing' => $r['listing_id'] !== '' && $r['l_name'] !== null && $r['l_status'] === 'listed' ? ['id' => $r['listing_id'], 'name' => $r['l_name'], 'kind' => $r['l_kind']] : null,
         'flair' => $r['flair'] === '' ? null : $r['flair'], 'score' => (int) $r['score'], 'myVote' => $r['my_vote'] === null ? 0 : (int) $r['my_vote'],
+        'preview' => $deleted || ($r['pv_kind'] ?? null) === null ? null : [
+            'kind' => $r['pv_kind'], 'title' => $r['pv_title'], 'description' => $r['pv_description'], 'site' => $r['pv_site'],
+            'image' => $r['pv_image'] === '' ? null : $r['pv_image'],
+            'video' => $r['pv_video'] === '' ? null : ['provider' => explode(':', $r['pv_video'])[0], 'id' => explode(':', $r['pv_video'])[1] ?? ''],
+        ],
         'comments' => (int) $r['comments'], 'pinned' => (int) $r['pinned'] === 1, 'locked' => (int) $r['locked'] === 1,
         'at' => pf_iso((int) $r['created_at']), 'edited' => (int) $r['edited_at'] > 0 ? pf_iso((int) $r['edited_at']) : null, 'mine' => $mine,
     ];
@@ -353,6 +423,7 @@ function fo_drop_post(GwDb $db, string $postId): void
     foreach ($db->all('SELECT comment_id, account_id FROM pf_replies WHERE post_id = ?', [$postId]) as $c) fo_drop_votes($db, $c['comment_id'], $c['account_id'], 'comment_karma');
     fo_drop_votes($db, $postId, $p['account_id'], 'post_karma');
     foreach ($p['images'] === '' ? [] : explode(',', $p['images']) as $image) $db->run('DELETE FROM pf_uploads WHERE upload_id = ?', [$image]);
+    fo_preview_drop($db, $postId);
     $db->run('DELETE FROM pf_replies WHERE post_id = ?', [$postId]);
     $db->run('DELETE FROM pf_threads WHERE post_id = ?', [$postId]);
 }
@@ -364,6 +435,7 @@ function fo_delete_post(GwDb $db, string $postId): void
     $p = $db->one('SELECT account_id, images FROM pf_threads WHERE post_id = ?', [$postId]);
     fo_drop_votes($db, $postId, $p['account_id'], 'post_karma');
     foreach ($p['images'] === '' ? [] : explode(',', $p['images']) as $image) $db->run('DELETE FROM pf_uploads WHERE upload_id = ?', [$image]);
+    fo_preview_drop($db, $postId);
     $db->run("UPDATE pf_threads SET account_id = '', body = '', link = '', images = '', listing_id = '', ups = 0, downs = 0, score = 0, status = 'deleted', pinned = 0 WHERE post_id = ?", [$postId]);
     $p2 = $db->one('SELECT created_at FROM pf_threads WHERE post_id = ?', [$postId]);
     $db->run('UPDATE pf_threads SET hot = ? WHERE post_id = ?', [fo_hot(0, (int) $p2['created_at']), $postId]);
@@ -379,6 +451,17 @@ function fo_delete_comment(GwDb $db, array $c): void
         $db->run('DELETE FROM pf_replies WHERE comment_id = ?', [$c['comment_id']]);
     }
     fo_recount($db, $c['post_id']);
+    // a deleted post kept only for its comments goes with the last of them
+    $p = $db->one('SELECT status FROM pf_threads WHERE post_id = ?', [$c['post_id']]);
+    if ($p && $p['status'] === 'deleted' && !$db->one('SELECT comment_id FROM pf_replies WHERE post_id = ? LIMIT 1', [$c['post_id']])) fo_drop_post($db, $c['post_id']);
+}
+
+/** deleted posts that no comment keeps any more (from before a comment's delete took its post along) */
+function fo_cleanup(GwDb $db): int
+{
+    $n = 0;
+    foreach ($db->all("SELECT p.post_id FROM pf_threads p WHERE p.status = 'deleted' AND NOT EXISTS (SELECT 1 FROM pf_replies r WHERE r.post_id = p.post_id) LIMIT 200") as $p) { fo_drop_post($db, $p['post_id']); $n++; }
+    return $n;
 }
 
 /** an account goes (platform.php: pf_forget_account): its posts and its votes go; its comments as when it deletes them */
@@ -582,10 +665,11 @@ function fo_route(GwDb $db, array $config, array $req, int $now, array $device, 
         foreach ($images as $image) if (!is_string($image) || !preg_match(PO_UPLOAD_RE, $image)) throw new GwError(400, 'bad_request', 'Send the picture first.');
         if (count(array_unique($images)) !== count($images)) throw new GwError(400, 'bad_request', 'A picture is in a post once.');
         $listing = $b['listing'] ?? '';
+        $preview = $b['preview'] ?? null;
         $flair = fo_flair_for($topic, $b['flair'] ?? null, $staff);
         $brake('fo', 'posts_per_day', 86400000);
         $id = 'thr_' . bin2hex(random_bytes(12));
-        $db->transaction(function () use ($db, $me, $id, $topic, $title, $body, $link, $images, $listing, $flair, $now) {
+        $db->transaction(function () use ($db, $me, $id, $topic, $title, $body, $link, $images, $listing, $flair, $now, $preview) {
             if ($listing !== '' && !(is_string($listing) && $db->one('SELECT listing_id FROM pf_listings WHERE listing_id = ? AND account_id = ? AND status = ?', [$listing, $me, 'listed']))) throw new GwError(400, 'bad_request', 'The card is one of your own public templates.');
             foreach ($images as $image) {
                 if (!$db->one('SELECT upload_id FROM pf_uploads WHERE upload_id = ? AND account_id = ? AND kind = ? AND used = 0', [$image, $me, 'post'])) throw new GwError(400, 'bad_request', 'Send the picture first.');
@@ -596,6 +680,7 @@ function fo_route(GwDb $db, array $config, array $req, int $now, array $device, 
                 . ' VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 0, ?, 0, 0, 0, ?, ?, 0)',
                 [$id, $topic['topic_id'], $me, $title, $body, $link, implode(',', $images), is_string($listing) ? $listing : '', $flair, fo_hot(0, $now), 'shown', $now]
             );
+            fo_preview_save($db, $id, fo_preview_in($db, $me, $link, $preview));
         });
         return [201, ['post' => fo_post_view(fo_post_for($db, $me, $id), $me)]];
     }
@@ -663,6 +748,11 @@ function fo_route(GwDb $db, array $config, array $req, int $now, array $device, 
                 $flair = fo_flair_for($topic, $b['flair'], $staff);
             }
             $words = $body !== $p['body'] || $link !== $p['link'];
+            if ($link !== $p['link']) {
+                // another link: the old preview goes; the new one comes with it, when the computer made one
+                fo_preview_drop($db, $p['post_id']);
+                fo_preview_save($db, $p['post_id'], fo_preview_in($db, $me, $link, $b['preview'] ?? null));
+            }
             if (!$words && $flair === $p['flair']) return;
             $db->run('UPDATE pf_threads SET body = ?, link = ?, flair = ?' . ($words ? ', edited_at = ?' : '') . ' WHERE post_id = ?', array_merge([$body, $link, $flair], $words ? [$now] : [], [$p['post_id']]));
         });

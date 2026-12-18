@@ -352,4 +352,61 @@ describe.skipIf(!havePhp)('the community in topics at the gateway (PHP)', () => 
     expect((await k.me(m)).karma.post).toBe(0)
     expect(k.rows(`SELECT COUNT(*) FROM pf_votes WHERE account_id = '${v.id}'`)).toEqual([[0]])
   })
+
+  it('a link with its preview: made on the writer\'s computer, its picture one of their uploads; a video is read from the link here; a deleted post takes the preview and its picture along', async () => {
+    const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
+    const m = await k.member()
+    k.settled(m) // more than a new account's three posts a day
+    const reader = await k.member()
+    const up = (await k.send(m.pc, 'POST', '/v1/pf/uploads', { kind: 'post', data: PNG })).data.upload as string
+    const page = await k.post(m, { link: 'https://example.com/blog/a', preview: { kind: 'page', title: 'A  blog\npost', description: 'What we learnt', site: 'Example', image: up } })
+    const seen = (await k.open(reader, page)).data.post
+    expect(seen.preview).toEqual({ kind: 'page', title: 'A blog post', description: 'What we learnt', site: 'Example', image: up, video: null })
+    // the reader may read the picture: it is used now
+    expect((await k.send(reader.pc, 'GET', `/v1/pf/uploads/${up}`)).status).toBe(200)
+    expect((await k.list(reader, 'topic=help&sort=new')).find((p) => p.id === page)).toMatchObject({ preview: { kind: 'page', image: up } })
+    // a video: what the computer says about the kind does not count, the link does
+    const yt = await k.post(m, { link: 'https://youtu.be/dQw4w9WgXcQ', preview: { kind: 'page', title: 'A video' } })
+    expect((await k.open(reader, yt)).data.post.preview).toMatchObject({ kind: 'video', video: { provider: 'youtube', id: 'dQw4w9WgXcQ' } })
+    const vm = await k.post(m, { link: 'https://vimeo.com/76979871', preview: { kind: 'video', title: 'V' } })
+    expect((await k.open(reader, vm)).data.post.preview.video).toEqual({ provider: 'vimeo', id: '76979871' })
+    // refused: a "video" that is no video link, a picture that is not theirs or was used, a picture preview without its picture
+    const bad = async (body: object) => (await k.send(m.pc, 'POST', '/v1/pf/forum/posts', { topic: 'help', title: 'Bad preview', ...body })).status
+    expect(await bad({ link: 'https://example.com/x', preview: { kind: 'video', title: 'x' } })).toBe(400)
+    expect(await bad({ link: 'https://example.com/x', preview: { kind: 'image' } })).toBe(400)
+    expect(await bad({ link: 'https://example.com/x', preview: { kind: 'page', image: up } })).toBe(400)
+    const theirs = (await k.send(reader.pc, 'POST', '/v1/pf/uploads', { kind: 'post', data: PNG })).data.upload as string
+    expect(await bad({ link: 'https://example.com/x', preview: { kind: 'page', image: theirs } })).toBe(400)
+    expect(await bad({ link: 'https://example.com/x', preview: 'yes' })).toBe(400)
+    // without a link a preview is ignored; an older computer sends none: a plain link
+    const plain = await k.post(m, { link: 'https://example.com/plain' })
+    expect((await k.open(reader, plain)).data.post.preview).toBeNull()
+    // another link drops the old preview (and its picture); the new one comes with it
+    const up2 = (await k.send(m.pc, 'POST', '/v1/pf/uploads', { kind: 'post', data: PNG })).data.upload as string
+    const edited = await k.send(m.pc, 'POST', `/v1/pf/forum/posts/${page}/edit`, { link: 'https://example.org/other', preview: { kind: 'page', title: 'Other', image: up2 } })
+    expect(edited.status, JSON.stringify(edited.data)).toBe(200)
+    expect(edited.data.post.preview).toMatchObject({ title: 'Other', image: up2 })
+    expect(k.rows(`SELECT COUNT(*) FROM pf_uploads WHERE upload_id = '${up}'`)).toEqual([[0]])
+    // the body changes, the link not: the preview stays
+    expect((await k.send(m.pc, 'POST', `/v1/pf/forum/posts/${page}/edit`, { body: 'More words' })).data.post.preview).toMatchObject({ title: 'Other' })
+    // deleted without comments: the post, its preview and its picture go
+    expect((await k.send(m.pc, 'POST', `/v1/pf/forum/posts/${page}/delete`, {})).status).toBe(200)
+    expect(k.rows(`SELECT (SELECT COUNT(*) FROM pf_previews WHERE post_id = '${page}'), (SELECT COUNT(*) FROM pf_uploads WHERE upload_id = '${up2}')`)).toEqual([[0, 0]])
+  })
+
+  it('a deleted post kept for its comments goes with the last of them; the cleanup takes the ones left from before', async () => {
+    const m = await k.member()
+    const other = await k.member()
+    const id = await k.post(m, { body: 'Kept for a while' })
+    const c = (await k.comment(other, id, 'An answer')).data.comment.id as string
+    expect((await k.send(m.pc, 'POST', `/v1/pf/forum/posts/${id}/delete`, {})).status).toBe(200)
+    expect((await k.open(other, id)).data.post).toMatchObject({ deleted: true })
+    expect((await k.send(other.pc, 'POST', `/v1/pf/forum/comments/${c}/delete`, {})).status).toBe(200)
+    expect((await k.open(other, id)).status).toBe(404)
+    // one left behind by an older gateway: a deleted post without comments
+    const old = await k.post(m, { body: 'Older' })
+    k.sql(`UPDATE pf_threads SET status = 'deleted', account_id = '' WHERE post_id = '${old}'`)
+    gw.cron()
+    expect(k.rows(`SELECT COUNT(*) FROM pf_threads WHERE post_id = '${old}'`)).toEqual([[0]])
+  })
 })

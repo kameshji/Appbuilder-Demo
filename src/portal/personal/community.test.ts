@@ -769,6 +769,11 @@ describe('posts, pictures and reports', () => {
     expect(initials('  asha  ')).toBe('A')
     expect(initials('Asha Devi Rao')).toBe('AR')
     expect(initials('')).toBe('?')
+    // a note in brackets and signs are no initials
+    expect(initials('PA Studio Test (dev)')).toBe('PT')
+    expect(initials('Asha [admin] Rao!')).toBe('AR')
+    expect(initials('(dev)')).toBe('?')
+    expect(initials('मीना शर्मा')).toBe('मश')
   })
 
   it('adds the next page without showing a post twice', () => {

@@ -8,9 +8,11 @@
  *   GET  /personal/community/forum                        the topics and me (named, role, karma)
  *   GET  /personal/community/forum/posts?topic=&sort=&t=&page=
  *   GET  /personal/community/forum/search?q=&topic=&sort=
- *   POST /personal/community/forum/posts                  { topic, title, body?, link?, images? (base64, at most 4), listing?, flair? }
+ *   POST /personal/community/forum/preview                { link }  the preview of a link, made here (link-preview.ts)
+ *   POST /personal/community/forum/posts                  { topic, title, body?, link?, preview?, images? (base64, at most 4), listing?, flair? }
+ *                                                         preview: { kind, title, description?, site?, image? (base64, made small) }
  *   GET  /personal/community/forum/posts/:id              the post and its comments
- *   POST /personal/community/forum/posts/:id/:action      edit { body?, link?, flair? } | delete | comments { body, parent? }
+ *   POST /personal/community/forum/posts/:id/:action      edit { body?, link?, preview?, flair? } | delete | comments { body, parent? }
  *   POST /personal/community/forum/comments/:id/:action   edit { body } | delete
  *   POST /personal/community/forum/vote                   { target, value: 1 | 0 | -1 }
  *   POST /personal/community/forum/mod                    { target, action, flair? }   Pothipath's staff, the computer only
@@ -22,6 +24,8 @@ import type { CoreServices } from '../services.ts'
 import { personalFor } from '../personal/edition.ts'
 import { asDevice, asOurs, communityAccount, keepNamed } from './index.ts'
 import { GatewayError } from '../cloud/gateway-client.ts'
+import { linkPreview } from './link-preview.ts'
+import type { GatewayDevice } from '../cloud/index.ts'
 
 export const FORUM_POST_RE = /^thr_[0-9a-f]{24}$/
 export const FORUM_COMMENT_RE = /^rpl_[0-9a-f]{24}$/
@@ -68,6 +72,17 @@ export function forumRoutes(router: Router, services: CoreServices): void {
     if (typeof v !== 'string' || !/^[A-Za-z0-9+/]+=*$/.test(v) || v.length > IMAGE_B64_MAX) throw new HttpError(400, 'invalid', 'A picture is a JPEG, PNG or WebP file of at most 400 KB.', 'images')
     return v
   }
+  /** a preview the screen sends with a link: checked here, its picture sent first */
+  const previewOf = (v: unknown): { kind: string; title: string; description: string; site: string; image: string | null } | undefined => {
+    if (v === undefined || v === null) return undefined
+    if (!isObj(v) || !['page', 'image', 'video'].includes(v.kind as string)) throw new HttpError(400, 'invalid', 'The link preview cannot be used.', 'link')
+    const line = (x: unknown, max: number) => (typeof x === 'string' ? x.replace(/\s+/g, ' ').trim().slice(0, max) : '')
+    return { kind: v.kind as string, title: line(v.title, 300), description: line(v.description, 500), site: line(v.site, 100), image: v.image === undefined || v.image === null || v.image === '' ? null : imageOf(v.image) }
+  }
+  const sendPreview = async (d: GatewayDevice, pv: NonNullable<ReturnType<typeof previewOf>>) => {
+    const image = pv.image ? (await d.client.pfDo<{ upload: string }>('POST', '/v1/pf/uploads', { kind: 'post', data: pv.image })).upload : undefined
+    return { kind: pv.kind, title: pv.title, description: pv.description, site: pv.site, ...(image ? { image } : {}) }
+  }
   const flairOf = (v: unknown): string | null => {
     if (v === undefined || v === null || v === '') return null
     if (typeof v !== 'string' || !FLAIR_RE.test(v)) throw new HttpError(400, 'invalid', 'There is no such flair.', 'flair')
@@ -104,6 +119,14 @@ export function forumRoutes(router: Router, services: CoreServices): void {
     return asDevice(services, (d) => d.client.pfDo('GET', `/v1/pf/forum/search${q}`))
   }), opts)
 
+  router.add('POST', '/personal/community/forum/preview', guarded(async (ctx) => {
+    try {
+      return { preview: await linkPreview(bodyOf(ctx).link) }
+    } catch (e) {
+      throw new HttpError(400, 'invalid', e instanceof Error ? e.message : 'There is no preview of this link.', 'link')
+    }
+  }), opts)
+
   router.add('POST', '/personal/community/forum/posts', guarded(async (ctx) => {
     const b = bodyOf(ctx)
     const topic = topicOf(b.topic)
@@ -116,10 +139,12 @@ export function forumRoutes(router: Router, services: CoreServices): void {
     const listing = b.listing === undefined || b.listing === null || b.listing === '' ? undefined : b.listing
     if (listing !== undefined && (typeof listing !== 'string' || !LISTING_RE.test(listing))) throw new HttpError(400, 'invalid', 'The card is one of your own public templates.', 'listing')
     const sent = { topic, title, body: typeof b.body === 'string' ? b.body : '', link: typeof b.link === 'string' ? b.link : undefined, listing, flair: flairOf(b.flair) ?? undefined }
+    const preview = sent.link ? previewOf(b.preview) : undefined
     return asDevice(services, async (d) => {
       const uploads: string[] = []
       for (const data of images) uploads.push((await d.client.pfDo<{ upload: string }>('POST', '/v1/pf/uploads', { kind: 'post', data })).upload)
-      return d.client.pfDo('POST', '/v1/pf/forum/posts', { ...sent, ...(uploads.length ? { images: uploads } : {}) })
+      const pv = preview ? await sendPreview(d, preview) : undefined
+      return d.client.pfDo('POST', '/v1/pf/forum/posts', { ...sent, ...(uploads.length ? { images: uploads } : {}), ...(pv ? { preview: pv } : {}) })
     })
   }), opts)
 
@@ -139,7 +164,8 @@ export function forumRoutes(router: Router, services: CoreServices): void {
       if ('body' in b) sent.body = typeof b.body === 'string' ? b.body : ''
       if ('link' in b) sent.link = typeof b.link === 'string' ? b.link : null
       if ('flair' in b) sent.flair = flairOf(b.flair) ?? ''
-      return asDevice(services, (d) => d.client.pfDo('POST', `/v1/pf/forum/posts/${id}/edit`, sent))
+      const preview = typeof sent.link === 'string' && sent.link ? previewOf(b.preview) : undefined
+      return asDevice(services, async (d) => d.client.pfDo('POST', `/v1/pf/forum/posts/${id}/edit`, preview ? { ...sent, preview: await sendPreview(d, preview) } : sent))
     }
     if (action === 'comments') {
       const parent = b.parent === undefined || b.parent === null || b.parent === '' ? undefined : b.parent

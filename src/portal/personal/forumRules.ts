@@ -17,6 +17,13 @@ export interface ForumPost {
   id: string; topic: string; title: string; by: ForumBy | null; body: string; link: string | null; images: string[]
   listing: { id: string; name: string; kind: string } | null; flair: string | null; score: number; myVote: Vote; comments: number
   pinned: boolean; locked: boolean; at: string; edited: string | null; mine: boolean; deleted?: true; removed?: true; hidden?: true
+  /** the preview of the link, made on the writer's computer (older gateways send none) */
+  preview?: ForumPreview | null
+}
+/** a link's preview as the gateway keeps it: the picture is one of the writer's pictures (an upload id) */
+export interface ForumPreview {
+  kind: 'page' | 'image' | 'video'; title: string; description: string; site: string; image: string | null
+  video: { provider: 'youtube' | 'vimeo'; id: string } | null
 }
 export interface ForumComment {
   id: string; parent: string | null; depth: number; by: ForumBy | null; body: string; score: number; myVote: Vote; at: string; edited: string | null; mine: boolean

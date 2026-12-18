@@ -125,6 +125,8 @@ final class GwDb
             'CREATE TABLE IF NOT EXISTS pf_votes (account_id VARCHAR(40) NOT NULL, target VARCHAR(40) NOT NULL, value INT NOT NULL, at BIGINT NOT NULL, PRIMARY KEY (account_id, target))' . $end,
             'CREATE INDEX pf_votes_target ON pf_votes (target)',
             'CREATE TABLE IF NOT EXISTS pf_forum_told (account_id VARCHAR(40) NOT NULL, post_id VARCHAR(40) NOT NULL, at BIGINT NOT NULL, PRIMARY KEY (account_id, post_id))' . $end,
+            // the preview of a post's link (forum.php): made on the writer's computer, a picture of it among their uploads; video: youtube:ID | vimeo:ID
+            'CREATE TABLE IF NOT EXISTS pf_previews (post_id VARCHAR(40) NOT NULL PRIMARY KEY, kind VARCHAR(10) NOT NULL, title VARCHAR(300) NOT NULL, description VARCHAR(500) NOT NULL, site VARCHAR(100) NOT NULL, image VARCHAR(40) NOT NULL, video VARCHAR(40) NOT NULL)' . $end,
             // the licence service (licensing.php): licences, install keys (SHA-256 only), installs seen, checks, the owner's commands
             'CREATE TABLE IF NOT EXISTS lic_licences (licence_id VARCHAR(40) NOT NULL PRIMARY KEY, plan VARCHAR(40) NOT NULL, state VARCHAR(12) NOT NULL, state_since BIGINT NOT NULL, state_notice_days INT NOT NULL, state_message VARCHAR(200) NULL, maintenance_until BIGINT NULL, duplicate_since BIGINT NULL, note VARCHAR(200) NULL, created_at BIGINT NOT NULL)' . $end,
             'CREATE INDEX lic_licences_created ON lic_licences (created_at)',

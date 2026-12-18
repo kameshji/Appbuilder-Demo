@@ -6,7 +6,9 @@
  * canvas and saved as JPEG, see postRules).
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { Spinner } from '@/components/ui/spinner'
 import { cn } from '@/lib/utils'
 import { fetchPicture } from './communityApi'
@@ -34,22 +36,62 @@ export function Avatar({ photo, name, className }: { photo: string | null | unde
   )
 }
 
-/** one picture of a post; nothing while it is read or when it cannot be read */
-function PostPicture({ id, alt, className, testId }: { id: string; alt: string; className: string; testId: string }) {
+/** one picture of a post; nothing while it is read or when it cannot be read. A press opens it large (`onOpen`). */
+function PostPicture({ id, alt, className, testId, onOpen }: { id: string; alt: string; className: string; testId: string; onOpen?(): void }) {
   const src = usePicture(id)
-  return src ? <img src={src} alt={alt} className={className} data-testid={testId} /> : null
+  if (!src) return null
+  const img = <img src={src} alt={alt} decoding="async" className={className} data-testid={testId} />
+  return onOpen ? <button type="button" className="block w-full cursor-zoom-in rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring/40" onClick={(e) => { e.stopPropagation(); onOpen() }} aria-label={`${alt}: open large`}>{img}</button> : img
 }
 
-/** the pictures of a post: one is shown large, two to four as a small grid. `postId` names them for the tests. */
+/**
+ * The pictures of a post: one fills the width of the column (never wider than it is, never taller than most of a
+ * screen), two to four as a grid of squares as wide as the column. A press opens a picture large, with the others a
+ * step away. `postId` names them for the tests.
+ */
 export function PostPictures({ ids, by, postId }: { ids: string[]; by: string; postId: string }) {
+  const [open, setOpen] = useState<number | null>(null)
   if (ids.length === 0) return null
-  if (ids.length === 1) return <PostPicture id={ids[0]!} alt={`Picture in the post of ${by}`} className="mt-2 max-h-96 max-w-full rounded-md border border-border" testId={`post-picture-${postId}`} />
+  const alt = (i: number) => (ids.length === 1 ? `Picture in the post of ${by}` : `Picture ${i + 1} of ${ids.length} in the post of ${by}`)
   return (
-    <div className="mt-2 grid max-w-md grid-cols-2 gap-1.5" data-testid={`post-pictures-${postId}`}>
-      {ids.map((id, i) => (
-        <PostPicture key={id} id={id} alt={`Picture ${i + 1} of ${ids.length} in the post of ${by}`} className="aspect-square w-full rounded-md border border-border object-cover" testId={`post-picture-${postId}-${i + 1}`} />
-      ))}
-    </div>
+    <>
+      {ids.length === 1 ? (
+        <div className="mt-2 overflow-hidden rounded-md border border-border bg-muted/40">
+          <PostPicture id={ids[0]!} alt={alt(0)} className="mx-auto max-h-[min(28rem,70vh)] w-auto max-w-full object-contain" testId={`post-picture-${postId}`} onOpen={() => setOpen(0)} />
+        </div>
+      ) : (
+        <div className="mt-2 grid w-full max-w-xl grid-cols-2 gap-1.5" data-testid={`post-pictures-${postId}`}>
+          {ids.map((id, i) => (
+            <PostPicture key={id} id={id} alt={alt(i)} className="aspect-square w-full rounded-md border border-border object-cover" testId={`post-picture-${postId}-${i + 1}`} onOpen={() => setOpen(i)} />
+          ))}
+        </div>
+      )}
+      <PictureViewer ids={ids} at={open} alt={alt} onAt={setOpen} />
+    </>
+  )
+}
+
+/** one picture large, over the page; the arrows (and the arrow keys) step through the others */
+export function PictureViewer({ ids, at, alt, onAt }: { ids: string[]; at: number | null; alt(i: number): string; onAt(i: number | null): void }) {
+  const src = usePicture(at === null ? null : ids[at])
+  const step = (by: number) => { if (at !== null && ids.length > 1) onAt((at + by + ids.length) % ids.length) }
+  return (
+    <Dialog open={at !== null} onOpenChange={(o) => { if (!o) onAt(null) }}>
+      <DialogContent className="max-w-[calc(100vw-2rem)] gap-2 p-2 sm:max-w-5xl" onKeyDown={(e) => { if (e.key === 'ArrowRight') step(1); if (e.key === 'ArrowLeft') step(-1) }} data-testid="picture-viewer">
+        <DialogTitle className="sr-only">{at === null ? 'Picture' : alt(at)}</DialogTitle>
+        <DialogDescription className="sr-only">{ids.length > 1 ? 'Use the arrows to see the other pictures.' : 'Press Escape to close.'}</DialogDescription>
+        <div className="relative grid min-h-40 place-items-center">
+          {src ? <img src={src} alt={at === null ? '' : alt(at)} className="max-h-[85vh] w-auto max-w-full rounded object-contain" /> : <Spinner />}
+          {ids.length > 1 && (
+            <>
+              <Button type="button" size="icon" variant="secondary" className="absolute left-2 top-1/2 -translate-y-1/2 rounded-full opacity-90" aria-label="Previous picture" onClick={() => step(-1)}><ChevronLeft /></Button>
+              <Button type="button" size="icon" variant="secondary" className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full opacity-90" aria-label="Next picture" onClick={() => step(1)}><ChevronRight /></Button>
+            </>
+          )}
+        </div>
+        {ids.length > 1 && at !== null && <p className="text-center text-xs text-muted-foreground">{at + 1} of {ids.length}</p>}
+      </DialogContent>
+    </Dialog>
   )
 }
 
@@ -72,7 +114,15 @@ const openImage = (src: string): Promise<HTMLImageElement> => new Promise((done,
  */
 export async function shrinkPicture(file: File, maxSide: number): Promise<string> {
   if (!PICTURE_TYPES.includes(file.type)) throw new Error('Choose a JPEG, PNG or WebP picture.')
-  const img = await openImage(await readFile(file))
+  return shrinkImage(await openImage(await readFile(file)), maxSide)
+}
+
+/** a picture this computer fetched (a link's preview: its type and base64) made small the same way */
+export async function shrinkFetched(type: string, base64: string, maxSide: number): Promise<string> {
+  return shrinkImage(await openImage(`data:${type};base64,${base64}`), maxSide)
+}
+
+async function shrinkImage(img: HTMLImageElement, maxSide: number): Promise<string> {
   const canvas = document.createElement('canvas')
   const pen = canvas.getContext('2d')
   if (!pen) throw new Error('This picture cannot be made smaller here.')
