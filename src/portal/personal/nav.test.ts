@@ -215,5 +215,11 @@ describe('Socials', () => {
     expect(whatsAppWebUrl('https://example.com/?text=x')).toBeNull()
     expect(networkOf({ social: true, home: 'https://web.whatsapp.com/' })?.key).toBe('whatsapp')
     expect(networkOf({ social: false, home: 'https://web.whatsapp.com/' })).toBeNull()
+    expect(networkOf({ social: true, home: 'https://web.whatsapp.com/', name: 'WhatsApp Business' })?.key).toBe('whatsappbusiness')
+    const { whatsAppProfile } = await import('./socials')
+    const wa = { id: 'a', name: 'WhatsApp', social: true, home: 'https://web.whatsapp.com/' }
+    const wab = { id: 'b', name: 'WhatsApp Business', social: true, home: 'https://web.whatsapp.com/' }
+    expect(whatsAppProfile([wa])?.id).toBe('a')
+    expect(whatsAppProfile([wa, wab])?.id).toBe('b')
   })
 })

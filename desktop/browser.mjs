@@ -13,7 +13,7 @@
  *  - a tab loads http and https only; never the shell's own server; never file:, data: (as a page), or other schemes
  *  - a page that opens a window gets a tab in the same profile, never a native window
  *  - a download asks where to save; nothing is opened by itself
- *  - permissions: full screen and writing to the clipboard are allowed; notifications, camera and microphone are
+ *  - permissions: full screen, writing to the clipboard and keeping the site's data (persistent storage) are allowed; notifications, camera and microphone are
  *    asked once per site and profile and the answer is kept; everything else is refused
  *  - profiles marked social are for the official web clients of messaging sites: the product does not read their
  *    pages or type in them. textOfTab() (for the assistant of package P6) refuses them here, in the shell.
@@ -177,7 +177,9 @@ export const permissionKey = (profileId, origin, permission) => `${profileId}|${
  * device) can ask; an answer once given is kept per profile and site.
  */
 export function permissionDecision(permission, requestingUrl, profileId, stored) {
-  if (permission === 'fullscreen' || permission === 'clipboard-sanitized-write') return 'allow'
+  // persistent-storage: the site's data is kept, not cleared when the disk is short; messaging sites (WhatsApp Web)
+  // refuse to work without it. It gives the page nothing new to read.
+  if (permission === 'fullscreen' || permission === 'clipboard-sanitized-write' || permission === 'persistent-storage') return 'allow'
   if (!PERMISSIONS_ASKED.includes(permission)) return 'deny'
   let u
   try {

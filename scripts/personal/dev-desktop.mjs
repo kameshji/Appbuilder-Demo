@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * The PA Studio desktop app from this checkout, for trying it by hand (printer, Socials, the in-app browser).
- * DEVELOPER TOOL, never the real install: its own user-data folder (.sandbox/desktop-test/userdata) with its own
+ * DEVELOPER TOOL, never the real install: its own user-data folder (~/pa-desktop-test; DESKTOP_USER_DATA) with its own
  * database (started by the app from the sandbox PostgreSQL programs), and a licence service of this process on the
  * sample's licence database (scripts/personal/dev-sample.mjs must have run once).
  *
@@ -10,9 +10,11 @@
  *
  * First start: the app asks for the first-run setup (you choose a test account), then for the licence: the test
  * licence id and key are in .sandbox/desktop-test/licence.txt (git ignores .sandbox). Closing the window ends this.
- * DESKTOP_RESET=1 starts again from nothing.
+ * DESKTOP_RESET=1 starts again from nothing. DESKTOP_DEBUG_PORT=9333 opens Chromium's debugging port on 127.0.0.1, so a script
+ * can drive the window (puppeteer-core); anything on this computer can then reach the copy's pages, so only for a test.
  */
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
@@ -25,7 +27,7 @@ const SAMPLE = path.join(root, '.sandbox', 'sample', 'state.json')
 if (!fs.existsSync(SAMPLE)) throw new Error('Run the sample once first (node scripts/personal/dev-sample.mjs): its licence database is used here.')
 const sample = JSON.parse(fs.readFileSync(SAMPLE, 'utf8'))
 const HOME = path.join(root, '.sandbox', 'desktop-test')
-if (E.DESKTOP_RESET === '1') fs.rmSync(HOME, { recursive: true, force: true })
+if (E.DESKTOP_RESET === '1') { fs.rmSync(HOME, { recursive: true, force: true }); fs.rmSync(E.DESKTOP_USER_DATA || path.join(os.homedir(), 'pa-desktop-test'), { recursive: true, force: true }) }
 fs.mkdirSync(HOME, { recursive: true })
 const STATE = path.join(HOME, 'state.json')
 
@@ -55,7 +57,8 @@ if (!state) {
 const licServer = await listen(createHandler({ db: openDb(svcEnv), key: loadSigningKey(sample.privatePem, sample.keyPass) }), { host: '127.0.0.1', port: 0 })
 const env = {
   ...E,
-  APPBUILDER_DESKTOP_USER_DATA: path.join(HOME, 'userdata'),
+  // a short path: Chromium's site storage (WhatsApp Web's cache) nests deep, and Windows refuses paths over 260 characters
+  APPBUILDER_DESKTOP_USER_DATA: E.DESKTOP_USER_DATA || path.join(os.homedir(), 'pa-desktop-test'),
   APPBUILDER_PG_BIN: pgBin,
   APPBUILDER_LICENCE_URL: `http://127.0.0.1:${licServer.address().port}`,
   APPBUILDER_LICENCE_PUBLIC_KEY: sample.publicPem,
@@ -63,6 +66,7 @@ const env = {
 for (const k of Object.keys(env)) if (/^APPBUILDER_DB_/.test(k)) delete env[k]
 console.log(`[desktop-test] starting the app; user data ${env.APPBUILDER_DESKTOP_USER_DATA}; licence for activation in ${path.join(HOME, 'licence.txt')}`)
 const electron = path.join(root, 'node_modules', 'electron', 'dist', 'electron.exe')
-const child = spawn(electron, [path.join(root, 'desktop', 'main.mjs')], { cwd: root, env, stdio: 'inherit' })
+const debug = /^\d{4,5}$/.test(E.DESKTOP_DEBUG_PORT ?? '') ? [`--remote-debugging-port=${E.DESKTOP_DEBUG_PORT}`, '--remote-debugging-address=127.0.0.1'] : []
+const child = spawn(electron, [...debug, path.join(root, 'desktop', 'main.mjs')], { cwd: root, env, stdio: 'inherit' })
 child.on('exit', (code) => { console.log(`[desktop-test] the app closed (${code})`); licServer.close(); process.exit(0) })
 for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => child.kill())

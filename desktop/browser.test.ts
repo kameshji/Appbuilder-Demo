@@ -128,6 +128,7 @@ describe('permissions of a page in a tab', () => {
   it('full screen and writing to the clipboard are allowed; notifications, camera and microphone are asked; the rest is refused', () => {
     expect(permissionDecision('fullscreen', 'https://a.example/x', 'p1', {})).toBe('allow')
     expect(permissionDecision('clipboard-sanitized-write', 'http://a.example/', 'p1', {})).toBe('allow')
+    expect(permissionDecision('persistent-storage', 'https://web.whatsapp.com/', 'p1', {})).toBe('allow')
     expect(permissionDecision('notifications', 'https://a.example/x', 'p1', {})).toBe('ask')
     expect(permissionDecision('media', 'https://a.example/x', 'p1', {})).toBe('ask')
     for (const p of ['geolocation', 'clipboard-read', 'midi', 'midiSysex', 'pointerLock', 'openExternal', 'hid', 'serial', 'usb', 'display-capture', 'window-management', 'unknown', 'idle-detection', 'storage-access', 'top-level-storage-access', 'fileSystem', 'speaker-selection']) {

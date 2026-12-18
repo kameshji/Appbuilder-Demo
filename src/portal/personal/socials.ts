@@ -10,6 +10,8 @@ import { useEffect } from 'react'
 export interface Network { key: string; name: string; home: string; host: string }
 export const NETWORKS: Network[] = [
   { key: 'whatsapp', name: 'WhatsApp', home: 'https://web.whatsapp.com/', host: 'web.whatsapp.com' },
+  // the same web page, signed in with the business number: a profile of its own, so both stay signed in
+  { key: 'whatsappbusiness', name: 'WhatsApp Business', home: 'https://web.whatsapp.com/', host: 'web.whatsapp.com' },
   { key: 'instagram', name: 'Instagram', home: 'https://www.instagram.com/', host: 'www.instagram.com' },
   { key: 'facebook', name: 'Facebook', home: 'https://www.facebook.com/', host: 'www.facebook.com' },
   { key: 'linkedin', name: 'LinkedIn', home: 'https://www.linkedin.com/', host: 'www.linkedin.com' },
@@ -19,8 +21,15 @@ export const NETWORKS: Network[] = [
 
 const hostOf = (url: string) => { try { return new URL(url).hostname } catch { return '' } }
 /** the network a social profile is for (by its start address), or null for an account the owner added himself */
-export function networkOf(p: { social: boolean; home: string }): Network | null {
-  return p.social ? NETWORKS.find((n) => n.host === hostOf(p.home)) ?? null : null
+export function networkOf(p: { social: boolean; home: string; name?: string }): Network | null {
+  if (!p.social) return null
+  const same = NETWORKS.filter((n) => n.host === hostOf(p.home))
+  return same.find((n) => n.name === p.name) ?? same[0] ?? null
+}
+
+/** where a WhatsApp link opens: WhatsApp Business when it was added (customers write to the business number), else WhatsApp */
+export function whatsAppProfile<P extends { social: boolean; home: string; name?: string }>(profiles: P[]): P | undefined {
+  return profiles.find((p) => networkOf(p)?.key === 'whatsappbusiness') ?? profiles.find((p) => networkOf(p)?.key === 'whatsapp')
 }
 
 /** a wa.me / api.whatsapp.com link as the WhatsApp Web address that opens the same chat with the same text; or null */
@@ -39,7 +48,7 @@ export function whatsAppWebUrl(href: string): string | null {
   return out.href
 }
 
-interface Profile { id: string; social: boolean; home: string }
+interface Profile { id: string; name: string; social: boolean; home: string }
 interface Answer { ok: boolean; problem?: string; state?: { profiles: Profile[]; tabs: { id: string; profileId: string }[] }; tabId?: string; profileId?: string }
 interface Shell { call(name: string, arg?: unknown): Promise<Answer> }
 const shell = (): Shell | null => (window as unknown as { appbuilderDesktop?: { browser?: Shell } }).appbuilderDesktop?.browser ?? null
@@ -54,7 +63,7 @@ export async function openInSocialsWhatsApp(href: string): Promise<boolean> {
   if (!s || !url) return false
   const wa = NETWORKS[0]!
   let st = (await s.call('state')).state
-  let profile = st?.profiles.find((p) => networkOf(p)?.key === 'whatsapp')
+  let profile = whatsAppProfile(st?.profiles ?? [])
   if (!profile) {
     const r = await s.call('addProfile', { name: wa.name, home: wa.home, social: true })
     if (!r.ok || !r.profileId) return false
