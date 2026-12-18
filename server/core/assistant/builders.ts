@@ -339,3 +339,14 @@ export async function saveAutomation(services: CoreServices, user: UserContext, 
   }
   return saved
 }
+
+/** the dashboards and automations the person can open, by name (the "@" list of the chat: mentions.ts) */
+export async function dashboardNames(services: CoreServices, user: UserContext): Promise<{ id: string; name: string }[]> {
+  const list = dashHandlers(services).get('GET /dashboards')
+  if (!list) return []
+  return ((await list(dashCtx(services, user, {}, {}))) as { items: DashboardInfo[] }).items.map((d) => ({ id: d.id, name: d.name }))
+}
+export async function automationNames(services: CoreServices, user: UserContext): Promise<{ id: string; name: string }[]> {
+  if (!services.flows) return []
+  return ((await flowHandlers(services).get('GET /flows')!(ctxOf(services, user, {}))) as { items: { id: string; name: string }[] }).items.map((f) => ({ id: f.id, name: f.name }))
+}

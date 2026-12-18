@@ -222,7 +222,7 @@ describe.skipIf(!PG_URL)('the suite has no assistant', () => {
   afterAll(async () => { await h?.close() }, 60_000)
   it('every assistant route answers 404', async () => {
     const routes = h.app.router.routes().filter((r) => r.pattern.startsWith('/assistant'))
-    expect(routes.length).toBe(22)
+    expect(routes.length).toBe(23)
     for (const r of routes) {
       const res = await h.admin.req(r.method, r.pattern.replace(':id', 'x'), r.method === 'GET' ? undefined : { text: 'x' })
       expect([res.status, code(res)], r.key).toEqual([404, 'not-found'])
@@ -404,6 +404,53 @@ describe.skipIf(!PG_URL)('the assistant in Appbuilder Personal (PostgreSQL, a sc
     expect((await h.admin.req('DELETE', `/assistant/links/${bank!.id}`)).status).toBe(200)
     expect((await h.admin.req('DELETE', `/assistant/links/${bank!.id}`)).status).toBe(404)
     expect(await links()).toEqual([])
+  }, 60_000)
+
+  it('shortcuts: "/note", "/task", "/clip", "/find" and "/help" work at once without the model; "@" names what a question is about', async () => {
+    const chat = await newChat()
+    const calls = chatRequests().length
+    const note = await say(chat, '/note Chair order\nRavi wants 50 blue chairs by Friday')
+    expect(note.status, JSON.stringify(note.data)).toBe(200)
+    const noteCall = of(note, 'tool').at(-1) as Entry & { callId: string }
+    expect(noteCall).toMatchObject({ name: 'write_note', outcome: 'ok', undo: 'can' })
+    expect(of(note, 'notice').at(-1)!.text).toBe('Note "Chair order" saved.')
+    expect(note.data.title).toBe('Note: Chair order')
+    // a task with a day and a time: due then, with a reminder
+    const t = new Date(); t.setDate(t.getDate() + 1)
+    const tomorrow = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`
+    const task = await say(chat, '/task call Ravi kal 5 baje')
+    const taskCall = of(task, 'tool').at(-1) as Entry & { callId: string }
+    expect(JSON.parse((of(task, 'tool').at(-1) as Entry & { args: string }).args)).toEqual({ subject: 'call Ravi', due: `${tomorrow}T17:00`, remind_at: `${tomorrow}T17:00` })
+    expect(of(task, 'notice').at(-1)!.text).toMatch(/^Task "call Ravi" added for .+, with a reminder\.$/)
+    const clip = await say(chat, '/clip Gupta Traders, ask for the new rate card')
+    expect(of(clip, 'tool').at(-1)).toMatchObject({ name: 'add_clip', outcome: 'ok' })
+    // what was just made is found at once
+    const found = of(await say(chat, '/find blue chairs'), 'notice').at(-1)!.text
+    expect(found).toMatch(/^Found for "blue chairs":\n- note "Chair order"/)
+    // without words: how to use it; help lists every command and @
+    expect(of(await say(chat, '/task'), 'notice').at(-1)!.text).toBe('Type /task, then what and when. For example: /task call Ravi kal 5 baje')
+    const help = of(await say(chat, '/help'), 'notice').at(-1)!.text
+    for (const c of ['/note', '/task', '/clip', '/save-link', '/find', '/bill', '/web', '/skill', '/new', '@']) expect(help).toContain(c)
+    expect(chatRequests()).toHaveLength(calls) // none of them asked the model
+    // the model reads the exchanges later
+    fake.script.push({ text: 'Noted.' })
+    await say(chat, 'thanks')
+    expect(JSON.stringify(chatRequests().at(-1)!.body.messages)).toContain('Note \\"Chair order\\" saved.')
+    // "@": the list of what can be named; a named note goes with the question
+    const items = (await h.admin.get('/assistant/mentions')).data.items as { kind: string; id: string; name: string }[]
+    const named = items.find((m) => m.kind === 'note' && m.name === 'Chair order')!
+    expect(named).toBeTruthy()
+    fake.script.push({ text: '50 blue chairs.' })
+    await say(chat, '@Chair order how many?', { mentions: [named, { kind: 'nothing', id: 'x', name: 'y' }] })
+    const asked = chatRequests().at(-1)!.body.messages.filter((m) => m.role === 'user').at(-1)!.content
+    expect(asked).toContain(`The person named their note "Chair order" (id ${named.id}) with @`)
+    // Undo takes the note back
+    expect((await h.admin.post(`/assistant/chats/${chat}/undo`, { callId: noteCall.callId })).status).toBe(200)
+    expect(of(await say(chat, '/find blue chairs'), 'notice').at(-1)!.text).not.toContain('Chair order')
+    // the tests after count what is in the index: the task and the clip go too
+    expect((await h.admin.post(`/assistant/chats/${chat}/undo`, { callId: taskCall.callId })).status).toBe(200)
+    const kept = (await h.admin.get('/clipboard?q=rate%20card')).data.clips[0].id as string
+    expect((await h.admin.req('DELETE', `/clipboard/${kept}`)).status).toBe(200)
   }, 60_000)
 
   it('chat elements: a question is answered once; an edited approval creates the edited task, with a receipt', async () => {

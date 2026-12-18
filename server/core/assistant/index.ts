@@ -55,12 +55,15 @@ import { AnswerProblem, BASE_SYSTEM, EFFORTS, NOTE_MAX, advance, answerAsk, deci
 import { checkFeedback, dropFeedbackFrom, feedbackOf, saveFeedback } from './feedback.ts'
 import { chatTitle, DEFAULT_TITLE } from './title.ts'
 import { deleteLink, linkAddress, listLinks, nameFrom, pageAbout, parseSaveLink, saveLink } from './links.ts'
-import { receiptFor } from '../../../src/platform/assistant-ui.ts'
+import { receiptFor, viewFor } from '../../../src/platform/assistant-ui.ts'
+import { HELP_TEXT, splitCommand, type ChatCommand } from '../../../src/platform/assistant-commands.ts'
+import { parseWhen } from '../../../src/platform/when.ts'
+import { listMentions, mentionContext, mentionsOf } from './mentions.ts'
 import { checkDevice, findLocalServers } from './local.ts'
-import { TOOL_LIST, nowText, toolInfo, toolsFor } from './tools.ts'
+import { TOOL_LIST, nowText, toolInfo, toolsFor, type UndoPlan } from './tools.ts'
 import { focusContext, focusOf } from './focus.ts'
 import { allSkills, createSkill, deleteSkill, findSkill, skillText, skillsPrompt, updateSkill, type Skill } from './skills.ts'
-import { createKnowledge } from './rag.ts'
+import { createKnowledge, sourceWord } from './rag.ts'
 import { registerNotices } from './notices.ts'
 
 export { ASSISTANT_TABLES, assistantEnvironmentDdl } from './ddl.ts'
@@ -227,37 +230,103 @@ export function assistantRoutes(router: Router, services: CoreServices): void {
       },
     }
   }
-  /** "/save-link <address> <what it is>": saved here, shown in the chat with an Undo, told to the model as an exchange */
-  async function saveLinkCommand(d: SqlDb, ctx: Ctx, row: ChatRow, state: ChatState, text: string, command: NonNullable<ReturnType<typeof parseSaveLink>>) {
+  /**
+   * The chat's "/" commands (src/platform/assistant-commands.ts): done here at once, without the model; what was made
+   * is shown with its chip and an Undo, and the exchange is kept for the model as a user message and an answer.
+   */
+  async function chatCommand(d: SqlDb, ctx: Ctx, row: ChatRow, state: ChatState, text: string, cmd: { command: ChatCommand; rest: string }) {
     const at = new Date().toISOString()
     const first = !state.log.some((e) => e.kind === 'user')
     state.log.push({ kind: 'user', text, at })
-    let answer: string
-    let saved = ''
-    if ('problem' in command) answer = command.problem
-    else {
-      try {
-        const url = linkAddress(command.url)
-        // the page is read only when the person did not say what it is
-        const about = command.description ? { title: '', description: '' } : await pageAbout(url)
-        const r = await saveLink(d, services.uid('link'), { url, title: nameFrom(command.description) || about.title, description: command.description || about.description })
-        const callId = services.uid('call')
-        state.undo = { ...(state.undo ?? {}), [callId]: { op: 'link', table: '', id: r.link.id, before: r.before ? { title: r.before.title, description: r.before.description } : null } }
-        const link = receiptFor('save_link', { title: r.link.title, address: r.link.url })
-        state.log.push({ kind: 'tool', callId, name: 'save_link', title: 'Save a link', class: 'write', args: JSON.stringify({ url, description: command.description }), decision: 'approved', outcome: 'ok', note: '', at, undo: 'can', ...(link ? { link } : {}) })
-        saved = r.link.title
-        answer = `${r.made ? 'Saved' : 'Saved again, with the new words:'} "${r.link.title}" (${r.link.host}).${r.link.description ? ` ${r.link.description}.` : ''} Ask for it by name to open it, for example "open ${r.link.title}".`.replace(/\.\./g, '.')
-        // the next message finds it: the index is brought up to date now
-        knowledge.stale()
-        const { settings, raw } = await settingsOf(d)
-        await knowledge.refresh(d, ctx.user!, settings, providerOf(settings, raw), { embedMax: 64 }).catch(() => {})
-      } catch (e) {
-        answer = e instanceof HttpError ? e.message : 'The link could not be saved.'
-      }
+    let named = ''
+    const str = (v: unknown): string => (typeof v === 'string' ? v : v === null || v === undefined ? '' : String(v))
+    const { settings, raw } = await settingsOf(d)
+    const provider = providerOf(settings, raw)
+    // runs one of the assistant's tools as the person asked it, with its chip and Undo as in a run
+    const runTool = async (name: string, args: Record<string, unknown>): Promise<Record<string, unknown>> => {
+      const tool = toolsFor({ services, db: d, user: ctx.user!, settings, knowledge, provider, skills: [] }).find((t) => t.name === name)
+      if (!tool) throw new HttpError(409, 'conflict', 'This is switched off in the assistant\'s settings (Tools).')
+      const { _undo, ...result } = (await tool.run(args)) as Record<string, unknown>
+      const callId = services.uid('call')
+      if (_undo) state.undo = { ...(state.undo ?? {}), [callId]: _undo as UndoPlan }
+      const link = receiptFor(name, result)
+      const shown = viewFor(name, result)
+      state.log.push({ kind: 'tool', callId, name, title: tool.title, class: tool.class, args: JSON.stringify(args).slice(0, 500), decision: 'approved', outcome: 'ok', note: '', at, ...(_undo ? { undo: 'can' as const } : {}), ...(link ? { link } : {}), ...(shown ? { view: shown } : {}) })
+      knowledge.stale()
+      return result
     }
+    const usage = (example: string) => `Type ${cmd.command.name}, then ${cmd.command.args.replace(/\s{2,}/g, ' and ')}. For example: ${cmd.command.name} ${example}`
+    let answer: string
+    try {
+      const rest = cmd.rest
+      switch (cmd.command.name) {
+        case '/save-link': {
+          const command = parseSaveLink(text)!
+          if ('problem' in command) { answer = command.problem; break }
+          const url = linkAddress(command.url)
+          // the page is read only when the person did not say what it is
+          const about = command.description ? { title: '', description: '' } : await pageAbout(url)
+          const r = await saveLink(d, services.uid('link'), { url, title: nameFrom(command.description) || about.title, description: command.description || about.description })
+          const callId = services.uid('call')
+          state.undo = { ...(state.undo ?? {}), [callId]: { op: 'link', table: '', id: r.link.id, before: r.before ? { title: r.before.title, description: r.before.description } : null } }
+          const link = receiptFor('save_link', { title: r.link.title, address: r.link.url })
+          state.log.push({ kind: 'tool', callId, name: 'save_link', title: 'Save a link', class: 'write', args: JSON.stringify({ url, description: command.description }), decision: 'approved', outcome: 'ok', note: '', at, undo: 'can', ...(link ? { link } : {}) })
+          named = `Saved link: ${r.link.title}`
+          answer = `${r.made ? 'Saved' : 'Saved again, with the new words:'} "${r.link.title}" (${r.link.host}).${r.link.description ? ` ${r.link.description}.` : ''} Ask for it by name to open it, for example "open ${r.link.title}".`.replace(/\.\./g, '.')
+          knowledge.stale()
+          break
+        }
+        case '/note': {
+          if (!rest) { answer = usage('Ravi wants 50 chairs by Friday, blue ones'); break }
+          // a first line of its own is the title; else the first words
+          const lines = rest.split('\n')
+          const title = (lines.length > 1 ? lines[0]! : nameFrom(rest) || rest).trim().slice(0, 200)
+          const body = lines.length > 1 ? lines.slice(1).join('\n').trim() || rest : rest
+          const r = await runTool('write_note', { title, text: body })
+          named = `Note: ${str(r.title)}`
+          answer = `Note "${str(r.title)}" saved.`
+          break
+        }
+        case '/task': {
+          if (!rest) { answer = usage('call Ravi kal 5 baje'); break }
+          const w = parseWhen(rest)
+          const subject = (w.text || rest).slice(0, 200)
+          const args: Record<string, unknown> = { subject }
+          if (w.date && w.time) { args.due = `${w.date}T${w.time}`; args.remind_at = `${w.date}T${w.time}` } else if (w.date) args.due = w.date
+          const r = await runTool('create_task', args)
+          const when = w.date ? ` for ${new Date(`${w.date}T${w.time ?? '00:00'}`).toLocaleString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', ...(w.time ? { hour: 'numeric', minute: '2-digit' } : {}) })}${w.time ? ', with a reminder' : ''}` : ''
+          named = `Task: ${str(r.subject)}`
+          answer = `Task "${str(r.subject)}" added${when}.`
+          break
+        }
+        case '/clip': {
+          if (!rest) { answer = usage('Bank account for Gupta Traders, see the bill'); break }
+          const r = await runTool('add_clip', { text: rest })
+          named = 'Kept on the clipboard'
+          answer = r.already ? 'This text was already on your clipboard page; it is at the top now.' : 'Kept on your clipboard page.'
+          break
+        }
+        case '/find': {
+          if (!rest) { answer = usage('GST'); break }
+          await knowledge.refreshIfStale(d, ctx.user!, settings, provider)
+          const r = await knowledge.search(d, settings, provider, [rest], 8, { wait: true })
+          named = `Find: ${rest}`.slice(0, 48)
+          answer = r.hits.length
+            ? [`Found for "${rest}":`, ...r.hits.map((h) => `- ${sourceWord(h.kind)} "${h.title}"${h.on ? ` (${h.on.slice(0, 10)})` : ''}: ${h.text.replace(/\s+/g, ' ').slice(0, 160)}`)].join('\n')
+            : `Nothing found for "${rest}" in your notes, tasks, clips, lists or saved links.${r.problem ? ` ${r.problem}` : ''}`
+          break
+        }
+        case '/help': answer = HELP_TEXT; named = 'Shortcuts'; break
+        default: answer = `${cmd.command.name} works in the message box of the app.`
+      }
+    } catch (e) {
+      answer = e instanceof HttpError || e instanceof Error ? e.message : 'That could not be done.'
+    }
+    // the next message finds what was made: the index is brought up to date now
+    if (['/save-link', '/note', '/task', '/clip'].includes(cmd.command.name)) await knowledge.refresh(d, ctx.user!, settings, provider, { embedMax: 64 }).catch(() => {})
     state.log.push({ kind: 'notice', text: answer, at })
     state.messages.push({ role: 'user', content: text }, { role: 'assistant', content: answer })
-    const title = first || row.title === DEFAULT_TITLE ? (saved ? `Saved link: ${saved}`.slice(0, 48) : chatTitle(state.log)) : row.title
+    const title = first || row.title === DEFAULT_TITLE ? (named ? named.slice(0, 48) : chatTitle(state.log)) : row.title
     await saveChat(d, row.id, title, state)
     return view(d, row, state, title)
   }
@@ -351,8 +420,8 @@ export function assistantRoutes(router: Router, services: CoreServices): void {
     if (b.effort !== undefined && !EFFORTS.includes(b.effort as Effort)) throw new HttpError(422, 'invalid', 'effort is "low", "balanced" or "high".', 'effort')
     return streamed(b.stream, (emit) => withChat(d, ctx.params.id, async (row, state) => {
       if (state.pending) throw new HttpError(409, 'conflict', 'A tool call is waiting for your answer first.')
-      const command = parseSaveLink(text)
-      if (command) return saveLinkCommand(d, ctx, row, state, text, command)
+      const command = splitCommand(text)
+      if (command) return chatCommand(d, ctx, row, state, text, command)
       state.skill = typeof b.skill === 'string' && b.skill.trim() ? b.skill.trim() : undefined
       state.effort = b.effort as Effort | undefined
       state.web = b.web === true ? true : undefined
@@ -366,7 +435,9 @@ export function assistantRoutes(router: Router, services: CoreServices): void {
       const focus = focusOf(b)
       // recall: what the person wrote that fits this message well goes with it (rag.ts), so it is answered from that
       const recalled = await knowledge.recall(d, deps.settings, deps.provider, text)
-      const context = [focus ? await focusContext(services, focus) : undefined, recalled].filter(Boolean).join('\n\n') || undefined
+      // what the person named with "@" (mentions.ts): one line each, so the question is answered about it
+      const named = await Promise.all(mentionsOf(b).map((m) => mentionContext(services, d, m).catch(() => undefined)))
+      const context = [focus ? await focusContext(services, focus) : undefined, ...named, recalled].filter(Boolean).join('\n\n') || undefined
       startRequest(state, deps, text, { large: b.large === true, effort: state.effort, ...(context ? { context } : {}) })
       // the first exchange names the chat (title.ts): a short title from the person's words or what was done
       let title = row.title
@@ -474,6 +545,9 @@ export function assistantRoutes(router: Router, services: CoreServices): void {
   }, { auth: 'user' })
 
   // can this device run a model, and is a local inference app running (the page asks whether to connect it)
+  // "@" in the message box: what can be named (mentions.ts)
+  router.add('GET', '/assistant/mentions', async (ctx) => ({ items: await listMentions(services, db(), ctx.user!) }), { auth: 'user' })
+
   router.add('GET', '/assistant/links', async () => ({ links: await listLinks(db()) }), { auth: 'user' })
   router.add('DELETE', '/assistant/links/:id', async (ctx) => {
     const l = await deleteLink(db(), ctx.params.id)

@@ -80,6 +80,28 @@ Rules, each tested: a kind that is switched off is not even looked at; the same 
 
 The three switches are new entries of `NOTIFICATION_KINDS` (`src/platform/live-protocol.ts`) marked `onePerson`; they show only in PA Studio.
 
+## Shortcuts in the message box ("/" and "@")
+
+The list is `src/platform/assistant-commands.ts` (shared by the page and the server).
+
+- **"/" commands** are done at once, without the model. In the chat each one shows a chip, and an Undo where there is one. The exchange is kept for the model.
+  - Done by the server (`index.ts` chatCommand, using the same tools as a run):
+    - `/note <text>` (a first line of its own is the title);
+    - `/task <what> <when>` (`src/platform/when.ts` reads "kal 5 baje", "tomorrow 5pm", "friday", "25 dec"; a time gives a reminder);
+    - `/clip <text>`;
+    - `/save-link <address> <what it is>`;
+    - `/find <words>` (the knowledge index);
+    - `/help`.
+  - Done by the page (`AssistantPage.tsx`):
+    - `/new` starts a new chat;
+    - `/bill` opens a new sale;
+    - `/web <question>` asks with a web search;
+    - `/skill <name> <question>` runs a skill.
+  - Typing "/" offers the commands. Arrows move through them, Tab or Enter picks one, Escape closes the list.
+- **"@"** offers apps, lists, dashboards, automations, whiteboards, notes, saved links (`GET /assistant/mentions`, `mentions.ts`) and the pages of the menu.
+  - A name sent alone opens it.
+  - A name sent with a question is passed as `mentions`. Each mention adds one line of context, so the question is answered about that thing.
+
 ## 4. Not built, not verified
 
 - **Not built:** a model-written daily digest ("your day in three lines" from tasks, notes and messages). It would be a natural next step on top of the notices, using the person's own model and budget, and opt-in. Also not built: tools for whiteboards and automations (create a draft automation, start one: personal-spec 7.3), deleting tasks or notes, reading or answering messages, posting to the feed, a "suspended" check before the gateway answers (the kept account status is used; the gateway refuses too).

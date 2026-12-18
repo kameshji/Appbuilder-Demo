@@ -97,6 +97,8 @@ export function noticeTone(text: string): Tone {
 }
 
 export function NoticeChip({ text }: { text: string }) {
+  // several lines (what "/find" found, "/help"): a quiet card that keeps the lines
+  if (text.includes('\n')) return <div data-testid="assistant-entry" data-kind="notice" className="max-w-[85%] whitespace-pre-line rounded-2xl border border-border/70 bg-card/60 px-4 py-2.5 text-sm leading-relaxed">{text}</div>
   const tone = noticeTone(text)
   return (
     <div data-testid="assistant-entry" data-kind="notice">

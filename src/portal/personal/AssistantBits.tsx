@@ -5,7 +5,7 @@
  * the app's own colours (AssistantPage.tsx puts them together).
  */
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { ArrowUp, Brain, Check, ChevronRight, Copy, Cpu, Gauge, Globe, MessageCircle, Mic, MicOff, Pin, Plus, Share2, Sparkles, ThumbsDown, ThumbsUp, Wrench, X } from 'lucide-react'
+import { ArrowUp, ArrowUpRight, LayoutDashboard, LayoutGrid, Link2, NotebookPen, Presentation, SquareSlash, Table2, Workflow, type LucideIcon, Brain, Check, ChevronRight, Copy, Cpu, Gauge, Globe, MessageCircle, Mic, MicOff, Pin, Plus, Share2, Sparkles, ThumbsDown, ThumbsUp, Wrench, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import {
@@ -14,6 +14,7 @@ import {
 import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
 import { whatsappLink } from '@/platform/assistant-ui'
+import { MENTION_WORD, mentionFits, mentionQuery, slashFits, type Mention, type MentionKind } from '@/platform/assistant-commands'
 import { phoneListen, phoneShare } from '@/phone/app-bridge'
 
 /* ------------------------------------------------------------------ effort */
@@ -66,22 +67,49 @@ export interface ComposerProps {
   onManage?(part: 'skills' | 'tools'): void
   /** the start screen: a taller box */
   large?: boolean
+  /** "@": what can be named (loaded when the menu first opens) and what was picked */
+  mentions?: { items: Mention[]; load(): void; onPick(m: Mention): void }
   className?: string
 }
 
-/** the message box: text, then a row with the + menu, the effort chip and the send arrow */
-/** the chat's commands, done without the model (server/core/assistant/index.ts): offered when the message starts with "/" */
-export const SLASH_COMMANDS = [
-  { name: '/save-link', args: 'address  what it is', about: 'Save a link. Later ask for it by name and it opens.' },
-] as const
-/** the commands that fit what is typed: only while the first word is being typed */
-export const slashFits = (text: string): (typeof SLASH_COMMANDS)[number][] =>
-  /^\/[a-z-]*$/i.test(text) ? SLASH_COMMANDS.filter((c) => c.name.startsWith(text.toLowerCase()) && c.name !== text.toLowerCase()) : []
+/** "/" and "@" (src/platform/assistant-commands.ts): one entry of the menu that fits what is typed at the cursor */
+interface Fit { key: string; icon: LucideIcon; label: string; hint: string; side: string; pick(): void }
+const MENTION_ICON: Record<MentionKind, LucideIcon> = { app: LayoutGrid, table: Table2, dashboard: LayoutDashboard, automation: Workflow, whiteboard: Presentation, note: NotebookPen, link: Link2, page: ArrowUpRight }
 
+/** the message box: text, then a row with the + menu, the effort chip and the send arrow */
 export function Composer(p: ComposerProps) {
   const area = useRef<HTMLTextAreaElement>(null)
-  const fits = slashFits(p.text)
-  const pick = (name: string) => { p.onText(`${name} `); area.current?.focus() }
+  const [caret, setCaret] = useState(0)
+  const [active, setActive] = useState(0)
+  // Escape closes the menu until the text changes
+  const [closed, setClosed] = useState<string | null>(null)
+  const at = Math.min(caret, p.text.length)
+  const query = p.mentions ? mentionQuery(p.text.slice(0, at)) : null
+  const wantsMentions = query !== null
+  const load = p.mentions?.load
+  useEffect(() => { if (wantsMentions) load?.() }, [wantsMentions, load])
+  const put = (text: string, cursor: number) => {
+    p.onText(text)
+    setCaret(cursor)
+    requestAnimationFrame(() => { const el = area.current; if (el) { el.focus(); el.setSelectionRange(cursor, cursor) } })
+  }
+  const slash = slashFits(p.text)
+  const fits: Fit[] = closed === p.text ? [] : slash.length
+    ? slash.map((c) => ({ key: c.name, icon: SquareSlash, label: c.name, hint: c.args, side: c.about, pick: () => put(`${c.name} `, c.name.length + 1) }))
+    : query !== null && p.mentions
+      ? mentionFits(p.mentions.items, query).map((m) => ({
+        key: `${m.kind}:${m.id}`, icon: MENTION_ICON[m.kind], label: m.name, hint: '', side: MENTION_WORD[m.kind],
+        pick: () => {
+          const start = at - query.length - 1
+          const text = `${p.text.slice(0, start)}@${m.name} ${p.text.slice(at)}`
+          p.mentions!.onPick(m)
+          put(text, start + m.name.length + 2)
+        },
+      }))
+      : []
+  const fitsKey = fits.map((f) => f.key).join('|')
+  useEffect(() => { setActive(0) }, [fitsKey])
+  const chosenFit = fits[Math.min(active, fits.length - 1)]
   // grows with the text up to a limit, then scrolls
   useEffect(() => {
     const el = area.current
@@ -99,24 +127,37 @@ export function Composer(p: ComposerProps) {
         </div>
       )}
       {fits.length > 0 && (
-        <ul className="mb-1.5 overflow-hidden rounded-2xl border border-border bg-popover text-sm" role="listbox" aria-label="Commands" data-testid="assistant-slash">
-          {fits.map((c) => (
-            <li key={c.name}>
-              <button type="button" role="option" aria-selected={fits[0] === c} onClick={() => pick(c.name)} className="flex w-full items-baseline gap-2 px-3 py-2 text-left hover:bg-muted focus-visible:bg-muted focus-visible:outline-none" data-testid="assistant-slash-option">
-                <span className="font-medium">{c.name}</span><span className="text-xs text-muted-foreground">{c.args}</span>
-                <span className="ml-auto hidden truncate text-xs text-muted-foreground sm:inline">{c.about}</span>
-              </button>
-            </li>
-          ))}
+        <ul id="assistant-menu" className="mb-1.5 max-h-64 overflow-y-auto rounded-2xl border border-border bg-popover py-1 text-sm" role="listbox" aria-label={slash.length ? 'Commands' : 'Name something'} data-testid={slash.length ? 'assistant-slash' : 'assistant-mention'}>
+          {fits.map((f) => {
+            const Icon = f.icon
+            return (
+              <li key={f.key}>
+                <button type="button" role="option" aria-selected={f === chosenFit} onMouseDown={(e) => e.preventDefault()} onClick={f.pick}
+                  className={cn('flex w-full min-w-0 items-center gap-2.5 px-3 py-1.5 text-left hover:bg-muted focus-visible:outline-none', f === chosenFit && 'bg-muted')}
+                  data-testid={slash.length ? 'assistant-slash-option' : 'assistant-mention-option'}>
+                  <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                  <span className="truncate font-medium">{f.label}</span>
+                  {f.hint && <span className="shrink-0 text-xs text-muted-foreground">{f.hint}</span>}
+                  <span className="ml-auto hidden shrink-0 truncate pl-2 text-xs text-muted-foreground sm:inline">{f.side}</span>
+                </button>
+              </li>
+            )
+          })}
         </ul>
       )}
       <Textarea
-        ref={area} value={p.text} onChange={(e) => p.onText(e.target.value)}
+        ref={area} value={p.text} onChange={(e) => { p.onText(e.target.value); setCaret(e.target.selectionStart) }}
+        onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
         onKeyDown={(e) => {
-          // a command being typed: Tab or Enter takes the first that fits
-          if (fits.length && (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey)) && !e.nativeEvent.isComposing) { e.preventDefault(); pick(fits[0]!.name); return }
+          // the menu of "/" or "@": arrows move, Tab or Enter takes the one marked, Escape closes it
+          if (chosenFit && !e.nativeEvent.isComposing) {
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); setActive((i) => (i + (e.key === 'ArrowDown' ? 1 : fits.length - 1)) % fits.length); return }
+            if (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey)) { e.preventDefault(); chosenFit.pick(); return }
+            if (e.key === 'Escape') { e.preventDefault(); setClosed(p.text); return }
+          }
           if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) p.onSend(e)
         }}
+        aria-expanded={fits.length > 0} aria-controls={fits.length ? 'assistant-menu' : undefined} aria-autocomplete="list"
         rows={p.large ? 3 : 1} placeholder={p.placeholder} aria-label="Message" disabled={p.disabled} maxLength={20000}
         className={cn('max-h-[220px] min-h-0 resize-none border-0 bg-transparent px-1 py-1 text-[15px] shadow-none focus-visible:ring-0 dark:bg-transparent', p.large && 'min-h-[4.5rem]')}
         data-testid="assistant-text"

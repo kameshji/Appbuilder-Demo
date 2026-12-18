@@ -12,7 +12,7 @@
  * sheet, the message box as the bottom bar). The message box has a + menu (skills, web search, tools), an effort chip
  * and a send arrow (AssistantBits.tsx). PA Studio AI is shown only by that name: no address, key or model name.
  */
-import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { ArrowUp, Bot, Check, Copy, History, Library, MessagesSquare, Cpu, Download, ListChecks, Pencil, Plus, RefreshCw, Rewind, Settings2, Sparkles, Trash2, Wrench, List, Footprints } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -39,6 +39,8 @@ import { ChatLookButton } from './chat/LookDialog'
 import { LiveTurn } from './chat/LiveTurn'
 import { SayContext } from './chat/RichAnswer'
 import { streamCall } from './chat/stream'
+import { openMention, useMentionItems } from './chat/mentions'
+import { mentionsIn, splitCommand, type Mention } from '@/platform/assistant-commands'
 import { answerPlainText } from '@/platform/assistant-answer'
 import { LiquidMark } from '../liquid'
 import { appTint } from './appColors'
@@ -82,7 +84,7 @@ const api = {
   chat: (id: string) => idCall<Chat>('GET', `/assistant/chats/${encodeURIComponent(id)}`),
   deleteChat: (id: string) => idCall<{ ok: true }>('DELETE', `/assistant/chats/${encodeURIComponent(id)}`),
   // the three calls that make the assistant answer come in as a stream (chat/stream.ts)
-  say: (id: string, text: string, o: { skill: string; effort: Effort; web: boolean; app?: string; focus?: AiFocus }) => streamCall<Chat>(`/assistant/chats/${encodeURIComponent(id)}/messages`, { text, ...(o.skill ? { skill: o.skill } : {}), ...(o.effort !== 'balanced' ? { effort: o.effort } : {}), ...(o.web ? { web: true } : {}), ...(o.focus ? { focus: o.focus } : o.app ? { app: o.app } : {}) }),
+  say: (id: string, text: string, o: { skill: string; effort: Effort; web: boolean; app?: string; focus?: AiFocus; mentions?: Mention[] }) => streamCall<Chat>(`/assistant/chats/${encodeURIComponent(id)}/messages`, { text, ...(o.skill ? { skill: o.skill } : {}), ...(o.effort !== 'balanced' ? { effort: o.effort } : {}), ...(o.web ? { web: true } : {}), ...(o.mentions?.length ? { mentions: o.mentions } : {}), ...(o.focus ? { focus: o.focus } : o.app ? { app: o.app } : {}) }),
   decide: (id: string, callId: string, decision: 'approve' | 'reject', o: { confirm?: string; edits?: Record<string, string>; all?: boolean; note?: string } = {}) => streamCall<Chat>(`/assistant/chats/${encodeURIComponent(id)}/decision`, { callId, decision, ...(o.confirm !== undefined ? { confirm: o.confirm } : {}), ...(o.edits ? { edits: o.edits } : {}), ...(o.all ? { all: true } : {}), ...(o.note ? { note: o.note.slice(0, 500) } : {}) }),
   undo: (id: string, callId: string) => idCall<Chat>('POST', `/assistant/chats/${encodeURIComponent(id)}/undo`, { callId }),
   rewind: (id: string, index: number, to: 'answer' | 'before') => idCall<Chat>('POST', `/assistant/chats/${encodeURIComponent(id)}/rewind`, { index, to }),
@@ -418,6 +420,10 @@ export function ChatTab({ ov, onUsed, compact, topLine, chats: shared, onManage,
   const [text, setText] = useState('')
   const [skill, setSkill] = useState('')
   const [web, setWeb] = useState(false)
+  // what was named with "@" in the box (its text keeps the name; mentionsIn checks it is still there)
+  const [picked, setPicked] = useState<Mention[]>([])
+  const mentionItems = useMentionItems()
+  const mentionsProp = useMemo(() => ({ items: mentionItems.items, load: mentionItems.load, onPick: (m: Mention) => setPicked((x) => [...x, m]) }), [mentionItems.items, mentionItems.load])
   const [effort, setEffort] = useState<Effort>(() => pinnedEffort() ?? 'balanced')
   // the deck of several changes the person put off with "Later" (by the call it showed): the card waits in the chat
   const [deckLater, setDeckLater] = useState<string | null>(null)
@@ -501,18 +507,50 @@ export function ChatTab({ ov, onUsed, compact, topLine, chats: shared, onManage,
     e.preventDefault()
     const t = text.trim()
     if (!t || s.busy || chat?.pending) return
+    if (pageCommand(t)) return
+    const { mentions, rest } = mentionsIn(t, picked)
     setText('')
-    say(t, false)
+    setPicked([])
+    // "@" a name alone: it opens; with a question, the question is about it
+    if (mentions.length && !rest) { for (const m of mentions) openMention(m); return }
+    say(t, false, { mentions })
   }
-  /** fresh: a new chat whatever is open (a question handed over from Today) */
-  const say = (t: string, fresh: boolean) => {
-    const w = web
+  /** the "/" commands the page does (assistant-commands.ts): true when done here */
+  const pageCommand = (t: string): boolean => {
+    const cmd = splitCommand(t)
+    if (!cmd || cmd.command.where !== 'page') return false
+    const { rest } = cmd
+    switch (cmd.command.name) {
+      case '/new': s.startNew(); setText(''); return true
+      case '/bill': setText(''); location.hash = '#u-business?tab=bills&new=1'; return true
+      case '/web':
+        setText('')
+        if (rest) say(rest, false, { web: true })
+        else setWeb(true)
+        return true
+      case '/skill': {
+        const skills = ov.skills.filter((x) => x.enabled)
+        // the longest skill name the words start with
+        const hit = [...skills].sort((a, b) => b.name.length - a.name.length).find((x) => rest.toLowerCase() === x.name.toLowerCase() || rest.toLowerCase().startsWith(`${x.name.toLowerCase()} `))
+        if (!hit) { toast(rest ? `There is no skill "${rest.slice(0, 40)}". Your skills: ${skills.map((x) => x.name).join(', ') || 'none yet'}.` : `Type /skill, the skill's name, then the question. Your skills: ${skills.map((x) => x.name).join(', ') || 'none yet'}.`, 'error'); return true }
+        const question = rest.slice(hit.name.length).trim()
+        setText('')
+        if (question) say(question, false, { skill: hit.name })
+        else setSkill(hit.name)
+        return true
+      }
+    }
+    return false
+  }
+  /** fresh: a new chat whatever is open (a question handed over from Today); o: what this message alone asks for */
+  const say = (t: string, fresh: boolean, o: { web?: boolean; skill?: string; mentions?: Mention[] } = {}) => {
+    const w = o.web ?? web
     setWeb(false)
     void s.work(async () => {
       const c = (fresh ? null : chat) ?? (await api.newChat())
       // shown at once, before the answer is there
       s.setChat({ ...c, log: [...c.log, { kind: 'user', text: t, at: new Date().toISOString() }] })
-      return api.say(c.id, t, { skill, effort, web: w, ...(focus ? { focus } : app ? { app } : {}) })
+      return api.say(c.id, t, { skill: o.skill ?? skill, effort, web: w, ...(o.mentions?.length ? { mentions: o.mentions } : {}), ...(focus ? { focus } : app ? { app } : {}) })
     })
   }
   /** an edited message: the chat goes back to before it (later messages leave), and the new text is sent in its place */
@@ -566,13 +604,13 @@ export function ChatTab({ ov, onUsed, compact, topLine, chats: shared, onManage,
   const composer = (large = false) => (
     <Composer
       text={text} onText={setText} onSend={send} disabled={s.busy || !!chat?.pending} canSend={!s.busy && !!text.trim() && !chat?.pending}
-      placeholder={chat?.pending ? 'Answer the question above first.' : empty ? (placeholder ?? 'Ask anything, or ask for something to be written down, logged or planned') : 'Reply to the assistant'}
+      placeholder={chat?.pending ? 'Answer the question above first.' : empty ? (placeholder ?? 'Ask anything. Type / for shortcuts, @ to name an app, list or note') : 'Reply to the assistant'}
       skills={ov.skills.filter((x) => x.enabled)} skill={skill} onSkill={setSkill}
       tools={ov.tools.filter((t) => t.name !== 'use_skill').map((t) => ({ name: t.name, title: t.title, enabled: t.enabled }))}
       web={web} onWeb={setWeb} effort={effort} pinned={pinned}
       onEffort={(x) => { setEffort(x); if (pinned) pinEffort(x) }}
       onPin={(on) => { pinEffort(on ? effort : null); setPinned(on) }}
-      onManage={onManage} large={large}
+      onManage={onManage} large={large} mentions={mentionsProp}
     />
   )
 
