@@ -15,7 +15,8 @@
  * what new people download (unpack it, start "Appbuilder Personal.exe"; it offers to install itself).
  *
  * --publish uploads the ZIP and then latest.json by FTP (gateway/deploy.local.json) to <remoteDir>/updates/personal/,
- * so a copy never sees a version whose ZIP is not there yet.
+ * so a copy never sees a version whose ZIP is not there yet, and then install.ps1 (the one-line install:
+ * `irm <url>/updates/personal/install.ps1 | iex`, see docs/plan/install-signing.md).
  *
  * The release key: `npm run release:keygen -- --out <folder outside the project>`, then put the printed entry into
  * scripts/release/release-keys.json and commit that. The passphrase comes from APPBUILDER_RELEASE_KEY_PASSPHRASE or
@@ -100,7 +101,11 @@ const curl = (config) => new Promise((resolve) => {
   c.once('exit', (code) => resolve({ code, err: err.split(settings.password).join('***') }))
   c.stdin.end(config + '\n')
 })
-for (const [local, name] of [[r.zipFile, path.basename(r.zipFile)], [r.manifestFile, 'latest.json']]) {
+// the one-line install (scripts/personal/install.ps1) goes next to latest.json; it must trust this release's key
+const installer = path.join(root, 'scripts', 'personal', 'install.ps1')
+const signedBy = JSON.parse(fs.readFileSync(r.manifestFile, 'utf8')).keyId
+if (!fs.readFileSync(installer, 'utf8').includes(`id = '${signedBy}'`)) die(`scripts/personal/install.ps1 does not list the release key ${signedBy}: add it between BEGIN and END RELEASE KEYS.`)
+for (const [local, name] of [[r.zipFile, path.basename(r.zipFile)], [r.manifestFile, 'latest.json'], [installer, 'install.ps1']]) {
   console.log(`Uploading ${name} ...`)
   const u = await curl(block(local, name))
   if (u.code !== 0) die(`The upload of ${name} failed (curl ${u.code}): ${u.err.trim().slice(0, 400)}`)
