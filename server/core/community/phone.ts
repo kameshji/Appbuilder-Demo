@@ -32,6 +32,9 @@ const PHONE_MAY: ReadonlySet<string> = new Set([
   'POST /conversations/:id/messages/:seq/delete', 'POST /conversations/:id/messages/:seq/edit', 'POST /conversations/:id/mute', 'GET /conversations/:id/devices', 'POST /conversations/:id/messages/:seq/status', 'POST /conversations/:id/tasks', 'GET /tasks',
   'GET /circles', 'GET /circles/:id', 'POST /circles/:id/:action', 'POST /circle-code', 'GET /conversations/:id/tasks',
   'GET /feed', 'GET /posts', 'POST /posts', 'GET /posts/:id', 'POST /posts/:id/:action', 'POST /comments/:id/delete', 'GET /pictures/:id', 'POST /reports',
+  // the topics (forum.ts): read, vote, post, comment; choosing the name and staff actions stay on the computer
+  'GET /forum', 'GET /forum/posts', 'GET /forum/search', 'POST /forum/posts', 'GET /forum/posts/:id', 'POST /forum/posts/:id/:action', 'POST /forum/comments/:id/:action',
+  'POST /forum/vote', 'GET /forum/people/:handle',
 ])
 /** of the Circle actions, the ones about the person themself */
 const CIRCLE_ACTIONS = new Set(['accept', 'decline', 'leave'])

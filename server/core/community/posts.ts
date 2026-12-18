@@ -39,9 +39,9 @@ const HANDLE_RE = /^[a-z][a-z0-9_]{2,29}$/
 const IMAGE_MIMES = ['image/jpeg', 'image/png', 'image/webp']
 /** a picture as base64 text: what the gateway takes (400 KB of bytes) */
 const IMAGE_B64_MAX = 540_000
-const REPORT_KINDS = ['account', 'post', 'comment', 'listing', 'circle']
-const APPEAL_KINDS = ['account', 'post', 'comment', 'listing']
-const APPEAL_REF_RE = /^(pst|cmt|lst)_[0-9a-f]{24}$/
+const REPORT_KINDS = ['account', 'post', 'comment', 'listing', 'circle', 'thread', 'reply']
+const APPEAL_KINDS = ['account', 'post', 'comment', 'listing', 'thread', 'reply']
+const APPEAL_REF_RE = /^(pst|cmt|lst|thr|rpl)_[0-9a-f]{24}$/
 /** the pictures of one post */
 const IMAGES_MAX = 4
 /** pictures already fetched in this run (a picture never changes under its id) */

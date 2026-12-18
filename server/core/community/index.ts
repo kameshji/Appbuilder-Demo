@@ -2,8 +2,10 @@
  * PA Studio, the community on the computer (docs/plan/personal-community-spec.md, package C1): the person's platform
  * account at the gateway (gateway/site/app/platform.php), and the pending flag.
  *
- * - Joining is the person's choice (their consent is recorded, personal/edition.ts) and works in every edition. What
- *   goes to the gateway is the account (handle, name, headline). Nothing of the workspace goes there.
+ * - Revision 3 (section 17.1): every activated copy is a member. The computer makes the account of its licence by
+ *   itself (a neutral handle and name, nothing personal); the person chooses how they appear (POST .../name) and may
+ *   turn the community off on this computer (DELETE, which deletes the account), and on again. Nothing of the
+ *   workspace goes there.
  * - The computer is a device of the gateway with the ONE key it has for it (cloud/index.ts: gatewayDevice); no password
  *   and no second key. The address comes from communityEndpoint() only.
  * - While joined, a timer asks the pulse ("anything pending for this device?") with a short ticket. Only when the
@@ -14,14 +16,17 @@
  *
  * Routes (Personal only; 404 in the suite):
  *   GET    /personal/community            the state for the page
- *   POST   /personal/community/join       { handle, name, headline? }   (the person agrees by calling it)
+ *   POST   /personal/community/join       { handle, name, headline? }   on again, and how one appears (older screens)
+ *   POST   /personal/community/on         on again (the account is made by itself)
+ *   POST   /personal/community/name       { handle?, name }   how one appears: the handle once, the name any time
+ *   the topics: forum.ts
  *   POST   /personal/community/profile    { name?, headline?, about?, skills?, links?, visibility?, listed? }
  *   GET    /personal/community/people?q=  find people;  GET /personal/community/people/:handle  one profile
  *   GET    /personal/community/connections;  POST the same { handle, note? };  POST .../accept | ignore | remove { handle }
  *   conversations (direct messages): conversations.ts
  *   GET    /personal/community/blocks;  POST the same { handle };  POST .../remove { handle }
  *   POST   /personal/community/check      ask the gateway now
- *   DELETE /personal/community            leave: delete the account
+ *   DELETE /personal/community            turn off on this computer: delete the account
  */
 import fs from 'node:fs'
 import path from 'node:path'
@@ -30,12 +35,13 @@ import type { Ctx, Router } from '../contracts.ts'
 import type { CoreServices } from '../services.ts'
 import { asHttp, forgetGatewayRegistration, gatewayDevice, withLicence, type GatewayDevice } from '../cloud/index.ts'
 import { GatewayError, type PlatformAccount, type PlatformEvent, type PlatformProfile, type ProfileChange } from '../cloud/gateway-client.ts'
-import { communityAvailable, communityConsent, communityEndpoint, personalFor, setCommunityConsent } from '../personal/edition.ts'
+import { communityAvailable, communityConsent, communityEndpoint, communityTurnedOff, personalFor, setCommunityConsent } from '../personal/edition.ts'
 import { errText, log } from '../util.ts'
 import { conversationRoutes, forgetConversationKeys } from './conversations.ts'
 import { circleRoutes } from './circles.ts'
 import { forgetShared, shareRoutes } from './share.ts'
 import { postRoutes } from './posts.ts'
+import { forumRoutes } from './forum.ts'
 import { communityPhoneRoutes, forgetCommunityPhones } from './phone.ts'
 
 export const COMMUNITY_FILE_NAME = 'community.json'
@@ -45,8 +51,9 @@ const EVENTS_KEPT = 50
 const TICKET_MARGIN_MS = 30_000
 
 export interface CommunityAccount { id: string; handle: string; name: string; headline: string; status: string }
-interface CommunityFile { v: 1; account: CommunityAccount | null; profile: PlatformProfile | null; seen: number; events: PlatformEvent[] }
-const emptyFile = (): CommunityFile => ({ v: 1, account: null, profile: null, seen: 0, events: [] })
+/** `named`: the person has chosen how they appear (null: not known yet; the topics' own answer tells) */
+interface CommunityFile { v: 1; account: CommunityAccount | null; profile: PlatformProfile | null; seen: number; events: PlatformEvent[]; named?: boolean | null }
+const emptyFile = (): CommunityFile => ({ v: 1, account: null, profile: null, seen: 0, events: [], named: null })
 
 const VIS = ['public', 'connections']
 /** the profile's parts as kept in the file, or null when they are not whole (they are fetched again) */
@@ -79,6 +86,7 @@ function readFile(dir: string): CommunityFile {
       profile: keptProfile(o.profile),
       seen: Number.isSafeInteger(o.seen) && o.seen! >= 0 ? o.seen! : 0,
       events: (Array.isArray(o.events) ? o.events : []).filter((e) => e && Number.isSafeInteger(e.seq) && typeof e.kind === 'string' && typeof e.ref === 'string' && typeof e.at === 'string').slice(-EVENTS_KEPT),
+      named: typeof o.named === 'boolean' ? o.named : null,
     }
   } catch {
     return emptyFile()
@@ -191,6 +199,42 @@ export function communityEvents(services: CoreServices): PlatformEvent[] {
   return communityConsent(services) && s.file.account ? [...s.file.events] : []
 }
 
+/** what the topics said about me (forum.ts): whether I have chosen how I appear */
+export function keepNamed(services: CoreServices, named: boolean, account?: PlatformAccount): void {
+  const s = stateOf(services)
+  if (!s.file.account) return
+  if (s.file.named === named && !account) return
+  s.file.named = named
+  if (account) s.file.account = kept(account)
+  save(s)
+}
+
+/** an account the computer made by itself starts with a handle like this; the person has not chosen one */
+const AUTO_HANDLE = /^member_[a-z0-9]{6}$/
+
+/**
+ * Revision 3: the account of this licence, made by the computer itself when there is none (nothing personal in it).
+ * Only when the copy is activated, the community is on here and this build has an address. Throws what the gateway
+ * said; callers that must not fail catch it.
+ */
+export async function ensureAccount(services: CoreServices): Promise<CommunityAccount | null> {
+  const s = stateOf(services)
+  if (s.file.account) return s.file.account
+  const p = personalFor(services)
+  if (!p.personal || !p.activated || !communityConsent(services) || !communityAvailable(services)) return null
+  const mine = await asDevice(services, async (d) => {
+    const had = await d.client.pfMine()
+    if (had) return had
+    await d.client.pfDo('POST', '/v1/pf/account', { auto: true })
+    return (await d.client.pfMine())!
+  })
+  s.file = { ...emptyFile(), account: kept(mine.account), profile: mine.profile, named: AUTO_HANDLE.test(mine.account.handle) ? false : null }
+  save(s)
+  setTimer(services)
+  log('info', 'PA Studio: this copy is a member of the community')
+  return s.file.account
+}
+
 /** the pulse, and the events when something is pending. Returns how many events were taken. */
 async function checkOnce(services: CoreServices): Promise<number> {
   const s = stateOf(services)
@@ -236,6 +280,7 @@ export async function checkCommunity(services: CoreServices): Promise<{ taken: n
   while (s.busy) await s.busy.catch(() => {})
   const run = (async () => {
     try {
+      if (!s.file.account && communityConsent(services)) await ensureAccount(services)
       const taken = await checkOnce(services)
       s.last = { at: new Date().toISOString(), error: null }
       return { taken, error: null }
@@ -268,6 +313,8 @@ export function startCommunity(services: CoreServices, o: CommunityOptions = {})
   const s = stateOf(services)
   if (o.pulseMs !== undefined) s.pulseMs = o.pulseMs
   setTimer(services)
+  // a member from activation: the account is made at start-up when the copy is activated and has none yet
+  if (s.pulseMs > 0 && !s.file.account) void checkCommunity(services)
 }
 export function stopCommunity(services: CoreServices): void {
   const s = states.get(services)
@@ -280,8 +327,12 @@ export function stopCommunity(services: CoreServices): void {
 export interface CommunityView {
   /** this build has an address for the community */
   available: boolean
-  /** the person joined (consent recorded) and has an account */
+  /** this copy has its account (every activated copy is a member, revision 3) */
   joined: boolean
+  /** the person has chosen how they appear (null: not known yet) */
+  named: boolean | null
+  /** the person turned the community off on this computer */
+  off: boolean
   account: CommunityAccount | null
   /** the profile's parts and who sees each */
   profile: PlatformProfile | null
@@ -297,11 +348,61 @@ export function communityRoutes(router: Router, services: CoreServices): void {
   const view = (): CommunityView => {
     const s = stateOf(services)
     const joined = !!communityConsent(services) && !!s.file.account
-    return { available: communityAvailable(services), joined, account: joined ? s.file.account : null, profile: joined ? s.file.profile : null, pending: joined && s.pending, events: joined ? [...s.file.events].reverse() : [], lastCheck: s.last }
+    return {
+      available: communityAvailable(services), joined, named: joined ? s.file.named ?? null : null, off: !!communityTurnedOff(services),
+      account: joined ? s.file.account : null, profile: joined ? s.file.profile : null, pending: joined && s.pending, events: joined ? [...s.file.events].reverse() : [], lastCheck: s.last,
+    }
+  }
+  /** the account is made here the first time the page is opened (when start-up could not reach the gateway) */
+  const ensured = async (): Promise<void> => {
+    const s = stateOf(services)
+    if (s.file.account || !communityConsent(services) || !communityAvailable(services) || !personalFor(services).activated) return
+    try {
+      await ensureAccount(services)
+    } catch (e) {
+      s.last = { at: new Date().toISOString(), error: e instanceof GatewayError && e.status === 0 ? 'The community could not be reached.' : e instanceof GatewayError ? `The community refused: ${e.message}` : errText(e).slice(0, 300) }
+    }
   }
   const text = (v: unknown, max: number): string | undefined => (typeof v === 'string' ? v.trim().slice(0, max) : undefined)
 
-  router.add('GET', '/personal/community', async () => { personal(); return view() }, { auth: 'user', noEnvironment: true })
+  router.add('GET', '/personal/community', async () => { personal(); await ensured(); return view() }, { auth: 'user', noEnvironment: true })
+
+  // on again after the person turned it off here
+  router.add('POST', '/personal/community/on', async (ctx) => {
+    personal()
+    if (!communityAvailable(services)) throw new HttpError(503, 'cloud_not_configured', 'The community is not available in this build.')
+    if (!communityConsent(services)) setCommunityConsent(services, ctx.user!.user.id)
+    try {
+      await ensureAccount(services)
+    } catch (e) {
+      return asOurs(e)
+    }
+    await services.install.audit({ userId: ctx.user!.user.id, action: 'personal.community.on', environmentId: null, details: {} }).catch(() => {})
+    await checkCommunity(services)
+    return view()
+  }, { auth: 'admin', noEnvironment: true })
+
+  // how one appears: the handle once (it replaces the automatic one), the name at any time
+  router.add('POST', '/personal/community/name', async (ctx) => {
+    personal()
+    const s = stateOf(services)
+    if (!communityConsent(services) || !s.file.account) throw new HttpError(403, 'community_not_joined', 'The community is turned off on this computer.')
+    const b = (ctx.body ?? {}) as Record<string, unknown>
+    const name = text(b.name, 80) ?? ''
+    if (name.length < 2) throw new HttpError(400, 'invalid', 'Type the name you want to show.', 'name')
+    const handle = b.handle === undefined || b.handle === null || b.handle === '' ? undefined : (text(b.handle, 40) ?? '').replace(/^@+/, '').toLowerCase()
+    if (handle !== undefined && !/^[a-z][a-z0-9_]{2,29}$/.test(handle)) throw new HttpError(400, 'invalid', 'A handle is 3 to 30 characters: small letters, digits and _, starting with a letter.', 'handle')
+    try {
+      const out = await asDevice(services, (d) => d.client.pfDo<{ account: PlatformAccount; me: { named: boolean } }>('POST', '/v1/pf/forum/name', { name, ...(handle ? { handle } : {}) }))
+      s.file.account = kept(out.account)
+      s.file.named = out.me.named
+      save(s)
+    } catch (e) {
+      if (e instanceof GatewayError && e.code === 'handle_fixed') throw new HttpError(409, 'conflict', e.message, 'handle')
+      return asOurs(e)
+    }
+    return view()
+  }, { auth: 'admin', noEnvironment: true })
 
   router.add('POST', '/personal/community/join', async (ctx) => {
     personal()
@@ -318,10 +419,13 @@ export function communityRoutes(router: Router, services: CoreServices): void {
     try {
       // the licence may have an account already (PA Studio set up again): it is taken as it is
       const mine = await asDevice(services, async (d) => {
-        if (!(await d.client.pfAccount())) await d.client.pfCreate({ handle, name, headline: text(b.headline, 160) ?? '' })
+        const had = await d.client.pfAccount()
+        if (!had) await d.client.pfCreate({ handle, name, headline: text(b.headline, 160) ?? '' })
+        // the account the computer made by itself: the person names it now
+        else if (AUTO_HANDLE.test(had.handle)) await d.client.pfDo('POST', '/v1/pf/forum/name', { handle, name })
         return (await d.client.pfMine())!
       })
-      s.file = { ...emptyFile(), account: kept(mine.account), profile: mine.profile }
+      s.file = { ...emptyFile(), account: kept(mine.account), profile: mine.profile, named: !AUTO_HANDLE.test(mine.account.handle) }
       save(s)
     } catch (e) {
       // nothing was made: the consent given for this try is taken back
@@ -386,6 +490,7 @@ export function communityRoutes(router: Router, services: CoreServices): void {
   circleRoutes(router, services)
   shareRoutes(router, services)
   postRoutes(router, services)
+  forumRoutes(router, services)
   communityPhoneRoutes(router, services)
 
   router.add('POST', '/personal/community/check', async () => {
@@ -398,14 +503,15 @@ export function communityRoutes(router: Router, services: CoreServices): void {
   router.add('DELETE', '/personal/community', async (ctx) => {
     personal()
     const s = stateOf(services)
-    if (communityConsent(services)) {
+    if (communityConsent(services) && communityAvailable(services) && personalFor(services).activated) {
       try {
         await asDevice(services, (d) => d.client.pfDelete())
       } catch (e) {
-        return asOurs(e)
+        // no account at the gateway yet (never reached): there is nothing to delete there
+        if (!(e instanceof GatewayError && e.code === 'no_account')) return asOurs(e)
       }
     }
-    setCommunityConsent(services, null)
+    setCommunityConsent(services, null, ctx.user!.user.id)
     forgetConversationKeys(services)
     forgetShared(services)
     forgetCommunityPhones(services)
