@@ -303,6 +303,10 @@ function gl_command(GwDb $db, array $config, array $b, int $now, string $actor, 
                 $email = $db->one('SELECT email FROM lic_signups WHERE licence_id = ?', [$l['licence_id']]);
                 if ($email) $db->run('DELETE FROM lic_signup_links WHERE email = ?', [$email['email']]);
                 foreach (['lic_signups', 'lic_checkins', 'lic_installs', 'lic_keys', 'lic_licences'] as $t) $db->run("DELETE FROM $t WHERE licence_id = ?", [$l['licence_id']]);
+                // and what the gateway keeps for it: its community account (posts, comments, votes, messages) and its devices
+                foreach ($db->all('SELECT account_id FROM pf_accounts WHERE licence_id = ?', [$l['licence_id']]) as $a) pf_forget_account($db, $a['account_id']);
+                foreach ($db->all('SELECT device_id FROM gw_devices WHERE licence_id = ?', [$l['licence_id']]) as $d) gw_forget_device($db, $d['device_id']);
+                foreach (['gw_devices', 'gw_licences', 'gw_log'] as $t) $db->run("DELETE FROM $t WHERE licence_id = ?", [$l['licence_id']]);
             });
             return $out('delete', $l['licence_id'], [], ['deleted' => true]);
         case 'show':

@@ -124,13 +124,16 @@ describe.skipIf(!havePhp)('licence service in PHP', () => {
     const s = stampOf((await adminSend({ cmd: 'create', plan: 'personal-free' })).data.licenceFile)
     const r = req(s.licenceId)
     expect(acceptAnswer(await check(r, s.installKey), r, trusted).ok).toBe(true)
+    // a community account and a device of this licence (as the gateway keeps them), to be forgotten with it
+    const seed = '$p = new PDO("sqlite:" . $argv[1]); $l = $argv[2]; $p->exec("INSERT INTO pf_accounts (account_id, licence_id, handle, name, headline, status, last_event, created_at, updated_at) VALUES (\'acc_del1\', \'$l\', \'del_test\', \'Del\', \'\', \'active\', 0, 0, 0)"); $p->exec("INSERT INTO gw_devices (device_id, licence_id, kind, name, public_key, created_at, last_seen) VALUES (\'dev_del1\', \'$l\', \'computer\', \'PC\', \'x\', 0, 0)");'
+    expect(spawnSync('php', ['-r', seed, gw.databaseFile, s.licenceId], { encoding: 'utf8' }).status).toBe(0)
     expect((await adminSend({ cmd: 'delete', licenceId: s.licenceId })).data.deleted).toBe(true)
     expect((await adminSend({ cmd: 'show', licenceId: s.licenceId })).status).toBe(404)
     const r2 = req(s.licenceId)
     expect(acceptAnswer(await check(r2, s.installKey), r2, trusted)).toMatchObject({ ok: false, refused: true })
-    const php = '$p = new PDO("sqlite:" . $argv[1]); foreach (["lic_keys", "lic_installs", "lic_licences"] as $t) { $q = $p->prepare("SELECT COUNT(*) FROM $t WHERE licence_id = ?"); $q->execute([$argv[2]]); echo $q->fetchColumn(); }'
+    const php = '$p = new PDO("sqlite:" . $argv[1]); foreach (["lic_keys", "lic_installs", "lic_licences", "pf_accounts", "gw_devices"] as $t) { $q = $p->prepare("SELECT COUNT(*) FROM $t WHERE licence_id = ?"); $q->execute([$argv[2]]); echo $q->fetchColumn(); }'
     const left = spawnSync('php', ['-r', php, gw.databaseFile, s.licenceId], { encoding: 'utf8' }).stdout
-    expect(left).toBe('000')
+    expect(left).toBe('00000')
   })
 
   it('the gateway on the same host takes an answer of its own licence service for the cloud, with no extra setting', async () => {
