@@ -173,8 +173,21 @@ function readCommunity(workspaceDir: string): ConsentRecord | null {
   }
 }
 
-function writeConsent(workspaceDir: string, consent: Record<CloudFeature, ConsentRecord | null>, community: ConsentRecord | null = readCommunity(workspaceDir)): void {
-  writeAtomic(path.join(workspaceDir, PERSONAL_FILE_NAME), JSON.stringify({ v: 1, consent, community }, null, 2) + '\n')
+/**
+ * Revision 3 (docs/plan/personal-community-spec.md section 17.1): every activated copy is a member of the community.
+ * The person may turn it off on this computer; that is kept here as `communityOff` (when and by whom), in the same file.
+ */
+function readCommunityOff(workspaceDir: string): ConsentRecord | null {
+  try {
+    const o = (JSON.parse(fs.readFileSync(path.join(workspaceDir, PERSONAL_FILE_NAME), 'utf8')) as { communityOff?: Record<string, unknown> | null }).communityOff
+    return o && typeof o.at === 'string' && !Number.isNaN(Date.parse(o.at)) && typeof o.userId === 'string' ? { at: o.at, userId: o.userId, version: COMMUNITY_CONSENT_VERSION } : null
+  } catch {
+    return null
+  }
+}
+
+function writeConsent(workspaceDir: string, consent: Record<CloudFeature, ConsentRecord | null>, community: ConsentRecord | null = readCommunity(workspaceDir), communityOff: ConsentRecord | null = readCommunityOff(workspaceDir)): void {
+  writeAtomic(path.join(workspaceDir, PERSONAL_FILE_NAME), JSON.stringify({ v: 1, consent, community, communityOff }, null, 2) + '\n')
 }
 
 interface Activation { licenceId: string; installKey: string }
@@ -217,7 +230,7 @@ export function personalLicenceEnv(services: CoreServices, env: NodeJS.ProcessEn
 /* ------------------------------------------------------------------ the state of one server */
 
 interface Running {
-  env: NodeJS.ProcessEnv; workspaceDir: string; consent: Record<CloudFeature, ConsentRecord | null>; community: ConsentRecord | null; stamp: StampResult | null; licence?: Pick<StartLicenceOptions, 'clock' | 'transport'>
+  env: NodeJS.ProcessEnv; workspaceDir: string; consent: Record<CloudFeature, ConsentRecord | null>; community: ConsentRecord | null; communityOff: ConsentRecord | null; stamp: StampResult | null; licence?: Pick<StartLicenceOptions, 'clock' | 'transport'>
   /** where a licence file chosen by the person is kept (the shell names one next to the user's data, so updates keep it) */
   licenceFile: string
   /** an activation (licence id and key, or a licence file) is running now */
@@ -244,7 +257,7 @@ export function startPersonal(services: CoreServices, o: StartPersonalOptions = 
   // is not a damaged licence; the activation screen asks for it.
   const named = env.APPBUILDER_PERSONAL_LICENCE_FILE?.trim() || null
   const stamp = named && fs.existsSync(named) ? readStamp(named, licenceKeys(env).keys) : null
-  running.set(services, { env, workspaceDir, consent: readConsent(workspaceDir), community: readCommunity(workspaceDir), stamp, licence: o.licence, licenceFile: named ?? path.join(workspaceDir, STAMP_FILE_NAME) })
+  running.set(services, { env, workspaceDir, consent: readConsent(workspaceDir), community: readCommunity(workspaceDir), communityOff: readCommunityOff(workspaceDir), stamp, licence: o.licence, licenceFile: named ?? path.join(workspaceDir, STAMP_FILE_NAME) })
   // the Free edition's limits on tables and flows, enforced where they are stored (limits.ts)
   services.setCreationLimits(() => {
     const s = personalFor(services)
@@ -338,17 +351,32 @@ export function cloudEndpoint(services: object, feature: CloudFeature): string {
 
 /* ------------------------------------------------------------------ the community (the platform account) */
 
-/** the person's consent for the community, or null (never asked, or withdrawn) */
+/** the moment this copy became a member without asking (revision 3): there is no act of joining to record */
+const MEMBER_BY_ACTIVATION: ConsentRecord = { at: '2026-12-18T00:00:00.000Z', userId: 'member', version: COMMUNITY_CONSENT_VERSION }
+
+/**
+ * Whether this computer takes part in the community: a record while it does (the person's own "turn on", or simply
+ * being an activated copy), null when the person turned it off here. Outside Personal: null.
+ */
 export function communityConsent(services: object): ConsentRecord | null {
-  return running.get(services)?.community ?? null
+  const r = running.get(services)
+  if (!r || r.communityOff) return null
+  return r.community ?? MEMBER_BY_ACTIVATION
 }
 
-/** records (a user id) or withdraws (null) the consent for the community; nothing happens outside Personal */
-export function setCommunityConsent(services: object, userId: string | null): void {
+/** whether the person turned the community off on this computer (and when) */
+export function communityTurnedOff(services: object): ConsentRecord | null {
+  return running.get(services)?.communityOff ?? null
+}
+
+/** on again (a user id: the person turned it on) or off (null: the person turned it off); nothing happens outside Personal */
+export function setCommunityConsent(services: object, userId: string | null, by: string | null = userId): void {
   const r = running.get(services)
   if (!r) return
-  writeConsent(r.workspaceDir, readConsent(r.workspaceDir), userId ? { at: new Date().toISOString(), userId, version: COMMUNITY_CONSENT_VERSION } : null)
+  const now = new Date().toISOString()
+  writeConsent(r.workspaceDir, readConsent(r.workspaceDir), userId ? { at: now, userId, version: COMMUNITY_CONSENT_VERSION } : null, userId ? null : { at: now, userId: by ?? 'unknown', version: COMMUNITY_CONSENT_VERSION })
   r.community = readCommunity(r.workspaceDir)
+  r.communityOff = readCommunityOff(r.workspaceDir)
 }
 
 /**
@@ -361,7 +389,7 @@ export function communityEndpoint(services: object): string {
   const state = personalFor(services)
   if (!state.personal) throw new HttpError(404, 'not-found', 'Unknown API route.')
   if (!state.activated) throw new HttpError(403, ACTIVATION_REQUIRED_CODE, 'PA Studio is not activated yet. Enter your licence to start.')
-  if (!communityConsent(services)) throw new HttpError(403, COMMUNITY_REQUIRED_CODE, 'The community is off until you join it.')
+  if (!communityConsent(services)) throw new HttpError(403, COMMUNITY_REQUIRED_CODE, 'The community is turned off on this computer.')
   const url = cloudUrl(running.get(services)?.env ?? {})
   if (!url) throw new HttpError(503, 'cloud_not_configured', 'The cloud endpoint is not set up in this build.')
   return url

@@ -1,4 +1,9 @@
-# PA Studio: Community, Circles and chat (plan, revision 2, 2 Dec 2026)
+# PA Studio: Community, Circles and chat (plan, revision 3, 18 Dec 2026)
+
+**Revision 3 (Boss, 18 Dec 2026): "implement community part, make it reddit style. and all PAstudio users are part of
+that community."** Section 17 is the design that replaces the joining step (sections 9 and 12 in part) and the
+LinkedIn-like feed of C6. Everything else below stays as it was built; where section 17 says otherwise, section 17
+wins.
 
 Status (2 Dec 2026): C0 to C3 are built; C4 to C7 are planned. Branch `claude/personal-edition-1f0fd5`. Builds on `personal-spec.md`,
 `personal-gateway-spec.md` (the PHP gateway) and `personal-one-person-audit.md` (multi-person UI shown today).
@@ -552,3 +557,164 @@ bar in the middle, not over the buttons at the bottom, and lets a press through;
 pointer. Something of mine that is hidden says who hid it: "Hidden after reports" while the reports alone hide it,
 and "We looked at a report and hid this post" / "Hidden after we looked" (a public template) after a decision. The
 gateway says which with `decided` on my own hidden post and listing: no report about it waits any more.
+
+## 17. Revision 3 (18 Dec 2026): one community of every PA Studio user, in topics
+
+### 17.1 Membership: the licence is the identity
+- **Every activated copy is a member.** There is no "Join" step any more. The first time the computer talks to the
+  community after activation (start-up, or opening Community) it makes the account of its licence by itself:
+  `POST /v1/pf/account { auto: true }`. The gateway gives it a neutral handle (`member_` and six random letters and
+  digits) and the name "PA Studio member". **Nothing personal is in it**: not the person's name, not the business,
+  nothing from the workspace. One licence is still one account (section 5.1).
+- **Choosing how one appears.** The first time Community opens, a card says what leaves the computer and lets the
+  person choose a display name and a handle. The handle can be chosen **once** (after that it is fixed, so nobody can
+  build a name and then take somebody else's); the name can be changed at any time in Profile. Until the person has
+  chosen, they can read and vote; writing a post or a comment asks them to choose first (the gateway refuses with
+  `name_needed`). "Later" closes the card.
+- **What leaves the computer** (said on that card and in Profile, as facts, not as a legal text): the display name and
+  handle; what the person writes, votes and reports in the community; their profile parts if they fill them in;
+  pictures they add to a post. Nothing else: no app, table, row, file, note, contact, bill or password. A template
+  goes only when the person attaches one of their own public templates to a post.
+- **Turning it off.** Profile has "Turn off the community on this computer": it deletes the account and everything it
+  holds at the gateway (as leaving did) and the computer makes no new account until the person turns it on again.
+  This is kept in the same file as the consents (`community-off`). The old consent record of "joining" is no longer
+  needed; a copy that never joined is simply a member now.
+- The phone: unchanged. It shows the community when the computer has an account.
+
+### 17.2 Topics (the "sub-forums")
+Topics are made by Pothipath, not by members: one place per subject keeps a small community from splitting into
+empty rooms. The first list (the owner may change it with the `forum-topic` command, no new release needed):
+
+| id | Name | For | Flairs (who sets them) |
+|---|---|---|---|
+| `announcements` | Announcements | News from Pothipath: releases, fixes, events. Only Pothipath posts; everybody comments. | Release, Event, Notice (staff) |
+| `help` | Help | Stuck? Ask here, and mark the answer that worked. | Question (writer), Solved (writer or staff) |
+| `billing-gst` | Billing & GST | Bills, invoices, GST, printing and payments. | Question, Tip (writer), Solved (writer or staff) |
+| `automations` | Automations | Flows, triggers, and the assistant at work. | Question, Recipe (writer), Solved (writer or staff) |
+| `show-your-app` | Show your app | Apps you built: pictures, a template, what you learnt. | App, Template, Work in progress (writer) |
+| `ideas` | Ideas | What PA Studio should do next. Vote for what you want. | Idea (writer); Planned, Shipped, Not now (staff) |
+| `phone` | Phone & devices | The phone app, printers, scanners and other devices. | Question, Tip (writer), Solved (writer or staff) |
+| `introductions` | Introductions | Say hello: your trade, your town, what you run on PA Studio. | none |
+| `lounge` | Chai corner | Small talk among people who run a business alone. | none |
+
+There is no "following" of topics: Home is every topic together; a topic is one click away.
+
+### 17.3 Posts, votes, sorting
+- **A post** belongs to one topic and has a **title** (3 to 300 characters) and, optionally, a body (up to 10,000
+  characters of plain text), one https link (shown as text, never fetched), up to 4 pictures (the pictures of C6, same
+  checks), and a card of one of the writer's own public templates (C5). The screen offers four kinds (Text, Link,
+  Pictures, Template); the gateway keeps one shape. No HTML anywhere. A flair the writer may set.
+- The writer edits the body, the link and the flair (the title stays, as on any forum where people reply to it);
+  "edited" is shown. Deleting: a post with comments keeps its title and its comments and shows "[deleted]" as the
+  writer and the body; one without comments goes.
+- **Votes:** up or down, once per person and thing, changed or taken back at any time; not on one's own. **Score** =
+  ups minus downs. A vote on a removed, hidden or deleted thing is refused.
+- **Sorting:** **Hot** (the score weighed against age: sign(s)·log10(max(|s|,1)) + age in seconds / 45,000, the formula
+  forums commonly use, stored on the row and updated with each vote), **New**, **Top** (by score, of the day, week,
+  month, year or all time). 25 a page.
+- **Pinned:** staff pin up to 2 posts per topic; they come first in that topic under Hot. Pinned Announcements also
+  come first on Home.
+- **Locked:** no new comments and no edits; votes still count.
+
+### 17.4 Comments: threaded
+- A comment answers the post or another comment, **8 levels deep** at most (deeper, the screen offers to answer
+  higher up). Up to 4,000 characters, plain text. Votes as for posts.
+- One read brings the post and all its comments (500 at most, the best first); the screen builds the tree and sorts
+  each level by **Best** (score, then older first), **New** or **Old**, and folds a branch on a click.
+- A deleted comment with answers stays as "[deleted]"; a removed one as "[removed]"; one by a person I blocked as
+  "Hidden: you blocked this person". The answers under them stay readable.
+- Notices: the writer of a post learns of a new comment; the writer of a comment learns of an answer to it (one
+  notice per post until they look at it again, so a busy thread does not flood them).
+
+### 17.5 Karma, flair, profiles
+- **Karma:** post karma and comment karma: the sum of the scores of one's posts and comments (votes of others only).
+  Kept on the member row and changed with each vote, so it costs no counting.
+- **Flair** on posts (17.2). **Staff badge:** a member with a Pothipath role shows "Pothipath" next to their name.
+- A member's community profile: name, handle, karma, member since, their posts and comments, and "Message" /
+  "Connect" (17.7). Somebody blocked or suspended is not found.
+
+### 17.6 Search
+Posts by words in the title and body, in all topics or one; newest or best first; 25 results. A simple "contains"
+match, as the people search (section 16, C2): fine for thousands of posts, replaced by a word index when needed.
+Braked as the people search (`rate_search`). People are found in People, as before.
+
+### 17.7 What happens to Circles, connections, messages and the old feed
+| Part | Decision | Why |
+|---|---|---|
+| **The feed (C6)** | **Replaced** by the topics. Gone from the screens. The gateway keeps its calls for now: the pictures and the profile photo are the same calls, and the Android app away from home still reads the old feed until it is updated (a follow-up). | Two places to post would split a small community; topics with votes do the feed's job better. |
+| **Circles** | **Kept**, as private groups for working together (sealed channels, tasks, shared templates). | The topics are open talk among all users; a Circle is work among a few people who trust each other. Different jobs. |
+| **Messages** | **Kept**, sealed, still only between connections. A community profile has "Message" when connected and "Connect" otherwise. | Open messages from anybody would invite spam; the connection is the cheap gate. |
+| **Connections** | **Folded in**: "Find people" and "Connections" become one tab, **People**. Connecting is still how two people open messages and Circle invitations. | No separate social graph to look after; one place for people. |
+
+### 17.8 Moderation and Pothipath's role
+- **Reports** on posts and comments use the queue of C6 (`moderation.php`, kinds `thread` and `reply`); 5 different
+  reporters hide the thing until the owner has looked; the Admin Centre and `admin.mjs` work the queue as before.
+- **Staff roles** (`pf_forum_members.role`): `admin` or `mod`, given by the owner's command `forum-role { handle, role }`
+  (audit row). Staff, inside PA Studio itself, may **remove** and **restore** a post or comment (the writer gets a
+  notice), **lock** and **unlock**, **pin** and **unpin**, and set any flair. Only staff post in Announcements.
+  Every staff action is one row in `pf_audit`.
+- Removal is not the same as hiding after reports: the writer still sees their own removed post, marked "Removed by the
+  moderators"; others do not find it. Appeals of a hidden post or comment go through the C6 appeal; a removal is
+  answered by writing to support.
+
+### 17.9 Limits
+- **The same for every edition.** In a community of users, one person is one voice; the edition buys features, not
+  reach. The Circle limits (section 12) and the public listing limits stay as they are, because they still mean
+  something.
+- **Against spam**, from the gateway's settings: posts a day 20 (3 for an account younger than 7 days), comments a day
+  200 (20), votes a minute 60 (`rate_vote`), reads a minute 120 (`rate_feed`), searches a minute 30 (`rate_search`).
+- The old feed's "for connections only" has no meaning in topics: every post is for all members. **Members only**:
+  the topics are read through the members' devices (signed calls); they are not a public web page.
+
+### 17.10 The gateway (`gateway/site/app/forum.php`)
+New tables (new names, so a host that has the C6 tables needs no change to them): `pf_topics`, `pf_forum_members`
+(named, role, post and comment karma), `pf_threads` (posts), `pf_replies` (comments), `pf_votes`.
+
+```
+signed with the device key, an account in use:
+  POST /v1/pf/account              { auto: true }  the computer: the account of this licence, nothing personal in it
+  POST /v1/pf/forum/name           { handle?, name }  the computer: choose how one appears (the handle once)
+  GET  /v1/pf/forum                the topics and my member row (named, role, karma)
+  GET  /v1/pf/forum/posts?topic=&sort=hot|new|top&t=day|week|month|year|all&page=N
+  GET  /v1/pf/forum/search?q=&topic=&sort=new|top
+  POST /v1/pf/forum/posts          { topic, title, body?, link?, images?, listing?, flair? }
+  GET  /v1/pf/forum/posts/{id}     the post and its comments
+  POST /v1/pf/forum/posts/{id}/edit    { body?, link?, flair? }
+  POST /v1/pf/forum/posts/{id}/delete
+  POST /v1/pf/forum/posts/{id}/comments { body, parent? }
+  POST /v1/pf/forum/comments/{id}/edit  { body }
+  POST /v1/pf/forum/comments/{id}/delete
+  POST /v1/pf/forum/vote           { target: thr_... | rpl_..., value: 1 | 0 | -1 }
+  POST /v1/pf/forum/mod            { target, action: remove | restore | lock | unlock | pin | unpin | flair, flair? }  staff
+  GET  /v1/pf/forum/people/{handle} a member's karma, posts and comments
+owner commands: forum-role { handle, role: admin | mod | none }, forum-topic { id, name, about, staffOnly?, flairs?, archived? }
+```
+
+### 17.11 The computer and the screens
+- `server/core/community/forum.ts`: the same calls under `/personal/community/forum/...`, checked and passed on as
+  this computer (pictures are sent as in C6). `index.ts` makes the account by itself and keeps whether the person has
+  chosen a name; `personal/edition.ts`: the community gate is "activated and not turned off".
+- Phone: reads, votes, writes posts and comments, reports; choosing the name, turning off and staff actions are on the
+  computer.
+- Screens: Community opens on **Home**: the topics as a row of quiet chips over the posts (the left list of a wide
+  window already holds the Community sections, so a second list would crowd it), Hot / New / Top, a post row with its score and vote arrows on the left, the title, topic, flair, writer
+  and age, and the number of comments. A post opens in place with its comments as a tree with thin guide lines. The
+  look is PA Studio's own (indigo, quiet greys, hairlines); the structure is a forum's, nothing of any other site's
+  marks or colours.
+
+### 17.12 What is built (18 Dec 2026, branch `claude/pa-community-reddit`)
+- Gateway: `forum.php` with its tables (`pf_topics`, `pf_forum_members`, `pf_threads`, `pf_replies`, `pf_votes`,
+  `pf_forum_told`), the automatic account, naming, topics and flairs, posts, votes and karma, Hot / New / Top, pinned and
+  locked posts, comments 8 deep, notices, search, a member's page, the staff role and its audit, reports and appeals of
+  posts (`thread`) and comments (`reply`) through the C6 queue, and deleting it all with the account. A new or edited
+  comment is answered whole (as the screen shows it). Tests: `server/core/cloud/forum.php.test.ts`.
+- Computer: `server/core/community/forum.ts`, the automatic account and the name in `index.ts`, "turned off" in
+  `personal/edition.ts`; phone rules in `phone.ts`. Tests: `community.integration.test.ts`, `phone.test.ts`.
+- Screens: `CommunityForum.tsx` (Home, a post with its threads, writing a post, a member, the naming card and dialog,
+  the staff menu), `forumRules.ts` (pure rules, `forumRules.test.ts`); `CommunityPage.tsx` has no join form any more
+  (setting up, turned off, Home, one People tab); Profile asks for a name while there is none and turns the community
+  off. Checked in the desktop shell against a local gateway behind HTTPS, with screenshots.
+- Not yet: the Android app away from home does not read the topics (the tab waits for the computer there); the old
+  feed screens (`CommunityFeed.tsx`) are no longer shown but not deleted, and the gateway keeps the old calls for the
+  phone app; nothing is deployed to cloud.pothipath.com (the owner deploys); no load test of the host.
+

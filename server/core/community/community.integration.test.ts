@@ -2,9 +2,9 @@
  * PA Studio, the community on the computer (package C1), end to end: a real Personal install (Free edition, sandbox
  * PostgreSQL, the real licence service in process) and the real PHP gateway under PHP's own web server.
  *   APPBUILDER_TEST_DB=postgres://... npx vitest run server/core/community
- * Nothing goes to the gateway before the person joins; joining works in the Free edition and makes the account with
- * the computer's own device key; the welcome notice arrives through the pulse and is confirmed; the profile changes;
- * a gateway that forgot the computer is registered at again; leaving deletes the account there and here.
+ * Every activated copy is a member (revision 3): the account is made by the computer itself with nothing personal in
+ * it, with the computer's own device key; the person chooses how they appear; the welcome notice arrives through the pulse and is confirmed; the profile changes;
+ * a gateway that forgot the computer is registered at again; turning it off deletes the account there and here, and on again makes a new one.
  * Skipped without php or the test database.
  */
 import { spawnSync } from 'node:child_process'
@@ -15,7 +15,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { PG_URL, SKIP_PG } from '../testdb.ts'
 import type { KernelHarness } from '../kernel-testkit.ts'
 import { setQuiet } from '../util.ts'
-import { startCloudSync, CLOUD_SYNC_FILE_NAME } from '../cloud/index.ts'
+import { startCloudSync } from '../cloud/index.ts'
 import { havePhp, startTestGateway, type TestGateway } from '../cloud/gateway-testkit.ts'
 import { startPersonalHarness, type PersonalHarness } from '../personal/testkit.ts'
 import { PERSONAL_FILE_NAME, communityConsent } from '../personal/edition.ts'
@@ -56,46 +56,54 @@ describe.skipIf(!PG_URL || !havePhp)('PA Studio: the community on the computer, 
     await p?.close()
   }, 120_000)
 
-  it('before joining: nothing is kept, the gateway is never asked, and the calls that need the account are refused', async () => {
-    expect(await view()).toMatchObject({ available: true, joined: false, account: null, pending: false, events: [] })
-    const c = await h.admin.post('/personal/community/check')
-    expect([c.status, code(c)]).toEqual([403, 'community_not_joined'])
-    const pr = await h.admin.post('/personal/community/profile', { name: 'Somebody' })
-    expect([pr.status, code(pr)]).toEqual([403, 'community_not_joined'])
-    expect(fs.existsSync(path.join(dir(), COMMUNITY_FILE_NAME))).toBe(false)
-    expect(fs.existsSync(path.join(dir(), CLOUD_SYNC_FILE_NAME))).toBe(false)
-    expect(fs.existsSync(gw.databaseFile) ? fs.readFileSync(gw.databaseFile).toString('latin1').includes(p.licenceId) : false).toBe(false)
+  it('every activated copy is a member: opening Community makes the account by itself, with nothing personal in it and not listed', async () => {
+    const v = await view()
+    expect(v, JSON.stringify(v)).toMatchObject({ available: true, joined: true, named: false, off: false, account: { name: 'PA Studio member', headline: '', status: 'active' } })
+    expect(v.account.handle).toMatch(/^member_[a-z2-9]{6}$/)
+    // one account of this licence, with the computer's own key, not found by others until the person chooses to appear
+    expect(sql(`SELECT kind FROM gw_devices WHERE licence_id = '${p.licenceId}'`)).toEqual([['computer']])
+    expect(sql(`SELECT a.handle, f.named, pr.listed FROM pf_accounts a JOIN pf_forum_members f ON f.account_id = a.account_id JOIN pf_profiles pr ON pr.account_id = a.account_id WHERE a.licence_id = '${p.licenceId}'`)).toEqual([[v.account.handle, 0, 0]])
+    expect(sql('SELECT COUNT(*) FROM pf_search')).toEqual([[0]])
+    // no name, no e-mail address, no password and nothing of the workspace went there
+    const stored = fs.readFileSync(gw.databaseFile).toString('latin1')
+    for (const word of ['ada@example.com', 'admin-password-1', 'Ada']) expect(stored.includes(word), word).toBe(false)
+    expect(JSON.parse(fs.readFileSync(path.join(dir(), COMMUNITY_FILE_NAME), 'utf8'))).toMatchObject({ named: false, account: { handle: v.account.handle } })
+    // asked again: the same account
+    expect((await view()).account.id).toBe(v.account.id)
+    // writing waits for a name
+    const w = await h.admin.post('/personal/community/forum/posts', { topic: 'help', title: 'A first question' })
+    expect([w.status, code(w)]).toEqual([403, 'name_needed'])
   })
 
-  it('a handle that cannot be one, or a missing name, is refused here, and joining is not recorded', async () => {
-    for (const handle of ['ab', '1abc', 'has space', '']) {
-      const r = await h.admin.post('/personal/community/join', { handle, name: 'Asha Rao' })
+  it('a handle that cannot be one, or a missing name, is refused here; one the gateway refuses is refused there; nothing changes', async () => {
+    for (const handle of ['ab', '1abc', 'has space']) {
+      const r = await h.admin.post('/personal/community/name', { handle, name: 'Asha Rao' })
       expect([r.status, code(r)], handle).toEqual([400, 'invalid'])
     }
-    expect((await h.admin.post('/personal/community/join', { handle: 'asha_rao', name: ' ' })).status).toBe(400)
-    // a handle the gateway refuses: the consent given for this try is taken back
-    const taken = await h.admin.post('/personal/community/join', { handle: 'support', name: 'Asha Rao' })
+    expect((await h.admin.post('/personal/community/name', { handle: 'asha_rao', name: ' ' })).status).toBe(400)
+    const taken = await h.admin.post('/personal/community/name', { handle: 'support', name: 'Asha Rao' })
     expect([taken.status, code(taken)], JSON.stringify(taken.data)).toEqual([409, 'conflict'])
-    expect(communityConsent(h.app.services)).toBeNull()
-    expect((await view()).joined).toBe(false)
+    expect((await view()).named).toBe(false)
   })
 
-  it('joining in the Free edition makes the account with the computer\'s own key; the welcome notice arrives and is confirmed', async () => {
-    const r = await h.admin.post('/personal/community/join', { handle: 'Asha_Rao', name: 'Asha Rao', headline: 'Builds stock apps' })
+  it('choosing how one appears names the account (the handle once); the welcome notice arrives and is confirmed', async () => {
+    const r = await h.admin.post('/personal/community/name', { handle: 'Asha_Rao', name: 'Asha Rao' })
     expect(r.status, JSON.stringify(r.data)).toBe(200)
-    expect(r.data).toMatchObject({ joined: true, pending: false, account: { handle: 'asha_rao', name: 'Asha Rao', headline: 'Builds stock apps', status: 'active' } })
-    expect(r.data.events).toMatchObject([{ seq: 1, kind: 'notice', ref: 'welcome' }])
-    expect(r.data.lastCheck).toMatchObject({ error: null })
-    // the consent is on file; the workspace keeps the account and how far it has read
-    expect(JSON.parse(fs.readFileSync(path.join(dir(), PERSONAL_FILE_NAME), 'utf8')).community).toMatchObject({ version: 1 })
-    expect(JSON.parse(fs.readFileSync(path.join(dir(), COMMUNITY_FILE_NAME), 'utf8'))).toMatchObject({ seen: 1, account: { handle: 'asha_rao' } })
-    // at the gateway: one computer of this licence, the account, and the computer's mark at the newest event
-    expect(sql(`SELECT kind FROM gw_devices WHERE licence_id = '${p.licenceId}'`)).toEqual([['computer']])
+    expect(r.data).toMatchObject({ joined: true, named: true, account: { handle: 'asha_rao', name: 'Asha Rao', status: 'active' } })
+    const again = await h.admin.post('/personal/community/name', { handle: 'asha_two', name: 'Asha Rao' })
+    expect([again.status, code(again)]).toEqual([409, 'conflict'])
+    expect((await h.admin.post('/personal/community/profile', { headline: 'Builds stock apps' })).data.account).toMatchObject({ handle: 'asha_rao', headline: 'Builds stock apps' })
+    const c = await h.admin.post('/personal/community/check')
+    expect(c.data.events).toMatchObject([{ seq: 1, kind: 'notice', ref: 'welcome' }])
+    expect(c.data.lastCheck).toMatchObject({ error: null })
+    expect(JSON.parse(fs.readFileSync(path.join(dir(), COMMUNITY_FILE_NAME), 'utf8'))).toMatchObject({ seen: 1, named: true, account: { handle: 'asha_rao' } })
     expect(sql(`SELECT a.handle, a.last_event, s.seen FROM pf_accounts a JOIN pf_seen s ON s.account_id = a.account_id WHERE a.licence_id = '${p.licenceId}'`)).toEqual([['asha_rao', 1, 1]])
-    // no password, no e-mail address and nothing of the workspace went there
-    const stored = fs.readFileSync(gw.databaseFile).toString('latin1')
-    expect(stored.includes('ada@example.com')).toBe(false)
-    expect(stored.includes('admin-password-1')).toBe(false)
+    // now writing works, in the topics
+    const w = await h.admin.post('/personal/community/forum/posts', { topic: 'help', title: 'A first question', body: 'How do I print on A4?' })
+    expect(w.status, JSON.stringify(w.data)).toBe(200)
+    expect(w.data.post).toMatchObject({ topic: 'help', title: 'A first question', mine: true, by: { handle: 'asha_rao' } })
+    expect((await h.admin.get('/personal/community/forum/posts?topic=help&sort=new')).data.posts.map((x: { id: string }) => x.id)).toEqual([w.data.post.id])
+    expect((await h.admin.post(`/personal/community/forum/posts/${w.data.post.id}/delete`, {})).status).toBe(200)
     // the Free edition still has no cloud feature
     expect(code(await h.admin.post('/personal/cloud/sync/collect'))).toBe('edition_required')
   })
@@ -152,6 +160,15 @@ describe.skipIf(!PG_URL || !havePhp)('PA Studio: the community on the computer, 
     expect(sql(`SELECT COUNT(*) FROM pf_events`)).toEqual([[0]])
     expect(JSON.parse(fs.readFileSync(path.join(dir(), COMMUNITY_FILE_NAME), 'utf8'))).toMatchObject({ account: null, seen: 0, events: [] })
     expect(code(await h.admin.post('/personal/community/check'))).toBe('community_not_joined')
+    // turned off: opening the page makes no new account
+    expect(await view()).toMatchObject({ joined: false, off: true, account: null })
+    expect(sql(`SELECT COUNT(*) FROM pf_accounts`)).toEqual([[0]])
+    expect(JSON.parse(fs.readFileSync(path.join(dir(), PERSONAL_FILE_NAME), 'utf8')).communityOff).toMatchObject({ userId: expect.any(String) })
+    // on again: a new account of its own, made by itself
+    const on = await h.admin.post('/personal/community/on', {})
+    expect(on.status, JSON.stringify(on.data)).toBe(200)
+    expect(on.data).toMatchObject({ joined: true, named: false, off: false })
+    expect(sql(`SELECT COUNT(*) FROM pf_accounts`)).toEqual([[1]])
   })
 })
 

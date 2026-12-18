@@ -34,9 +34,11 @@
 declare(strict_types=1);
 if (!defined('GW')) { http_response_code(404); exit; }
 
-const PM_KINDS = ['account', 'post', 'comment', 'listing', 'circle', 'message'];
+const PM_KINDS = ['account', 'post', 'comment', 'listing', 'circle', 'message', 'thread', 'reply'];
 /** [table, id column, owner column] of what a report of this kind can hide */
-const PM_HIDEABLE = ['post' => ['pf_posts', 'post_id', 'shown'], 'comment' => ['pf_comments', 'comment_id', 'shown'], 'listing' => ['pf_listings', 'listing_id', 'listed']];
+const PM_HIDEABLE = ['post' => ['pf_posts', 'post_id', 'shown'], 'comment' => ['pf_comments', 'comment_id', 'shown'], 'listing' => ['pf_listings', 'listing_id', 'listed'],
+    // a post and a comment of the topics (forum.php)
+    'thread' => ['pf_threads', 'post_id', 'shown'], 'reply' => ['pf_replies', 'comment_id', 'shown']];
 
 /**
  * Files one report (the caller checked that $me may see the thing and found whose it is). Call it inside a
@@ -66,6 +68,14 @@ function pm_words(GwDb $db, string $kind, string $ref): ?string
         $c = $db->one('SELECT body FROM pf_comments WHERE comment_id = ?', [$ref]);
         return $c ? $c['body'] : null;
     }
+    if ($kind === 'thread') {
+        $p = $db->one('SELECT title, body, link FROM pf_threads WHERE post_id = ?', [$ref]);
+        return $p ? $p['title'] . "\n" . $p['body'] . ($p['link'] !== '' ? "\n" . $p['link'] : '') : null;
+    }
+    if ($kind === 'reply') {
+        $c = $db->one('SELECT body FROM pf_replies WHERE comment_id = ?', [$ref]);
+        return $c ? $c['body'] : null;
+    }
     return null;
 }
 
@@ -74,6 +84,9 @@ function pm_set_hidden(GwDb $db, string $kind, string $ref, bool $hidden): void
     [$table, $col, $shown] = PM_HIDEABLE[$kind];
     $was = $db->one("SELECT status FROM $table WHERE $col = ?", [$ref]);
     if (!$was || ($was['status'] === 'hidden') === $hidden) return;
+    // what the writer deleted, or staff removed, is not shown again by an answer to a report
+    if (!$hidden && $was['status'] !== 'hidden') return;
+    if ($hidden && in_array($was['status'], ['deleted', 'removed'], true)) return;
     $db->run("UPDATE $table SET status = ? WHERE $col = ?", [$hidden ? 'hidden' : $shown, $ref]);
     // shown again: an appeal belonged to the decision that ended here
     if (!$hidden) $db->run('UPDATE pf_reports SET appeal = 2 WHERE kind = ? AND ref = ? AND appeal = 1', [$kind, $ref]);
@@ -81,6 +94,10 @@ function pm_set_hidden(GwDb $db, string $kind, string $ref, bool $hidden): void
     if ($kind === 'comment') {
         $c = $db->one('SELECT post_id FROM pf_comments WHERE comment_id = ?', [$ref]);
         if ($c) $db->run('UPDATE pf_posts SET comments = (SELECT COUNT(*) FROM pf_comments WHERE post_id = ? AND status = ?) WHERE post_id = ?', [$c['post_id'], 'shown', $c['post_id']]);
+    }
+    if ($kind === 'reply') {
+        $c = $db->one('SELECT post_id FROM pf_replies WHERE comment_id = ?', [$ref]);
+        if ($c) fo_recount($db, $c['post_id']);
     }
 }
 
@@ -127,6 +144,8 @@ function pm_appeal_route(GwDb $db, array $config, array $req, int $now, array $d
         foreach ($db->all('SELECT post_id, body FROM pf_posts WHERE account_id = ? AND status = ? ORDER BY created_at DESC LIMIT 50', [$me, 'hidden']) as $r) $add('post', $r['post_id'], $r['body']);
         foreach ($db->all('SELECT comment_id, body FROM pf_comments WHERE account_id = ? AND status = ? ORDER BY created_at DESC LIMIT 50', [$me, 'hidden']) as $r) $add('comment', $r['comment_id'], $r['body']);
         foreach ($db->all('SELECT listing_id, name FROM pf_listings WHERE account_id = ? AND status = ? LIMIT 50', [$me, 'hidden']) as $r) $add('listing', $r['listing_id'], $r['name']);
+        foreach ($db->all('SELECT post_id, title FROM pf_threads WHERE account_id = ? AND status = ? ORDER BY created_at DESC LIMIT 50', [$me, 'hidden']) as $r) $add('thread', $r['post_id'], $r['title']);
+        foreach ($db->all('SELECT comment_id, body FROM pf_replies WHERE account_id = ? AND status = ? ORDER BY created_at DESC LIMIT 50', [$me, 'hidden']) as $r) $add('reply', $r['comment_id'], $r['body']);
         return [200, ['appeals' => $items]];
     }
 
@@ -193,6 +212,18 @@ function pm_route(GwDb $db, array $config, array $req, int $now, array $device, 
         case 'listing':
             $target = px_listing_for($db, $me, $ref)['account_id'];
             break;
+        case 'thread':
+            $t = fo_post_for($db, $me, $ref);
+            if ($t['status'] !== 'shown') throw $gone;
+            $target = $t['account_id'];
+            break;
+        case 'reply':
+            $c = preg_match(FO_COMMENT_RE, $ref) ? $db->one('SELECT account_id, post_id FROM pf_replies WHERE comment_id = ? AND status = ?', [$ref, 'shown']) : null;
+            if (!$c || $c['account_id'] === '') throw $gone;
+            fo_post_for($db, $me, $c['post_id']);
+            if ($c['account_id'] !== $me && pp_blocked($db, $me, $c['account_id'])) throw $gone;
+            $target = $c['account_id'];
+            break;
         case 'circle':
             $c = ci_row($db, $ref);
             $mine = $c ? ci_member($db, $c['circle_id'], $me) : null;
@@ -221,6 +252,8 @@ function pm_content(GwDb $db, array $r): array
     switch ($r['kind']) {
         case 'post':
         case 'comment':
+        case 'thread':
+        case 'reply':
             [$table, $col] = PM_HIDEABLE[$r['kind']];
             $row = $db->one("SELECT status FROM $table WHERE $col = ?", [$r['ref']]);
             $now = pm_words($db, $r['kind'], $r['ref']);

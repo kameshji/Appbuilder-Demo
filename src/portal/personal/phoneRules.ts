@@ -4,18 +4,21 @@
  * phone whatever a screen shows (server/core/community/phone.ts); these rules only keep the screens from offering
  * them. Pure: the session itself is read by useOnPhone.
  */
-export const COMMUNITY_TABS = ['feed', 'profile', 'people', 'connections', 'circles', 'messages', 'tasks', 'public', 'notices'] as const
+export const COMMUNITY_TABS = ['home', 'profile', 'people', 'circles', 'messages', 'tasks', 'public', 'notices'] as const
 export type CommunityTab = (typeof COMMUNITY_TABS)[number]
 
 /** the tabs of a phone, in its own order: answering first; no Public templates */
-export const PHONE_TABS = ['messages', 'circles', 'tasks', 'feed', 'people', 'connections', 'notices', 'profile'] as const satisfies readonly CommunityTab[]
+export const PHONE_TABS = ['messages', 'circles', 'tasks', 'home', 'people', 'notices', 'profile'] as const satisfies readonly CommunityTab[]
 
-/** `away`: the phone cannot reach the computer; every tab of a phone works through the app then, the feed too */
-export const communityTabs = (onPhone: boolean, _away = false): readonly CommunityTab[] => (onPhone ? PHONE_TABS : COMMUNITY_TABS)
+/**
+ * `away`: the phone cannot reach the computer; its tabs then work through the app, except the topics (revision 3),
+ * which the phone app does not read yet: they wait until the phone reaches the computer.
+ */
+export const communityTabs = (onPhone: boolean, away = false): readonly CommunityTab[] => (onPhone ? (away ? PHONE_TABS.filter((t) => t !== 'home') : PHONE_TABS) : COMMUNITY_TABS)
 /** the tabs of a phone out of any list of tabs, in the phone's order */
 export const phoneTabs = <T extends string>(tabs: readonly T[]): T[] => (PHONE_TABS as readonly string[]).filter((t) => (tabs as readonly string[]).includes(t)) as T[]
-/** the tab the page opens with */
-export const firstTab = (onPhone: boolean): CommunityTab => (onPhone ? 'messages' : 'feed')
+/** the tab the page opens with: the topics on the computer, the messages on a phone */
+export const firstTab = (onPhone: boolean): CommunityTab => (onPhone ? 'messages' : 'home')
 /** the tab a value names; one this session does not have gives `fallback`, or the first tab */
 export function asTab(value: string, onPhone: boolean, fallback?: CommunityTab, away = false): CommunityTab {
   const tabs = communityTabs(onPhone, away)
@@ -24,7 +27,7 @@ export function asTab(value: string, onPhone: boolean, fallback?: CommunityTab, 
 
 /** the things that are done on the computer only */
 export const COMPUTER_ONLY = [
-  'join', 'leave', 'editProfile', 'photo', 'newCircle', 'findCircles', 'circleSettings', 'circlePeople', 'deleteCircle', 'shareTemplate', 'takeTemplate',
+  'join', 'leave', 'chooseName', 'moderate', 'editProfile', 'photo', 'newCircle', 'findCircles', 'circleSettings', 'circlePeople', 'deleteCircle', 'shareTemplate', 'takeTemplate',
   'publicTemplates', 'postTemplateCard', 'unblock', 'removeConnection', 'takeBackRequest',
 ] as const
 export type ComputerOnly = (typeof COMPUTER_ONLY)[number]
@@ -37,5 +40,5 @@ export const circleParts = (manages: boolean, onPhone: boolean): ('channels' | '
 /** ending something with a person: a phone blocks, and neither removes a connection nor takes a request back */
 export const partingOffered = (what: 'remove' | 'takeBack' | 'block', onPhone: boolean): boolean => !onPhone || what === 'block'
 
-export const JOIN_ON_COMPUTER = 'Join the community on your computer first. Then your messages, tasks and Circles show up here.'
+export const JOIN_ON_COMPUTER = 'Open the community on your computer first. Then the topics, your messages, tasks and Circles show up here.'
 export const ADD_ON_COMPUTER = 'Add it on the computer.'

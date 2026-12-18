@@ -1,40 +1,41 @@
 /**
  * Community (PA Studio; #u-community): the person's account on the platform (docs/plan/personal-community-spec.md,
- * packages C1 to C6). Joining makes the account (handle, name, headline) at PA Studio's server through this
- * computer's own server (server/core/community); nothing of the workspace goes there. While joined, the page has
- * nine sections (a quiet list on the left in a wide window, a row of underlined tabs on a phone or a narrow one): the feed of posts (CommunityFeed, package C6), the person's own profile (CommunityProfile), finding people and connections with a person's profile
- * (both in CommunityPeople), Circles (CommunityCircles), messages with connections (CommunityMessages), tasks given
+ * packages C1 to C7 and revision 3). Every activated copy is a member: this computer's own server makes the account
+ * by itself (server/core/community), and the person chooses how they appear when they want to write. Nothing of the
+ * workspace goes there. The page has eight sections (a quiet list on the left in a wide window, a row of underlined
+ * tabs on a phone or a narrow one): Home with the topics (CommunityForum), the person's own profile (CommunityProfile),
+ * People: connections and finding people, with a person's profile (CommunityPeople), Circles (CommunityCircles),
+ * messages with connections (CommunityMessages), tasks given
  * to and by the person and the templates people made public (both in CommunityShare, package C5) and the notices
  * that arrived. The rules of the page and the calls are in communityApi.
  */
-import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import {
-  AtSign, Bell, CircleDot, CircleUserRound, LayoutTemplate, ListChecks, MessageSquare, Newspaper, RefreshCw, Search, Smartphone, UserCheck, UsersRound, type LucideIcon,
+  Bell, CircleDot, CircleUserRound, Hash, LayoutTemplate, ListChecks, MessageSquare, Power, RefreshCw, Smartphone, UsersRound, type LucideIcon,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { Spinner } from '@/components/ui/spinner'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { cn } from '@/lib/utils'
-import { usePlatform } from '@/platform'
-import { Empty, Field, PageHeader, Panel, errMsg } from '../kit'
+import { Empty, PageHeader, Panel, Segmented, errMsg } from '../kit'
 import { CirclesTab, useCircles } from './CommunityCircles'
-import { FeedTab } from './CommunityFeed'
+import { HomeTab } from './CommunityForum'
 import { MessagesTab, useChats } from './CommunityMessages'
 import { ConnectionsTab, FindTab, PersonPanel, usePeople } from './CommunityPeople'
 import { ProfileTab } from './CommunityProfile'
 import { PublicTab, TasksTab } from './CommunityShare'
 import {
-  checkNow, circleEvent, dayText, eventOpensConnections, eventText, fetchView, handleFromName, joinCommunity, joinProblem, messageEvent, newestCircleEvent,
-  newestConnectionEvent, newestMessageEvent, newestTaskEvent, taskEvent, tidyHandle,
+  checkNow, circleEvent, dayText, eventOpensConnections, eventText, fetchView, messageEvent, newestCircleEvent,
+  newestConnectionEvent, newestMessageEvent, newestTaskEvent, taskEvent, turnCommunityOn,
   type CommunityAccount, type CommunityView,
 } from './communityApi'
 import { JOIN_ON_COMPUTER, asTab, communityTabs, firstTab, type CommunityTab } from './phoneRules'
+import { forumEvent } from './forumRules'
 import { postEvent } from './postRules'
 import { AWAY_LINE } from './communityTransport'
 import { useAwayFromHome, useOnPhone } from './useOnPhone'
 
-const TAB_LABEL: Record<CommunityTab, string> = { feed: 'Feed', profile: 'Profile', people: 'Find people', connections: 'Connections', circles: 'Circles', messages: 'Messages', tasks: 'Tasks', public: 'Public templates', notices: 'Notices' }
+const TAB_LABEL: Record<CommunityTab, string> = { home: 'Home', profile: 'Profile', people: 'People', circles: 'Circles', messages: 'Messages', tasks: 'Tasks', public: 'Public templates', notices: 'Notices' }
 
 /** on a phone the page keeps to the width it is given, and its buttons and tabs are tall enough for a finger */
 const PHONE_ROOT = 'min-w-0 max-w-full [overflow-wrap:anywhere] [&_[data-slot=button]]:min-h-10 [&_[data-slot=tabs-trigger]]:min-h-10'
@@ -55,13 +56,9 @@ function Root({ onPhone, className, children }: { onPhone: boolean; className?: 
 
 export function CommunityPage() {
   const onPhone = useOnPhone()
-  const myName = usePlatform((s) => s.session?.user.name ?? '')
   const [view, setView] = useState<CommunityView | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const [handle, setHandle] = useState('')
-  const [name, setName] = useState(myName)
-  const [headline, setHeadline] = useState('')
 
   useEffect(() => {
     let alive = true
@@ -71,16 +68,12 @@ export function CommunityPage() {
     const t = window.setInterval(() => { void look() }, 15_000)
     return () => { alive = false; window.clearInterval(t) }
   }, [])
-  useEffect(() => { if (!handle && myName) setHandle(handleFromName(myName)) }, [myName]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const join = async (e: FormEvent) => {
-    e.preventDefault()
-    const p = joinProblem(handle, name)
-    if (p) { setError(p); return }
+  const turnOn = async () => {
     setBusy(true)
     setError('')
     try {
-      setView(await joinCommunity(handle, name.trim(), headline.trim()))
+      setView(await turnCommunityOn())
     } catch (err) {
       setError(errMsg(err))
     } finally {
@@ -88,36 +81,40 @@ export function CommunityPage() {
     }
   }
 
-  const header = <PageHeader icon={UsersRound} title="Community" subtitle="Your account among other professionals who use PA Studio. Your apps, tables, files and notes stay on this computer." />
+  const header = <PageHeader icon={UsersRound} title="Community" subtitle="Everybody who uses PA Studio, in one place: questions, ideas and what worked. Your apps, tables, files and notes stay on this computer." />
   if (!view) return <Root onPhone={onPhone}>{header}{error ? <p className="text-sm text-destructive" role="alert">{error}</p> : <Spinner />}</Root>
   if (!view.available) {
     return <Root onPhone={onPhone}>{header}<Empty icon={UsersRound} title="Not available in this copy" description="This copy of PA Studio has no address for the community. Update PA Studio to use it." /></Root>
   }
 
+  if (view.off) {
+    // the person turned it off here; turning it on is done on the computer
+    return (
+      <Root onPhone={onPhone} className="max-w-2xl">
+        {header}
+        <div data-testid="community-off">
+          <Empty
+            icon={Power} title="The community is off on this computer"
+            description={onPhone ? 'Turn it on again on the computer.' : 'Turning it on makes a new account at PA Studio\'s server. Nothing of your workspace goes there.'}
+            action={onPhone ? undefined : <Button size="sm" disabled={busy} onClick={() => void turnOn()} data-testid="community-turn-on">{busy && <Spinner />} Turn on the community</Button>}
+          />
+          {error && <p className="mt-2 text-sm text-destructive" role="alert" data-testid="community-error">{error}</p>}
+        </div>
+      </Root>
+    )
+  }
+
   if (!view.joined || !view.account) {
-    // joining makes the account: that is done on the computer
-    if (onPhone) return <Root onPhone className="max-w-2xl">{header}<div data-testid="community-join-on-computer"><Empty icon={Smartphone} title="Not joined yet" description={JOIN_ON_COMPUTER} /></div></Root>
+    // the account is made by the computer's server on its own; a phone waits for it
+    if (onPhone) return <Root onPhone className="max-w-2xl">{header}<div data-testid="community-join-on-computer"><Empty icon={Smartphone} title="Not set up yet" description={JOIN_ON_COMPUTER} /></div></Root>
     return (
       <Root onPhone={false} className="max-w-2xl">
         {header}
-        <Panel className="p-5">
-          <form onSubmit={(e) => void join(e)} className="grid gap-4" data-testid="community-join" autoComplete="off">
-            <div className="text-sm text-muted-foreground">
-              <p>Joining makes an account at PA Studio&apos;s server with the three things below. Other people can find it.</p>
-              <p className="mt-1">Nothing else leaves this computer: no table, file, note or password. You can leave at any time; that deletes the account.</p>
-            </div>
-            <Field label="Your name" htmlFor="cm-name"><Input id="cm-name" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} data-testid="community-name" /></Field>
-            <Field label="Handle" htmlFor="cm-handle" hint="How people find you: small letters, digits and _. It cannot be changed later.">
-              <div className="relative">
-                <AtSign className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-                <Input id="cm-handle" value={handle} spellCheck={false} className="pl-8" onChange={(e) => setHandle(tidyHandle(e.target.value))} data-testid="community-handle" />
-              </div>
-            </Field>
-            <Field label="Headline (optional)" htmlFor="cm-headline" hint="One line about what you do."><Input id="cm-headline" value={headline} maxLength={160} onChange={(e) => setHeadline(e.target.value)} data-testid="community-headline" /></Field>
-            {error && <p className="text-sm text-destructive" role="alert" data-testid="community-error">{error}</p>}
-            <Button type="submit" className="justify-self-start" disabled={busy} data-testid="community-join-submit">{busy && <Spinner />} Join the community</Button>
-          </form>
-        </Panel>
+        <div className="flex items-center gap-3 py-6 text-sm text-muted-foreground" data-testid="community-setting-up">
+          <Spinner /> Setting up your place in the community…
+        </div>
+        {view.lastCheck?.error && <p className="text-sm text-muted-foreground" data-testid="community-check-error">{view.lastCheck.error}</p>}
+        {error && <p className="text-sm text-destructive" role="alert" data-testid="community-error">{error}</p>}
       </Root>
     )
   }
@@ -128,13 +125,15 @@ export function CommunityPage() {
 /** the page of somebody who joined: the nine tabs, and one person's profile in place of a tab while it is open */
 function Joined({ view, account, onView }: { view: CommunityView; account: CommunityAccount; onView(v: CommunityView): void }) {
   const onPhone = useOnPhone()
-  // away from home the tabs are the same: the phone app brings the feed too
+  // away from home the topics wait for the computer (phoneRules)
   const away = useAwayFromHome()
   const tabs = communityTabs(onPhone, away)
   const [tab, setTab] = useState<CommunityTab>(() => firstTab(onPhone))
   const [person, setPerson] = useState<string | null>(null)
-  // a post of mine that a notice named: the Feed tab shows it on top with its comments open
+  // a post that a notice named: the Home tab opens it
   const [focusPost, setFocusPost] = useState<string | null>(null)
+  // Home chosen again: the topics start over from the list
+  const [homeKey, setHomeKey] = useState(0)
   // a conversation is opened from a connection, from the list or from a notice: each brings the Messages tab forward
   const chats = useChats(newestMessageEvent(view.events), useCallback(() => { setPerson(null); setTab('messages') }, []))
   const people = usePeople(setPerson, chats.openWith)
@@ -147,10 +146,10 @@ function Joined({ view, account, onView }: { view: CommunityView; account: Commu
   // the lists of people are read when the page opens, when the Connections tab opens and when a notice about a
   // connection arrives (and after every action, in usePeople); never on a timer
   useEffect(() => { reloadLists() }, [reloadLists, newest])
-  useEffect(() => { if (tab === 'connections') reloadLists() }, [reloadLists, tab])
+  useEffect(() => { if (tab === 'people') reloadLists() }, [reloadLists, tab])
 
   // leaving the Messages or the Circles tab, or choosing it again, ends the conversation or the Circle that is open
-  const open = (t: CommunityTab, post: string | null = null) => { setPerson(null); chats.close(); circles.close(); setFocusPost(post); setTab(t) }
+  const open = (t: CommunityTab, post: string | null = null) => { setPerson(null); chats.close(); circles.close(); setFocusPost(post); if (t === 'home' && !post && tab === 'home') setHomeKey((k) => k + 1); setTab(t) }
   // the row of tabs tells only when ANOTHER tab is chosen, so the tab that is shown listens for its own press
   const sameAgain = (t: CommunityTab) => { if (t === tab) open(t) }
   const shown = (body: ReactNode) => (person ? <PersonPanel key={person} handle={person} people={people} onBack={() => setPerson(null)} /> : body)
@@ -160,10 +159,10 @@ function Joined({ view, account, onView }: { view: CommunityView; account: Commu
   // a phone width: the tab row is the strip on top, the section scrolls under it; a conversation takes the whole screen
   const inConversation = tab === 'messages' && !!chats.current
   const count = (t: CommunityTab) => {
-    const n = t === 'connections' ? requests : t === 'circles' ? circles.count : t === 'messages' ? chats.unread : 0
+    const n = t === 'people' ? requests : t === 'circles' ? circles.count : t === 'messages' ? chats.unread : 0
     if (n <= 0) return null
-    const label = t === 'connections' ? `${n} ${n === 1 ? 'request' : 'requests'} to you` : t === 'circles' ? `${n} new in your Circles` : `${n} unread ${n === 1 ? 'message' : 'messages'}`
-    const id = t === 'connections' ? 'community-requests-count' : t === 'circles' ? 'community-circles-count' : 'community-unread-count'
+    const label = t === 'people' ? `${n} ${n === 1 ? 'request' : 'requests'} to you` : t === 'circles' ? `${n} new in your Circles` : `${n} unread ${n === 1 ? 'message' : 'messages'}`
+    const id = t === 'people' ? 'community-requests-count' : t === 'circles' ? 'community-circles-count' : 'community-unread-count'
     return <span className="ml-auto min-w-5 rounded-full bg-primary px-1.5 text-center text-[11px] font-medium leading-5 text-primary-foreground tabular-nums" aria-label={label} data-testid={id}>{n}</span>
   }
   const trigger = (t: CommunityTab) => (
@@ -207,15 +206,14 @@ function Joined({ view, account, onView }: { view: CommunityView; account: Commu
           data-screen-body="" data-pad={inConversation ? undefined : ''}
           className={cn('min-w-0 max-w-2xl max-sm:min-h-0 max-sm:max-w-none max-sm:flex-1 max-sm:overscroll-contain', inConversation ? 'max-sm:flex max-sm:flex-col max-sm:overflow-hidden [&>[data-state=active]]:max-sm:min-h-0 [&>[data-state=active]]:max-sm:flex-1' : 'max-sm:overflow-y-auto max-sm:px-4 max-sm:py-4')}
         >
-          {tabs.includes('feed') && <TabsContent value="feed">{shown(<FeedTab focus={focusPost} onOpenPerson={setPerson} />)}</TabsContent>}
-          <TabsContent value="profile"><ProfileTab account={account} profile={view.profile} onView={onView} /></TabsContent>
-          <TabsContent value="people">{shown(<FindTab people={people} />)}</TabsContent>
-          <TabsContent value="connections">{shown(<ConnectionsTab people={people} />)}</TabsContent>
+          {tabs.includes('home') && <TabsContent value="home">{shown(<HomeTab key={homeKey} view={view} onView={onView} focus={focusPost} onOpenPerson={setPerson} />)}</TabsContent>}
+          <TabsContent value="profile"><ProfileTab account={account} profile={view.profile} named={view.named !== false} onView={onView} /></TabsContent>
+          <TabsContent value="people">{shown(<PeopleTab people={people} requests={requests} />)}</TabsContent>
           <TabsContent value="circles"><CirclesTab circles={circles} myId={account.id} connections={people.lists?.connections ?? null} /></TabsContent>
           <TabsContent value="messages"><MessagesTab chats={chats} myId={account.id} /></TabsContent>
           <TabsContent value="tasks"><TasksTab chats={chats} newest={newestTaskEvent(view.events)} /></TabsContent>
           {tabs.includes('public') && <TabsContent value="public"><PublicTab myHandle={account.handle} /></TabsContent>}
-          <TabsContent value="notices"><NoticesTab view={view} handle={account.handle} onView={onView} onOpenConnections={() => open('connections')} onOpenTasks={() => open('tasks')} onOpenPost={(id) => open('feed', id)} onOpenConversation={chats.openById} onOpenCircle={circles.openFromNotice} /></TabsContent>
+          <TabsContent value="notices"><NoticesTab view={view} handle={account.handle} onView={onView} onOpenConnections={() => open('people')} onOpenTasks={() => open('tasks')} onOpenPost={tabs.includes('home') ? (id) => open('home', id) : undefined} onOpenConversation={chats.openById} onOpenCircle={circles.openFromNotice} /></TabsContent>
         </div>
       </Tabs>
       {people.dialogs}
@@ -225,13 +223,13 @@ function Joined({ view, account, onView }: { view: CommunityView; account: Commu
 
 /** the sections of a wide window, in groups; the order of a phone is its own (phoneRules) */
 const TAB_GROUPS: { label?: string; tabs: CommunityTab[] }[] = [
-  { tabs: ['feed', 'notices'] },
-  { label: 'People', tabs: ['messages', 'connections', 'people', 'circles'] },
+  { tabs: ['home', 'notices'] },
+  { label: 'People', tabs: ['messages', 'people', 'circles'] },
   { label: 'Shared', tabs: ['tasks', 'public'] },
   { label: 'You', tabs: ['profile'] },
 ]
 const TAB_ICON: Record<CommunityTab, LucideIcon> = {
-  feed: Newspaper, notices: Bell, messages: MessageSquare, connections: UserCheck, people: Search, circles: CircleDot, tasks: ListChecks, public: LayoutTemplate, profile: CircleUserRound,
+  home: Hash, notices: Bell, messages: MessageSquare, people: UsersRound, circles: CircleDot, tasks: ListChecks, public: LayoutTemplate, profile: CircleUserRound,
 }
 /** an entry of the list on the left: the same quiet rows as the main menu, the chosen one on a light indigo ground */
 const NAV_ITEM = 'h-8 w-full flex-none justify-start gap-2.5 rounded-md px-2.5 text-sm font-normal text-muted-foreground shadow-none hover:bg-muted hover:text-foreground data-[state=active]:bg-accent data-[state=active]:font-medium data-[state=active]:text-foreground data-[state=active]:shadow-none data-[state=active]:[&>svg]:text-primary [&_svg]:size-4 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring/50'
@@ -275,13 +273,13 @@ function NoticesTab({ view, handle, onView, onOpenConnections, onOpenTasks, onOp
       {view.lastCheck?.error && <p className="mb-2 text-xs text-muted-foreground" data-testid="community-check-error">{view.lastCheck.error}</p>}
       {error && <p className="mb-2 text-sm text-destructive" role="alert" data-testid="community-error">{error}</p>}
       {view.events.length === 0
-        ? <Empty icon={Bell} title="Nothing yet" description="Notices about your account, your connections, your Circles, tasks, your posts and new messages show up here." />
+        ? <Empty icon={Bell} title="Nothing yet" description="Notices about your account, comments on your posts, your connections, your Circles, tasks and new messages show up here." />
         : (
           <Panel className="divide-y divide-border" data-testid="community-events">
             {view.events.map((e) => {
               const conversation = messageEvent(e)
               const circle = circleEvent(e)
-              const post = postEvent(e)
+              const post = postEvent(e) ?? forumEvent(e)?.post ?? null
               const openIt = post ? (onOpenPost ? () => onOpenPost(post) : null) : conversation ? () => onOpenConversation(conversation) : circle ? () => onOpenCircle(circle) : taskEvent(e) ? onOpenTasks : eventOpensConnections(e) ? onOpenConnections : null
               return (
                 <div key={e.seq} className="flex flex-wrap items-start gap-x-3 gap-y-1 px-4 py-3 text-sm" data-testid={`community-event-${e.seq}`}>
@@ -294,6 +292,19 @@ function NoticesTab({ view, handle, onView, onOpenConnections, onOpenTasks, onOp
             })}
           </Panel>
         )}
+    </div>
+  )
+}
+
+/** People: the connections (and requests to me) first, finding people beside them */
+function PeopleTab({ people, requests }: { people: ReturnType<typeof usePeople>; requests: number }) {
+  const [part, setPart] = useState<'connections' | 'find'>('connections')
+  return (
+    <div>
+      <div className="mb-4">
+        <Segmented label="People" size="sm" value={part} onChange={setPart} options={[{ value: 'connections', label: requests > 0 ? `Connections (${requests} new)` : 'Connections' }, { value: 'find', label: 'Find people' }]} />
+      </div>
+      {part === 'connections' ? <ConnectionsTab people={people} /> : <FindTab people={people} />}
     </div>
   )
 }

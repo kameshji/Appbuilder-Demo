@@ -144,7 +144,7 @@ export function pictureSrc(p: { mime: string; data: string } | null | undefined)
 
 /* ------------------------------------------------------------------ reports */
 
-export type ReportKind = 'account' | 'post' | 'comment' | 'listing' | 'circle' | 'message'
+export type ReportKind = 'account' | 'post' | 'comment' | 'listing' | 'circle' | 'message' | 'thread' | 'reply'
 /** what is reported: `ref` is the handle for an account and the id for the others; a message is named by where it is */
 export type ReportTarget =
   | { kind: Exclude<ReportKind, 'message'>; ref: string; name?: string }
@@ -152,8 +152,8 @@ export type ReportTarget =
 
 /** the heading of the report dialog; `name`: the person, the template or the Circle */
 export function reportTitle(t: Pick<ReportTarget, 'kind' | 'name'>): string {
-  if (t.kind === 'post') return t.name ? `Report the post of ${t.name}` : 'Report this post'
-  if (t.kind === 'comment') return t.name ? `Report the comment of ${t.name}` : 'Report this comment'
+  if (t.kind === 'post' || t.kind === 'thread') return t.name ? `Report the post of ${t.name}` : 'Report this post'
+  if (t.kind === 'comment' || t.kind === 'reply') return t.name ? `Report the comment of ${t.name}` : 'Report this comment'
   if (t.kind === 'message') return t.name ? `Report the message of ${t.name}` : 'Report this message'
   return t.name ? `Report ${t.name}` : t.kind === 'account' ? 'Report this person' : t.kind === 'circle' ? 'Report this Circle' : 'Report this template'
 }
@@ -187,7 +187,7 @@ export function postNoticeText(ref: string): string {
 }
 
 const MODERATION_UNKNOWN = 'We made a decision about something of yours after a report.'
-const MODERATED: Record<string, string> = { post: 'posts', comment: 'comments', listing: 'public templates', circle: 'Circles', message: 'messages' }
+const MODERATED: Record<string, string> = { post: 'posts', comment: 'comments', thread: 'posts', reply: 'comments', listing: 'public templates', circle: 'Circles', message: 'messages' }
 /** a notice about a decision of ours ('moderation-hide-post') as a sentence; null when the notice is about something else */
 export function moderationText(ref: string): string | null {
   const m = /^moderation-([a-z]+)-([a-z]+)$/.exec(ref)
@@ -215,12 +215,12 @@ export const hiddenLine = (decided: boolean): string =>
 
 export const APPEAL_MIN = 10
 export const APPEAL_MAX = 1000
-export type AppealKind = 'account' | 'post' | 'comment' | 'listing'
+export type AppealKind = 'account' | 'post' | 'comment' | 'listing' | 'thread' | 'reply'
 /** something of mine that was hidden; `appealed`: I said why that is wrong (once per decision); `answered`: we looked at it */
 export interface AppealItem { kind: Exclude<AppealKind, 'account'>; ref: string; text: string; appealed: boolean; answered: boolean }
 /** what an appeal is about: my account, or one hidden thing of mine */
 export type AppealTarget = { kind: 'account' } | { kind: Exclude<AppealKind, 'account'>; ref: string; text?: string }
-const APPEALED: Record<AppealKind, string> = { account: 'account', post: 'post', comment: 'comment', listing: 'public template' }
+const APPEALED: Record<AppealKind, string> = { account: 'account', post: 'post', comment: 'comment', listing: 'public template', thread: 'post', reply: 'comment' }
 /** what stops an appeal; '' when it can go */
 export function appealProblem(text: string): string {
   const n = text.trim().length

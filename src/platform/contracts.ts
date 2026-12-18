@@ -582,6 +582,8 @@ export class PlatformError extends Error {
     | 'edition_required' | 'cloud_consent_required' | 'cloud_not_configured'
     /** Appbuilder Personal: 403 not activated yet; 403 the licence's limit on tables or flows is reached */
     | 'activation_required' | 'limit_reached' | 'one_person' | 'community_not_joined'
+    /** PA Studio community (revision 3): a post or a comment needs a chosen name first */
+    | 'name_needed'
   /** the server's request id of the failed call (X-Request-Id): shown as "Reference: ..." so support can find it in the log */
   requestId?: string
   constructor(code: PlatformError['code'], message: string) {

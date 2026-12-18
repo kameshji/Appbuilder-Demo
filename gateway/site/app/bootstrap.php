@@ -43,6 +43,7 @@ require __DIR__ . '/conversation.php';
 require __DIR__ . '/circle.php';
 require __DIR__ . '/share.php';
 require __DIR__ . '/posts.php';
+require __DIR__ . '/forum.php';
 require __DIR__ . '/moderation.php';
 require __DIR__ . '/whatsapp.php';
 
@@ -114,6 +115,8 @@ function gw_config(string $path): array
         'listing_limits' => ['personal-free' => 1, 'personal-hero' => 10, 'personal-superhero' => 1000000], 'reports_hide' => 5,
         // posts (posts.php) and reports (moderation.php). An account younger than new_account_ms uses the *_new numbers.
         'new_account_ms' => 7 * 86400000, 'posts_per_day' => 20, 'posts_per_day_new' => 3, 'comments_per_day' => 200, 'comments_per_day_new' => 20, 'connect_per_day_new' => 5,
+        // the topics (forum.php) use the same numbers for posts and comments a day; votes a minute
+        'rate_vote' => 60,
         'rate_feed' => 120, 'rate_upload' => 10, 'rate_image' => 240, 'uploads_max' => 200, 'reports_per_day' => 20];
 }
 

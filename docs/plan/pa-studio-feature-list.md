@@ -135,15 +135,24 @@ Rules for every edition:
   - **(planned):** an online catalogue, buying and paying, the 10% discount.
 
 ## People: Community
-Every edition, but only after joining.
-- **Joining** makes an account at PA Studio's server. Nothing from the workspace goes there, and leaving deletes the account.
-- **Feed:** posts with up to 4 pictures, editing, reposts, likes, comments.
-- **People:** profiles, search, connection requests, blocking.
-- **Messages:** sealed on the device.
+Every activated copy is a member; there is no joining step. Turning it off on a computer deletes the account.
+- **How you appear:** a display name and a handle (the handle once), with what leaves the computer said beside it.
+  Reading and voting work before; posting and commenting need the name.
+- **Home, in topics:** Announcements (Pothipath only), Help, Billing & GST, Automations, Show your app, Ideas, Phone &
+  devices, Introductions, Chai corner.
+  - posts with a title and text, a link, up to 4 pictures, or a card of one's own public template; flairs;
+  - upvote and downvote with a score; Hot, New and Top (today to all time); pinned and locked posts;
+  - comments in threads, 8 deep, with votes; Best, New and Old; folding a thread;
+  - karma and a member's page with their posts and comments; search.
+- **Moderation:** reports of posts and comments; Pothipath's admins and moderators remove, restore, lock, pin and set
+  flairs; every action is in the audit; appeals as before.
+- **People:** connections and finding people in one tab; profiles, connection requests, blocking.
+- **Messages:** with connections, sealed on the device.
 - **Circles:**
   - chat and task channels, invite codes, archive;
   - tasks given to and by people, and shared templates;
   - reports, a moderation queue, and notices.
+- **(planned):** the topics in the Android app away from home.
 
 ## This device
 **Phone (from the computer)**
@@ -169,7 +178,7 @@ Every edition, but only after joining.
 ## The cloud gateway (Pothipath's server)
 - Licence service, sign-up, and payment through Razorpay or Kelviq.
 - Help & feedback: only the typed text, the version and the edition.
-- Community, after joining.
+- Community: every activated copy is a member; it can be turned off on the computer.
 - Cloud sync, for Hero and Super Hero after consent: phone entries pass through sealed.
 - WhatsApp Business through Meta **(held)**.
 - Cloud automations and cloud backup **(planned)**: only the consent switch exists.
@@ -234,7 +243,7 @@ Every edition, but only after joining.
 
 ## Privacy rules users see
 - Each cloud feature is off until switched on, with its own text.
-- Joining the community says what leaves the computer.
+- Choosing how one appears in the community says what leaves the computer.
 - The clipboard is never watched.
 - Socials pages are never read or typed in.
 - Mail is shown sandboxed, with remote images blocked. The model sees a mail only when asked for a draft.

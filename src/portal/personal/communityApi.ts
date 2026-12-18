@@ -11,6 +11,7 @@
 import type { OwnTemplate } from '@/templates/own'
 import { communityCall } from './communityTransport'
 import { appealBody, moderationText, postNoticeText, reportBody, type AppealItem, type AppealTarget, type ReportTarget } from './postRules'
+import { forumNoticeText, type ForumComment, type ForumMe, type ForumMember, type ForumPage, type ForumPost, type MemberComment, type Sort, type Span, type Topic, type Vote } from './forumRules'
 
 /* ------------------------------------------------------------------ shapes */
 
@@ -27,6 +28,10 @@ export interface CommunityView {
   pending: boolean
   events: CommunityEvent[]
   lastCheck: { at: string; error: string | null } | null
+  /** false: the account was made by this computer and has no chosen name yet; null when there is no account */
+  named?: boolean | null
+  /** the person turned the community off on this computer */
+  off?: boolean
 }
 export interface ProfileInput { name: string; headline: string; about: string; skills: string[]; links: string[]; visibility: Record<ProfilePart, Visibility>; listed: boolean }
 
@@ -159,6 +164,10 @@ const one = (handle: string) => encodeURIComponent(handle)
 
 export const fetchView = () => communityCall<CommunityView>('GET', AT)
 export const joinCommunity = (handle: string, name: string, headline: string) => communityCall<CommunityView>('POST', `${AT}/join`, { handle, name, headline })
+/** turns the community on again after it was turned off here */
+export const turnCommunityOn = () => communityCall<CommunityView>('POST', `${AT}/on`, {})
+/** how one appears: the name always, the handle only while it is the one the computer made */
+export const chooseName = (name: string, handle?: string) => communityCall<CommunityView>('POST', `${AT}/name`, handle ? { name, handle } : { name })
 export const checkNow = () => communityCall<CommunityView>('POST', `${AT}/check`, {})
 export const leaveCommunity = () => communityCall<CommunityView>('DELETE', AT)
 export const saveProfile = (p: ProfileInput) => communityCall<CommunityView>('POST', `${AT}/profile`, p)
@@ -233,6 +242,29 @@ export const editPost = (id: string, change: { body: string; link: string; visib
 export const fetchAppeals = () => communityCall<{ suspended: boolean; appeals: AppealItem[] }>('GET', `${AT}/appeals`)
 /** once per decision, on the computer */
 export const sendAppeal = (target: AppealTarget, text: string) => communityCall<{ ok: true }>('POST', `${AT}/appeals`, appealBody(target, text))
+
+/* the topics (revision 3) */
+const FORUM = `${AT}/forum`
+const qs = (parts: [string, string | number | undefined | null][]): string => {
+  const kept = parts.filter((p): p is [string, string | number] => p[1] !== undefined && p[1] !== null && p[1] !== '')
+  return kept.length ? `?${kept.map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`).join('&')}` : ''
+}
+export const fetchForum = () => communityCall<{ topics: Topic[]; me: ForumMe }>('GET', FORUM)
+export const fetchForumPosts = (o: { topic?: string; sort: Sort; t?: Span; page?: number }) =>
+  communityCall<ForumPage>('GET', `${FORUM}/posts${qs([['topic', o.topic], ['sort', o.sort], ['t', o.sort === 'top' ? o.t : undefined], ['page', o.page && o.page > 1 ? o.page : undefined]])}`)
+export const searchForum = (q: string, topic?: string, sort: 'top' | 'new' = 'top') => communityCall<{ posts: ForumPost[] }>('GET', `${FORUM}/search${qs([['q', q], ['topic', topic], ['sort', sort]])}`)
+export interface ForumPostInput { topic: string; title: string; body?: string; link?: string; images?: string[]; listing?: string; flair?: string }
+export const sendForumPost = (p: ForumPostInput) => communityCall<{ post: ForumPost }>('POST', `${FORUM}/posts`, p)
+export const fetchForumPost = (id: string) => communityCall<{ post: ForumPost; comments: ForumComment[] }>('GET', `${FORUM}/posts/${encodeURIComponent(id)}`)
+export const editForumPost = (id: string, change: { body?: string; link?: string | null; flair?: string }) => communityCall<{ post: ForumPost }>('POST', `${FORUM}/posts/${encodeURIComponent(id)}/edit`, change)
+export const deleteForumPost = (id: string) => communityCall<unknown>('POST', `${FORUM}/posts/${encodeURIComponent(id)}/delete`, {})
+export const sendForumComment = (post: string, body: string, parent?: string) => communityCall<{ comment: ForumComment }>('POST', `${FORUM}/posts/${encodeURIComponent(post)}/comments`, parent ? { body, parent } : { body })
+export const editForumComment = (id: string, body: string) => communityCall<{ comment: ForumComment }>('POST', `${FORUM}/comments/${encodeURIComponent(id)}/edit`, { body })
+export const deleteForumComment = (id: string) => communityCall<unknown>('POST', `${FORUM}/comments/${encodeURIComponent(id)}/delete`, {})
+export const voteForum = (target: string, value: Vote) => communityCall<{ target: string; score: number; myVote: Vote }>('POST', `${FORUM}/vote`, { target, value })
+export type ModAction = 'remove' | 'restore' | 'lock' | 'unlock' | 'pin' | 'unpin' | 'flair'
+export const moderateForum = (target: string, action: ModAction, flair?: string) => communityCall<unknown>('POST', `${FORUM}/mod`, action === 'flair' ? { target, action, flair: flair ?? '' } : { target, action })
+export const fetchForumMember = (handle: string) => communityCall<{ member: ForumMember; posts: ForumPost[]; comments: MemberComment[] }>('GET', `${FORUM}/people/${one(handle)}`)
 
 const PICTURES_KEPT = 150
 const pictures = new Map<string, Promise<Picture>>()
@@ -373,6 +405,7 @@ export function eventText(e: CommunityEvent, handle: string): string {
   if (e.kind === 'notice' && e.ref === 'welcome') return `Welcome to the community, @${handle}. Your account is ready.`
   if (e.kind === 'notice') return moderationText(e.ref) ?? 'A notice from PA Studio.'
   if (e.kind === 'post') return postNoticeText(e.ref)
+  if (e.kind === 'forum') return forumNoticeText(e)
   if (e.kind === 'message') return 'You have a new message.'
   if (e.kind === 'invite') return 'Something new in a Circle: an invitation or a request.'
   const joined = memberEvent(e)

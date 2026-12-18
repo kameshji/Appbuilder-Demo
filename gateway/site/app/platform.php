@@ -35,7 +35,7 @@ if (!defined('GW')) { http_response_code(404); exit; }
 const PF_HANDLE_RE = '/^[a-z][a-z0-9_]{2,29}$/';
 /** handles nobody gets: they would look like us, or like a part of the product */
 const PF_RESERVED = ['admin', 'administrator', 'support', 'help', 'pastudio', 'pa_studio', 'appbuilder', 'official', 'staff', 'team', 'moderator', 'security', 'system', 'root', 'null', 'everyone', 'here', 'circle', 'circles'];
-const PF_EVENT_KINDS = ['notice', 'message', 'task', 'connection', 'invite', 'asset', 'post'];
+const PF_EVENT_KINDS = ['notice', 'message', 'task', 'connection', 'invite', 'asset', 'post', 'forum'];
 
 /** text people typed, on one line: no control characters, trimmed, at most $max characters; null when it is not text */
 function pf_text($v, int $max): ?string
@@ -97,6 +97,7 @@ function pf_forget_account(GwDb $db, string $accountId): void
     $db->run('DELETE FROM pf_seen WHERE account_id = ?', [$accountId]);
     $db->run('DELETE FROM pf_audit WHERE account_id = ?', [$accountId]);
     pm_forget_account($db, $accountId);
+    fo_forget_account($db, $accountId);
     po_forget_account($db, $accountId);
     px_forget_account($db, $accountId);
     ci_forget_account($db, $accountId);
@@ -197,6 +198,26 @@ function pf_signed_route(GwDb $db, array $config, array $req, int $now, array $d
     if ($path === '/v1/pf/account' && $m === 'POST') {
         gw_computer_only($device);
         $body = gw_json_body($req);
+        // revision 3: every activated copy is a member. The computer makes the account by itself, with nothing personal
+        // in it: a neutral handle and name, not listed, until the person chooses how they appear (forum.php)
+        if (($body['auto'] ?? false) === true) {
+            if ($account) return [200, ['account' => pf_account_view($account, pf_seen($db, $me, $account['account_id']))]];
+            $id = 'acc_' . bin2hex(random_bytes(12));
+            try {
+                $db->transaction(function () use ($db, $id, $licence, $me, $now) {
+                    $handle = fo_auto_handle($db);
+                    $db->run('INSERT INTO pf_accounts (account_id, licence_id, handle, name, headline, status, last_event, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?)', [$id, $licence['licence_id'], $handle, FO_NAME_DEFAULT, '', 'active', $now, $now]);
+                    pp_create($db, $id, $now);
+                    fo_auto_member($db, $id, $now);
+                    pf_event($db, $id, 'notice', 'welcome', $now);
+                    pf_audit($db, $id, $me, 'account.auto', '@' . $handle, $now);
+                });
+            } catch (PDOException $e) {
+                if (!$db->isDuplicate($e)) throw $e;
+                // a second copy of the same licence at the same moment: its account is the one
+            }
+            return [201, ['account' => pf_account_view(pf_account_of_licence($db, $licence['licence_id']), 0)]];
+        }
         $handle = is_string($body['handle'] ?? null) ? strtolower(trim($body['handle'])) : '';
         if (!preg_match(PF_HANDLE_RE, $handle)) throw new GwError(400, 'bad_handle', 'A handle is 3 to 30 characters: small letters, digits and _, starting with a letter.');
         if (in_array($handle, PF_RESERVED, true)) throw new GwError(409, 'handle_taken', 'This handle is taken. Choose another.');
@@ -261,7 +282,7 @@ function pf_signed_route(GwDb $db, array $config, array $req, int $now, array $d
     }
 
     // the profile's parts, finding people, connections and blocking (people.php); conversations (conversation.php)
-    $people = pp_route($db, $config, $req, $now, $device, $account) ?? pc_route($db, $config, $req, $now, $device, $account) ?? ci_route($db, $config, $req, $now, $device, $account) ?? px_route($db, $config, $req, $now, $device, $account) ?? po_route($db, $config, $req, $now, $device, $account) ?? pm_route($db, $config, $req, $now, $device, $account);
+    $people = fo_route($db, $config, $req, $now, $device, $account) ?? pp_route($db, $config, $req, $now, $device, $account) ?? pc_route($db, $config, $req, $now, $device, $account) ?? ci_route($db, $config, $req, $now, $device, $account) ?? px_route($db, $config, $req, $now, $device, $account) ?? po_route($db, $config, $req, $now, $device, $account) ?? pm_route($db, $config, $req, $now, $device, $account);
     if ($people !== null) return $people;
 
     throw new GwError(404, 'not_found', 'There is no such call.');
