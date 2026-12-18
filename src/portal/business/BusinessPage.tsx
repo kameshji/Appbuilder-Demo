@@ -118,9 +118,9 @@ function Figure({ label, value, icon: Icon, tone, testid }: { label: string; val
 function Block({ title, icon: Icon, children, empty, action }: { title: string; icon: typeof Users; children?: ReactNode; empty: string; action?: ReactNode }) {
   const has = Array.isArray(children) ? children.length > 0 : !!children
   return (
-    <section className="rounded-2xl border border-border bg-card p-4">
+    <section className="min-w-0 rounded-2xl border border-border bg-card p-4">
       <div className="mb-2 flex items-center gap-2 text-sm font-medium"><Icon className="size-4 text-muted-foreground" aria-hidden /> {title}<span className="ml-auto">{action}</span></div>
-      {has ? <ul className="grid gap-1.5 text-sm">{children}</ul> : <p className="text-sm text-muted-foreground">{empty}</p>}
+      {has ? <ul className="grid grid-cols-1 gap-1.5 text-sm">{children}</ul> : <p className="text-sm text-muted-foreground">{empty}</p>}
     </section>
   )
 }
@@ -143,7 +143,7 @@ function SummaryView({ tick, onTab, state, parties }: { tick: number; onTab(t: T
   }, [range, tick, fail])
   if (!s) return <p className="text-sm text-muted-foreground">Loading…</p>
   return (
-    <div className="grid gap-4" data-testid="biz-summary">
+    <div className="grid grid-cols-1 gap-4" data-testid="biz-summary">
       <div className="flex items-center justify-between gap-2">
         <Segmented<'month' | 'year'> value={range} onChange={setRange} label="Period" size="sm" options={[{ value: 'month', label: 'This month' }, { value: 'year', label: 'This financial year' }]} />
         <Button variant="ghost" size="sm" onClick={() => askAssistant('Business ka haal batao: kitna aaya, kitna gaya, kaun paisa dega?')}>Ask about it</Button>
@@ -157,7 +157,7 @@ function SummaryView({ tick, onTab, state, parties }: { tick: number; onTab(t: T
       <p className="text-xs text-muted-foreground">
         Sales {inr(s.sales)} · purchases {inr(s.purchases)} · pay {inr(s.pay)}{s.profit !== null && <> · profit in the books {inr(s.profit)}</>}
       </p>
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <Block title="Who owes you" icon={UserRound} empty="Nobody owes you money." action={<Button variant="ghost" size="sm" onClick={() => onTab('bills')}>Bills</Button>}>
           {s.owedBy.map((x) => (
             <Row key={x.partyId ?? x.name} left={x.name} sub={`since ${day(x.oldest)}`}
@@ -210,7 +210,7 @@ function BillsView({ state, parties, items, onChanged, tick }: { state: BizState
     try { await biz.cancelBill(b, 'Cancelled on the Business page'); toast(`${b.number} cancelled.`, 'success'); onChanged() } catch (e) { fail(e) }
   }
   return (
-    <div className="grid gap-3" data-testid="biz-bills">
+    <div className="grid grid-cols-1 gap-3" data-testid="biz-bills">
       <div className="flex items-center gap-2">
         <Segmented<'sale' | 'purchase'> value={dir} onChange={setDir} label="Bills" size="sm" options={[{ value: 'sale', label: 'Sales' }, { value: 'purchase', label: 'Purchases' }]} />
         {dir === 'sale' && <Button variant="outline" size="sm" className="ml-auto" onClick={() => setMonthly(true)} data-testid="biz-monthly-open"><CalendarSync /> Monthly bills</Button>}
@@ -253,7 +253,7 @@ function PeopleView({ parties, onChanged }: { parties: Party[]; onChanged(): voi
   const [importing, setImporting] = useState(false)
   const list = useMemo(() => parties.filter((p) => p.active && (p.role === role || p.role === 'both')), [parties, role])
   return (
-    <div className="grid gap-3" data-testid="biz-people">
+    <div className="grid grid-cols-1 gap-3" data-testid="biz-people">
       <div className="flex items-center gap-2">
         <Segmented<'customer' | 'supplier'> value={role} onChange={setRole} label="Who" size="sm" options={[{ value: 'customer', label: words.customers }, { value: 'supplier', label: 'Suppliers' }]} />
         <Button size="sm" variant="outline" className="ml-auto" onClick={() => setImporting(true)} data-testid="biz-import-parties"><FileSpreadsheet /> From Excel</Button>
@@ -292,7 +292,7 @@ function ItemsView({ items, gst, onChanged, tick }: { items: Item[]; gst: boolea
   const low = stock.filter((x) => x.low)
   const list = items.filter((i) => i.active)
   return (
-    <div className="grid gap-3" data-testid="biz-items">
+    <div className="grid grid-cols-1 gap-3" data-testid="biz-items">
       <ImportDialog what="products" open={importing} onClose={() => setImporting(false)} onDone={onChanged} />
       <StockCountDialog open={counting} stock={stock} onClose={() => setCounting(false)} onDone={() => { setCounting(false); onChanged() }} />
       {low.length > 0 && <p className="rounded-xl border border-amber-300/60 bg-amber-50 px-3 py-2 text-sm dark:border-amber-500/30 dark:bg-amber-500/10" data-testid="biz-stock-low">Running low: {low.map((x) => `${x.name} (${x.onHand} left)`).join(', ')}.</p>}
@@ -333,7 +333,7 @@ function StaffView({ tick, onChanged }: { tick: number; onChanged(): void }) {
   }
   const label = new Date(`${month}-01T00:00:00`).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })
   return (
-    <div className="grid gap-3" data-testid="biz-staff">
+    <div className="grid grid-cols-1 gap-3" data-testid="biz-staff">
       <div className="flex items-center gap-2">
         <h2 className="text-sm font-medium">Pay for {label}</h2>
         <Button size="sm" className="ml-auto" onClick={() => setEdit('new')} data-testid="biz-new-staff"><Plus /> New person</Button>

@@ -33,7 +33,6 @@ import { PinButton, clickedEmpty, usePeek, usePinned } from './fold'
 import { AppLauncher } from './personal/AppLauncher'
 import { inLauncher, recordAppUse } from './personal/launcher'
 import { useSocialUnread } from './personal/socials'
-import { appColor, appTint } from './personal/appColors'
 import { LiquidMark } from './liquid'
 import { AiSplit, announceAiChange, focusOfRoute, useHash, type AiFocus } from './personal/AiSplit'
 // the person's chat look (accent, background colours) applies from the start, on every page
@@ -79,7 +78,7 @@ function activeNav(route: PortalRoute): string {
   if (route.page === 'printtemplate') return 'printtemplates'
   if (route.page === 'soon') return `soon-${route.id}`
   // built-in User mode pages light up their menu entry (#u-approvals -> Approvals); app tabs keep "My apps"
-  if (route.page === 'u') return 'id' in route ? ({ approvals: 'approvals', tasks: 'tasks', mentions: 'mentions', reports: 'myreports', dashboards: 'dashboards', notes: 'notes', accounts: 'accounts', whiteboards: 'whiteboards', clipboard: 'clipboard', calendar: 'calendar', mail: 'mail', browser: 'browser', assistant: 'assistant', phonesync: 'phonesync', help: 'help', community: 'community' } as Record<string, string>)[route.id] ?? 'u' : 'u'
+  if (route.page === 'u') return 'id' in route ? ({ approvals: 'approvals', tasks: 'tasks', mentions: 'mentions', reports: 'myreports', dashboards: 'dashboards', notes: 'notes', accounts: 'accounts', whiteboards: 'whiteboards', clipboard: 'clipboard', calendar: 'calendar', mail: 'mail', business: 'business', socials: 'socials', browser: 'browser', assistant: 'assistant', phonesync: 'phonesync', help: 'help', community: 'community' } as Record<string, string>)[route.id] ?? 'u' : 'u'
   if (route.page === 'admin') return 'admin'
   return route.page
 }
@@ -120,7 +119,7 @@ function NavButton({ active, onClick, icon: Icon, label, testId, soon, dense, ra
         className,
       )}
     >
-      {/* the page's own colour (PA Studio), else the primary marks where you are */}
+      {/* the primary marks where you are; the other icons stay quiet (one accent, no colour per page) */}
       <Icon className={cn('size-4 shrink-0', active && !color && 'text-primary')} style={color ? { color } : undefined} />
       <span className={cn('min-w-0 flex-1 truncate transition-opacity duration-300 ease-fluid', rail && RAIL_HIDE)}>{label}</span>
       {soon && <span className={cn('flex shrink-0 transition-opacity duration-300 ease-fluid', rail && RAIL_HIDE)}><SoonBadge /></span>}
@@ -178,7 +177,7 @@ function PersonalNav({ edition, active, rail }: { edition: Edition; active: stri
   return (
     <>
       {/* the selected entry's mark: it stretches to the next page's entry and settles there */}
-      <LiquidMark selector='[data-testid^="nav-"][aria-current="page"]' selected={current?.key ?? active} color={current ? appTint(current.key, 16) : undefined} testId="nav-liquid" />
+      <LiquidMark selector='[data-testid^="nav-"][aria-current="page"]' selected={current?.key ?? active} color={current ? 'color-mix(in oklch, var(--primary) 11%, transparent)' : undefined} testId="nav-liquid" />
       {groups.map((g, i) => {
         const holdsActive = g.items.some((n) => navIsActive(n, active))
         const open = !g.folded || (opened[g.key] ?? false) || holdsActive
@@ -208,7 +207,7 @@ function PersonalNav({ edition, active, rail }: { edition: Edition; active: stri
             <div className={cn('grid transition-[grid-template-rows,opacity] duration-300 ease-fluid motion-reduce:transition-none', open ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0')} inert={!open} data-testid={`personal-nav-${g.key}-items`}>
               <div className="flex min-h-0 flex-col gap-0.5 overflow-hidden">
                 {g.items.map((n) => (
-                  <NavButton key={n.key} liquid rail={rail} color={appColor(n.key)} testId={`nav-${n.key}`} active={navIsActive(n, active)} icon={n.icon} label={n.label} soon={n.soon} count={n.key === 'socials' ? unread : undefined} onClick={() => go(n.route)} className={inLauncher(n.key) ? 'md:hidden' : undefined} />
+                  <NavButton key={n.key} liquid rail={rail} testId={`nav-${n.key}`} active={navIsActive(n, active)} icon={n.icon} label={n.label} soon={n.soon} count={n.key === 'socials' ? unread : undefined} onClick={() => go(n.route)} className={inLauncher(n.key) ? 'md:hidden' : undefined} />
                 ))}
               </div>
             </div>
@@ -218,6 +217,9 @@ function PersonalNav({ edition, active, rail }: { edition: Edition; active: stri
     </>
   )
 }
+/** PA Studio: the soft glow is for the two pages where you talk to PA Studio (Today, Chat); every work page sits on a
+ *  calm, plain canvas (index.css [data-pa-sky]) */
+const SKY_PAGES: ReadonlySet<string> = new Set(['home', 'assistant'])
 /** how long a new page takes to fade and rise into place */
 const PAGE_IN_MS = 320
 const OPENED_KEY = 'pa-nav-opened'
@@ -335,7 +337,7 @@ export function Shell({ route, mode, canSwitch, onModeChange, activeTab, hidden,
     </div>
   )
   return (
-    <div data-testid="portal-root" data-mode={mode} data-product={personal ? 'personal' : undefined} data-edition={personal ? product.edition : undefined} hidden={hidden} className={cn('relative flex h-full flex-col overflow-hidden bg-background text-foreground', personal && 'pa-canvas isolate', hidden && 'hidden')}>
+    <div data-testid="portal-root" data-pa-sky={personal && SKY_PAGES.has(active) ? '' : undefined} data-mode={mode} data-product={personal ? 'personal' : undefined} data-edition={personal ? product.edition : undefined} hidden={hidden} className={cn('relative flex h-full flex-col overflow-hidden bg-background text-foreground', personal && 'pa-canvas isolate', hidden && 'hidden')}>
       {/* PA Studio: colour orbs drifting slowly behind the menu, the open apps' strip and every page, blurred (index.css .pa-sky) */}
       {personal && <div aria-hidden className="pa-sky"><i /><i /><i /><i /><i /></div>}
       {/* the header and the menu share one quiet surface, a shade off the page; hairlines part them (index.css) */}

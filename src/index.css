@@ -154,7 +154,8 @@ html.reduce-motion *::after {
    it lift a little, and a menu opened by resting the pointer slides in (fold.tsx). */
 .pa-canvas { background: oklch(0.975 0.003 265); }
 .dark .pa-canvas { background: oklch(0.155 0.01 265); }
-:root, .dark { --pa-card-shadow: none; }
+:root { --pa-card-shadow: 0 1px 2px oklch(0.32 0.03 265 / 0.05), 0 2px 8px -2px oklch(0.32 0.03 265 / 0.06); }
+.dark { --pa-card-shadow: 0 1px 2px oklch(0 0 0 / 0.35); }
 /* Today's opening (TodayHome.tsx): three soft orbs in the logo's colours (violet, lavender, deep indigo, laid along
    its diagonal) drift very slowly behind the greeting; still for anyone who asks for less motion */
 .pa-glow { overflow: visible; }
@@ -327,3 +328,17 @@ html.reduce-motion *::after {
 .pa-chat-card [data-slot=button][data-variant=outline] { background: var(--pa-accent-soft); border-color: var(--pa-accent-soft-2); color: var(--pa-accent-ink); }
 .pa-chat-card [data-testid=assistant-approve] { height: 2.4rem; padding-inline: 1.25rem; font-size: 0.875rem; }
 .pa-chat-card :is(input, select, textarea) { border-radius: 0.75rem; }
+
+/* PA Studio's calm workspace (18 Dec 2026, docs/plan/pa-internal-pages-redesign.md): the glow is for the two pages where
+   you talk to PA Studio (Today and Chat: Shell.tsx data-pa-sky); every work page (Business, Mail, Tasks, Calendar, Notes,
+   Apps, Settings...) sits on a plain, faintly cool canvas with white cards, hairlines and one indigo accent. */
+[data-product=personal]:not([data-pa-sky]) > .pa-sky { display: none; }
+.pa-canvas:not([data-pa-sky]) { background: oklch(0.982 0.003 265); }
+.dark .pa-canvas:not([data-pa-sky]) { background: oklch(0.17 0.008 265); }
+/* a little more round on the cards and fields of PA Studio (dialogs keep the suite's radius) */
+[data-product=personal] { --radius: 0.625rem; }
+/* the page's title: a quiet icon tile beside it (kit.tsx PageHeader) */
+.pa-title-icon { color: var(--muted-foreground); }
+[data-product=personal] .pa-title-icon { display: grid; place-items: center; width: 2.25rem; height: 2.25rem; border-radius: 0.75rem; background: var(--card); border: 1px solid var(--border); box-shadow: var(--pa-card-shadow); }
+/* tables and lists on a work page: a header row on a faint band, rows with a hairline */
+[data-product=personal]:not([data-pa-sky]) [data-slot=table-header] { background: color-mix(in oklch, var(--muted) 60%, transparent); }

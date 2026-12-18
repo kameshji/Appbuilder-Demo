@@ -3,7 +3,7 @@ import { Database, LayoutGrid, List, Network, Plus, Upload } from 'lucide-react'
 import { usePlatform } from '@/platform'
 import { go } from '@/router'
 import { Button } from '@/components/ui/button'
-import { Empty, Panel, PageHeader, Segmented, fmtDate } from './kit'
+import { Empty, Panel, PageHeader, Segmented, fmtDate, usePageBar } from './kit'
 import { AppMenu } from './AppMenu'
 import { DeviceIcon, RunChoice } from './UserMode'
 import { AppCard } from './Home'
@@ -17,7 +17,10 @@ export function Apps() {
   const apps = usePlatform((s) => s.apps)
   const users = usePlatform((s) => s.users)
   const q = useSearch()
-  const [view, setView] = useState<'grid' | 'table'>('table')
+  const [chosen, setView] = useState<'grid' | 'table'>('table')
+  // at phone width the apps are tiles (a table does not fit) and the bar keeps only Import and New app
+  const phone = !!usePageBar()
+  const view = phone ? 'grid' : chosen
   const [dlg, setDlg] = useState<'blank' | 'import' | 'table' | 'model' | null>(null)
   const caps = useCaps()
   const onePerson = useOnePerson()
@@ -49,13 +52,19 @@ export function Apps() {
             <Button size="sm" onClick={() => setDlg('blank')} data-testid="new-app-button"><Plus /> New app</Button>
           </>
         }
+        barActions={
+          <>
+            <Button variant="ghost" size="icon-sm" onClick={() => setDlg('import')} aria-label="Import an app"><Upload /></Button>
+            <Button size="sm" onClick={() => setDlg('blank')}><Plus /> New</Button>
+          </>
+        }
       />
       {apps.length === 0 ? (
         <Empty icon={LayoutGrid} title="No apps yet" description="Create a blank app or import a package." action={<Button onClick={() => setDlg('blank')}><Plus /> New app</Button>} />
       ) : list.length === 0 ? (
         <Empty icon={LayoutGrid} title="No matching apps" description={`Nothing matches "${q}".`} />
       ) : view === 'grid' ? (
-        <div className="grid grid-cols-4 gap-4" data-testid="apps-grid">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4" data-testid="apps-grid">
           {list.map((a) => <AppCard key={a.id} app={a} />)}
         </div>
       ) : (

@@ -103,13 +103,13 @@ function Group({ title, children, testId }: { title: string; children: ReactNode
 /** one setting: label and description on the left, the control on the right. soon: disabled, with what is coming */
 function Row({ title, description, children, soon, testId }: { title: string; description?: ReactNode; children?: ReactNode; soon?: string; testId?: string }) {
   return (
-    <div className={cn('flex items-center gap-6 px-4 py-3.5', soon && 'opacity-90')} data-testid={testId} data-soon={soon ? 'true' : undefined}>
+    <div className={cn('flex items-center gap-6 px-4 py-3.5 max-sm:flex-col max-sm:items-stretch max-sm:gap-2.5', soon && 'opacity-90')} data-testid={testId} data-soon={soon ? 'true' : undefined}>
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2 text-sm font-medium">{title}{soon && <SoonBadge />}</div>
         {description && <div className="mt-0.5 text-xs leading-relaxed text-muted-foreground">{description}</div>}
         {soon && <div className="mt-0.5 text-xs leading-relaxed text-muted-foreground">{soon}</div>}
       </div>
-      {children && <div className={cn('shrink-0', soon && 'pointer-events-none')}>{children}</div>}
+      {children && <div className={cn('shrink-0 max-sm:min-w-0 max-sm:max-w-full max-sm:[&_input]:w-full', soon && 'pointer-events-none')}>{children}</div>}
     </div>
   )
 }
@@ -150,24 +150,25 @@ export function SettingsPage({ section, mode }: { section?: string; mode: ShellM
   }, [])
 
   return (
-    <div data-testid="settings-page" className="flex h-full min-w-[900px] flex-col overflow-hidden bg-background text-foreground">
+    <div data-testid="settings-page" className="flex h-full flex-col overflow-hidden bg-background text-foreground sm:min-w-[900px]">
       <header className="flex h-12 shrink-0 items-center gap-3 border-b border-border bg-card px-4">
         <Button variant="ghost" size="sm" onClick={close} data-testid="settings-back"><ArrowLeft /> Back</Button>
         <span className="h-5 w-px bg-border" />
         <h1 className="text-[15px] font-semibold tracking-tight">Settings</h1>
         <Button variant="ghost" size="icon-sm" className="ml-auto" onClick={close} aria-label="Close settings" title="Close (Esc)" data-testid="settings-close"><X /></Button>
       </header>
-      <div className="flex min-h-0 flex-1">
-        <nav aria-label="Settings sections" data-testid="settings-nav" className="flex w-60 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-border bg-card/60 p-2.5">
+      {/* at phone width the sections are a row of pills that scrolls sideways above the section */}
+      <div className="flex min-h-0 flex-1 max-sm:flex-col">
+        <nav aria-label="Settings sections" data-testid="settings-nav" className="flex w-60 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-border bg-card/60 p-2.5 max-sm:w-full max-sm:flex-row max-sm:gap-1 max-sm:overflow-x-auto max-sm:overflow-y-hidden max-sm:border-r-0 max-sm:border-b max-sm:px-3 max-sm:py-2 max-sm:[scrollbar-width:none]">
           {SECTIONS.filter((s) => visible.includes(s.key)).map((s) => (<Fragment key={s.key}>
-            {s.heading && <div className="mt-3 px-2.5 pb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{s.heading}</div>}
+            {s.heading && <div className="mt-3 px-2.5 pb-1 text-[11px] max-sm:hidden font-medium uppercase tracking-wide text-muted-foreground">{s.heading}</div>}
             <button
               type="button"
               data-testid={`settings-nav-${s.key}`}
               aria-current={current === s.key ? 'page' : undefined}
               onClick={() => go({ page: 'settings', id: s.key })}
               className={cn(
-                'flex h-9 shrink-0 items-center gap-2.5 rounded-md px-2.5 text-left text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/40',
+                'flex h-9 shrink-0 items-center gap-2.5 rounded-md px-2.5 text-left text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/40 max-sm:h-8 max-sm:rounded-full max-sm:px-3',
                 current === s.key ? 'bg-accent text-accent-foreground' : 'text-muted-foreground hover:bg-muted hover:text-foreground',
               )}
             >
@@ -177,7 +178,7 @@ export function SettingsPage({ section, mode }: { section?: string; mode: ShellM
           </Fragment>))}
         </nav>
         <main className="min-w-0 flex-1 overflow-y-auto bg-canvas">
-          <div className={cn('mx-auto w-full px-8 py-7', isAdminSection(current) ? 'max-w-6xl' : 'max-w-3xl')} data-testid={`settings-section-${current}`}>
+          <div className={cn('mx-auto w-full px-8 py-7 max-sm:px-4 max-sm:py-5', isAdminSection(current) ? 'max-w-6xl' : 'max-w-3xl')} data-testid={`settings-section-${current}`}>
             {/* a section of the computer brings its own title and actions (Admin.tsx) */}
             {isAdminSection(current) ? <AdminSectionBody current={current} /> : <h2 className="mb-5 text-xl font-semibold tracking-tight">{SECTIONS.find((s) => s.key === current)!.label}</h2>}
             {current === 'profile' && <ProfileSection />}

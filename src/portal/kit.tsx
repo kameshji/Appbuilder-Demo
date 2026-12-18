@@ -227,13 +227,13 @@ export function PageHeader({ title, subtitle, actions, icon: Icon, back, onBack,
   return (
     <div className="mb-6">
       {back}
-      <div className="flex items-start gap-3">
+      <div className="flex items-center gap-3">
         {Icon && (
-          <Icon className="mt-1 size-5 shrink-0 text-muted-foreground" />
+          <span className="pa-title-icon shrink-0" aria-hidden><Icon className="size-[18px]" /></span>
         )}
         <div className="min-w-0 flex-1">
-          <h1 className="truncate text-xl font-semibold leading-snug tracking-tight">{title}</h1>
-          {subtitle && <p className="mt-0.5 text-sm text-muted-foreground">{subtitle}</p>}
+          <h1 className="truncate text-[22px] font-semibold leading-tight tracking-[-0.01em]">{title}</h1>
+          {subtitle && <p className="mt-0.5 text-[13px] text-muted-foreground">{subtitle}</p>}
         </div>
         {actions && <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">{actions}</div>}
       </div>
@@ -266,9 +266,9 @@ export function Screen({ strip, bottom, children, className, stripClassName, bod
 
 export function Empty({ icon: Icon, title, description, action, className }: { icon: ComponentType<{ className?: string }>; title: string; description?: string; action?: ReactNode; className?: string }) {
   return (
-    <div className={cn('flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border px-6 py-12 text-center', className)}>
-      <Icon className="size-6 text-muted-foreground/70" />
-      <div className="text-sm font-semibold">{title}</div>
+    <div className={cn('flex flex-col items-center justify-center gap-2 rounded-xl border border-border bg-card/70 px-6 py-12 text-center', className)}>
+      <span aria-hidden className="mb-1 grid size-11 place-items-center rounded-full bg-accent text-primary"><Icon className="size-5" /></span>
+      <div className="text-[15px] font-semibold">{title}</div>
       {description && <p className="max-w-sm text-sm text-muted-foreground">{description}</p>}
       {action && <div className="mt-2">{action}</div>}
     </div>
