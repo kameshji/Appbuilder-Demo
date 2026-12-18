@@ -82,8 +82,15 @@ async function main() {
   const DB = { host: '127.0.0.1', port: Number(E.EXIT_DB_PORT || 5436), user: E.EXIT_DB_USER || 'abdev', password: E.EXIT_DB_PASSWORD || 'abdev-sandbox-only' }
   const svcEnv = { APPBUILDER_LICENCE_DB_URL: `postgres://${DB.user}:${encodeURIComponent(DB.password)}@${DB.host}:${DB.port}/appbuilder_sample_lic` }
   const cli = async (...argv) => { const lines = []; const c = await runLicenceCli(argv, svcEnv, { out: (s) => lines.push(s), err: (s) => lines.push(s) }); if (c !== 0) throw new Error(lines.join('\n')); return lines.join('\n') }
-  const licB = /licence id (lic_[a-z0-9]+)/.exec(await cli('org', 'create', '--name', 'Realtime test B', '--kind', 'lifetime', '--full', '1', '--operator', '0', '--plan', 'personal-hero'))[1]
-  const keyB = /^(abl_\S+)$/m.exec(await cli('key', 'issue', licB))[1]
+  const licence = async (name) => {
+    const lic = /licence id (lic_[a-z0-9]+)/.exec(await cli('org', 'create', '--name', `Realtime test ${name} ${randomBytes(3).toString('hex')}`, '--kind', 'lifetime', '--full', '1', '--operator', '0', '--plan', 'personal-hero'))[1]
+    return { lic, licKey: /^(abl_\S+)$/m.exec(await cli('key', 'issue', lic))[1] }
+  }
+  const licA = await licence('A')
+  const licB = await licence('B')
+  // dev-desktop makes a test licence of its own only when this checkout has none yet: it is given one of this run
+  const home = path.join(root, '.sandbox', 'desktop-test')
+  if (!fs.existsSync(path.join(home, 'state.json'))) { fs.mkdirSync(home, { recursive: true }); fs.writeFileSync(path.join(home, 'state.json'), JSON.stringify(licA, null, 2), { mode: 0o600 }) }
 
   // the two copies, one after the other (the first makes dev-desktop's own test licence)
   const copy = async (name, licence) => {
@@ -110,7 +117,7 @@ async function main() {
     const setup = await api('POST', '/setup/admin', { setupCode, ...owner })
     if (setup.status >= 300) throw new Error(`setup ${name}: ${setup.status} ${JSON.stringify(setup.data)}`)
     await api('POST', '/auth/login', { email: owner.email, password: owner.password })
-    const lic = licence ?? JSON.parse(fs.readFileSync(path.join(root, '.sandbox', 'desktop-test', 'state.json'), 'utf8'))
+    const lic = licence
     const act = await api('POST', '/personal/activate', { licenceId: lic.lic, installKey: lic.licKey })
     if (act.status !== 200) throw new Error(`activate ${name}: ${act.status} ${JSON.stringify(act.data)}`)
     await page.goto(state.origin + '/', { waitUntil: 'domcontentloaded' })
@@ -124,8 +131,8 @@ async function main() {
     step(`copy ${name} started and is a member`)
     return { name, page, api, output: () => output }
   }
-  const A = await copy('a', null)
-  const B = await copy('b', { lic: licB, licKey: keyB })
+  const A = await copy('a', licA)
+  const B = await copy('b', licB)
 
   // names, a connection and a conversation
   for (const [c, handle, nm] of [[A, 'rt_asha', 'Asha Rao'], [B, 'rt_ravi', 'Ravi Kumar']]) {
@@ -134,9 +141,18 @@ async function main() {
   }
   if ((await A.api('POST', '/personal/community/connections', { handle: 'rt_ravi' })).status !== 200) throw new Error('connection request')
   if ((await until(async () => (await B.api('POST', '/personal/community/connections/accept', { handle: 'rt_asha' })).status === 200, 20_000, 1000)) === null) throw new Error('accept')
+  // A opens it and makes its key; B opens it (its encryption key reaches the gateway, it is locked for B until A hands
+  // the key on); A opens it again and hands the key on; then it is open on both (the product's rule, section 5.4)
   const conv = await A.api('POST', '/personal/community/conversations', { handle: 'rt_ravi' })
   if (conv.status !== 200) throw new Error(`conversation: ${conv.status} ${JSON.stringify(conv.data)}`)
   const convId = conv.data.conversation.id
+  await B.api('POST', '/personal/community/conversations', { handle: 'rt_asha' })
+  const unlocked = await until(async () => {
+    await A.api('POST', '/personal/community/conversations', { handle: 'rt_ravi' })
+    const b = await B.api('POST', '/personal/community/conversations', { handle: 'rt_asha' })
+    return b.status === 200 && b.data.conversation.locked === false
+  }, 30_000, 1000)
+  if (!unlocked) throw new Error('the conversation stayed locked for B')
 
   const live = async (c) => (await c.api('GET', '/personal/community')).data?.live === true
   if (!(await until(async () => (await live(A)) && (await live(B)), 30_000, 500))) throw new Error('the doorbell did not become live')
@@ -146,11 +162,18 @@ async function main() {
   const openConversation = async (c, other) => {
     await c.page.evaluate(() => { location.hash = '#u-community' })
     await c.page.waitForSelector('[data-testid="community-tab-messages"]', { timeout: 30_000 })
-    await c.page.evaluate(() => document.querySelector('[data-testid="community-tab-messages"]').click())
+    // the tabs take the press of the mouse (Radix), so a real click
+    await c.page.click('[data-testid="community-tab-messages"]')
     const row = `[data-testid="community-conversation-${other}"]`
-    await until(async () => { if (await c.page.$(row)) return true; await c.page.evaluate(() => document.querySelector('[data-testid="community-tab-messages"]').click()); return false }, 30_000, 1500)
-    await c.page.evaluate((s) => document.querySelector(s).click(), row)
-    await c.page.waitForSelector('[data-testid="community-composer"]', { timeout: 30_000 })
+    if (!(await until(async () => { if (await c.page.$(row)) return true; await c.page.click('[data-testid="community-tab-messages"]'); return false }, 30_000, 1500))) {
+      await c.page.screenshot({ path: path.join(OUT, `copy-${c.name}-no-conversation.png`) })
+      throw new Error(`copy ${c.name}: the conversation with ${other} is not in the list`)
+    }
+    await c.page.click(row)
+    if (!(await c.page.waitForSelector('[data-testid="community-composer"]', { timeout: 30_000 }).catch(() => null))) {
+      await c.page.screenshot({ path: path.join(OUT, `copy-${c.name}-no-composer.png`) })
+      throw new Error(`copy ${c.name}: the conversation did not open for writing`)
+    }
   }
   await openConversation(A, 'rt_ravi')
   await openConversation(B, 'rt_asha')
@@ -170,6 +193,21 @@ async function main() {
     return ms
   }
 
+  /** B is not in the conversation: the time until B's own server holds the notice of a new message (the list and the bell) */
+  const notice = async (label) => {
+    const last = (await A.api('GET', `/personal/community/conversations`)).data.conversations.find((c) => c.id === convId)?.lastSeq ?? 0
+    await B.api('POST', `/personal/community/conversations/${convId}/read`, { upTo: last })
+    await sleep(1000)
+    const newest = async () => (await B.api('GET', '/personal/community')).data.events?.[0]?.seq ?? 0
+    const before = await newest()
+    const t0 = Date.now()
+    await A.api('POST', `/personal/community/conversations/${convId}/messages`, { text: `${label} ${randomBytes(3).toString('hex')}` })
+    const ok = await until(async () => (await newest()) > before, 60_000, 50)
+    const ms = ok ? Date.now() - t0 : null
+    results.push({ label, from: 'a', to: 'b', shownMs: ms })
+    step(`${label}: the notice was on B's computer after ${ms ?? 'NEVER'} ms`)
+  }
+
   for (let i = 1; i <= 5; i++) { await measure(`live ${i}`, A, B); await sleep(1200); await measure(`live reply ${i}`, B, A); await sleep(1200) }
   await B.page.screenshot({ path: path.join(OUT, 'copy-b-live.png') })
 
@@ -179,27 +217,35 @@ async function main() {
   step('Supabase down: both copies check as before')
   for (let i = 1; i <= 3; i++) { await measure(`fallback ${i}`, A, B); await sleep(1500) }
 
+  // B leaves the conversation (Home): a new message now reaches B as a notice, through B's own check
+  await B.page.click('[data-testid="community-tab-home"]')
+  await notice('notice fallback')
+
   fake.setDown(false)
   if (!(await until(async () => (await live(A)) && (await live(B)), 90_000, 500))) throw new Error('the doorbell did not come back')
   step('Supabase back: live again')
   for (let i = 1; i <= 3; i++) { await measure(`back ${i}`, B, A); await sleep(1200) }
+  await notice('notice live')
   await A.page.screenshot({ path: path.join(OUT, 'copy-a-back.png') })
 
   // what Supabase saw: rings with one number each, nothing else
   const leaked = fake.received.filter((m) => JSON.stringify(m.payload) !== JSON.stringify({ s: m.payload?.s }) || JSON.stringify(m).includes(convId))
   step(`rings sent to the stand-in: ${fake.received.length}; with anything but the number: ${leaked.length}`)
 
+  const noticeLive = results.find((r) => r.label === 'notice live')?.shownMs ?? null
+  const noticeFallback = results.find((r) => r.label === 'notice fallback')?.shownMs ?? null
   const live_ = results.filter((r) => r.label.startsWith('live') || r.label.startsWith('back')).map((r) => r.shownMs)
   const fb = results.filter((r) => r.label.startsWith('fallback')).map((r) => r.shownMs)
   const summary = {
     live: { count: live_.length, max: Math.max(...live_.map((x) => x ?? Infinity)), avg: Math.round(live_.reduce((a, b) => a + (b ?? 0), 0) / live_.length) },
     fallback: { count: fb.length, max: Math.max(...fb.map((x) => x ?? Infinity)), avg: Math.round(fb.reduce((a, b) => a + (b ?? 0), 0) / fb.length) },
-    rings: fake.received.length, ringsWithMore: leaked.length, results,
+    noticeLive, noticeFallback, rings: fake.received.length, ringsWithMore: leaked.length, results,
   }
   fs.writeFileSync(path.join(OUT, 'timings.json'), JSON.stringify(summary, null, 2))
   step(`live: avg ${summary.live.avg} ms, max ${summary.live.max} ms; fallback: avg ${summary.fallback.avg} ms, max ${summary.fallback.max} ms`)
   step(`timings and screenshots in ${OUT}`)
-  const ok = summary.live.max <= 1500 && leaked.length === 0 && summary.fallback.max < 5000
+  step(`notice while elsewhere: live ${noticeLive ?? 'NEVER'} ms, without Supabase ${noticeFallback ?? 'NEVER'} ms`)
+  const ok = summary.live.max <= 1500 && leaked.length === 0 && summary.fallback.max < 5000 && noticeLive !== null && noticeLive <= 2000 && noticeFallback !== null
   step(ok ? 'PASS' : 'FAIL')
   return ok
 }

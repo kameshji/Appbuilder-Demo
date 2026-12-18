@@ -41,8 +41,11 @@ gateway". The ring carries numbers and ids, never message text (the text is seal
   private channel.
 - Who is rung:
   - every `pf_event` (invites, connections, Circles, notices) rings its account;
-  - a new message, an edit, a deletion and a "Read" mark ring every other member of the conversation, muted or not
-    (a ring makes no notice; it only makes an open window read). The writer's own other devices are rung too.
+  - a new message, an edit and a deletion ring every other member of the conversation, muted or not
+    (a ring makes no notice; it only makes an open window read). A "Read" mark rings the other member only in a
+    direct conversation and only when it moves forward (Circles show no read marks).
+    Built: the writer's own other devices are not rung (one device per account today); they learn at their next
+    check. To revisit when an account has several devices.
 - Rings are sent after the database transaction commits, never inside it (a rolled-back change must not ring).
   They are collected during the request and sent after the answer has gone to the writer
   (`fastcgi_finish_request` where the host has it; otherwise just before the answer, with a short time-out).
@@ -73,8 +76,8 @@ gateway". The ring carries numbers and ids, never message text (the text is seal
   "nothing new" from memory, without asking the gateway, unless the conversation was rung, this computer changed
   it (send, edit, delete, read), or 15 s passed since its last gateway read (safety). The rule "at most about once a
   second to the gateway" stays.
-- The 2-minute pause stays only when the doorbell is not live: with it, an idle open window costs the gateway one
-  read every 15 s instead of one a second.
+- The 2-minute pause stays only when the doorbell is not live. With it, an idle open window costs the gateway one
+  read every 15 s instead of one a second, and the window pauses after 30 minutes without activity (built).
 - Expected time from "Send" to the other screen: Supabase delivery (well under 0.5 s in the same region, to be
   measured) + up to 250 ms screen tick + one gateway read. Target: about 1 s.
 - The page shows nothing new. No "live" badge; the UI stays as it is.
@@ -221,6 +224,12 @@ What it would change:
 - Suggest: only if the doorbell is not fast enough or the shared host becomes the bottleneck.
 
 ## 11. Build plan after approval
+
+Built 18 Dec 2026 on `claude/pa-community-realtime` (steps 1 to 3 and 5). Measured with two desktop copies, a local
+gateway and the stand-in Realtime server (`scripts/exit-check/personal-realtime-two-copies.mjs`): Send to shown on
+the other screen 0.1 to 0.8 s (average about 0.4 s); a notice while the other copy is on another page 0.14 s with
+the doorbell, 22.6 s without it; with Supabase stopped the copies went back to the old checks and came back live
+on their own. Rings carried only the number. Step 4 (real Supabase) is not done.
 
 1. Gateway: settings, token call, `pf_ring` with the queue flushed after commit, rings at `pf_event`, message,
    edit, delete, read. Tests in the existing SQLite gateway test (a fake Supabase endpoint records the rings;
