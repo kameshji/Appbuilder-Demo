@@ -220,14 +220,19 @@ async function main() {
     const last = (await A.api('GET', `/personal/community/conversations`)).data.conversations.find((c) => c.id === convId)?.lastSeq ?? 0
     await B.api('POST', `/personal/community/conversations/${convId}/read`, { upTo: last })
     await sleep(1000)
+    // the screen has caught up: no unread count before the new message
+    await until(() => B.page.evaluate(() => !document.querySelector('[data-testid="community-unread-count"]')), 20_000, 100)
     const newest = async () => (await B.api('GET', '/personal/community')).data.events?.[0]?.seq ?? 0
     const before = await newest()
     const t0 = Date.now()
     await A.api('POST', `/personal/community/conversations/${convId}/messages`, { text: `${label} ${randomBytes(3).toString('hex')}` })
     const ok = await until(async () => (await newest()) > before, 60_000, 50)
     const ms = ok ? Date.now() - t0 : null
-    results.push({ label, from: 'a', to: 'b', shownMs: ms })
-    step(`${label}: the notice was on B's computer after ${ms ?? 'NEVER'} ms`)
+    // and on B's screen: the count of unread messages on the Messages tab
+    const shown = await until(() => B.page.evaluate(() => !!document.querySelector('[data-testid="community-unread-count"]')), 60_000, 50)
+    const pageMs = shown ? Date.now() - t0 : null
+    results.push({ label, from: 'a', to: 'b', shownMs: ms, pageMs })
+    step(`${label}: the notice was on B's computer after ${ms ?? 'NEVER'} ms, on B's screen after ${pageMs ?? 'NEVER'} ms`)
   }
 
   for (let i = 1; i <= 5; i++) { await measure(`live ${i}`, A, B); await sleep(1200); await measure(`live reply ${i}`, B, A); await sleep(1200) }
@@ -269,6 +274,7 @@ async function main() {
   const leaked = fake.received.filter((m) => JSON.stringify(m.payload) !== JSON.stringify({ s: m.payload?.s }) || JSON.stringify(m).includes(convId))
   step(`rings sent to the stand-in: ${fake.received.length}; with anything but the number: ${leaked.length}`)
 
+  const noticePageLive = results.find((r) => r.label === 'notice live')?.pageMs ?? null
   const noticeLive = results.find((r) => r.label === 'notice live')?.shownMs ?? null
   const noticeFallback = results.find((r) => r.label === 'notice fallback')?.shownMs ?? null
   const live_ = results.filter((r) => r.label.startsWith('live') || r.label.startsWith('back')).map((r) => r.shownMs)
@@ -282,7 +288,7 @@ async function main() {
   step(`live: avg ${summary.live.avg} ms, max ${summary.live.max} ms; fallback: avg ${summary.fallback.avg} ms, max ${summary.fallback.max} ms`)
   step(`timings and screenshots in ${OUT}`)
   step(`notice while elsewhere: live ${noticeLive ?? 'NEVER'} ms, without Supabase ${noticeFallback ?? 'NEVER'} ms`)
-  const ok = summary.live.max <= 1500 && leaked.length === 0 && summary.fallback.max < 5000 && noticeLive !== null && noticeLive <= 2000 && noticeFallback !== null
+  const ok = summary.live.max <= 1500 && leaked.length === 0 && summary.fallback.max < 5000 && noticeLive !== null && noticeLive <= 2000 && noticePageLive !== null && noticePageLive <= 3500 && noticeFallback !== null
   step(ok ? 'PASS' : 'FAIL')
   return ok
 }

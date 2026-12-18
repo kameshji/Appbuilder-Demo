@@ -26,6 +26,8 @@ export interface CommunityView {
   account: CommunityAccount | null
   profile?: CommunityProfile | null
   pending: boolean
+  /** the doorbell is live: the server learns of new things at once (docs/plan/community-realtime.md) */
+  live?: boolean
   events: CommunityEvent[]
   lastCheck: { at: string; error: string | null } | null
   /** false: the account was made by this computer and has no chosen name yet; null when there is no account */

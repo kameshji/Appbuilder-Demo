@@ -82,9 +82,33 @@ gateway". The ring carries numbers and ids, never message text (the text is seal
   measured) + up to 250 ms screen tick + one gateway read. Target: about 1 s.
 - The page shows nothing new. No "live" badge; the UI stays as it is.
 
-### 2.4 Phone
+### 2.4 Phone (plan, 18 Dec 2026; waiting for the owner's choice)
 
-Later. The Android app away from home can use the same token call and topic. Not in this build.
+Where the phone stands today:
+- At home the phone's pages use the computer's routes, so the computer's doorbell already serves them: an open
+  conversation and the Community page get new things as fast as on the computer.
+- Away from home the app itself asks the gateway (`phone/android/.../Community.java`). An open conversation asks
+  once a second (about 1 s already, but one gateway read a second while open); notices come when the page looks
+  (every 15 s). With the app closed nothing arrives: the app shows no notifications today.
+
+Step 1, the app open, away from home (no new service, no new key):
+- `Community.java` asks `POST /v1/pf/realtime` as the phone's own device (the same call and topic as the computer;
+  the token is for the account, so one ring reaches both) and keeps one websocket to Supabase while the app is in
+  front; closed when it goes to the background.
+- A small own client in Java (join, heartbeat, token refresh, backoff), as `bell.ts`, on the plain TLS of Android
+  (Supabase's certificate is a public one; the pin stays for the computer's door). No new library.
+- The same rules as the computer: a ring makes the open conversation read and the check run at once; while live the
+  open conversation is answered from memory with a safety read every 15 s, and the page looks every 2 s; without
+  Supabase, the old behaviour.
+- New for the privacy page: the phone also connects to Supabase (its address and the account id in the topic).
+
+Step 2, the app closed (a decision for the owner): a notification "New message from Asha" needs a push service,
+since Android does not keep a websocket alive in the background.
+- Firebase Cloud Messaging: the gateway sends a ring to Google, Google wakes the app, the app reads the gateway and
+  shows the notification itself (the text never goes to Google). Needs a Firebase project and its service-account
+  key, made and entered by the owner; Google learns that this phone got a ring and when. A lawyer item for the
+  privacy page.
+- Or no notifications with the app closed (as today).
 
 ## 3. How a copy gets a Supabase token
 

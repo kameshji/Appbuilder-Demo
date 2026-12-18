@@ -54,20 +54,26 @@ function Root({ onPhone, className, children }: { onPhone: boolean; className?: 
   )
 }
 
+/** how often the page reads its own server's view: with the doorbell live, and without */
+export const LIVE_LOOK_MS = 2000
+export const LOOK_MS = 15_000
+
 export function CommunityPage() {
   const onPhone = useOnPhone()
   const [view, setView] = useState<CommunityView | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
+  // the server asks the community by itself; the page shows what it found. While the doorbell is live the server
+  // learns of a new message at once, so the page looks every 2 s (its own server only, which answers from memory)
+  const live = view?.live === true
   useEffect(() => {
     let alive = true
     const look = () => fetchView().then((v) => { if (alive) setView(v) }, (e) => { if (alive) setError(errMsg(e)) })
     void look()
-    // the server asks the community by itself; the page shows what it found
-    const t = window.setInterval(() => { void look() }, 15_000)
+    const t = window.setInterval(() => { void look() }, live ? LIVE_LOOK_MS : LOOK_MS)
     return () => { alive = false; window.clearInterval(t) }
-  }, [])
+  }, [live])
 
   const turnOn = async () => {
     setBusy(true)
