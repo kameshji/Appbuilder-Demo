@@ -44,6 +44,7 @@ require __DIR__ . '/circle.php';
 require __DIR__ . '/share.php';
 require __DIR__ . '/posts.php';
 require __DIR__ . '/moderation.php';
+require __DIR__ . '/whatsapp.php';
 
 const GW_TIME_WINDOW_MS = 300000;
 const GW_ANSWER_MAX_AGE_MS = 900000;
@@ -175,17 +176,20 @@ function gw_cleanup(GwDb $db, array $config, int $now): array
         'devices' => $db->run('DELETE FROM gw_devices WHERE licence_id IN (SELECT licence_id FROM gw_licences WHERE valid_until < ?)', [$now - 30 * 86400000])->rowCount(),
         'licences' => $db->run('DELETE FROM gw_licences WHERE valid_until < ?', [$now - 30 * 86400000])->rowCount(),
         'checks' => gl_cleanup($db, $now),
+        'whatsapp' => gwa_cleanup($db, $config, $now),
     ];
 }
 
 /** the request as received */
 function gw_request(): array
 {
-    $length = (int) ($_SERVER['CONTENT_LENGTH'] ?? 0);
-    if ($length > GW_BODY_LIMIT) throw new GwError(413, 'too_large', 'The request is too large.');
-    $body = (string) file_get_contents('php://input', false, null, 0, GW_BODY_LIMIT + 1);
-    if (strlen($body) > GW_BODY_LIMIT) throw new GwError(413, 'too_large', 'The request is too large.');
     $uri = (string) ($_SERVER['REQUEST_URI'] ?? '/');
+    // Meta's webhook deliveries may be up to 3 MB (whatsapp.php)
+    $limit = parse_url($uri, PHP_URL_PATH) === '/v1/wa/webhook' ? 3 * GW_BODY_LIMIT : GW_BODY_LIMIT;
+    $length = (int) ($_SERVER['CONTENT_LENGTH'] ?? 0);
+    if ($length > $limit) throw new GwError(413, 'too_large', 'The request is too large.');
+    $body = (string) file_get_contents('php://input', false, null, 0, $limit + 1);
+    if (strlen($body) > $limit) throw new GwError(413, 'too_large', 'The request is too large.');
     return [
         'method' => strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET')),
         'uri' => $uri,
@@ -290,7 +294,7 @@ function gw_route(GwDb $db, array $config, array $req, int $now, array &$seen): 
         return [200, $out];
     }
 
-    $licensing = gl_route($db, $config, $req, $now, $seen) ?? gs_route($db, $config, $req, $now, $seen) ?? gp_route($db, $config, $req, $now) ?? gwb_route($db, $config, $req, $now) ?? gwn_route($db, $config, $req, $now) ?? gc_route($db, $config, $req, $now) ?? gk_route($db, $config, $req, $now) ?? gr_route($db, $config, $req, $now);
+    $licensing = gl_route($db, $config, $req, $now, $seen) ?? gs_route($db, $config, $req, $now, $seen) ?? gp_route($db, $config, $req, $now) ?? gwb_route($db, $config, $req, $now) ?? gwn_route($db, $config, $req, $now) ?? gc_route($db, $config, $req, $now) ?? gk_route($db, $config, $req, $now) ?? gr_route($db, $config, $req, $now) ?? gwa_route($db, $config, $req, $now);
     if ($licensing !== null) return $licensing;
 
     // reads with a ticket (platform.php): no signature, no nonce
@@ -422,6 +426,8 @@ function gw_route(GwDb $db, array $config, array $req, int $now, array &$seen): 
     if (!isset($config['plans'][$l['plan']])) throw new GwError(403, 'edition_required', 'The cloud features need the Hero or Super Hero edition.');
     $mail = gw_mail_route($db, $config, $req, $now, $device, $l);
     if ($mail !== null) return $mail;
+    $wa = gwa_signed_route($db, $config, $req, $now, $device, $l);
+    if ($wa !== null) return $wa;
 
     throw new GwError(404, 'not_found', 'There is no such call.');
 }

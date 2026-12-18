@@ -367,6 +367,22 @@ export function communityEndpoint(services: object): string {
   return url
 }
 
+/**
+ * The address for WhatsApp Business through Pothipath's gateway (Pothipath as Meta's Tech Provider,
+ * docs/plan/whatsapp-cloud-api.md): Hero and Super Hero, activated. The person's own act of connecting their number in
+ * Settings, after the page says that customers' messages pass through Pothipath's server, is what turns it on; until a
+ * number is connected nothing is sent there. Like cloudEndpoint, this is a gate.
+ */
+export function whatsappEndpoint(services: object): string {
+  const state = personalFor(services)
+  if (!state.personal) throw new HttpError(404, 'not-found', 'Unknown API route.')
+  if (!state.activated) throw new HttpError(403, ACTIVATION_REQUIRED_CODE, 'PA Studio is not activated yet. Enter your licence to start.')
+  if (!state.entitlements.cloud) throw new HttpError(403, EDITION_REQUIRED_CODE, `WhatsApp Business is part of the Hero and Super Hero editions. This is the ${EDITION_LABEL[state.edition]} edition.`)
+  const url = cloudUrl(running.get(services)?.env ?? {})
+  if (!url) throw new HttpError(503, 'cloud_not_configured', 'The cloud endpoint is not set up in this build.')
+  return url
+}
+
 /** is there an address at all (the page says "not available in this build" otherwise) */
 export function communityAvailable(services: object): boolean {
   return !!cloudUrl(running.get(services)?.env ?? {})

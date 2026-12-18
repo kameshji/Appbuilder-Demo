@@ -1,8 +1,13 @@
 # WhatsApp Business through Meta's official API (PA Studio)
 
-Status: first part built (18 Dec 2026, branch `claude/wa-cloud-api-f6ffc4`). The server module, the screens and the
-tests work against a stand-in for Meta. Nothing has been tried with a real Meta account. The relay that brings
-customers' messages to a desktop that is not always online is designed here but **not built**.
+Status (18 Dec 2026, branch `claude/wa-cloud-api-f6ffc4`): **reworked for the Tech Provider design** (section 14,
+which wins over sections 3 to 5 and 11 where they differ). Pothipath is an Independent WhatsApp Tech Provider: each
+PA Studio user connects their own number with Meta's Embedded Signup and pays Meta directly. The gateway holds the
+App secret and the users' tokens, receives Meta's webhook and queues it per licence; the desktop collects and sends
+through the gateway. Built and tested against a played Meta and a played gateway; nothing has been tried with a real
+Meta account. The owner's plan: `docs/plan/whatsapp-tech-provider.md` (commit 3599a13, branch
+`claude/personal-edition-1f0fd5`). The paste-your-own-token flow of sections 3 and 11 is now only a hidden developer
+option, for Meta's test number.
 
 This note is not legal or tax advice. WhatsApp's rules, Meta's prices and Indian law (consumer protection, DPDP Act
 2023, GST on Meta's invoices) are for the owner to check with a lawyer or an accountant. PA Studio records consent
@@ -323,3 +328,79 @@ Tests:
 - **O-W2** Is the relay a Hero / Super Hero feature, or for everyone?
 - **O-W3** Keep conversations forever, or delete them after N months by default?
 - **O-W4** Which number: a new SIM for the API, or try Meta's coexistence on the current WhatsApp Business number?
+
+## 14. The Tech Provider design (built 18 Dec 2026)
+
+Boss's decision (18 Dec): Pothipath acts as an Independent WhatsApp Tech Provider. Business verification is on hold
+by his choice; nothing here depends on it. Meta's facts below were read on 18 Dec 2026 in Meta's documentation
+(base `https://developers.facebook.com/documentation/business-messaging/whatsapp`, pages named in brackets).
+
+**Meta's shapes used** (each checked against the docs; the played Meta in the tests answers with them):
+- Embedded Signup: `FB.login(cb, { config_id, response_type: 'code', override_default_response_type: true, extras:
+  { setup: {} } })` [embedded-signup/implementation]. The code reaches the callback as `authResponse.code`, lives 5
+  minutes, and only when the user presses Finish. The window's `postMessage` (origin ends with facebook.com, `type`
+  `WA_EMBEDDED_SIGNUP`) gives `event` FINISH (also FINISH_ONLY_WABA, FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING) with
+  `phone_number_id`, `waba_id`, `business_id`; version 5 sends `messaging_account_ids` instead of `waba_id`
+  [embedded-signup/version-5]. Requests without a version run as v4 since 15 Oct 2026 [embedded-signup/versions].
+- Code exchange, on the gateway only: `GET /oauth/access_token?client_id&client_secret&code` answers
+  `{ access_token, token_type }`; a business integration system user token that does not expire by default
+  [embedded-signup/onboarding-customers-as-a-tech-provider, access-tokens].
+- `POST /{waba}/subscribed_apps` (no body) answers `{ success: true }`; `DELETE` unsubscribes.
+- `POST /{phone-number-id}/register { messaging_product: 'whatsapp', pin }` answers `{ success: true }`; within 14 days
+  of signup [solution-providers/manage-phone-numbers]. A number onboarded from the WhatsApp Business app
+  (coexistence) is not registered.
+- Phone number fields: `display_phone_number`, `verified_name`, `quality_rating`. `messaging_limit_tier` is
+  deprecated; the limit is `whatsapp_business_manager_messaging_limit` (TIER_250 ... TIER_UNLIMITED), per business
+  portfolio [messaging-limits].
+- `account_update` [webhooks/reference/account_update]: PARTNER_ADDED / PARTNER_REMOVED carry `waba_info.waba_id` and
+  `owner_business_id`. In Meta's partner sample `entry.id` is the partner's business, so the customer's account is
+  read from `waba_info.waba_id`. account_update always goes to the app's default callback.
+- "Messaging account": Meta's new name for a WABA. Until version 4 the id still arrives as `waba_id` and endpoints keep
+  `/{WABA-ID}/...`. Meta plans new endpoints with Messaging account and WhatsApp account (WAAC) ids from H1 2027, and
+  requires them in H1 2028 [account-model-evolution/onboarding]: a later change here.
+- Credit lines are for Solution Partners; a Tech Provider's customers add their own payment method in WhatsApp
+  Manager [embedded-signup/overview].
+
+**Gateway** (`gateway/site/app/whatsapp.php`, tables `gwa_*` in `app/db.php`, settings in `config.sample.php`):
+- `GET /v1/wa/webhook`: the handshake with `wa_verify_token`. `POST /v1/wa/webhook` (up to 3 MB): `X-Hub-Signature-256`
+  checked with `wa_app_secret` on the exact bytes, each signature once; `messages` changes go to the queue of the
+  licence whose phone number id (else WABA id) it is; partner events are noted (`gwa_partners`), PARTNER_REMOVED
+  marks the account removed. Unknown numbers are answered 200 and dropped (Meta would retry for 7 days).
+- `POST /v1/wa/connect` (computer, signed, cloud plans) gives a one-time state (30 minutes) and the address of
+  `/wa/signup`, the gateway's Embedded Signup page (Facebook's JS SDK, `wa_app_id`, `wa_config_id`, strict CSP).
+- `POST /wa/signup/finish` from that page: state used once, the code exchanged, the number checked against
+  `GET /{waba}/phone_numbers` (the browser's message could be altered), refused when another licence has it,
+  `subscribed_apps`, the token sealed with `wa_token_key` (libsodium secretbox), status `needs_pin`.
+- `POST /v1/wa/register { pin }`, `GET /v1/wa/account[?refresh=1]`, `DELETE /v1/wa/account` (unsubscribes, forgets the
+  token and the queue), `POST /v1/wa/send { to, text | template }` (60 a minute per licence), `GET /v1/wa/templates`,
+  `GET /v1/wa/inbox` and `POST /v1/wa/inbox/ack { upTo }`. Meta's refusals reach the computer as `meta_<code>` with
+  Meta's title, not Meta's message (it can quote the number).
+- Cron drops queued items after `wa_keep_ms` (14 days), states after a day, replay marks after 8 days.
+- `wa_dev_links` (WABA id => licence id): Meta's test number's deliveries for a developer's licence.
+
+**Desktop** (`server/core/pa-whatsapp/provider.ts`, `service.ts`): mode "provider" (normal) or "developer" (the
+paste form). Provider: `connectStart`, `refreshAccount`, `registerPin`, `disconnect`, `pullInbox` (every 30 s from
+`server/main.ts`, and on the inbox's refresh; each queued change goes through the same `apply` as the local hook:
+the suite's STOP/START and window marks, the message kept and matched to the customer, statuses moved on; account
+events make it ask the gateway again). Sending keeps the two steps (prepare, the owner's approval, confirm) and calls
+the gateway. The gate is `whatsappEndpoint()` in `personal/edition.ts`: Personal, activated, Hero or Super Hero.
+
+**Settings**: "Connect WhatsApp Business" opens the signup page in the browser; the page then waits (on focus and
+every 5 s) until the cloud knows the number; a PIN box finishes it; the status line shows number, display name,
+quality and messaging limit; "Update from Meta" and "Disconnect". The paste form shows only while the developer
+connection is in use or after `localStorage.setItem('pa.whatsapp.dev', '1')`.
+
+**For Boss to do (never by an agent)**: in the Meta app "PA Studio Messaging": Facebook Login for Business >
+Configurations > an Embedded Signup configuration (its id goes in `wa_config_id`); WhatsApp > Configuration: callback
+`https://cloud.pothipath.com/v1/wa/webhook`, a verify token he makes, fields `messages` and `account_update`; then in
+`gateway/config.local.php`: `wa_app_id`, `wa_app_secret`, `wa_verify_token`, `wa_config_id`, `wa_token_key`
+(base64 of 32 random bytes). For the test number: `wa_dev_links` with WABA 1720756099408995 and his licence id.
+
+**Not verified**: no real Meta account was used. Not checked: Embedded Signup in a real browser (Facebook's popup,
+the postMessage, the SDK under the page's CSP); that the code exchange needs no `redirect_uri`; registration and
+quality/limit fields on a real number; coexistence numbers; Meta's real webhook bytes through the host's PHP; the
+gateway on MariaDB (the tests use SQLite). Advanced Access for `whatsapp_business_management` /
+`whatsapp_business_messaging` and Tech Provider status may need App Review and business verification before other
+businesses can connect: to check with Meta when Boss resumes verification. The privacy policy must say that
+customers' messages pass through Pothipath's server (Boss's plan, with a lawyer; no compliance is claimed here).
+

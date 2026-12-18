@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { approveDraft, fillTemplate, windowWords, type WaDraft } from './waCloud'
+import { accountLine, approveDraft, fillTemplate, limitWords, qualityWords, windowWords, type WaDraft, type WaView } from './waCloud'
 
 const draft: WaDraft = { id: 'wad_1', to: '+910000000002', kind: 'text', preview: 'Ji, abhi bhejta hoon.', cost: 'A reply inside the 24-hour window.', customer: 'Ramesh', expiresAt: '' }
 const g = globalThis as unknown as { window?: Record<string, unknown> }
@@ -35,5 +35,19 @@ describe('WhatsApp Business (official API) in the page', () => {
   })
   it('a template shows the values typed so far', () => {
     expect(fillTemplate('Namaste {{1}}, Rs {{2}} is due.', ['Ramesh', ' '])).toBe('Namaste Ramesh, Rs {{2}} is due.')
+  })
+
+  it('says how the connected number stands in plain words', () => {
+    expect(qualityWords('GREEN')).toBe('High')
+    expect(qualityWords('NA')).toBe('Not rated yet')
+    expect(limitWords('TIER_250')).toBe('250 customers a day')
+    expect(limitWords('TIER_2K')).toBe('2,000 customers a day')
+    expect(limitWords('TIER_100K')).toBe('1,00,000 customers a day')
+    expect(limitWords('TIER_UNLIMITED')).toBe('no daily limit')
+    const base = { mode: 'provider', configured: false, on: false, account: null, defaultCountryCode: '91' } as unknown as WaView
+    expect(accountLine(base)).toBe('Not connected.')
+    const acc = { status: 'needs_pin', phoneNumberId: '1', displayNumber: '+91 00000 00001', verifiedName: 'Test Shop', quality: '', messagingLimit: '', checkedOn: '' } as const
+    expect(accountLine({ ...base, account: acc })).toBe('+91 00000 00001 (Test Shop): almost done. Enter the 6-digit PIN to finish.')
+    expect(accountLine({ ...base, configured: true, on: true, account: { ...acc, status: 'connected', quality: 'GREEN', messagingLimit: 'TIER_250' } })).toBe('Connected: +91 00000 00001 (Test Shop). Quality High, limit 250 customers a day.')
   })
 })

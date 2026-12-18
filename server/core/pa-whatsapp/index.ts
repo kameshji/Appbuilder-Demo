@@ -2,10 +2,16 @@
  * PA Studio, WhatsApp Business (official API) routes (service.ts; docs/plan/whatsapp-cloud-api.md). 404 outside
  * Personal. The WhatsApp Web path of Socials (desktop/browser.mjs) is separate and unchanged.
  *
- *   GET    /personal/whatsapp                       the settings without secrets, unread count
- *   PUT    /personal/whatsapp { phoneNumberId?, businessAccountId?, defaultCountryCode?, apiVersion?, accessToken?,
- *                               appSecret?, verifyToken?, on? }      (admin) an empty secret keeps the stored one
- *   DELETE /personal/whatsapp                       (admin) forgets the ids and the sealed secrets
+ *   GET    /personal/whatsapp                       the settings without secrets, the connection, unread count
+ *   PUT    /personal/whatsapp { defaultCountryCode?, on?, mode?, and for the hidden developer mode: phoneNumberId?,
+ *                               businessAccountId?, apiVersion?, accessToken?, appSecret?, verifyToken? }   (admin)
+ *   DELETE /personal/whatsapp                       (admin) disconnects (through the gateway) and forgets everything
+ * Through Pothipath's gateway (the normal way, provider.ts):
+ *   POST   /personal/whatsapp/connect               (admin) the Embedded Signup page's address, for the browser
+ *   GET    /personal/whatsapp/account[?refresh=1]   (admin) the connection as the gateway knows it (refresh: ask Meta)
+ *   POST   /personal/whatsapp/register { pin }      (admin) registers the number with the owner's 6-digit PIN
+ *   DELETE /personal/whatsapp/connection            (admin) disconnects the number from PA Studio
+ *   POST   /personal/whatsapp/pull                  collects the messages the gateway holds (also every 30 s, server/main.ts)
  *   POST   /personal/whatsapp/test                  (admin) asks Meta for the number's name and quality
  *   GET    /personal/whatsapp/templates[?fresh=1]   the account's templates
  *   GET    /personal/whatsapp/threads               conversations, newest first, with unread and the 24-hour window
@@ -14,8 +20,8 @@
  *   POST   /personal/whatsapp/consent { phone, status: opted_in|opted_out, evidence }
  *   POST   /personal/whatsapp/prepare { to, text } | { to, template, language, params }   a draft: nothing is sent
  *   POST   /personal/whatsapp/send { draftId }      sends the draft the owner approved
- *   GET    /personal/whatsapp/hook                  Meta's verification handshake (no sign-in)
- *   POST   /personal/whatsapp/hook                  Meta's deliveries (no sign-in; Meta's signature instead)
+ *   GET    /personal/whatsapp/hook                  developer mode: Meta's verification handshake (no sign-in)
+ *   POST   /personal/whatsapp/hook                  developer mode: Meta's deliveries (no sign-in; Meta's signature instead)
  */
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { HttpError } from '../contracts.ts'
@@ -26,10 +32,12 @@ import { log } from '../util.ts'
 import { normalizePhone } from '../whatsapp/phone.ts'
 import { HOOK_BODY_LIMIT } from '../whatsapp/webhook.ts'
 import {
-  confirm, conversation, deleteConversation, forget, ingest, markSeen, prepare, readView, recordConsent, rematch, saveConfig, templates, testConnection, threads, unreadCount, verifyTokenFor,
+  confirm, connectStart, conversation, deleteConversation, disconnect, forget, ingest, markSeen, prepare, pullInbox, readView, recordConsent, refreshAccount, registerPin, rematch, saveConfig,
+  templates, testConnection, threads, unreadCount, verifyTokenFor,
 } from './service.ts'
 
 export { PA_WHATSAPP_TABLES, paWhatsappDdl } from './ddl.ts'
+export { startWaPull, stopWaPull } from './service.ts'
 
 const same = (a: string, b: string) => {
   const x = createHash('sha256').update(a).digest()
@@ -63,12 +71,23 @@ export function paWhatsappRoutes(router: Router, services: CoreServices): void {
     return { whatsapp: await readView(services, d), unread: await unreadCount(d) }
   }, { auth: 'user' })
   router.add('PUT', '/personal/whatsapp', async (ctx) => ({ whatsapp: await saveConfig(services, db(), body(ctx)) }), { auth: 'admin' })
-  router.add('DELETE', '/personal/whatsapp', async () => { await forget(db()); return { ok: true } }, { auth: 'admin' })
+  router.add('DELETE', '/personal/whatsapp', async () => { await forget(services, db()); return { ok: true } }, { auth: 'admin' })
+  router.add('POST', '/personal/whatsapp/connect', async (ctx) => connectStart(services, db(), by(ctx)), { auth: 'admin' })
+  router.add('GET', '/personal/whatsapp/account', async (ctx) => ({ whatsapp: await refreshAccount(services, db(), ctx.query.get('refresh') === '1') }), { auth: 'admin' })
+  router.add('POST', '/personal/whatsapp/register', async (ctx) => ({ whatsapp: await registerPin(services, db(), body(ctx).pin) }), { auth: 'admin' })
+  router.add('DELETE', '/personal/whatsapp/connection', async () => ({ whatsapp: await disconnect(services, db()) }), { auth: 'admin' })
+  router.add('POST', '/personal/whatsapp/pull', async () => ({ pulled: await pullInbox(services, db()) }), { auth: 'user' })
   router.add('POST', '/personal/whatsapp/test', async () => ({ number: await testConnection(services, db()) }), { auth: 'admin' })
   router.add('GET', '/personal/whatsapp/templates', async (ctx) => ({ templates: await templates(services, db(), ctx.query.get('fresh') === '1') }), { auth: 'user' })
 
+  let lastPull = 0
   router.add('GET', '/personal/whatsapp/threads', async () => {
     const d = db()
+    // the page asks every few seconds: collect from the cloud now and then on the way (the timer does it too)
+    if (Date.now() - lastPull > 10_000) {
+      lastPull = Date.now()
+      await pullInbox(services, d).catch(() => undefined)
+    }
     const v = await readView(services, d)
     await rematch(d, v.defaultCountryCode)
     return { threads: await threads(d) }

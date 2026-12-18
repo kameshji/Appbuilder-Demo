@@ -2,14 +2,17 @@
  * PA Studio, WhatsApp Business (official API): settings, incoming messages, conversations per customer, and sending
  * with the owner's approval (docs/plan/whatsapp-cloud-api.md; routes in index.ts).
  *
- * Settings: the ids in the suite's ab_whatsapp_settings under "pa.config"; the access token, app secret and verify
- * token in the same record, sealed with the workspace key (services.secrets, AES-256-GCM), never sent to the page,
- * never logged. Off until the owner has entered them and switched it on.
+ * Two ways to reach Meta (the record "pa.config" in the suite's ab_whatsapp_settings says which):
+ * - "provider", the normal one: Pothipath is Meta's Tech Provider. The owner connects their own number with Meta's
+ *   Embedded Signup (a page of the gateway); the App secret and the owner's Meta token stay on the gateway
+ *   (provider.ts, gateway/site/app/whatsapp.php). Meta's webhook reaches the gateway, which checks Meta's signature
+ *   and queues the changes for this licence; pullInbox() collects them. Sending goes through the gateway.
+ * - "developer", hidden: the ids, token, app secret and verify token of Meta's test number pasted into Settings, sealed
+ *   with the workspace key (services.secrets, AES-256-GCM), never sent to the page, never logged; Meta's deliveries
+ *   come to this server's own hook (ingest: the signature checked on the exact bytes, each signature taken once).
  *
- * Incoming (ingest): Meta's signature is checked on the exact bytes (X-Hub-Signature-256, HMAC-SHA256 with the app
- * secret), each signature is taken once (replay marks of the suite), then the suite's own handler runs (STOP / START
- * keywords, the 24-hour window marks) and the messages are kept here with their text, matched to a customer of the books
- * by phone number.
+ * Either way, each delivery goes through the suite's own handler (STOP / START keywords, the 24-hour window marks) and
+ * the messages are kept here with their text, matched to a customer of the books by phone number.
  *
  * Sending: two steps. prepare() checks everything and keeps a draft for 5 minutes; the page shows the owner the number,
  * the exact text and what it may cost, and only confirm(draft id) sends. Free text only inside the 24-hour window (the
@@ -21,12 +24,14 @@ import type { CoreServices } from '../services.ts'
 import type { SqlDb } from '../contracts.ts'
 import { HttpError } from '../contracts.ts'
 import { OutboundError } from '../actions/outbound.ts'
-import { rowUid } from '../util.ts'
+import { log, rowUid } from '../util.ts'
 import { API_VERSION } from '../whatsapp/graph.ts'
 import { PhoneError, graphNumber, normalizePhone, validCountryCode } from '../whatsapp/phone.ts'
 import { T, getOptIn, getSetting, putSetting, recordOptIn, WINDOW_MS } from '../whatsapp/store.ts'
 import { processDelivery, verifyMetaSignature } from '../whatsapp/webhook.ts'
-import { PA_API_VERSION, cloudFor, connectionFor, placeholders, type WaConfig, type WaSecret, type WaTemplate } from './client.ts'
+import type { ConnectionRecord } from '../contracts.ts'
+import { PA_API_VERSION, cloudFor, connectionFor, placeholders, type WaCloud, type WaConfig, type WaSecret, type WaTemplate } from './client.ts'
+import { ACCOUNT_EVENTS_TO_CHECK, deliveryOf, gatewayCloud, gatewayFor, outboundOf, type WaGatewayAccount } from './provider.ts'
 import { nextStatus, parseDelivery } from './parse.ts'
 
 export const CONFIG_KEY = 'pa.config'
@@ -36,12 +41,31 @@ const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 
 const sha = (s: string) => createHash('sha256').update(s).digest('hex')
 const invalid = (message: string, field?: string) => new HttpError(422, 'invalid', message, field)
 
-interface Stored extends WaConfig { on: boolean; sealed: string; displayNumber: string; verifiedName: string; changedOn: string }
+export type WaMode = 'provider' | 'developer'
+interface Stored extends WaConfig {
+  on: boolean
+  sealed: string
+  displayNumber: string
+  verifiedName: string
+  changedOn: string
+  /** absent in records written before the Tech Provider design: those were pasted, so "developer" */
+  mode?: WaMode
+  /** provider: the connection as the gateway last told it */
+  account?: WaGatewayAccount & { checkedOn: string }
+  /** provider: who connected the number, when (the owner's own act; the page told them messages pass through Pothipath) */
+  connectedBy?: string
+  connectedOn?: string
+}
+/** the connection the page may see (provider) */
+export interface WaAccountView { status: WaGatewayAccount['status']; phoneNumberId: string; displayNumber: string; verifiedName: string; quality: string; messagingLimit: string; checkedOn: string }
 
 /** what the page may see: no token, no app secret, no verify token */
 export interface WaView {
+  mode: WaMode
   configured: boolean
   on: boolean
+  /** provider: the connected number and its state, or null */
+  account: WaAccountView | null
   phoneNumberId: string
   businessAccountId: string
   defaultCountryCode: string
@@ -68,11 +92,19 @@ function secretOf(services: CoreServices, s: Stored | null): WaSecret {
     throw new HttpError(422, 'invalid', 'The stored WhatsApp token cannot be read (the workspace\'s secret key changed). Enter the token and app secret again in Settings, WhatsApp Business.')
   }
 }
-const ready = (s: Stored | null, k: WaSecret) => !!s && !!s.phoneNumberId && !!s.businessAccountId && !!k.accessToken && !!k.appSecret
+const modeOf = (s: Stored | null): WaMode => (s ? s.mode ?? (s.sealed ? 'developer' : 'provider') : 'provider')
+const ready = (s: Stored | null, k: WaSecret) => {
+  if (!s) return false
+  if (modeOf(s) === 'provider') return s.account?.status === 'connected' && !!s.account.phoneNumberId
+  return !!s.phoneNumberId && !!s.businessAccountId && !!k.accessToken && !!k.appSecret
+}
+const accountView = (s: Stored | null): WaAccountView | null => (s?.account && s.account.status !== 'none'
+  ? { status: s.account.status, phoneNumberId: s.account.phoneNumberId ?? '', displayNumber: s.account.displayNumber ?? '', verifiedName: s.account.verifiedName ?? '', quality: s.account.quality ?? '', messagingLimit: s.account.messagingLimit ?? '', checkedOn: s.account.checkedOn }
+  : null)
 
 export function viewOf(s: Stored | null, k: WaSecret): WaView {
   return {
-    configured: ready(s, k), on: !!s?.on && ready(s, k),
+    mode: modeOf(s), configured: ready(s, k), on: !!s?.on && ready(s, k), account: accountView(s),
     phoneNumberId: s?.phoneNumberId ?? '', businessAccountId: s?.businessAccountId ?? '', defaultCountryCode: s?.defaultCountryCode || '91', apiVersion: s?.apiVersion || PA_API_VERSION,
     hasToken: !!k.accessToken, hasAppSecret: !!k.appSecret, hasVerifyToken: !!k.verifyToken,
     displayNumber: s?.displayNumber ?? '', verifiedName: s?.verifiedName ?? '', hookPath: '/api/v1/personal/whatsapp/hook',
@@ -97,6 +129,8 @@ export async function saveConfig(services: CoreServices, db: SqlDb, b: Record<st
   const businessAccountId = text('businessAccountId', 40) ?? cur?.businessAccountId ?? ''
   const defaultCountryCode = text('defaultCountryCode', 4) ?? cur?.defaultCountryCode ?? '91'
   const apiVersion = text('apiVersion', 8) || cur?.apiVersion || PA_API_VERSION
+  const mode: WaMode = b.mode === 'developer' || b.mode === 'provider' ? b.mode : modeOf(cur)
+  if (mode === 'developer' && cur?.account && cur.account.status !== 'none') throw new HttpError(409, 'conflict', 'A number is connected through PA Studio\'s cloud. Disconnect it before using the developer connection.')
   if (phoneNumberId && !ID.test(phoneNumberId)) throw invalid('The phone number ID is the long number Meta shows under API Setup (digits only), not the phone number itself.', 'phoneNumberId')
   if (businessAccountId && !ID.test(businessAccountId)) throw invalid('The WhatsApp Business Account ID is digits only (Meta shows it under API Setup).', 'businessAccountId')
   if (!validCountryCode(defaultCountryCode)) throw invalid('The country code is 1 to 3 digits, for example 91.', 'defaultCountryCode')
@@ -110,6 +144,7 @@ export async function saveConfig(services: CoreServices, db: SqlDb, b: Record<st
   if (k.appSecret && !/^[0-9a-f]{32}$/i.test(k.appSecret)) throw invalid('The app secret is 32 letters and digits (Meta app, App settings, Basic, App secret).', 'appSecret')
   if (k.verifyToken && !/^[A-Za-z0-9_-]{12,200}$/.test(k.verifyToken)) throw invalid('The verify token is a word you choose: 12 or more letters, digits, - or _.', 'verifyToken')
   const next: Stored = {
+    ...(cur ?? {}), mode,
     phoneNumberId, businessAccountId, defaultCountryCode, apiVersion,
     on: b.on === undefined ? !!cur?.on : b.on === true,
     sealed: k.accessToken || k.appSecret || k.verifyToken ? services.secrets.encrypt(JSON.stringify(k)) : '',
@@ -117,7 +152,7 @@ export async function saveConfig(services: CoreServices, db: SqlDb, b: Record<st
     verifiedName: phoneNumberId === cur?.phoneNumberId ? cur?.verifiedName ?? '' : '',
     changedOn: new Date().toISOString(),
   }
-  if (next.on && !ready(next, k)) throw invalid('Enter the phone number ID, the WhatsApp Business Account ID, the access token and the app secret before switching it on.', 'on')
+  if (next.on && !ready(next, k)) throw invalid(mode === 'provider' ? 'Connect your WhatsApp Business number first.' : 'Enter the phone number ID, the WhatsApp Business Account ID, the access token and the app secret before switching it on.', 'on')
   await putSetting(db, CONFIG_KEY, next)
   return viewOf(next, k)
 }
@@ -128,16 +163,28 @@ export async function verifyTokenFor(services: CoreServices, db: SqlDb): Promise
 }
 
 /** removes the settings and the sealed secrets (the conversations stay until the owner deletes them) */
-export async function forget(db: SqlDb): Promise<void> {
+export async function forget(services: CoreServices, db: SqlDb): Promise<void> {
+  const s = await stored(db)
+  // a number connected through the gateway is disconnected there first (the gateway forgets its token)
+  if (s && modeOf(s) === 'provider' && s.account && s.account.status !== 'none') await gatewayFor(services).disconnect().catch(gatewayRefusal)
+  clearTemplateCache()
   await db.exec(`DELETE FROM ${T('ab_whatsapp_settings')} WHERE k = $1`, [CONFIG_KEY])
 }
 
-async function live(services: CoreServices, db: SqlDb, needOn = true): Promise<{ s: Stored; k: WaSecret }> {
+/** the working connection, whichever way it reaches Meta */
+interface Live { s: Stored; k: WaSecret; mode: WaMode; cc: string; phoneNumberId: string; accountId: string; cloud(): WaCloud; conn: ConnectionRecord }
+async function live(services: CoreServices, db: SqlDb, needOn = true): Promise<Live> {
   const s = await stored(db)
   const k = secretOf(services, s)
-  if (!s || !ready(s, k)) throw new HttpError(409, 'conflict', 'WhatsApp Business (official API) is not set up. Open Settings, WhatsApp Business.')
-  if (needOn && !s.on) throw new HttpError(409, 'conflict', 'WhatsApp Business (official API) is switched off in Settings, WhatsApp Business.')
-  return { s, k }
+  if (!s || !ready(s, k)) throw new HttpError(409, 'conflict', 'WhatsApp Business is not connected. Open Settings, WhatsApp Business.')
+  if (needOn && !s.on) throw new HttpError(409, 'conflict', 'WhatsApp Business is switched off in Settings, WhatsApp Business.')
+  const mode = modeOf(s)
+  const cc = s.defaultCountryCode || '91'
+  if (mode === 'provider') {
+    const cfg: WaConfig = { phoneNumberId: s.account!.phoneNumberId!, businessAccountId: s.account!.wabaId ?? '', defaultCountryCode: cc, apiVersion: PA_API_VERSION }
+    return { s, k, mode, cc, phoneNumberId: cfg.phoneNumberId, accountId: cfg.businessAccountId, cloud: () => gatewayCloud(gatewayFor(services)), conn: connectionFor(cfg, { accessToken: '', appSecret: '', verifyToken: '' }) }
+  }
+  return { s, k, mode, cc, phoneNumberId: s.phoneNumberId, accountId: s.businessAccountId, cloud: () => cloudFor(s, k), conn: connectionFor(s, k) }
 }
 
 const outbound = (e: unknown): never => {
@@ -147,8 +194,8 @@ const outbound = (e: unknown): never => {
 
 /** asks Meta for the number's name and quality (a check that the token and ids work); keeps the display number */
 export async function testConnection(services: CoreServices, db: SqlDb): Promise<{ displayNumber: string; verifiedName: string; quality: string }> {
-  const { s, k } = await live(services, db, false)
-  const n = await cloudFor(s, k).number().catch(outbound)
+  const { s, cloud } = await live(services, db, false)
+  const n = await cloud().number().catch(outbound)
   await putSetting(db, CONFIG_KEY, { ...s, displayNumber: n.displayNumber, verifiedName: n.verifiedName })
   return n
 }
@@ -156,10 +203,10 @@ export async function testConnection(services: CoreServices, db: SqlDb): Promise
 let templateCache: { key: string; at: number; list: WaTemplate[] } | null = null
 /** the account's templates (approved first); cached 5 minutes, `fresh` asks Meta again */
 export async function templates(services: CoreServices, db: SqlDb, fresh = false): Promise<WaTemplate[]> {
-  const { s, k } = await live(services, db, false)
-  const key = `${s.businessAccountId}:${sha(k.accessToken).slice(0, 12)}`
+  const L = await live(services, db, false)
+  const key = `${L.mode}:${L.accountId}:${sha(L.k.accessToken).slice(0, 12)}`
   if (!fresh && templateCache?.key === key && Date.now() - templateCache.at < 5 * 60_000) return templateCache.list
-  const list = (await cloudFor(s, k).templates().catch(outbound)).sort((a, b) => Number(b.status === 'APPROVED') - Number(a.status === 'APPROVED') || a.name.localeCompare(b.name))
+  const list = (await L.cloud().templates().catch(outbound)).sort((a, b) => Number(b.status === 'APPROVED') - Number(a.status === 'APPROVED') || a.name.localeCompare(b.name))
   templateCache = { key, at: Date.now(), list }
   return list
 }
@@ -185,8 +232,10 @@ export interface IngestOutcome { accepted: boolean; duplicate?: boolean; message
  * missing or wrong signature, 409 when switched off.
  */
 export async function ingest(services: CoreServices, db: SqlDb, raw: Buffer, signature: string | undefined, env = 'default'): Promise<IngestOutcome> {
-  const { s, k } = await live(services, db)
-  if (!verifyMetaSignature(k.appSecret, signature, raw)) throw new HttpError(401, 'unauthenticated', 'The signature does not match.')
+  const L = await live(services, db)
+  // through the gateway, Meta's deliveries reach the gateway, never this hook
+  if (L.mode !== 'developer') throw new HttpError(409, 'conflict', 'This number is connected through PA Studio\'s cloud; Meta does not send here.')
+  if (!verifyMetaSignature(L.k.appSecret, signature, raw)) throw new HttpError(401, 'unauthenticated', 'The signature does not match.')
   const fresh = await db.query(`INSERT INTO ${T('ab_whatsapp_hook_seen')} (sig_hash, connection_id, seen_on) VALUES ($1, 'pa-whatsapp', now()) ON CONFLICT DO NOTHING RETURNING sig_hash`, [sha(String(signature).toLowerCase())])
   if (!fresh.length) return { accepted: true, duplicate: true, messages: 0, statuses: 0, ignored: 0, optedOut: 0 }
   let body: unknown
@@ -195,14 +244,19 @@ export async function ingest(services: CoreServices, db: SqlDb, raw: Buffer, sig
   } catch {
     throw new HttpError(400, 'invalid', 'The body is not valid JSON.')
   }
+  return { accepted: true, ...(await apply(services, db, L, body, env)) }
+}
+
+/** one delivery whose origin is checked (Meta's signature here, or the gateway's): kept, matched, statuses moved on */
+async function apply(services: CoreServices, db: SqlDb, L: Live, body: unknown, env = 'default'): Promise<Omit<IngestOutcome, 'accepted'>> {
   // the suite's handler: STOP / START keywords, the window marks, its message log without text
-  const suite = await processDelivery(services, env, connectionFor(s, k), body)
-  const p = parseDelivery(body, s.phoneNumberId)
+  const suite = await processDelivery(services, env, L.conn, body)
+  const p = parseDelivery(body, L.phoneNumberId)
   let messages = 0
   for (const m of p.messages) {
     let phone: string
     try { phone = normalizePhone(`+${m.from}`, undefined) } catch { continue }
-    const party = await partyFor(db, phone, s.defaultCountryCode)
+    const party = await partyFor(db, phone, L.cc)
     const r = await db.query(
       `INSERT INTO ${T('ab_pa_wa_messages')} (id, direction, phone, name, party_id, kind, body, media_id, status, provider_id, reply_to, at)
        VALUES ($1, 'in', $2, $3, $4, $5, $6, $7, 'received', $8, $9, $10) ON CONFLICT (provider_id) WHERE provider_id IS NOT NULL DO NOTHING RETURNING id`,
@@ -218,7 +272,130 @@ export async function ingest(services: CoreServices, db: SqlDb, raw: Buffer, sig
     await db.exec(`UPDATE ${T('ab_pa_wa_messages')} SET status = $2, error = COALESCE($3, error), category = COALESCE(NULLIF($4, ''), category), modified_on = now() WHERE id = $1`, [row.id, st, x.error ? `${x.error.text} (Meta error ${x.error.code})`.slice(0, 500) : null, x.category])
     statuses++
   }
-  return { accepted: true, messages, statuses, ignored: p.ignored, optedOut: suite.optedOut }
+  return { messages, statuses, ignored: p.ignored, optedOut: suite.optedOut }
+}
+
+/* ------------------------------------------------------------------ through the gateway (provider) */
+
+const providerOnly = async (db: SqlDb): Promise<Stored> => {
+  const s = await stored(db)
+  if (s && modeOf(s) === 'developer') throw new HttpError(409, 'conflict', 'The developer connection is in use. Remove it first (Settings, WhatsApp Business, developer options).')
+  return s ?? { phoneNumberId: '', businessAccountId: '', defaultCountryCode: '91', apiVersion: PA_API_VERSION, on: false, sealed: '', displayNumber: '', verifiedName: '', changedOn: '', mode: 'provider' }
+}
+const gatewayRefusal = (e: unknown): never => {
+  if (e instanceof HttpError) throw e
+  const o = outboundOf(e)
+  if (o instanceof OutboundError) throw new HttpError(o.code === 'rate_limited' ? 429 : 422, o.code === 'rate_limited' ? 'rate_limited' : 'invalid', o.message)
+  throw o
+}
+async function keepAccount(db: SqlDb, s: Stored, a: WaGatewayAccount, extra: Partial<Stored> = {}): Promise<Stored> {
+  const was = s.account?.status
+  const next: Stored = { ...s, ...extra, mode: 'provider', account: { ...a, checkedOn: new Date().toISOString() }, changedOn: new Date().toISOString() }
+  // newly connected: on; gone: off
+  if (a.status === 'connected' && was !== 'connected') next.on = true
+  if (a.status !== 'connected') next.on = false
+  next.displayNumber = a.displayNumber ?? ''
+  next.verifiedName = a.verifiedName ?? ''
+  await putSetting(db, CONFIG_KEY, next)
+  return next
+}
+
+/** step one of connecting: the gateway's Embedded Signup page for this licence (opened in the owner's browser) */
+export async function connectStart(services: CoreServices, db: SqlDb, userId: string): Promise<{ url: string }> {
+  const s = await providerOnly(db)
+  const r = await gatewayFor(services).connect().catch(gatewayRefusal)
+  await putSetting(db, CONFIG_KEY, { ...s, mode: 'provider', connectedBy: userId, connectedOn: new Date().toISOString() })
+  return { url: r.url }
+}
+/** the connection as the gateway knows it now (`refresh` also asks Meta for quality and messaging limit) */
+export async function refreshAccount(services: CoreServices, db: SqlDb, refresh = true): Promise<WaView> {
+  const s = await providerOnly(db)
+  const a = await gatewayFor(services).account(refresh).catch(gatewayRefusal)
+  const next = await keepAccount(db, s, a)
+  if (a.status !== 'connected') clearTemplateCache()
+  return viewOf(next, secretOf(services, next))
+}
+/** step two: the number is registered for the Cloud API with the owner's 6-digit PIN (sent on, never kept) */
+export async function registerPin(services: CoreServices, db: SqlDb, pin: unknown): Promise<WaView> {
+  const s = await providerOnly(db)
+  if (typeof pin !== 'string' || !/^\d{6}$/.test(pin)) throw invalid('The PIN is 6 digits.', 'pin')
+  const a = await gatewayFor(services).register(pin).catch(gatewayRefusal)
+  const next = await keepAccount(db, s, a)
+  return viewOf(next, secretOf(services, next))
+}
+/** the number is disconnected from PA Studio (the gateway forgets the token); the conversations here stay */
+export async function disconnect(services: CoreServices, db: SqlDb): Promise<WaView> {
+  const s = await providerOnly(db)
+  await gatewayFor(services).disconnect().catch(gatewayRefusal)
+  const next = await keepAccount(db, s, { status: 'none' }, { connectedBy: undefined, connectedOn: undefined })
+  clearTemplateCache()
+  return viewOf(next, secretOf(services, next))
+}
+
+export interface PullOutcome { items: number; messages: number; statuses: number; optedOut: number; accountChecked: boolean }
+let pulling: Promise<PullOutcome> | null = null
+/**
+ * Collects what the gateway queued for this licence (Meta's webhook changes, already checked there), keeps it, and
+ * confirms it so the gateway drops it. Nothing happens unless a number is connected through the gateway.
+ */
+export function pullInbox(services: CoreServices, db: SqlDb): Promise<PullOutcome> {
+  // two callers at once (the timer and the page) make one pull
+  pulling ??= (async () => {
+    const out: PullOutcome = { items: 0, messages: 0, statuses: 0, optedOut: 0, accountChecked: false }
+    const s = await stored(db)
+    if (!s || modeOf(s) !== 'provider' || !s.account || (s.account.status !== 'connected' && s.account.status !== 'needs_pin')) return out
+    const gw = gatewayFor(services)
+    let check = false
+    for (let page = 0; page < 10; page++) {
+      const r = await gw.inbox()
+      if (!r.items.length) break
+      const L = s.account.status === 'connected' ? await live(services, db, false) : null
+      for (const item of r.items) {
+        out.items++
+        if (item.field === 'messages' && L) {
+          const x = await apply(services, db, L, deliveryOf(item))
+          out.messages += x.messages
+          out.statuses += x.statuses
+          out.optedOut += x.optedOut
+        } else if (item.field === 'account_update') {
+          const ev = item.value && typeof item.value === 'object' ? String((item.value as { event?: unknown }).event ?? '') : ''
+          if (ACCOUNT_EVENTS_TO_CHECK.has(ev)) check = true
+        }
+      }
+      await gw.ack(Math.max(...r.items.map((i) => i.seq)))
+      if (!r.more) break
+    }
+    if (check) {
+      await keepAccount(db, (await stored(db))!, await gw.account(false))
+      out.accountChecked = true
+    }
+    return out
+  })().finally(() => { pulling = null })
+  return pulling
+}
+
+let timer: ReturnType<typeof setInterval> | null = null
+let lastProblem = ''
+/** collects every `ms` while PA Studio runs (server/main.ts); a quiet no-op until a number is connected */
+export function startWaPull(services: CoreServices, ms = 30_000): void {
+  if (timer) clearInterval(timer)
+  timer = setInterval(() => {
+    const db = services.state.db
+    if (!db) return
+    void pullInbox(services, db).then((r) => {
+      lastProblem = ''
+      if (r.optedOut) log('info', `whatsapp (PA Studio): ${r.optedOut} customer(s) sent STOP`)
+    }, (e) => {
+      const msg = e instanceof Error ? e.message : String(e)
+      if (msg !== lastProblem) log('warn', `whatsapp (PA Studio): messages could not be collected from the cloud: ${msg}`)
+      lastProblem = msg
+    })
+  }, ms)
+  timer.unref?.()
+}
+export function stopWaPull(): void {
+  if (timer) clearInterval(timer)
+  timer = null
 }
 
 /* ------------------------------------------------------------------ conversations */
@@ -351,13 +528,13 @@ export function costNote(kind: 'text' | 'template', category: string): string {
 
 /** step one: everything checked, nothing sent; the draft is kept 5 minutes for this person only */
 export async function prepare(services: CoreServices, db: SqlDb, userId: string, b: Record<string, unknown>, now = Date.now()): Promise<Draft> {
-  const { s } = await live(services, db)
+  const L = await live(services, db)
   sweep(now)
-  const to = phoneOf(b.to, s.defaultCountryCode)
+  const to = phoneOf(b.to, L.cc)
   const optIn = (await getOptIn(db, to))?.status ?? null
   const last = await lastInboundAt(db, to)
   const windowOpen = !!last && now - last < WINDOW_MS
-  const party = await partyFor(db, to, s.defaultCountryCode)
+  const party = await partyFor(db, to, L.cc)
   let d: Omit<Draft, 'id' | 'expiresAt'>
   if (typeof b.template === 'string' && b.template) {
     const language = typeof b.language === 'string' && b.language ? b.language : 'en'
@@ -395,14 +572,14 @@ export async function confirm(services: CoreServices, db: SqlDb, userId: string,
   const d = drafts.get(draftId)
   if (!d || d.userId !== userId) throw new HttpError(410, 'conflict', 'This message waited too long for your approval. Prepare it again.')
   drafts.delete(draftId)
-  const { s, k } = await live(services, db)
+  const L = await live(services, db)
   const optIn = (await getOptIn(db, d.to))?.status ?? null
   const last = await lastInboundAt(db, d.to)
   const why = sendRule({ kind: d.kind, windowOpen: !!last && now - last < WINDOW_MS, optIn, templateStatus: 'APPROVED' })
   if (why) throw new HttpError(409, 'denied', why)
-  const cloud = cloudFor(s, k)
+  const cloud = L.cloud()
   const id = `pwm_${rowUid().replace(/-/g, '').slice(-20)}`
-  const party = await partyFor(db, d.to, s.defaultCountryCode)
+  const party = await partyFor(db, d.to, L.cc)
   const insert = async (status: string, providerId: string | null, error: string | null) => {
     await db.exec(
       `INSERT INTO ${T('ab_pa_wa_messages')} (id, direction, phone, party_id, kind, body, template, status, error, provider_id, seen, sent_by, at, category)

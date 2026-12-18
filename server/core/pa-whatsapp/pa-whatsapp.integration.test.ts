@@ -19,6 +19,7 @@ import { INCOMING_TEXT } from './samples.ts'
 import { runInEnvironment } from '../env-context.ts'
 import { T } from '../whatsapp/store.ts'
 import { clearTemplateCache, draftsForTests } from './service.ts'
+import { setGatewayForTests, type WaGateway, type WaGatewayAccount, type WaGatewayItem } from './provider.ts'
 
 setQuiet(true)
 if (!PG_URL) process.stderr.write(`[server/core/pa-whatsapp integration] ${SKIP_PG}\n`)
@@ -72,7 +73,10 @@ describe.skipIf(!PG_URL)('WhatsApp Business (official API) in PA Studio (Postgre
 
   it('is off until set up: nothing to read, nothing sent, Meta turned away', async () => {
     const v = await h.admin.get('/personal/whatsapp')
-    expect(v.data.whatsapp).toMatchObject({ configured: false, on: false, hasToken: false, defaultCountryCode: '91' })
+    expect(v.data.whatsapp).toMatchObject({ mode: 'provider', configured: false, on: false, account: null, hasToken: false, defaultCountryCode: '91' })
+    // connecting through Pothipath's cloud is for Hero and Super Hero: the Free edition is told so before anything is sent
+    const c = await h.admin.post('/personal/whatsapp/connect')
+    expect([c.status, code(c)]).toEqual([403, 'edition_required'])
     expect((await h.admin.post('/personal/whatsapp/prepare', { to: CUSTOMER, text: 'hi' })).status).toBe(409)
     expect((await hook(INCOMING_TEXT)).status).toBe(409)
     expect((await fetch(`${h.base}/api/v1/personal/whatsapp/hook?hub.mode=subscribe&hub.verify_token=x&hub.challenge=1`)).status).toBe(403)
@@ -81,11 +85,11 @@ describe.skipIf(!PG_URL)('WhatsApp Business (official API) in PA Studio (Postgre
   it('settings: checked, secrets sealed and never returned, on only when complete', async () => {
     expect((await h.admin.req('PUT', '/personal/whatsapp', { phoneNumberId: '+91 98765', on: false })).status).toBe(422)
     expect((await h.admin.req('PUT', '/personal/whatsapp', { appSecret: 'short' })).data.error.field).toBe('appSecret')
-    const half = await h.admin.req('PUT', '/personal/whatsapp', { phoneNumberId: MOCK_PHONE_NUMBER_ID, on: true })
+    const half = await h.admin.req('PUT', '/personal/whatsapp', { mode: 'developer', phoneNumberId: MOCK_PHONE_NUMBER_ID, on: true })
     expect([half.status, half.data.error.field]).toEqual([422, 'on'])
-    const r = await h.admin.req('PUT', '/personal/whatsapp', { phoneNumberId: MOCK_PHONE_NUMBER_ID, businessAccountId: MOCK_WABA_ID, accessToken: MOCK_TOKEN, appSecret: APP_SECRET, verifyToken: VERIFY, on: true })
+    const r = await h.admin.req('PUT', '/personal/whatsapp', { mode: 'developer', phoneNumberId: MOCK_PHONE_NUMBER_ID, businessAccountId: MOCK_WABA_ID, accessToken: MOCK_TOKEN, appSecret: APP_SECRET, verifyToken: VERIFY, on: true })
     expect(r.status).toBe(200)
-    expect(r.data.whatsapp).toMatchObject({ configured: true, on: true, hasToken: true, hasAppSecret: true, hasVerifyToken: true, apiVersion: 'v27.0' })
+    expect(r.data.whatsapp).toMatchObject({ mode: 'developer', configured: true, on: true, hasToken: true, hasAppSecret: true, hasVerifyToken: true, apiVersion: 'v27.0' })
     const all = JSON.stringify(r.data) + JSON.stringify((await h.admin.get('/personal/whatsapp')).data)
     for (const s of [MOCK_TOKEN, APP_SECRET, VERIFY]) expect(all).not.toContain(s)
     const row = await h.q<{ v: unknown }>(`SELECT v FROM ${runInEnvironment('default', () => T('ab_whatsapp_settings'))} WHERE k = 'pa.config'`)
@@ -194,5 +198,110 @@ describe.skipIf(!PG_URL)('WhatsApp Business (official API) in PA Studio (Postgre
     expect((await h.admin.del(`/personal/whatsapp/threads/${encodeURIComponent(CUSTOMER)}`)).data.deleted).toBeGreaterThan(0)
     expect((await h.admin.del('/personal/whatsapp')).status).toBe(200)
     expect((await h.admin.get('/personal/whatsapp')).data.whatsapp.configured).toBe(false)
+  })
+})
+
+/**
+ * The normal way (Pothipath as Meta's Tech Provider): the number is connected through the gateway; the gateway is
+ * played here (its own tests, server/core/cloud/gateway-whatsapp.php.test.ts, play Meta behind it).
+ */
+describe.skipIf(!PG_URL)('WhatsApp Business through the gateway (PostgreSQL)', () => {
+  let p: PersonalHarness
+  let h: KernelHarness
+  const PHONE_ID = '100000000000011'
+  const WABA = '200000000000022'
+  const gw = {
+    account: { status: 'none' } as WaGatewayAccount,
+    queue: [] as WaGatewayItem[],
+    sent: [] as unknown[],
+    pins: [] as string[],
+    calls: [] as string[],
+    seq: 0,
+  }
+  const fake: WaGateway = {
+    connect: async () => { gw.calls.push('connect'); return { url: 'https://gateway.test/wa/signup?state=s' } },
+    account: async (refresh) => { gw.calls.push(refresh ? 'account+refresh' : 'account'); return gw.account },
+    register: async (pin) => { gw.pins.push(pin); gw.account = { ...gw.account, status: 'connected' }; return gw.account },
+    disconnect: async () => { gw.calls.push('disconnect'); gw.account = { status: 'none' }; return gw.account },
+    send: async (b) => { gw.sent.push(b); return { id: `wamid.gw${gw.sent.length}`, waId: '910000000002' } },
+    templates: async () => ({ data: [{ name: 'payment_reminder', language: 'en', status: 'APPROVED', category: 'UTILITY', components: [{ type: 'BODY', text: 'Namaste {{1}}, Rs {{2}} is due.' }] }] }),
+    inbox: async () => ({ items: gw.queue.slice(), more: false }),
+    ack: async (upTo) => { const n = gw.queue.length; gw.queue = gw.queue.filter((i) => i.seq > upTo); return n - gw.queue.length },
+  }
+  const queue = (field: string, delivery: Record<string, unknown>) => {
+    const value = ((delivery.entry as any[])[0].changes[0]).value
+    gw.queue.push({ seq: ++gw.seq, field, wabaId: WABA, value, at: new Date().toISOString() })
+  }
+
+  beforeAll(async () => {
+    setGatewayForTests(() => fake)
+    p = await startPersonalHarness('pawa2', 'hero')
+    h = p.h
+    await h.admin.post('/business/start', { legalName: 'Test Shop', address: 'Test road', stateCode: '09', regType: 'unregistered' })
+    await h.admin.post('/business/parties', { role: 'customer', name: 'Ramesh Test', phone: '+91 00000 00002', stateCode: '09' })
+  }, 90_000)
+  afterAll(async () => {
+    setGatewayForTests(null)
+    clearTemplateCache()
+    await p?.close()
+  }, 60_000)
+
+  it('connects with the Connect button and the PIN; turns on only then', async () => {
+    const c = await h.admin.post('/personal/whatsapp/connect')
+    expect(c.data.url).toMatch(/^https:\/\/gateway\.test\/wa\/signup\?state=/)
+    // the owner finished Meta's window in the browser
+    gw.account = { status: 'needs_pin', phoneNumberId: PHONE_ID, wabaId: WABA, displayNumber: '+91 00000 00001', verifiedName: 'Test Shop', quality: 'GREEN', messagingLimit: 'TIER_250' }
+    const a = await h.admin.get('/personal/whatsapp/account?refresh=1')
+    expect(a.data.whatsapp).toMatchObject({ mode: 'provider', configured: false, on: false, account: { status: 'needs_pin', displayNumber: '+91 00000 00001', quality: 'GREEN', messagingLimit: 'TIER_250' } })
+    expect(gw.calls).toContain('account+refresh')
+    expect((await h.admin.post('/personal/whatsapp/prepare', { to: CUSTOMER, text: 'hi' })).status).toBe(409)
+    expect((await h.admin.post('/personal/whatsapp/register', { pin: '12' })).status).toBe(422)
+    const r = await h.admin.post('/personal/whatsapp/register', { pin: '123456' })
+    expect(r.data.whatsapp).toMatchObject({ configured: true, on: true, account: { status: 'connected' } })
+    expect(gw.pins).toEqual(['123456'])
+    expect(JSON.stringify((await h.admin.get('/personal/whatsapp')).data)).not.toContain('123456')
+    // Meta's deliveries never come to this server's own hook in this mode
+    expect((await fetch(`${h.base}/api/v1/personal/whatsapp/hook`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Hub-Signature-256': 'sha256=' + '0'.repeat(64) }, body: '{}' })).status).toBe(409)
+  })
+
+  it('collects what the gateway queued, matched to the customer; replies go through the gateway after approval', async () => {
+    queue('messages', inboundEvent(CUSTOMER, 'Payment kal karunga', { name: 'Ramesh', phoneNumberId: PHONE_ID }))
+    queue('messages', inboundEvent('+910000000009', 'another number of the app', { phoneNumberId: '999999999999999' }))
+    const pulled = await h.admin.post('/personal/whatsapp/pull')
+    expect(pulled.data.pulled).toMatchObject({ items: 2, messages: 1 })
+    expect(gw.queue).toEqual([])
+    const t = await h.admin.get('/personal/whatsapp/threads')
+    expect(t.data.threads[0]).toMatchObject({ phone: CUSTOMER, partyName: 'Ramesh Test', unread: 1 })
+
+    const d = await h.admin.post('/personal/whatsapp/prepare', { to: CUSTOMER, text: 'Theek hai, dhanyavaad' })
+    expect(gw.sent).toEqual([])
+    const s = await h.admin.post('/personal/whatsapp/send', { draftId: d.data.draft.id })
+    expect(s.data.message).toMatchObject({ direction: 'out', status: 'accepted' })
+    expect(gw.sent.at(-1)).toEqual({ to: '910000000002', text: 'Theek hai, dhanyavaad' })
+    queue('messages', statusEvent('wamid.gw1', 'delivered', CUSTOMER, { phoneNumberId: PHONE_ID }))
+    expect((await h.admin.post('/personal/whatsapp/pull')).data.pulled).toMatchObject({ statuses: 1 })
+    const conv = await h.admin.get(`/personal/whatsapp/threads/${encodeURIComponent(CUSTOMER)}`)
+    expect(conv.data.messages.find((m: any) => m.direction === 'out').status).toBe('delivered')
+
+    const tp = await h.admin.post('/personal/whatsapp/prepare', { to: CUSTOMER, template: 'payment_reminder', language: 'en', params: ['Ramesh', '500'] })
+    expect(tp.data.draft.preview).toBe('Namaste Ramesh, Rs 500 is due.')
+    await h.admin.post('/personal/whatsapp/send', { draftId: tp.data.draft.id })
+    expect(gw.sent.at(-1)).toEqual({ to: '910000000002', template: { name: 'payment_reminder', language: 'en', body: ['Ramesh', '500'] } })
+  })
+
+  it('switches off when Meta says the number left PA Studio; Remove disconnects at the gateway', async () => {
+    gw.account = { status: 'none' }
+    gw.queue.push({ seq: ++gw.seq, field: 'account_update', wabaId: WABA, value: { event: 'PARTNER_REMOVED', waba_info: { waba_id: WABA, owner_business_id: '1' } }, at: new Date().toISOString() })
+    expect((await h.admin.post('/personal/whatsapp/pull')).data.pulled).toMatchObject({ accountChecked: true })
+    expect((await h.admin.get('/personal/whatsapp')).data.whatsapp).toMatchObject({ configured: false, on: false })
+    expect((await h.admin.post('/personal/whatsapp/prepare', { to: CUSTOMER, text: 'hi' })).status).toBe(409)
+    // the conversations stay
+    expect((await h.admin.get('/personal/whatsapp/threads')).data.threads).toHaveLength(1)
+    gw.account = { status: 'connected', phoneNumberId: PHONE_ID, wabaId: WABA }
+    await h.admin.get('/personal/whatsapp/account')
+    const del = await h.admin.req('DELETE', '/personal/whatsapp')
+    expect(del.status).toBe(200)
+    expect(gw.calls.at(-1)).toBe('disconnect')
+    expect((await h.admin.get('/personal/whatsapp')).data.whatsapp).toMatchObject({ configured: false, account: null })
   })
 })

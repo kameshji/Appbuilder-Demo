@@ -9,9 +9,14 @@
  */
 import { idCall } from '../identityApi'
 
+/** the number connected through PA Studio's cloud, as the gateway last told it */
+export interface WaAccount { status: 'none' | 'needs_pin' | 'connected' | 'removed'; phoneNumberId: string; displayNumber: string; verifiedName: string; quality: string; messagingLimit: string; checkedOn: string }
 export interface WaView {
+  /** provider: through PA Studio's cloud (the normal way); developer: Meta's test number pasted by hand */
+  mode: 'provider' | 'developer'
   configured: boolean
   on: boolean
+  account: WaAccount | null
   phoneNumberId: string
   businessAccountId: string
   defaultCountryCode: string
@@ -38,13 +43,17 @@ export interface WaThread {
 export interface WaMessage { id: string; direction: 'in' | 'out'; kind: string; text: string; template: string | null; status: string; error: string | null; at: string; hasMedia: boolean }
 export interface WaTemplate { name: string; language: string; status: string; category: string; body: string; params: number }
 export interface WaDraft { id: string; to: string; kind: 'text' | 'template'; preview: string; cost: string; customer: string | null; expiresAt: string }
-export interface WaSettingsInput { phoneNumberId?: string; businessAccountId?: string; defaultCountryCode?: string; apiVersion?: string; accessToken?: string; appSecret?: string; verifyToken?: string; on?: boolean }
+export interface WaSettingsInput { mode?: 'provider' | 'developer'; phoneNumberId?: string; businessAccountId?: string; defaultCountryCode?: string; apiVersion?: string; accessToken?: string; appSecret?: string; verifyToken?: string; on?: boolean }
 
 const enc = (phone: string) => encodeURIComponent(phone)
 export const waApi = {
   view: () => idCall<{ whatsapp: WaView; unread: number }>('GET', '/personal/whatsapp'),
   save: (b: WaSettingsInput) => idCall<{ whatsapp: WaView }>('PUT', '/personal/whatsapp', b),
   forget: () => idCall<{ ok: true }>('DELETE', '/personal/whatsapp'),
+  connect: () => idCall<{ url: string }>('POST', '/personal/whatsapp/connect'),
+  account: (refresh = false) => idCall<{ whatsapp: WaView }>('GET', `/personal/whatsapp/account${refresh ? '?refresh=1' : ''}`),
+  register: (pin: string) => idCall<{ whatsapp: WaView }>('POST', '/personal/whatsapp/register', { pin }),
+  disconnect: () => idCall<{ whatsapp: WaView }>('DELETE', '/personal/whatsapp/connection'),
   test: () => idCall<{ number: { displayNumber: string; verifiedName: string; quality: string } }>('POST', '/personal/whatsapp/test'),
   templates: (fresh = false) => idCall<{ templates: WaTemplate[] }>('GET', `/personal/whatsapp/templates${fresh ? '?fresh=1' : ''}`),
   threads: () => idCall<{ threads: WaThread[] }>('GET', '/personal/whatsapp/threads'),
@@ -88,3 +97,27 @@ export function windowWords(until: string | null, now = Date.now()): string {
 export const fillTemplate = (body: string, values: string[]) => body.replace(/\{\{\s*(\d+)\s*\}\}/g, (m, n: string) => values[Number(n) - 1]?.trim() || m)
 
 export const STATUS_WORDS: Record<string, string> = { received: '', accepted: 'Sent to Meta', sent: 'Sent', delivered: 'Delivered', read: 'Read', failed: 'Not sent' }
+
+/** Meta's quality rating in plain words */
+export function qualityWords(q: string): string {
+  return ({ GREEN: 'High', YELLOW: 'Medium', RED: 'Low' } as Record<string, string>)[q.toUpperCase()] ?? 'Not rated yet'
+}
+/** Meta's messaging limit (TIER_250 ... TIER_UNLIMITED) in plain words: new customers a business may start chats with in 24 hours */
+export function limitWords(tier: string): string {
+  const t = tier.toUpperCase().replace(/^TIER_/, '')
+  if (!t) return ''
+  if (t === 'UNLIMITED') return 'no daily limit'
+  const m = /^(\d+)(K?)$/.exec(t)
+  if (!m) return tier
+  return `${(Number(m[1]) * (m[2] ? 1000 : 1)).toLocaleString('en-IN')} customers a day`
+}
+/** one line for Settings: the connected number and how it stands */
+export function accountLine(v: WaView): string {
+  const a = v.account
+  if (v.mode === 'developer') return v.on ? `Developer connection on${v.displayNumber ? ` for ${v.displayNumber}` : ''}.` : v.configured ? 'Developer connection set up, switched off.' : 'Developer connection not set up.'
+  if (!a || a.status === 'none' || a.status === 'removed') return 'Not connected.'
+  const who = [a.displayNumber, a.verifiedName && `(${a.verifiedName})`].filter(Boolean).join(' ')
+  if (a.status === 'needs_pin') return `${who || 'Your number'}: almost done. Enter the 6-digit PIN to finish.`
+  const parts = [`Quality ${qualityWords(a.quality)}`, a.messagingLimit && `limit ${limitWords(a.messagingLimit)}`].filter(Boolean)
+  return `${v.on ? 'Connected' : 'Connected, switched off'}: ${who || 'your number'}. ${parts.join(', ')}.`
+}
