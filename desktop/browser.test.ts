@@ -9,7 +9,7 @@ import path from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import {
   DEFAULT_PROFILE, MAX_PROFILES, SEARCH_URL, addressFromInput, browserUserAgent, cleanBounds, loadBrowserFile, newProfile, permissionDecision, permissionKey, saveBrowserFile, tabMayLoad,
-  tabMayRequest, webAddress, cleanMessage, isWhatsAppProfile, sendQuestion, whatsAppSendScript, WHATSAPP_SENT_SCRIPT,
+  tabMayRequest, webAddress, cleanMessage, isWhatsAppProfile, sendQuestion, approveQuestion, whatsAppSendScript, WHATSAPP_SENT_SCRIPT,
 } from './browser.mjs'
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ab-browser-'))
@@ -187,6 +187,14 @@ describe('WhatsApp: send for the owner (opt-in)', () => {
     const q = sendQuestion('WhatsApp', '919644189829', 'Namaste Ravi')
     expect(q.message).toContain('+919644189829')
     expect(q.detail).toContain('Namaste Ravi')
+  })
+  it('the official API: the question shows the number, the customer, the exact text and the cost note', () => {
+    const q = approveQuestion({ to: '+910000000002', customer: 'Ramesh', kind: 'template', preview: 'Namaste Ramesh, Rs 500 is due.', cost: 'A utility template.' })!
+    expect(q.message).toBe('Send this template message to +910000000002 (Ramesh)?')
+    expect(q.detail).toContain('Namaste Ramesh, Rs 500 is due.')
+    expect(q.detail).toContain('A utility template.')
+    expect(approveQuestion({ to: '12', preview: 'x' })).toBeNull()
+    expect(approveQuestion({ to: '+910000000002', preview: ' ' })).toBeNull()
   })
   // the page script against a stand-in for WhatsApp Web's page: it presses Send only when the box holds the approved text
   const page = (o: { side?: boolean; qr?: boolean; dialog?: string; box?: string | null; button?: boolean }) => {

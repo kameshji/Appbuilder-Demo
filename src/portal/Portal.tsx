@@ -10,6 +10,7 @@ import { CalendarPage } from './calendar/CalendarPage'
 import { BusinessPage } from './business/BusinessPage'
 import { MailPage } from './personal/MailPage'
 import { BrowserPage } from './personal/BrowserPage'
+import { SocialsPage } from './personal/WaCloudInbox'
 import { useWhatsAppInSocials } from './personal/socials'
 import { AssistantPage } from './personal/AssistantPage'
 import { PhonePage } from './personal/PhonePage'
@@ -216,7 +217,7 @@ function Frame({ route }: { route: Route }) {
   else if (builtin === 'business') page = <BusinessPage />
   else if (builtin === 'mail') page = <MailPage />
   else if (builtin === 'browser') page = <BrowserPage key="browser" />
-  else if (builtin === 'socials') page = <BrowserPage key="socials" mode="socials" />
+  else if (builtin === 'socials') page = <SocialsPage />
   else if (builtin === 'assistant') page = <AssistantPage />
   else if (builtin === 'phonesync') page = <PhonePage />
   else if (builtin === 'help') page = <HelpPage />

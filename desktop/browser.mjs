@@ -21,6 +21,8 @@
  *    for each message the shell shows the number and the exact text in its own dialog, and only after the owner
  *    presses Send there it opens that chat with the text and presses WhatsApp's Send button (whatsAppSendScript).
  *    That script looks at the message box and the Send button only, and returns a word, nothing of the page.
+ *  - approveSend: the shell's own dialog before a message of the official WhatsApp Business API goes out (the server
+ *    sends it; the shell only shows the number, the exact text and the cost note, and answers yes or no)
  *  - a social profile kept open ("keepOpen") gets a background tab when the shell starts, so the site stays connected
  *    and its title (WhatsApp's "(3) WhatsApp") can show how many chats are unread
  */
@@ -195,6 +197,22 @@ export const sendQuestion = (profileName, phone, text) => ({
   message: `Send this WhatsApp message to +${phone}?`,
   detail: `${text}\n\nFrom: ${profileName}. It is sent exactly as shown.`,
 })
+/**
+ * The question before a message goes out through the official WhatsApp Business API (server/core/pa-whatsapp): the
+ * number, who it is, the exact text and what Meta may charge. The shell only asks; the server sends the draft.
+ */
+export function approveQuestion(a) {
+  const to = String(a?.to ?? '').replace(/[^\d+]/g, '').slice(0, 16)
+  const preview = typeof a?.preview === 'string' ? a.preview.slice(0, 4096) : ''
+  if (!/^\+\d{8,15}$/.test(to) || !preview.trim()) return null
+  const who = typeof a?.customer === 'string' && a.customer.trim() ? ` (${a.customer.trim().slice(0, 80)})` : ''
+  const kind = a?.kind === 'template' ? 'template message' : 'WhatsApp message'
+  const cost = typeof a?.cost === 'string' ? a.cost.slice(0, 300) : ''
+  return {
+    message: `Send this ${kind} to ${to}${who}?`,
+    detail: `${preview}\n\nFrom: your WhatsApp Business number, through Meta's official API. It is sent exactly as shown.${cost ? `\n${cost}` : ''}`,
+  }
+}
 export const SEND_SWITCH_QUESTION = {
   message: 'Let PA Studio press Send in WhatsApp for you?',
   detail: 'Before every message PA Studio shows you the number and the exact text, and sends only when you press Send. '
@@ -584,6 +602,14 @@ export function createBrowser(deps) {
       } finally {
         sending = false
       }
+    },
+    /** the owner's yes or no before a message of the official WhatsApp Business API is sent (the server sends it) */
+    approveSend: async (a) => {
+      const q = approveQuestion(a)
+      if (!q) return no('The message to approve is not complete.')
+      const choice = await ask(q, ['Send', 'Cancel'], 1)
+      deps.log({ kind: 'whatsapp-api-approve', result: choice === 0 ? 'send' : 'cancel' })
+      return ok({ approved: choice === 0 })
     },
     removeProfile: async (a) => {
       const p = profile(a?.profileId)

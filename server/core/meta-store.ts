@@ -37,6 +37,7 @@ import { businessEnvironmentDdl } from './business/ddl.ts'
 import { upkeepDdl } from './business/upkeep.ts'
 import { assistantEnvironmentDdl } from './assistant/ddl.ts'
 import { mailEnvironmentDdl } from './mail/ddl.ts'
+import { paWhatsappDdl } from './pa-whatsapp/ddl.ts'
 import { APPROVAL_TABLES, approvalsEnvironmentDdl, upgradeEnvironmentTo9Approvals } from './approvals/ddl.ts'
 import { ACTIONS_TABLES, DELIVERY_INSTALL_DDL, DELIVERY_TABLES, actionsEnvironmentDdl } from './actions/ddl.ts'
 import { RECYCLE_TABLES, recycleEnvironmentDdl, upgradeEnvironmentTo10Recycle } from './recycle-ddl.ts'
@@ -344,6 +345,8 @@ export function environmentDdl(schema: string): string[] {
     ...assistantEnvironmentDdl(schema),
     // PA Studio Mail (idempotent; unused in the suite)
     ...mailEnvironmentDdl(schema),
+    // PA Studio: WhatsApp Business through the official API (idempotent; unused in the suite)
+    ...paWhatsappDdl(schema),
   ]
 }
 
