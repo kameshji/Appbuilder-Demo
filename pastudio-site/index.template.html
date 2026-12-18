@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
 {{homeHead}}
-<title>{{short}} by Pothipath: build your own apps and automations, on your own computer</title>
-<meta name="description" content="{{short}} is an app builder and automation studio for one person. Ask for an app in a sentence and change it by chatting, turn a spreadsheet into an app, let automations run the routine steps, and use your apps on your Android phone. Everything stays on your Windows computer. Free to start; Hero is {{heroPrice}} once.">
+<title>{{short}} by Pothipath: bills, tasks, an assistant and your own apps, on your own computer and phone</title>
+<meta name="description" content="{{short}} is one calm app for a one-person business: bills and who owes you, tasks and reminders, an assistant that asks before it acts, your own apps, and a community of people who work alone. On your Windows computer and your Android phone; your data stays on your computer. Free to start; Hero is {{heroPrice}} once.">
 <link rel="canonical" href="{{url}}/">
 </head>
 <body class="home">
@@ -16,27 +16,38 @@
 <symbol id="i-lock" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></g></symbol>
 <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4.5 6.5A2.5 2.5 0 0 1 7 4h10a2.5 2.5 0 0 1 2.5 2.5v7A2.5 2.5 0 0 1 17 16h-6l-4.5 4v-4A2 2 0 0 1 4.5 14Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></symbol>
 <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3.5c.6 4.6 2.4 6.4 8 8.5-5.6 2.1-7.4 3.9-8 8.5-.6-4.6-2.4-6.4-8-8.5 5.6-2.1 7.4-3.9 8-8.5Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></symbol>
-<symbol id="i-bell" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16.5v-5a6 6 0 0 1 12 0v5l1.5 2h-15Z"/><path d="M10 21h4"/></g></symbol>
 <symbol id="i-chart" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16"/><rect x="5.5" y="11" width="3" height="6" rx="1"/><rect x="10.5" y="7" width="3" height="10" rx="1"/><rect x="15.5" y="4" width="3" height="13" rx="1"/></g></symbol>
-<symbol id="i-sheet" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3.5H7A2.5 2.5 0 0 0 4.5 6v12A2.5 2.5 0 0 0 7 20.5h10a2.5 2.5 0 0 0 2.5-2.5V9Z"/><path d="M14 3.5V9h5.5M8 13h8M8 16.5h8M12 11v8"/></g></symbol>
 <symbol id="i-home" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11 12 4.5 20 11"/><path d="M6 9.5V19.5h12V9.5"/><path d="M10 19.5v-5h4v5"/></g></symbol>
 <symbol id="i-shield" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></g></symbol>
+<symbol id="i-bill" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5h12v17l-2-1.3-2 1.3-2-1.3-2 1.3-2-1.3-2 1.3Z"/><path d="M9 8h6M9 11.5h6M9 15h3.5"/></g></symbol>
+<symbol id="i-task" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m4 7 1.6 1.6L8.5 5.5M4 15l1.6 1.6 2.9-3.1"/><path d="M11.5 7.5h8.5M11.5 15.5h8.5"/></g></symbol>
+<symbol id="i-people" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8.5" r="3.5"/><path d="M3 19.5c.6-3.3 3-5 6-5s5.4 1.7 6 5"/><path d="M15.5 5.2a3.4 3.4 0 0 1 0 6.6M17.5 14.8c1.9.6 3.1 2.2 3.5 4.7"/></g></symbol>
+<symbol id="i-mail" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5.5" width="17" height="13" rx="2.5"/><path d="m4.5 7 7.5 6 7.5-6"/></g></symbol>
+<symbol id="i-cal" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></g></symbol>
+<symbol id="i-note" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M13.5 4H7a2.5 2.5 0 0 0-2.5 2.5v11A2.5 2.5 0 0 0 7 20h10a2.5 2.5 0 0 0 2.5-2.5V11"/><path d="m18 3.5 2.5 2.5-7.5 7.5H10.5V11Z"/></g></symbol>
+<symbol id="i-board" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4" width="17" height="12.5" rx="2"/><path d="m8.5 20.5 3.5-4 3.5 4M7.5 12.5c1.5-3 3-3.5 4.5-1.5s3 1 4.5-2"/></g></symbol>
+<symbol id="i-clip" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="5.5" y="4.5" width="13" height="16" rx="2.5"/><path d="M9 4.5V3.5h6v1.5a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1Z"/><path d="M9 11h6M9 14.5h4"/></g></symbol>
+<symbol id="i-globe" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.4 2.4 3.5 5.2 3.5 8.5s-1.1 6.1-3.5 8.5c-2.4-2.4-3.5-5.2-3.5-8.5S9.6 5.9 12 3.5Z"/></g></symbol>
+<symbol id="i-print" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M7 8V3.5h10V8"/><rect x="3.5" y="8" width="17" height="8.5" rx="2"/><path d="M7 13.5h10v7H7Z"/></g></symbol>
+<symbol id="i-backup" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3L4.5 9"/><path d="M4.5 4.5V9H9"/><path d="M12 8v4.2l2.8 1.8"/></g></symbol>
 </defs></svg>
 
 <a class="skip" href="#editions">Skip to editions</a>
 
 <header class="bar-top" id="bar-top"><div class="shell">
-  <a class="brand" href="./"><i class="brand-coin" aria-hidden="true"></i><b>PA Studio</b><span>by Pothipath</span></a>
-  <nav aria-label="Site"><a href="#story">The product</a><a href="#editions">Editions</a><a href="security/">Security</a><a href="docs/">Docs</a><a href="articles/">Articles</a><a href="support/">Support</a></nav>
+  <a class="brand" href="./"><img class="brand-mark" src="assets/icon.svg" width="26" height="26" alt=""><b>PA Studio</b><span>by Pothipath</span></a>
+  <nav aria-label="Site"><a href="#day">The product</a><a href="#editions">Editions</a><a href="security/">Security</a><a href="docs/">Docs</a><a href="articles/">Articles</a><a href="support/">Support</a></nav>
   <a class="btn btn-ink btn-s" href="#reserve">Reserve a copy</a>
 </div></header>
 
 <main>
-<section class="hero" id="top"><div class="shell hero-grid">
+<section class="hero" id="top">
+  <div class="wash" aria-hidden="true"></div>
+  <div class="shell hero-grid">
   <div class="hero-copy">
     <span class="eyebrow"><i class="live"></i>Founding places open &middot; Version {{version}}</span>
-    <h1>Build the software your work needs.</h1>
-    <p class="lead">Ask for an app in a sentence and change it by chatting, or start from a spreadsheet. Let automations do the routine steps, and use it on your phone. {{short}} runs on your own Windows computer: no code, no server, nobody else&rsquo;s cloud.</p>
+    <h1>Your whole working day, in one calm app.</h1>
+    <p class="lead">Bills and who owes you, tasks and reminders, an assistant that asks before it acts, apps of your own, and people who also work alone. On your Windows computer and your Android phone, with your data kept on your computer.</p>
     <div class="cta-row">
       <a class="btn btn-primary btn-l" href="#reserve">Reserve your founding copy <svg class="arr" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-arrow"/></svg></a>
       <a class="textlink" href="{{signupUrl}}">or start free</a>
@@ -47,164 +58,132 @@
     </div>
   </div>
 
-  <div class="game" data-game data-hero-price="{{heroPrice}}">
-    <div class="board" id="board">
-      <canvas id="carrom" width="1000" height="1000" role="img" aria-label="A carrom board. Eight coins sit in the middle, one for each thing PA Studio does, with the red queen for the founding price. Pull the striker back and let go to pocket them, or choose a coin from the list."></canvas>
-      <p class="board-hint" data-hint>Pull the striker back, aim, let go</p>
-    </div>
-    <div class="game-side">
-      <div class="pocket" data-pocket aria-live="polite">
-        <div class="pocket-empty">
-          <b>Eight coins, eight things it does.</b>
-          <p>Pocket a coin and it opens here. The red queen holds the founding price.</p>
-        </div>
-      </div>
-      <ol class="coins" aria-label="The coins on the board">
-        <li><button type="button" data-coin="1"><i class="cn dark"></i>Apps by chat</button></li>
-        <li><button type="button" data-coin="2"><i class="cn cream"></i>A Today page</button></li>
-        <li><button type="button" data-coin="3"><i class="cn dark"></i>Lists from a sentence</button></li>
-        <li><button type="button" data-coin="4"><i class="cn cream"></i>Answers you can read</button></li>
-        <li><button type="button" data-coin="5"><i class="cn dark"></i>Mail, WhatsApp, bills</button></li>
-        <li><button type="button" data-coin="6"><i class="cn cream"></i>On your phone</button></li>
-        <li><button type="button" data-coin="7"><i class="cn dark"></i>From a spreadsheet</button></li>
-        <li><button type="button" data-coin="8"><i class="cn cream"></i>Your data stays home</button></li>
-        <li><button type="button" data-coin="9" class="q"><i class="cn queen"></i>The queen: pay once</button></li>
-      </ol>
-      <div class="game-tools"><button type="button" class="btn btn-ghost btn-s" data-break>Break for me</button><button type="button" class="btn btn-ghost btn-s" data-rack>Set the coins again</button></div>
-    </div>
+  <div class="stage" aria-label="PA Studio on a computer and a phone">
+    <figure class="win stage-desk"><div class="wbar"><i></i><i></i><i></i><span>Business</span></div><img src="assets/v2-business.jpg" width="1600" height="1000" alt="Business on the computer: money in and out, who owes you with a Remind button, staff pay and what sells most"></figure>
+    <figure class="device stage-phone"><img src="assets/v2-phone-community.jpg" width="600" height="1298" alt="The phone app: Community chats with unread counts, and the bottom bar with the Striker in the middle"></figure>
   </div>
-</div>
-<div class="shell facts">
-  <div><b>Free</b><span>to start, no card needed</span></div>
-  <div><b>{{heroPrice}}</b><span>once for Hero, no subscription</span></div>
-  <div><b>Offline</b><span>your data stays on your computer</span></div>
-</div>
+  </div>
+  <div class="shell facts">
+    <div><b>Free</b><span>to start, no card needed</span></div>
+    <div><b>{{heroPrice}}</b><span>once for Hero, no subscription</span></div>
+    <div><b>Offline</b><span>your data stays on your computer</span></div>
+  </div>
 </section>
 
-<!-- the story, told as a pinball table: the striker drops from the board and bounces from bumper to bumper as you scroll -->
-<section class="table" id="story"><div class="shell">
+<!-- a day with PA Studio: the hours are a real order, so they are shown -->
+<section class="sec day" id="day"><div class="shell">
   <div class="head">
     <span class="eyebrow">New in {{version}}</span>
-    <h2>Ask for it in a sentence. <span class="dim">The assistant builds it, and waits for your yes.</span></h2>
+    <h2>From the first chai to the last bill. <span class="dim">One place for each part of the day.</span></h2>
   </div>
 
-  <div class="lane-wrap" data-lane>
-    <div class="lane" aria-hidden="true"><svg class="rails" data-rails></svg><i class="ball" data-ball></i></div>
+  <article class="moment" id="m-today">
+    <div class="moment-text">
+      <span class="hour">9:00</span>
+      <h3>Your day is waiting when you open it</h3>
+      <p>Today shows what is due, your next event, where you left off and jobs suited to your kind of business. The box at the bottom takes anything: a question, a note, or &ldquo;remind me to call Ramesh at 5&rdquo;.</p>
+    </div>
+    <figure class="win"><div class="wbar"><i></i><i></i><i></i><span>Today</span></div><img src="assets/v2-today.jpg" width="1600" height="1000" alt="Today: questions to start with, where you left off, the calendar, suggested lists and tasks" loading="lazy"></figure>
+  </article>
 
-    <article class="row" id="f-1" data-coin="1">
-      <span class="post dark" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#i-chat"/></svg></span>
-      <div class="row-text">
-        <span class="tag">Coin 1 &middot; Apps by chat</span>
-        <h3>Build apps by chat</h3>
-        <p>&ldquo;Make me an app for my clients&rdquo; gives you a working app over your lists. Open it and choose <b>Change with AI</b>: each change shows in the app at once, and <b>Undo</b> takes it back.</p>
-      </div>
-      <figure class="shot"><div class="win"><div class="wbar"><i></i><i></i><i></i><span>Client follow-ups</span></div><img src="assets/story-app.jpg" width="1600" height="1000" alt="An app the assistant made: a home with totals and what is still due, with Change with AI open" loading="lazy"></div></figure>
-    </article>
+  <article class="moment flip" id="m-bills">
+    <div class="moment-text">
+      <span class="hour">11:30</span>
+      <h3>A bill in a minute. The books keep up by themselves.</h3>
+      <p>Make a bill, take cash or UPI, and print it on A4 or a receipt printer, with your logo and a UPI QR. GST bills when you are registered. Who owes you, what you owe and what sells most sit on one page, and a reminder goes out as WhatsApp text you send yourself.</p>
+    </div>
+    <figure class="win"><div class="wbar"><i></i><i></i><i></i><span>Bills</span></div><img src="assets/v2-bills.jpg" width="1600" height="833" alt="Bills: each sale with its number, its amount and what is still due" loading="lazy"></figure>
+  </article>
 
-    <article class="row flip" id="f-2" data-coin="2">
-      <span class="post cream" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#i-spark"/></svg></span>
-      <div class="row-text">
-        <span class="tag">Coin 2 &middot; Today</span>
-        <h3>A Today page</h3>
-        <p>Ask anything from the box at the top. Below it: what is due today, jobs suited to your business, and the apps you use most.</p>
-      </div>
-      <figure class="shot"><div class="win"><div class="wbar"><i></i><i></i><i></i><span>Today</span></div><img src="assets/story-today.jpg" width="1600" height="1000" alt="Today: the ask box, what is due, jobs for your business and your apps" loading="lazy"></div></figure>
-    </article>
+  <article class="moment" id="m-chat">
+    <div class="moment-text">
+      <span class="hour">15:00</span>
+      <h3>Type / for a shortcut, @ to name something</h3>
+      <p><code>/task call Ravi kal 5 baje</code> becomes a task with a reminder at five tomorrow. <code>/note</code>, <code>/clip</code>, <code>/find</code> and <code>/save-link</code> work at once, without waiting for the AI. Type <code>@</code> and a name to open an app, a list or a note, or to ask about it.</p>
+      <p class="quiet">Whatever the assistant changes waits for your yes, and has Undo.</p>
+    </div>
+    <figure class="win"><div class="wbar"><i></i><i></i><i></i><span>Chat</span></div><img src="assets/v2-chat.jpg" width="1600" height="1000" alt="The chat with the / menu open: note, task, clip, save-link, find, bill, web and skill" loading="lazy"></figure>
+  </article>
 
-    <article class="row" id="f-3" data-coin="3">
-      <span class="post dark" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#i-table"/></svg></span>
-      <div class="row-text">
-        <span class="tag">Coin 3 &middot; Lists</span>
-        <h3>Lists from a sentence</h3>
-        <p>&ldquo;I run a shop, I want to track stock and who owes me&rdquo; sets up the lists. Add entries by talking, and ask questions of them.</p>
-      </div>
-      <figure class="shot"><div class="win"><div class="wbar"><i></i><i></i><i></i><span>Assistant</span></div><img src="assets/story-lists.jpg" width="1600" height="1000" alt="The assistant proposing the lists for a shop, waiting for approval" loading="lazy"></div></figure>
-    </article>
+  <article class="moment flip" id="m-people">
+    <div class="moment-text">
+      <span class="hour">18:00</span>
+      <h3>People who run a business alone, in one place</h3>
+      <p>Every copy of {{short}} is a member of the community. Ask in topics such as Billing &amp; GST or Show your app, vote and comment, share a template, and write to the people you connect with. Messages are sealed on your devices.</p>
+    </div>
+    <div class="phones">
+      <figure class="device"><img src="assets/v2-phone-community.jpg" width="600" height="1298" alt="Community on the phone: chats with unread counts, and tabs for Chats, Circles, Topics and People" loading="lazy"></figure>
+      <figure class="device"><img src="assets/v2-phone-chat.jpg" width="600" height="1298" alt="A conversation on the phone about an order" loading="lazy"></figure>
+    </div>
+  </article>
 
-    <article class="row flip" id="f-4" data-coin="4">
-      <span class="post cream" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#i-chart"/></svg></span>
-      <div class="row-text">
-        <span class="tag">Coin 4 &middot; Answers</span>
-        <h3>Answers you can read</h3>
-        <p>Tables, cards and charts right in the chat. Every change has Undo, and <b>Approve all</b> takes several at once.</p>
-      </div>
-      <figure class="shot"><div class="win"><div class="wbar"><i></i><i></i><i></i><span>Who owes me?</span></div><img src="assets/story-owes.jpg" width="1600" height="1000" alt="A chat answer with a chart of who owes how much" loading="lazy"></div></figure>
-    </article>
-
-    <article class="row" id="f-5" data-coin="5">
-      <span class="post dark" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#i-bell"/></svg></span>
-      <div class="row-text">
-        <span class="tag">Coin 5 &middot; Mail, WhatsApp, bills</span>
-        <h3>Mail, WhatsApp, bills</h3>
-        <p>E-mail from your own account, WhatsApp messages you send yourself, simple bills to print, and reminders, all from the chat.</p>
-      </div>
-      <figure class="shot phone"><div class="device"><img src="assets/story-phone-bill.jpg" width="564" height="1221" alt="A bill made in the chat on the phone, ready to share on WhatsApp" loading="lazy"></div></figure>
-    </article>
-
-    <article class="row flip" id="f-6" data-coin="6">
-      <span class="post cream" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#i-phone"/></svg></span>
-      <div class="row-text">
-        <span class="tag">Coin 6 &middot; Phone</span>
-        <h3>Your apps in your pocket</h3>
-        <p>Pair your Android phone once. It opens on the chat: talk to it, and share answers and bills through the phone&rsquo;s share menu. At home it talks to your computer over Wi-Fi; without a signal entries wait; away from home they pass through our cloud, sealed (Hero).</p>
-      </div>
-      <figure class="shot phone"><div class="device"><img src="assets/story-phone-today.jpg" width="564" height="1221" alt="The phone app opening on the chat" loading="lazy"></div></figure>
-    </article>
-
-    <article class="row wide" id="f-7" data-coin="7">
-      <span class="post dark" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#i-sheet"/></svg></span>
-      <div class="row-text">
-        <span class="tag">Coin 7 &middot; Made in PA Studio</span>
-        <h3>See what you can build. <span class="dim">Each of these began as a spreadsheet.</span></h3>
-      </div>
-      <div class="apps" data-apps>
-        <div class="app-tabs" role="tablist" aria-label="Apps made from a spreadsheet">
-          <button type="button" role="tab" aria-selected="true" aria-controls="a1" id="at1"><b>Client follow-ups</b><span>Every client, the next step and when to follow up. Ask the assistant for a reminder; it waits for your yes.</span></button>
-          <button type="button" role="tab" aria-selected="false" aria-controls="a2" id="at2" tabindex="-1"><b>Stock and reorder</b><span>What is on the shelf, when to reorder and from whom. An automation tells you when stock runs low.</span></button>
-          <button type="button" role="tab" aria-selected="false" aria-controls="a3" id="at3" tabindex="-1"><b>Field service log</b><span>Today&rsquo;s visits for each technician, filled in on the phone at the door, even without a signal.</span></button>
-          <button type="button" role="tab" aria-selected="false" aria-controls="a4" id="at4" tabindex="-1"><b>Production board</b><span>Every order, its stage and its due date, for the whole floor. Print the order sheet from your own data.</span></button>
-        </div>
-        <div class="app-panes">
-          <figure role="tabpanel" id="a1" aria-labelledby="at1" class="win"><div class="wbar"><i></i><i></i><i></i><span>Client follow-ups</span><em>from clients.csv</em></div><img src="assets/shot-app-clients.jpg" width="1600" height="608" alt="Client follow-ups: clients, next step, follow-up date, status and deal value" loading="lazy"></figure>
-          <figure role="tabpanel" id="a2" aria-labelledby="at2" class="win" hidden><div class="wbar"><i></i><i></i><i></i><span>Stock and reorder</span><em>from stock.csv</em></div><img src="assets/shot-app-stock.jpg" width="1600" height="608" alt="Stock and reorder: items, stock on hand, reorder level, supplier and unit cost" loading="lazy"></figure>
-          <figure role="tabpanel" id="a3" aria-labelledby="at3" class="win" hidden><div class="wbar"><i></i><i></i><i></i><span>Field service log</span><em>from jobs.csv</em></div><img src="assets/shot-app-service.jpg" width="1600" height="608" alt="Field service log: customer, address, job, visit date, technician and status" loading="lazy"></figure>
-          <figure role="tabpanel" id="a4" aria-labelledby="at4" class="win" hidden><div class="wbar"><i></i><i></i><i></i><span>Production board</span><em>from orders.csv</em></div><img src="assets/shot-app-production.jpg" width="1600" height="608" alt="Production board: orders, product, stage, line, quantity and due date" loading="lazy"></figure>
-          <p class="small">Real screens of {{short}}: each table came from a CSV file and became an app with Today &rsaquo; Start with data. The names and numbers are made up.</p>
-        </div>
-      </div>
-    </article>
-
-    <article class="row night" id="f-8" data-coin="8">
-      <span class="post cream" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#i-home"/></svg></span>
-      <div class="row-text">
-        <span class="tag">Coin 8 &middot; Local first</span>
-        <h3>Your data lives on your computer. <span class="dim">Not on ours.</span></h3>
-        <a class="btn btn-light btn-s" href="security/">Security and privacy <svg class="arr" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-arrow"/></svg></a>
-      </div>
-      <ul class="paths">
-        <li><b>On your computer.</b> Tables, files, apps and automations are stored and run there. It works offline; the licence is checked online once a week.</li>
-        <li><b>Your own AI.</b> The assistant uses your key with the provider you choose, or Ollama on your computer. We never see what you ask.</li>
-        <li><b>Mail from your own account.</b> The assistant sends e-mail only through the mail account you add, and only after you say send. WhatsApp messages are drafts you send yourself.</li>
-        <li><b>Your sign-ins stay yours.</b> Accounts you open in the built-in browser are never stored by {{short}}, and the assistant is refused any tab of a social profile.</li>
-        <li><b>Away from home</b> (Hero and Super Hero), phone entries pass through our cloud sealed; only your devices can open them.</li>
-      </ul>
-    </article>
-
-    <div class="flippers" aria-hidden="true"><i class="fl l"></i><i class="fl r"></i></div>
-  </div>
-  <p class="small also">Also new: voice in the chat, a chat-first phone screen with the phone&rsquo;s share menu, a fresh menu with an app launcher, and a notes graph you can drag. <a href="docs/#whats-new">Everything in {{version}}</a>.</p>
+  <article class="moment" id="m-phone">
+    <div class="moment-text">
+      <span class="hour">21:00</span>
+      <h3>The shop in your pocket. Hold the Striker.</h3>
+      <p>The phone has Today, your apps, the community and your tasks along the bottom. Tap the Striker in the middle to talk to the assistant. Hold it and quick actions open around it: a task, a note, a bill, a question or a message. Slide towards one and let go.</p>
+      <p class="quiet">At home the phone talks to your computer over Wi-Fi. Away from home, entries pass through our cloud sealed (Hero).</p>
+    </div>
+    <div class="phones">
+      <figure class="device"><img src="assets/v2-phone-striker.jpg" width="600" height="1298" alt="The Striker held down on the phone: New task, New note, Ask, New bill and Message open around it" loading="lazy"></figure>
+      <figure class="device"><img src="assets/v2-phone-today.jpg" width="600" height="1298" alt="Today on the phone: questions to ask, what is due, messages and the getting-started list" loading="lazy"></figure>
+    </div>
+  </article>
 </div></section>
 
 <section class="sec" id="inside"><div class="shell">
-  <div class="head"><span class="eyebrow">What is inside</span><h2>Everything a small app needs. <span class="dim">In one program, for work that has outgrown a spreadsheet.</span></h2></div>
-  <div class="inside">
-    <div class="box"><span class="ico"><svg viewBox="0 0 24 24"><use href="#i-table"/></svg></span><h3>Build</h3><ul><li><b>Apps by chat</b>: ask in a sentence, change by chatting</li><li><b>Tables</b> with real columns and links between them</li><li><b>Apps</b> with lists, forms and buttons on a canvas</li><li><b>CSV and Excel</b> come in as tables</li></ul></div>
-    <div class="box"><span class="ico"><svg viewBox="0 0 24 24"><use href="#i-bolt"/></svg></span><h3>Automate</h3><ul><li><b>When a row changes</b>, make a reminder, update a table, add a record</li><li><b>Dashboards</b> for the numbers that matter</li><li><b>Print templates</b> for orders and invoices</li></ul></div>
-    <div class="box"><span class="ico"><svg viewBox="0 0 24 24"><use href="#i-lock"/></svg></span><h3>Keep private</h3><ul><li><b>Everything on your computer</b>, works offline</li><li><b>Your own AI key</b> or Ollama</li><li><b>Backups</b>, checked right after they are written</li></ul></div>
-    <div class="box"><span class="ico"><svg viewBox="0 0 24 24"><use href="#i-check"/></svg></span><h3>An assistant that asks first</h3><p>Ask it to make an app, set a reminder or add a record. It shows you exactly what it will do and waits for your yes; e-mail and deleting always ask.</p></div>
+  <div class="head"><span class="eyebrow">What is inside</span><h2>Everything else a small business reaches for. <span class="dim">In the same app, sharing the same data.</span></h2></div>
+  <ul class="kit">
+    <li><span class="ico"><svg viewBox="0 0 24 24"><use href="#i-mail"/></svg></span><b>Mail</b><span>Your own mailboxes in one inbox, with drafts the AI can write. Nothing is sent until you press Send.</span></li>
+    <li><span class="ico"><svg viewBox="0 0 24 24"><use href="#i-cal"/></svg></span><b>Calendar</b><span>Day, week and month. Invite guests by mail and see their replies.</span></li>
+    <li><span class="ico"><svg viewBox="0 0 24 24"><use href="#i-task"/></svg></span><b>Tasks</b><span>A list or a board, reminders and repeating tasks.</span></li>
+    <li><span class="ico"><svg viewBox="0 0 24 24"><use href="#i-note"/></svg></span><b>Notes</b><span>Notes in folders with [[links]] and a graph you can drag.</span></li>
+    <li><span class="ico"><svg viewBox="0 0 24 24"><use href="#i-board"/></svg></span><b>Whiteboards</b><span>Sketch a plan, export it as a picture.</span></li>
+    <li><span class="ico"><svg viewBox="0 0 24 24"><use href="#i-clip"/></svg></span><b>Clipboard</b><span>Keep text and files you will need again, with private clips the assistant never sees.</span></li>
+    <li><span class="ico"><svg viewBox="0 0 24 24"><use href="#i-chat"/></svg></span><b>Apps by chat</b><span>&ldquo;Make me an app for my clients&rdquo;, then change it by chatting.</span></li>
+    <li><span class="ico"><svg viewBox="0 0 24 24"><use href="#i-table"/></svg></span><b>Lists and tables</b><span>From a sentence, a CSV or an Excel file.</span></li>
+    <li><span class="ico"><svg viewBox="0 0 24 24"><use href="#i-bolt"/></svg></span><b>Automations</b><span>When a row changes, make a reminder or update a list.</span></li>
+    <li><span class="ico"><svg viewBox="0 0 24 24"><use href="#i-chart"/></svg></span><b>Dashboards</b><span>The numbers that matter, with filters.</span></li>
+    <li><span class="ico"><svg viewBox="0 0 24 24"><use href="#i-print"/></svg></span><b>Print templates</b><span>Orders and invoices printed from your own data.</span></li>
+    <li><span class="ico"><svg viewBox="0 0 24 24"><use href="#i-globe"/></svg></span><b>Browser and socials</b><span>WhatsApp Web, Instagram and others in their own tabs. {{short}} never reads or types in them.</span></li>
+  </ul>
+</div></section>
+
+<section class="sec tint" id="apps"><div class="shell">
+  <div class="head"><span class="eyebrow">Made in {{short}}</span><h2>See what you can build. <span class="dim">Each of these began as a spreadsheet.</span></h2></div>
+  <div class="apps" data-apps>
+    <div class="app-tabs" role="tablist" aria-label="Apps made from a spreadsheet">
+      <button type="button" role="tab" aria-selected="true" aria-controls="a1" id="at1"><b>Client follow-ups</b><span>Every client, the next step and when to follow up. Ask the assistant for a reminder; it waits for your yes.</span></button>
+      <button type="button" role="tab" aria-selected="false" aria-controls="a2" id="at2" tabindex="-1"><b>Stock and reorder</b><span>What is on the shelf, when to reorder and from whom. An automation tells you when stock runs low.</span></button>
+      <button type="button" role="tab" aria-selected="false" aria-controls="a3" id="at3" tabindex="-1"><b>Field service log</b><span>Today&rsquo;s visits for each technician, filled in on the phone at the door, even without a signal.</span></button>
+      <button type="button" role="tab" aria-selected="false" aria-controls="a4" id="at4" tabindex="-1"><b>Production board</b><span>Every order, its stage and its due date, for the whole floor. Print the order sheet from your own data.</span></button>
+    </div>
+    <div class="app-panes">
+      <figure role="tabpanel" id="a1" aria-labelledby="at1" class="win"><div class="wbar"><i></i><i></i><i></i><span>Client follow-ups</span><em>from clients.csv</em></div><img src="assets/shot-app-clients.jpg" width="1600" height="608" alt="Client follow-ups: clients, next step, follow-up date, status and deal value" loading="lazy"></figure>
+      <figure role="tabpanel" id="a2" aria-labelledby="at2" class="win" hidden><div class="wbar"><i></i><i></i><i></i><span>Stock and reorder</span><em>from stock.csv</em></div><img src="assets/shot-app-stock.jpg" width="1600" height="608" alt="Stock and reorder: items, stock on hand, reorder level, supplier and unit cost" loading="lazy"></figure>
+      <figure role="tabpanel" id="a3" aria-labelledby="at3" class="win" hidden><div class="wbar"><i></i><i></i><i></i><span>Field service log</span><em>from jobs.csv</em></div><img src="assets/shot-app-service.jpg" width="1600" height="608" alt="Field service log: customer, address, job, visit date, technician and status" loading="lazy"></figure>
+      <figure role="tabpanel" id="a4" aria-labelledby="at4" class="win" hidden><div class="wbar"><i></i><i></i><i></i><span>Production board</span><em>from orders.csv</em></div><img src="assets/shot-app-production.jpg" width="1600" height="608" alt="Production board: orders, product, stage, line, quantity and due date" loading="lazy"></figure>
+      <p class="small">Real screens of {{short}}: each table came from a CSV file and became an app with Today &rsaquo; Start with data. The names and numbers on this page are made up.</p>
+    </div>
   </div>
 </div></section>
 
+<section class="sec" id="private"><div class="shell">
+  <div class="night">
+    <div>
+      <span class="eyebrow on-dark">Local first</span>
+      <h2>Your data lives on your computer. <span class="dim">Not on ours.</span></h2>
+      <a class="btn btn-light btn-s" href="security/">Security and privacy <svg class="arr" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+    </div>
+    <ul class="paths">
+      <li><b>On your computer.</b> Bills, lists, files, apps and automations are stored and run there. It works offline; the licence is checked online once a week.</li>
+      <li><b>Your choice of AI.</b> A model on your own computer with Ollama, or your own key with the provider you choose.</li>
+      <li><b>Mail from your own account.</b> The assistant sends e-mail only through the mail account you add, and only after you say send. WhatsApp messages are drafts you send yourself.</li>
+      <li><b>Your sign-ins stay yours.</b> Accounts you open in the built-in browser are never stored by {{short}}, and the assistant is refused any tab of a social profile.</li>
+      <li><b>Away from home</b> (Hero and Super Hero), phone entries pass through our cloud sealed; only your devices can open them.</li>
+    </ul>
+  </div>
+</div></section>
 <section class="sec" id="start"><div class="shell">
   <div class="head"><span class="eyebrow">Your first fifteen minutes</span><h2>Useful the day you install it.</h2></div>
   <ol class="steps">
@@ -328,10 +307,17 @@
 
 {{footer}}
 
-<div class="score" data-score hidden>
-  <span class="score-coins" aria-hidden="true"><i data-dot="1"></i><i data-dot="2"></i><i data-dot="3"></i><i data-dot="4"></i><i data-dot="5"></i><i data-dot="6"></i><i data-dot="7"></i><i data-dot="8"></i></span>
-  <span class="score-text" data-score-text><b data-found>0</b> of 8 found</span>
-  <a class="btn btn-primary btn-s" href="#editions">Hero &middot; {{heroPrice}} once</a>
+<!-- the Striker: tap for the menu of the page, hold and slide to pick a part (the phone app works the same way) -->
+<div class="striker-dock" data-dock>
+  <p class="striker-tip" data-tip>Hold the Striker, slide, let go</p>
+  <nav class="arc" id="arc" aria-label="Parts of the page" data-arc hidden>
+    <a href="#m-today" data-a="0"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-home"/></svg><span>Today</span></a>
+    <a href="#m-bills" data-a="1"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-bill"/></svg><span>Bills</span></a>
+    <a href="#m-chat" data-a="2"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-spark"/></svg><span>Chat</span></a>
+    <a href="#m-people" data-a="3"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-people"/></svg><span>Community</span></a>
+    <a href="#editions" data-a="4"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg><span>Prices</span></a>
+  </nav>
+  <button type="button" class="striker" data-striker aria-expanded="false" aria-controls="arc" aria-label="The Striker: parts of the page"><img src="assets/icon.svg" width="64" height="64" alt=""></button>
 </div>
 </body>
 </html>

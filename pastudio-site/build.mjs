@@ -46,11 +46,10 @@ const cssText = fs.readFileSync(path.join(here, 'assets', 'site.css'), 'utf8').r
 const cssName = `site.${createHash('sha256').update(cssText).digest('hex').slice(0, 10)}.css`
 // the one script (scroll reveals, tabs that move on by themselves); the page works without it
 const jsName = `site.${createHash('sha256').update(fs.readFileSync(path.join(here, 'assets', 'site.js'))).digest('hex').slice(0, 10)}.js`
-// the home page has its own look (the carrom board and the pinball story, 15 Dec 2026): its own stylesheet and script,
-// after GSAP, ScrollTrigger and anime.js, kept here under their version numbers (the CSP allows only our own scripts)
+// the home page has its own look (a day with PA Studio and the Striker, 18 Dec 2026): its own stylesheet and script
 const homeCssName = `home.${createHash('sha256').update(fs.readFileSync(path.join(here, 'assets', 'home.css'))).digest('hex').slice(0, 10)}.css`
 const homeJsName = `home.${createHash('sha256').update(fs.readFileSync(path.join(here, 'assets', 'home.js'))).digest('hex').slice(0, 10)}.js`
-const VENDOR = ['vendor/gsap-3.15.1.min.js', 'vendor/ScrollTrigger-3.15.1.min.js', 'vendor/anime-5.0.1.umd.min.js']
+const VENDOR = []
 
 /** the parts every page shares; `base` is the way back to the site's top from the page ("" or "../") */
 function shared(base, current) {
