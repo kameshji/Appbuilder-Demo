@@ -4,8 +4,13 @@
  * on the site's page; PA Studio does not read these pages and does not type or press anything in them.
  * A WhatsApp link anywhere in PA Studio (a bill, a reminder) opens here, in WhatsApp Web, with the message ready; the
  * owner presses Send. Outside the desktop app the link opens as it always did.
+ * Two switches per account (Socials, Accounts; kept by the shell, desktop/browser.mjs):
+ *  - keepOpen: the account's page stays open in the background, so its unread count (the number WhatsApp, Instagram,
+ *    Facebook and LinkedIn put in their page title) shows on Socials in the menu, with a note when it goes up
+ *  - sendForMe (WhatsApp only): a WhatsApp link with a number is sent by the shell after the owner presses Send in the
+ *    shell's own dialog, which shows the number and the exact text
  */
-import { useEffect } from 'react'
+import { useEffect, useSyncExternalStore } from 'react'
 
 export interface Network { key: string; name: string; home: string; host: string }
 export const NETWORKS: Network[] = [
@@ -48,10 +53,73 @@ export function whatsAppWebUrl(href: string): string | null {
   return out.href
 }
 
-interface Profile { id: string; name: string; social: boolean; home: string }
-interface Answer { ok: boolean; problem?: string; state?: { profiles: Profile[]; tabs: { id: string; profileId: string }[] }; tabId?: string; profileId?: string }
-interface Shell { call(name: string, arg?: unknown): Promise<Answer> }
+interface Profile { id: string; name: string; social: boolean; home: string; keepOpen?: boolean; sendForMe?: boolean }
+interface State { profiles: Profile[]; tabs: { id: string; profileId: string; title?: string }[] }
+interface Answer { ok: boolean; problem?: string; state?: State; tabId?: string; profileId?: string; sent?: boolean; choice?: string }
+interface Shell { call(name: string, arg?: unknown): Promise<Answer>; onState?(listener: (s: State) => void): () => void }
 const shell = (): Shell | null => (window as unknown as { appbuilderDesktop?: { browser?: Shell } }).appbuilderDesktop?.browser ?? null
+
+/** the unread count a site puts at the start of its page title: "(3) WhatsApp" -> 3; else 0 */
+export function unreadOf(title: string | undefined): number {
+  const m = /^\((\d{1,4})\+?\)\s/.exec(title ?? '')
+  return m ? Number(m[1]) : 0
+}
+export interface Unread { total: number; byProfile: Record<string, number> }
+/** unread chats per social account, from its tabs' titles (nothing of the pages is read) */
+export function socialUnread(st: State): Unread {
+  const byProfile: Record<string, number> = {}
+  for (const t of st.tabs) {
+    const p = st.profiles.find((x) => x.id === t.profileId)
+    if (!p?.social) continue
+    byProfile[p.id] = Math.max(byProfile[p.id] ?? 0, unreadOf(t.title))
+  }
+  return { total: Object.values(byProfile).reduce((a, b) => a + b, 0), byProfile }
+}
+/** which accounts have more unread than before: [{ name, n }] */
+export function newlyUnread(before: Unread, now: Unread, profiles: Profile[]): { name: string; n: number }[] {
+  return Object.entries(now.byProfile).filter(([id, n]) => n > (before.byProfile[id] ?? 0)).map(([id, n]) => ({ name: profiles.find((p) => p.id === id)?.name ?? 'Socials', n }))
+}
+
+// one watcher of the shell's state for the whole page: the menu's count and the Socials page share it
+let unread: Unread = { total: 0, byProfile: {} }
+let profilesNow: Profile[] = []
+const listeners = new Set<() => void>()
+const onRise = new Set<(news: { name: string; n: number }[]) => void>()
+let watching = false
+function watch() {
+  const s = shell()
+  if (watching || !s) return
+  watching = true
+  const take = (st?: State) => {
+    if (!st) return
+    profilesNow = st.profiles
+    const next = socialUnread(st)
+    if (next.total === unread.total && JSON.stringify(next.byProfile) === JSON.stringify(unread.byProfile)) return
+    const news = newlyUnread(unread, next, st.profiles)
+    unread = next
+    for (const f of listeners) f()
+    if (news.length) for (const f of onRise) f(news)
+  }
+  s.onState?.(take)
+  // the first request also has the shell open the accounts kept open
+  void s.call('state').then((r) => take(r.state))
+}
+const subscribe = (f: () => void) => { listeners.add(f); return () => { listeners.delete(f) } }
+/** unread chats of the Socials accounts kept open (the desktop app only; else nothing) */
+export function useSocialUnread(): Unread {
+  useEffect(watch, [])
+  return useSyncExternalStore(subscribe, () => unread, () => unread)
+}
+
+/** the number and the text of a WhatsApp link, for sending; null without a number */
+export function whatsAppMessage(href: string): { phone: string; text: string } | null {
+  const url = whatsAppWebUrl(href)
+  if (!url) return null
+  const u = new URL(url)
+  const phone = u.searchParams.get('phone') ?? ''
+  const text = u.searchParams.get('text') ?? ''
+  return phone && text.trim() ? { phone, text } : null
+}
 
 /**
  * Opens the chat in Socials' WhatsApp (added on first use: the owner then signs in with the QR code once). Returns
@@ -80,19 +148,54 @@ export async function openInSocialsWhatsApp(href: string): Promise<boolean> {
   return true
 }
 
-/** in the desktop app, a click on a WhatsApp link anywhere in PA Studio opens Socials instead of the outside browser */
-export function useWhatsAppInSocials(on: boolean) {
+/**
+ * A WhatsApp link with a number, on an account where the owner switched on "Send from PA Studio": the shell asks the
+ * owner (number and exact text in its own dialog) and sends. Returns false when it does not apply, so the chat opens.
+ */
+async function sendFromPAStudio(href: string, note: Notify): Promise<boolean> {
+  const s = shell()
+  const m = whatsAppMessage(href)
+  if (!s || !m) return false
+  const st = (await s.call('state')).state
+  const p = whatsAppProfile(st?.profiles ?? [])
+  if (!p?.sendForMe) return false
+  const r = await s.call('sendWhatsApp', { profileId: p.id, phone: m.phone, text: m.text })
+  if (r.ok && r.sent) note(`Sent on ${p.name} to +${m.phone}.`, 'success')
+  else if (r.ok && r.choice === 'open') location.hash = '#u-socials'
+  else if (!r.ok) {
+    note(r.problem ?? 'The message was not sent.', 'error')
+    if (r.tabId) { await s.call('activate', { tabId: r.tabId }); location.hash = '#u-socials' }
+  }
+  return true
+}
+
+type Notify = (message: string, kind: 'success' | 'error' | 'info') => void
+/**
+ * In the desktop app: a click on a WhatsApp link anywhere in PA Studio opens Socials instead of the outside browser (or
+ * is sent, when the owner switched that on), and a note says when a Socials account kept open has new unread chats.
+ */
+export function useWhatsAppInSocials(on: boolean, note: Notify = () => undefined) {
   useEffect(() => {
-    if (!on) return
+    if (!on || !shell()) return
+    watch()
+    const rise = (news: { name: string; n: number }[]) => {
+      if (location.hash.startsWith('#u-socials')) return
+      note(news.map((x) => `${x.name}: ${x.n} unread chat${x.n === 1 ? '' : 's'}`).join(', ') + '. Open Socials to read them.', 'info')
+    }
+    onRise.add(rise)
     const click = (e: MouseEvent) => {
       if (!shell() || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
       const a = (e.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null
       if (!a || !whatsAppWebUrl(a.href)) return
       e.preventDefault()
       const href = a.href
-      void openInSocialsWhatsApp(href).then((done) => { if (!done) window.open(href, '_blank', 'noopener') })
+      void sendFromPAStudio(href, note)
+        .then((sent) => sent || openInSocialsWhatsApp(href))
+        .then((done) => { if (!done) window.open(href, '_blank', 'noopener') })
     }
     window.addEventListener('click', click)
-    return () => window.removeEventListener('click', click)
-  }, [on])
+    return () => { window.removeEventListener('click', click); onRise.delete(rise) }
+  }, [on, note])
 }
+/** the account names, as the shell last told them (for tests and notes) */
+export const socialProfilesNow = () => profilesNow

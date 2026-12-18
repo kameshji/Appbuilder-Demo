@@ -32,6 +32,7 @@ import { PhoneLinkBar } from './personal/PhoneLink'
 import { PinButton, clickedEmpty, usePeek, usePinned } from './fold'
 import { AppLauncher } from './personal/AppLauncher'
 import { inLauncher, recordAppUse } from './personal/launcher'
+import { useSocialUnread } from './personal/socials'
 import { appColor, appTint } from './personal/appColors'
 import { LiquidMark } from './liquid'
 import { AiSplit, announceAiChange, focusOfRoute, useHash, type AiFocus } from './personal/AiSplit'
@@ -104,7 +105,7 @@ const allowedEntry = (m: ModuleEntry, caps: { isAdmin: boolean; isMaker: boolean
 const RAIL_HIDE = 'min-[900px]:opacity-0'
 /** PA Studio's island: the middle of its cradle, from the island's top left (px); the striker rests there (useStriker) */
 const DOCK = { x: 36, y: 0 }
-function NavButton({ active, onClick, icon: Icon, label, testId, soon, dense, rail, color, className, liquid }: { active: boolean; onClick(): void; icon: typeof Home; label: string; testId: string; soon?: boolean; dense?: boolean; rail?: boolean; color?: string; className?: string; liquid?: boolean }) {
+function NavButton({ active, onClick, icon: Icon, label, testId, soon, dense, rail, color, className, liquid, count }: { active: boolean; onClick(): void; icon: typeof Home; label: string; testId: string; soon?: boolean; dense?: boolean; rail?: boolean; color?: string; className?: string; liquid?: boolean; count?: number }) {
   return (
     <button
       type="button"
@@ -123,6 +124,11 @@ function NavButton({ active, onClick, icon: Icon, label, testId, soon, dense, ra
       <Icon className={cn('size-4 shrink-0', active && !color && 'text-primary')} style={color ? { color } : undefined} />
       <span className={cn('min-w-0 flex-1 truncate transition-opacity duration-300 ease-fluid', rail && RAIL_HIDE)}>{label}</span>
       {soon && <span className={cn('flex shrink-0 transition-opacity duration-300 ease-fluid', rail && RAIL_HIDE)}><SoonBadge /></span>}
+      {/* unread chats (Socials): a number beside the name, a dot on the icon in the rail */}
+      {!!count && (rail
+        ? <span aria-hidden className="absolute left-5 top-1.5 size-2 rounded-full bg-primary" />
+        : <span className="shrink-0 rounded-full bg-primary px-1.5 text-[11px] font-medium leading-5 text-primary-foreground tabular-nums" data-testid={`${testId}-count`}>{count > 99 ? '99+' : count}</span>)}
+      {!!count && <span className="sr-only">, {count} unread</span>}
     </button>
   )
 }
@@ -167,6 +173,7 @@ function PersonalNav({ edition, active, rail }: { edition: Edition; active: stri
   const [opened, setOpened] = useState<Record<string, boolean>>(() => readOpened())
   const toggle = (key: string, open: boolean) => setOpened((o) => { const n = { ...o, [key]: open }; saveOpened(n); return n })
   const groups = personalNav(edition, device, level)
+  const unread = useSocialUnread().total
   const current = groups.flatMap((g) => g.items).find((n) => navIsActive(n, active))
   return (
     <>
@@ -201,7 +208,7 @@ function PersonalNav({ edition, active, rail }: { edition: Edition; active: stri
             <div className={cn('grid transition-[grid-template-rows,opacity] duration-300 ease-fluid motion-reduce:transition-none', open ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0')} inert={!open} data-testid={`personal-nav-${g.key}-items`}>
               <div className="flex min-h-0 flex-col gap-0.5 overflow-hidden">
                 {g.items.map((n) => (
-                  <NavButton key={n.key} liquid rail={rail} color={appColor(n.key)} testId={`nav-${n.key}`} active={navIsActive(n, active)} icon={n.icon} label={n.label} soon={n.soon} onClick={() => go(n.route)} className={inLauncher(n.key) ? 'md:hidden' : undefined} />
+                  <NavButton key={n.key} liquid rail={rail} color={appColor(n.key)} testId={`nav-${n.key}`} active={navIsActive(n, active)} icon={n.icon} label={n.label} soon={n.soon} count={n.key === 'socials' ? unread : undefined} onClick={() => go(n.route)} className={inLauncher(n.key) ? 'md:hidden' : undefined} />
                 ))}
               </div>
             </div>

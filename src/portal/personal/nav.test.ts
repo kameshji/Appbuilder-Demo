@@ -223,3 +223,26 @@ describe('Socials', () => {
     expect(whatsAppProfile([wa, wab])?.id).toBe('b')
   })
 })
+
+describe('Socials: unread chats and sending', () => {
+  it('reads the unread count from page titles only, per social account', async () => {
+    const { unreadOf, socialUnread, newlyUnread, whatsAppMessage } = await import('./socials')
+    expect(unreadOf('(18) WhatsApp')).toBe(18)
+    expect(unreadOf('(9+) Facebook')).toBe(9)
+    expect(unreadOf('WhatsApp')).toBe(0)
+    expect(unreadOf('Prices (2024) list')).toBe(0)
+    const profiles = [
+      { id: 'a', name: 'WhatsApp', social: true, home: 'https://web.whatsapp.com/' },
+      { id: 'b', name: 'Instagram', social: true, home: 'https://www.instagram.com/' },
+      { id: 'c', name: 'Browsing', social: false, home: '' },
+    ]
+    const st = { profiles, tabs: [{ id: 't1', profileId: 'a', title: '(3) WhatsApp' }, { id: 't2', profileId: 'b', title: 'Instagram' }, { id: 't3', profileId: 'c', title: '(7) Some news' }] }
+    const u = socialUnread(st)
+    expect(u).toEqual({ total: 3, byProfile: { a: 3, b: 0 } })
+    expect(newlyUnread({ total: 1, byProfile: { a: 1 } }, u, profiles)).toEqual([{ name: 'WhatsApp', n: 3 }])
+    expect(newlyUnread(u, { total: 2, byProfile: { a: 2, b: 0 } }, profiles)).toEqual([])
+    expect(whatsAppMessage('https://wa.me/919644189829?text=Namaste%20Ravi')).toEqual({ phone: '919644189829', text: 'Namaste Ravi' })
+    expect(whatsAppMessage('https://wa.me/?text=Namaste')).toBeNull()
+    expect(whatsAppMessage('https://wa.me/919644189829')).toBeNull()
+  })
+})

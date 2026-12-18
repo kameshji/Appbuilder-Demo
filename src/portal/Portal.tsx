@@ -85,6 +85,14 @@ function DevPage({ route }: { route: PortalRoute }) {
   }
 }
 
+/** In the desktop app a WhatsApp link opens WhatsApp Web under Socials (or is sent, if switched on); new unread chats get a note. */
+function SocialsWatch() {
+  const { toast } = useToast()
+  const personal = usePlatform((s) => s.product?.kind === 'personal')
+  useWhatsAppInSocials(personal, toast)
+  return null
+}
+
 /** Every rolled-back server write is shown as a toast, wherever it happened. */
 function DataErrorToasts() {
   const { toast } = useToast()
@@ -124,8 +132,6 @@ function Frame({ route }: { route: Route }) {
   // the user's preferences first: the start mode below depends on them (first render; later user changes in an effect)
   useState(() => usePrefs.getState().load(user))
   useEffect(() => usePrefs.getState().load(user), [user])
-  // in the desktop app a WhatsApp link opens WhatsApp Web under Socials
-  useWhatsAppInSocials(personal)
   const startMode = (): ShellMode => {
     const pref = usePrefs.getState().startMode
     return pref === 'last' ? (readMode(user) ?? 'dev') : pref
@@ -250,6 +256,7 @@ export function Portal({ route }: { route: Route }) {
       <AuthGate>
         <ToastProvider>
           <DataErrorToasts />
+          <SocialsWatch />
           <NotificationCenter />
           <SearchProvider>
             <Frame route={route} />

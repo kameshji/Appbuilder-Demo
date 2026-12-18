@@ -12,11 +12,12 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEve
 import { ArrowLeft, ArrowRight, Globe, MessageCircle, Plus, RotateCw, Settings2, Share2, Trash2, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Switch } from '@/components/ui/switch'
 import { cn } from '@/lib/utils'
 import { ConfirmDialog, Empty } from '../kit'
-import { NETWORKS, networkOf } from './socials'
+import { NETWORKS, networkOf, useSocialUnread } from './socials'
 
-export interface BrowserProfile { id: string; name: string; social: boolean; home: string }
+export interface BrowserProfile { id: string; name: string; social: boolean; home: string; keepOpen?: boolean; sendForMe?: boolean }
 export interface BrowserTab { id: string; profileId: string; url: string; title: string; loading: boolean; canGoBack: boolean; canGoForward: boolean; problem: string }
 export interface BrowserState { profiles: BrowserProfile[]; tabs: BrowserTab[]; activeTabId: string | null; shown: boolean; limits: { tabs: number; profiles: number } }
 interface Answer { ok: boolean; problem?: string; state?: BrowserState; tabId?: string; profileId?: string }
@@ -40,7 +41,7 @@ export function areaRect(r: { left: number; top: number; width: number; height: 
 /** something of the portal that would be drawn under the shell's view (a dialog, a menu, a list) */
 const OVERLAYS = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [data-radix-popper-content-wrapper]'
 
-export const SOCIAL_NOTICE = 'A social account opens the site\'s own web page; you sign in there yourself. PA Studio does not read these pages and does not type or send anything in them: a WhatsApp message from PA Studio opens there ready, and you press Send yourself. A site can change or block browsers like this one at any time, and using several accounts may be against a site\'s terms: that is between you and the site.'
+export const SOCIAL_NOTICE = 'A social account opens the site\'s own web page; you sign in there yourself. PA Studio does not read these pages and does not type in them: a WhatsApp message from PA Studio opens there ready, and you press Send yourself, unless you switch on sending from PA Studio below (it then asks you before every message). A site can change or block browsers like this one at any time, and using several accounts may be against a site\'s terms: that is between you and the site.'
 
 export type BrowserMode = 'browser' | 'socials'
 
@@ -55,6 +56,7 @@ export function BrowserPage({ mode = 'browser' }: { mode?: BrowserMode }) {
   const [height, setHeight] = useState(400)
   const [form, setForm] = useState({ name: '', home: '', social: socials })
   const [confirm, setConfirm] = useState<{ kind: 'clear' | 'remove'; profile: BrowserProfile } | null>(null)
+  const unread = useSocialUnread()
   const area = useRef<HTMLDivElement>(null)
   const editing = useRef(false)
 
@@ -179,6 +181,7 @@ export function BrowserPage({ mode = 'browser' }: { mode?: BrowserMode }) {
               <Button key={n.key} variant={on ? 'secondary' : 'outline'} size="sm" disabled={!p && (full || state.profiles.length >= state.limits.profiles)} onClick={() => void openNetwork(n)} aria-pressed={on}
                 title={p ? `Open ${n.name}` : `Add ${n.name}: you sign in on its own page`} data-testid="socials-network" data-network={n.key} data-added={p ? '1' : '0'}>
                 {!p && <Plus />} {n.name}
+                {!!p && !!unread.byProfile[p.id] && <span className="rounded-full bg-primary px-1.5 text-[11px] leading-5 text-primary-foreground tabular-nums" data-testid="socials-unread">{unread.byProfile[p.id]}</span>}
               </Button>
             )
           })}
@@ -235,6 +238,20 @@ export function BrowserPage({ mode = 'browser' }: { mode?: BrowserMode }) {
                 <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{p.social ? `Social account, ${p.home}` : p.home || 'Starts with an empty tab'}</span>
                 <Button variant="outline" size="sm" onClick={() => setConfirm({ kind: 'clear', profile: p })} data-testid="browser-profile-clear">Sign out and clear</Button>
                 {p.id !== 'browsing' && <Button variant="ghost" size="icon-sm" aria-label={`Remove ${p.name}`} title="Remove profile" onClick={() => setConfirm({ kind: 'remove', profile: p })} data-testid="browser-profile-remove"><Trash2 /></Button>}
+                {p.social && (
+                  <div className="flex w-full flex-col gap-1.5 pl-6 pt-1 text-xs text-muted-foreground">
+                    <label className="flex items-center gap-2">
+                      <Switch checked={!!p.keepOpen} onCheckedChange={(v) => void run('setProfile', { profileId: p.id, keepOpen: v })} data-testid="socials-keep-open" />
+                      Keep open in the background and show new unread chats
+                    </label>
+                    {networkOf(p)?.key.startsWith('whatsapp') && (
+                      <label className="flex items-center gap-2">
+                        <Switch checked={!!p.sendForMe} onCheckedChange={(v) => void run('setProfile', { profileId: p.id, sendForMe: v })} data-testid="socials-send-for-me" />
+                        Send from PA Studio: before every message it shows you the number and the text, and sends when you press Send
+                      </label>
+                    )}
+                  </div>
+                )}
               </li>
             ))}
           </ul>
