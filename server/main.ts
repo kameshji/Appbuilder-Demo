@@ -27,6 +27,7 @@ import { phoneAccess } from './core/devices/index.ts'
 import { createPhoneListener } from './core/devices/listener.ts'
 import { startCloudSync } from './core/cloud/index.ts'
 import { startWaPull } from './core/pa-whatsapp/index.ts'
+import { featureOn } from './core/personal/previews.ts'
 import { startCommunity } from './core/community/index.ts'
 import { startMail } from './core/mail/index.ts'
 import { startUpdates } from './core/personal/updates.ts'
@@ -200,7 +201,7 @@ function listening(): void {
   // Appbuilder Personal, cloud sync: entries a phone sent through the cloud are applied through this server's own API
   if (!hosting.socket) startCloudSync(app.services, { localOrigin: `http://127.0.0.1:${port}` })
   // WhatsApp Business through the gateway: collects queued messages (nothing until a number is connected)
-  if (!hosting.socket) startWaPull(app.services)
+  if (!hosting.socket && featureOn('whatsapp-business')) startWaPull(app.services)
   // Appbuilder Personal, the community: asks the gateway whether anything is pending (only after the person joined)
   if (!hosting.socket) startCommunity(app.services)
   // PA Studio Mail: sync every 5 minutes, IMAP IDLE on each INBOX (nothing happens outside Personal or without accounts)

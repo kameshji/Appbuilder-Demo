@@ -4,6 +4,17 @@ Decided 18 Dec 2026. PA Studio users send messages from **their own** WhatsApp B
 
 This replaces the "each user pastes their own IDs and token into Settings" design on branch `claude/wa-cloud-api-f6ffc4`. The send rules stay the same: every message is a draft that the owner approves.
 
+## Held back until Boss releases it
+
+Boss decided on 18 Dec 2026: "do not enable it for end users until I say so". The feature is in the code but is off everywhere by default.
+
+- **PA Studio:** `server/core/personal/previews.ts` lists `whatsapp-business` as held.
+  - While held, the `/personal/whatsapp/*` routes answer 404 and the gateway pull does not start.
+  - `GET /status` does not name it, so Settings → WhatsApp Business and Socials → Business inbox stay hidden.
+  - To try it on one computer, start that computer with `PA_PREVIEWS=whatsapp-business`. For the test copy: `$env:PA_PREVIEWS = 'whatsapp-business'; node scripts/personal/dev-desktop.mjs`.
+- **Gateway:** every WhatsApp call (webhook, sign-up page, the computer's calls) answers 404 unless `config.local.php` has `'wa_enabled' => true`.
+- **Releasing:** only on Boss's word. Remove `whatsapp-business` from `HELD`, set `wa_enabled` on the live gateway, and ship a release.
+
 ## What exists on Meta (18 Dec 2026)
 
 | Item | Value |

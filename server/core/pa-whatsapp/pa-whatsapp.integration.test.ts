@@ -16,6 +16,11 @@ import { setGraphBaseForTests } from '../whatsapp/graph.ts'
 import { signMeta } from '../whatsapp/webhook.ts'
 import { MOCK_PHONE_NUMBER_ID, MOCK_TOKEN, MOCK_WABA_ID, graphError, inboundEvent, startMockGraph, statusEvent, type MockGraph } from '../whatsapp/mock-graph.ts'
 import { INCOMING_TEXT } from './samples.ts'
+
+// WhatsApp Business is held back until the owner releases it (personal/previews.ts): these tests switch it on, as the owner's test copy does
+const heldBefore = process.env.PA_PREVIEWS
+process.env.PA_PREVIEWS = 'whatsapp-business'
+afterAll(() => { if (heldBefore === undefined) delete process.env.PA_PREVIEWS; else process.env.PA_PREVIEWS = heldBefore })
 import { runInEnvironment } from '../env-context.ts'
 import { T } from '../whatsapp/store.ts'
 import { clearTemplateCache, draftsForTests } from './service.ts'
@@ -80,6 +85,16 @@ describe.skipIf(!PG_URL)('WhatsApp Business (official API) in PA Studio (Postgre
     expect((await h.admin.post('/personal/whatsapp/prepare', { to: CUSTOMER, text: 'hi' })).status).toBe(409)
     expect((await hook(INCOMING_TEXT)).status).toBe(409)
     expect((await fetch(`${h.base}/api/v1/personal/whatsapp/hook?hub.mode=subscribe&hub.verify_token=x&hub.challenge=1`)).status).toBe(403)
+  })
+
+  it('held back: without PA_PREVIEWS every route is unknown, Meta included, and /status names no preview', async () => {
+    delete process.env.PA_PREVIEWS
+    try {
+      expect((await h.admin.get('/personal/whatsapp')).status).toBe(404)
+      expect((await hook(INCOMING_TEXT)).status).toBe(404)
+      expect((await h.admin.get('/status')).data.previews).toBeUndefined()
+    } finally { process.env.PA_PREVIEWS = 'whatsapp-business' }
+    expect((await h.admin.get('/status')).data.previews).toEqual(['whatsapp-business'])
   })
 
   it('settings: checked, secrets sealed and never returned, on only when complete', async () => {

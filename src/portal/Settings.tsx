@@ -80,9 +80,13 @@ const SECTIONS: SectionDef[] = [
 ]
 
 /** the sections this user sees, in order */
-export function settingsSections(caps: { isAdmin: boolean; isMaker: boolean }, personal = false): SettingsSection[] {
+/** sections of features held back until the owner releases them (server/core/personal/previews.ts) */
+const HELD_SECTION: Partial<Record<SettingsSection, string>> = { 'whatsapp-business': 'whatsapp-business' }
+
+export function settingsSections(caps: { isAdmin: boolean; isMaker: boolean }, personal = false, previews: readonly string[] = []): SettingsSection[] {
   // Appbuilder Personal: its Edition section and the computer's sections; no Chat section and no admin console (one person)
-  return SECTIONS.filter((s) => (personal ? s.key !== 'chat' && s.key !== 'admin' : !s.personal) && (!s.need || (s.need === 'admin' ? caps.isAdmin : caps.isMaker || caps.isAdmin))).map((s) => s.key)
+  return SECTIONS.filter((s) => (personal ? s.key !== 'chat' && s.key !== 'admin' : !s.personal) && (!s.need || (s.need === 'admin' ? caps.isAdmin : caps.isMaker || caps.isAdmin))
+    && (!HELD_SECTION[s.key] || previews.includes(HELD_SECTION[s.key]!))).map((s) => s.key)
 }
 
 /* ------------------------------------------------------------------ building blocks */
@@ -127,7 +131,8 @@ const NativeSelect = ({ id, value, onChange, children, testId, className }: { id
 export function SettingsPage({ section, mode }: { section?: string; mode: ShellMode }) {
   const caps = useCaps()
   const personal = usePlatform((s) => s.product?.kind === 'personal')
-  const visible = settingsSections(caps, personal)
+  const previews = usePlatform((s) => s.product?.previews)
+  const visible = settingsSections(caps, personal, previews ?? [])
   const current: SettingsSection = visible.includes(section as SettingsSection) ? (section as SettingsSection) : 'profile'
   const fallback: Route = mode === 'user' ? { page: 'u' } : { page: 'home' }
   const close = () => go(settingsReturnRoute(fallback))

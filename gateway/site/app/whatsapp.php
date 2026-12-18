@@ -49,6 +49,15 @@ function gwa_settings(array $config): array
     ];
 }
 
+/**
+ * WhatsApp Business is held back until the owner releases it (decided 18 Dec 2026): every call of this file answers
+ * 404 unless config.local.php has 'wa_enabled' => true. Off by default, so a deploy does not switch it on.
+ */
+function gwa_enabled(array $config): bool
+{
+    return ($config['wa_enabled'] ?? false) === true;
+}
+
 /** everything needed to onboard and send: otherwise the feature answers "not set up" */
 function gwa_ready(array $s): bool
 {
@@ -267,6 +276,7 @@ function gwa_signup_finish(GwDb $db, array $s, array $req, int $now): array
 function gwa_route(GwDb $db, array $config, array $req, int $now): ?array
 {
     $path = $req['path'];
+    if (($path === '/v1/wa/webhook' || strncmp($path, '/wa/signup', 10) === 0) && !gwa_enabled($config)) throw new GwError(404, 'not_found', 'There is no such call.');
     $m = $req['method'];
     if ($path === '/v1/wa/webhook' && ($m === 'GET' || $m === 'POST')) return gwa_webhook($db, $config, $req, $now);
     if ($path === '/wa/signup' && $m === 'GET') {
@@ -294,6 +304,7 @@ function gwa_signed_route(GwDb $db, array $config, array $req, int $now, array $
 {
     $path = $req['path'];
     if (strncmp($path, '/v1/wa/', 7) !== 0) return null;
+    if (!gwa_enabled($config)) throw new GwError(404, 'not_found', 'There is no such call.');
     $m = $req['method'];
     $s = gwa_settings($config);
     gw_computer_only($device);

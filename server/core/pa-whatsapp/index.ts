@@ -28,6 +28,7 @@ import { HttpError } from '../contracts.ts'
 import type { Ctx, Router, SqlDb } from '../contracts.ts'
 import type { CoreServices } from '../services.ts'
 import { personalFor } from '../personal/edition.ts'
+import { featureOn } from '../personal/previews.ts'
 import { log } from '../util.ts'
 import { normalizePhone } from '../whatsapp/phone.ts'
 import { HOOK_BODY_LIMIT } from '../whatsapp/webhook.ts'
@@ -47,7 +48,8 @@ const same = (a: string, b: string) => {
 
 export function paWhatsappRoutes(router: Router, services: CoreServices): void {
   const db = (): SqlDb => {
-    if (!personalFor(services).personal) throw new HttpError(404, 'not-found', 'Unknown API route.')
+    // held back until the owner releases it (server/core/personal/previews.ts): unknown to end users
+    if (!personalFor(services).personal || !featureOn('whatsapp-business')) throw new HttpError(404, 'not-found', 'Unknown API route.')
     const d = services.state.db
     if (!d) throw new HttpError(503, 'unavailable', 'The database is not configured yet.')
     return d

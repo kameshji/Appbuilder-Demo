@@ -30,6 +30,7 @@ import { DEFAULT_ENVIRONMENT_ID, runInEnvironment } from './env-context.ts'
 import { NoEnvironmentError } from './environments.ts'
 import { applyPass } from './licence/seats.ts'
 import { personalFor } from './personal/edition.ts'
+import { previewsOn } from './personal/previews.ts'
 
 /** version of the running server (package.json next to server/); read once */
 let appVersion: string | null = null
@@ -429,6 +430,9 @@ export function authRoutes(router: ApiRouter, services: CoreServices): void {
       out.activated = personal.activated
       // opened through the phone door: the client shows the pairing screen instead of the sign-in (devices/index.ts)
       if (isPhoneRequest(ctx.req)) out.phoneDoor = true
+      // held features switched on for the owner's testing (personal/previews.ts): the portal shows only these
+      const previews = previewsOn()
+      if (previews.length) out.previews = previews
     }
     // details (host, port, database name, server version, error text naming them) for administrators only
     if (ctx.user?.privileges.isAdmin && !ctx.user.user.mustChangePassword) {

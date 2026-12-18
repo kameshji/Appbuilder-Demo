@@ -193,11 +193,14 @@ describe('Appbuilder Personal navigation', () => {
     // and the Trash (rows the assistant deleted, 30 days)
     expect(settingsSections({ isAdmin: false, isMaker: false }, true)).toContain('trash')
     expect(settingsSections(admin)).not.toContain('trash')
-    // and WhatsApp Business through the official API (administrators only)
-    expect(settingsSections(admin, true)).toContain('whatsapp-business')
-    expect(settingsSections(admin)).not.toContain('whatsapp-business')
-    expect(settingsSections({ isAdmin: false, isMaker: true }, true)).not.toContain('whatsapp-business')
-    expect(settingsSections(admin, true).filter((s) => s !== 'business' && s !== 'whatsapp-business' && s !== 'edition' && s !== 'updates' && s !== 'quick' && s !== 'trash' && !computer.includes(s))).toEqual(settingsSections(admin).filter((s) => s !== 'chat' && s !== 'admin'))
+    // and WhatsApp Business through the official API (administrators only), held back until the owner releases it:
+    // shown only when this computer switched it on for testing (server/core/personal/previews.ts)
+    const on = ['whatsapp-business']
+    expect(settingsSections(admin, true)).not.toContain('whatsapp-business')
+    expect(settingsSections(admin, true, on)).toContain('whatsapp-business')
+    expect(settingsSections(admin, false, on)).not.toContain('whatsapp-business')
+    expect(settingsSections({ isAdmin: false, isMaker: true }, true, on)).not.toContain('whatsapp-business')
+    expect(settingsSections(admin, true, on).filter((s) => s !== 'business' && s !== 'whatsapp-business' && s !== 'edition' && s !== 'updates' && s !== 'quick' && s !== 'trash' && !computer.includes(s))).toEqual(settingsSections(admin).filter((s) => s !== 'chat' && s !== 'admin'))
   })
   it('what the Edition page says about limits and updates', () => {
     expect(limitText(5, 'tables')).toBe('5 tables')

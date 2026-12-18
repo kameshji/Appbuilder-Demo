@@ -116,6 +116,8 @@ export interface StatusResponse {
   activated?: boolean
   /** Appbuilder Personal: this page was opened through the computer's phone door (pairing instead of a sign-in) */
   phoneDoor?: boolean
+  /** Appbuilder Personal: held features switched on for testing on this computer (server/core/personal/previews.ts) */
+  previews?: string[]
   /** admins only: default store description for the UI, e.g. "PostgreSQL 16.4 at 127.0.0.1:5432/appbuilder" */
   storage?: { kind: 'postgres'; location: string } | null
   /** admins only */

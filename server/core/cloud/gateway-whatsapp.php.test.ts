@@ -78,7 +78,7 @@ describe.skipIf(!havePhp)('WhatsApp Business through the gateway (PHP)', () => {
     await new Promise<void>((r) => meta.listen(0, '127.0.0.1', () => r()))
     const metaBase = `http://127.0.0.1:${(meta.address() as AddressInfo).port}`
     gw = await startTestGateway([
-      `'wa_app_id' => '${APP_ID}'`, `'wa_app_secret' => '${APP_SECRET}'`, `'wa_verify_token' => '${VERIFY}'`, `'wa_config_id' => '600000000000006'`,
+      `'wa_enabled' => true`, `'wa_app_id' => '${APP_ID}'`, `'wa_app_secret' => '${APP_SECRET}'`, `'wa_verify_token' => '${VERIFY}'`, `'wa_config_id' => '600000000000006'`,
       `'wa_token_key' => '${TOKEN_KEY}'`, `'wa_graph' => '${metaBase}'`, `'wa_dev_links' => ['700000000000007' => 'lic_platform0099']`,
     ])
   }, 30_000)
@@ -183,5 +183,23 @@ describe.skipIf(!havePhp)('WhatsApp Business through the gateway (PHP)', () => {
     expect((await hook(inbound('800000000000008', 'test', '700000000000070'))).data).toMatchObject({ queued: 0, unrouted: 1 })
     expect((await hook(inbound('800000000000008', 'dev hello', '700000000000007'))).data).toMatchObject({ queued: 1 })
     expect(kit.sql("SELECT licence_id FROM gwa_inbox WHERE licence_id = 'lic_platform0099'")).toContain('lic_platform0099')
+  })
+})
+
+// held back until the owner releases it (18 Dec 2026): without 'wa_enabled' => true every WhatsApp call is unknown
+describe.skipIf(!havePhp)('gateway: WhatsApp Business switched off', () => {
+  let off: TestGateway
+  const offKit = gatewayKit(() => off)
+  beforeAll(async () => {
+    off = await startTestGateway([`'wa_app_id' => '${APP_ID}'`, `'wa_app_secret' => '${APP_SECRET}'`, `'wa_verify_token' => '${VERIFY}'`, `'wa_config_id' => '600000000000006'`, `'wa_token_key' => '${TOKEN_KEY}'`])
+  }, 30_000)
+  afterAll(() => off?.stop())
+
+  it('answers 404 to Meta, the sign-up page and the computer', async () => {
+    expect((await fetch(`${off.base}/v1/wa/webhook?hub.mode=subscribe&hub.verify_token=${VERIFY}&hub.challenge=1`)).status).toBe(404)
+    expect((await fetch(`${off.base}/v1/wa/webhook`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Hub-Signature-256': sign('{}') }, body: '{}' })).status).toBe(404)
+    expect((await fetch(`${off.base}/wa/signup?state=x`)).status).toBe(404)
+    const { pc } = await offKit.computer('personal-hero')
+    expect(code(await offKit.send(pc, 'POST', '/v1/wa/connect', {}))).toBe('404 not_found')
   })
 })
