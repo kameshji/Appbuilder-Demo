@@ -56,6 +56,8 @@ final class Community {
     /** a ticket is asked for anew this long before it ends */
     private static final long TICKET_MARGIN_MS = 30_000;
     private static final int EVENTS_KEPT = 50;
+    /** while the doorbell is live: an open conversation that was not rung still reads the gateway this often (safety) */
+    static final long LIVE_SAFETY_MS = 15_000;
     private static final String CONV_RE = "cnv_[0-9a-f]{24}";
     private static final String CIRCLE_RE = "cir_[0-9a-f]{24}";
     private static final String HANDLE_RE = "[a-z][a-z0-9_]{2,29}";
@@ -130,6 +132,10 @@ final class Community {
     /** id -> { mime, data }, oldest first */
     private final LinkedHashMap<String, String[]> pictures = new LinkedHashMap<>();
     private long picturesChars;
+    /** the doorbell (Bell, BellService): live, when it last rang, and when each open conversation last read the gateway */
+    private volatile boolean live;
+    private volatile long rungAt;
+    private final Map<String, Long> gatewayAt = new HashMap<>();
 
     /** the same store, connection and clock as Cloud; the gateway's address, the device id and its key are Cloud's */
     Community(Cloud cloud, Cloud.Store store, Cloud.Http http, Cloud.Clock clock) {
@@ -643,7 +649,7 @@ final class Community {
         JSONArray newestFirst = new JSONArray();
         for (int i = kept.length() - 1; i >= 0 && newestFirst.length() < EVENTS_KEPT; i--) newestFirst.put(kept.get(i));
         return new JSONObject().put("available", true).put("joined", true).put("account", viewAccount).put("profile", profile == null ? JSONObject.NULL : profile)
-            .put("pending", pending).put("events", newestFirst).put("lastCheck", lastCheck == null ? JSONObject.NULL : lastCheck);
+            .put("pending", pending).put("live", live).put("events", newestFirst).put("lastCheck", lastCheck == null ? JSONObject.NULL : lastCheck);
     }
 
     /** the pulse, and the events when something is pending */
@@ -693,6 +699,68 @@ final class Community {
         }
         lastCheck = new JSONObject().put("at", iso(clock.now())).put("error", error == null ? JSONObject.NULL : error);
         return view();
+    }
+
+    /* ------------------------------------------------------------------ the doorbell (Bell, BellService) */
+
+    /** live or not: the open conversation is answered from memory while live, and the page looks every 2 s */
+    void setLive(boolean on) {
+        live = on;
+    }
+
+    boolean live() {
+        return live;
+    }
+
+    /** a ring: the next read of an open conversation goes to the gateway */
+    void rung() {
+        rungAt = clock.now();
+    }
+
+    /** the doorbell's token, asked as this phone's own device (POST /v1/pf/realtime); null: off, or not joined here */
+    synchronized Bell.Token realtimeToken() throws Exception {
+        if (!cloud.hasDevice() || account() == null) return null;
+        try {
+            return Bell.Token.of(post("/v1/pf/realtime", new JSONObject()));
+        } catch (Gateway e) {
+            if (e.status == 0 || e.status >= 500) throw new java.io.IOException(e.getMessage());
+            // refused (no account any more, suspended, the doorbell not set up): off for now
+            return null;
+        }
+    }
+
+    /** the events this phone has taken so far */
+    synchronized long seen() {
+        return Math.max(0, events().optLong("seen"));
+    }
+
+    /**
+     * The check after a ring (or the 15-minute job): takes the events as this phone's own device and says which
+     * conversations got a new message that is still unread here: [{ id, name, unread }]. A muted conversation makes no
+     * event at the gateway, and one marked muted is left out too. Nothing of a message's text is read here.
+     */
+    synchronized JSONArray checkForNotices() throws Exception {
+        JSONArray out = new JSONArray();
+        if (!cloud.hasDevice() || account() == null) return out;
+        long before = seen();
+        checkOnce();
+        JSONArray kept = events().optJSONArray("events");
+        Set<String> rang = new HashSet<>();
+        for (int i = 0; kept != null && i < kept.length(); i++) {
+            JSONObject e = kept.optJSONObject(i);
+            if (e != null && e.optLong("seq") > before && "message".equals(str(e, "kind")) && str(e, "ref").matches(CONV_RE)) rang.add(str(e, "ref"));
+        }
+        if (rang.isEmpty()) return out;
+        JSONArray list = get("/v1/pf/conversations").optJSONArray("conversations");
+        for (int i = 0; list != null && i < list.length(); i++) {
+            JSONObject c = list.optJSONObject(i);
+            if (c == null || !rang.contains(str(c, "id")) || c.optBoolean("muted") || c.optLong("unread") <= 0) continue;
+            JSONObject with = c.optJSONObject("with");
+            String name = with == null ? "" : str(with, "name");
+            if (name.isEmpty() && with != null) name = "@" + str(with, "handle");
+            out.put(new JSONObject().put("id", str(c, "id")).put("name", name.isEmpty() ? "Someone" : name).put("unread", c.optLong("unread")));
+        }
+        return out;
     }
 
     /* ------------------------------------------------------------------ the routes */
@@ -958,11 +1026,18 @@ final class Community {
         Long before = b != null && b.matches(SEQ_RE) ? Long.valueOf(b) : null;
         long after = a != null && a.matches(SEQ_RE) ? Long.parseLong(a) : 0;
         if (before == null) {
-            // the repeated read: at most about once a second per conversation
             long now = clock.now();
+            // the doorbell is live: nothing rang since the last read at the gateway, which is recent: nothing new, and
+            // the gateway is not asked (the screen may ask 4 times a second while live)
+            Long at = gatewayAt.get(id);
+            if (live && at != null && rungAt < at && now - at < LIVE_SAFETY_MS && now >= at) {
+                return new JSONObject().put("messages", new JSONArray()).put("more", false).put("live", true);
+            }
+            // the repeated read: at most about once a second per conversation
             Long last = lastRead.get(id);
             if (last != null && now - last < MIN_READ_GAP_MS) throw new Refusal(429, "rate_limited", "Asked too fast. An open conversation asks once a second.");
             lastRead.put(id, now);
+            gatewayAt.put(id, now);
         }
         JSONObject page = read("/v1/pf/conversations/" + id + "/messages?" + (before != null ? "before=" + before : "after=" + after));
         JSONArray list = page.optJSONArray("messages");
@@ -972,7 +1047,8 @@ final class Community {
             JSONObject m = list.optJSONObject(i);
             if (m != null) out.put(plain(id, me, m, lockedEpochs));
         }
-        return new JSONObject().put("messages", out).put("more", page.optBoolean("more"));
+        JSONObject answer = new JSONObject().put("messages", out).put("more", page.optBoolean("more"));
+        return live ? answer.put("live", true) : answer;
     }
 
     private JSONObject write(String id, JSONObject body, String me) throws Exception {

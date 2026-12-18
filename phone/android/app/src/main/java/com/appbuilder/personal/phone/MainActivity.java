@@ -74,6 +74,10 @@ public class MainActivity extends Activity {
     /** Android's own question for the camera, the microphone and the location (asked only when a page needs one) */
     private static final int DEVICE_PERMISSIONS = 8;
     private static final int SPEECH = 9;
+    private static final int NOTIFY = 10;
+    /** a conversation to open, from a tap on its notification (Background.tell); opened once the page is there */
+    private String pendingOpen;
+    private boolean pageReady;
     /** the pages that asked to listen (screen number); the words go back only to them */
     private int speechFor = -1;
 
@@ -101,15 +105,70 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        vault = new Vault(this);
-        GatewayHttp gatewayHttp = new GatewayHttp();
-        cloud = new Cloud(vault, gatewayHttp, System::currentTimeMillis);
-        community = new Community(cloud, vault, gatewayHttp, System::currentTimeMillis);
+        // one cloud and one community for the whole app: the background service uses the same (Background)
+        vault = Background.vault(this);
+        cloud = Background.cloud(this);
+        community = Background.community(this);
+        Background.channels(this);
+        takeOpen(getIntent());
         if (BuildConfig.DEBUG) WebView.setWebContentsDebuggingEnabled(true);
         if (vault.paired()) connect();
         else showSetup("");
         updates = new AppUpdate(this);
         updates.maybeCheck(BuildConfig.DEBUG && getIntent().getBooleanExtra("checkUpdates", false));
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        // in front: the doorbell is held for the screen, the page shows what is new (no notifications meanwhile)
+        Background.visible = true;
+        Background.clearMessages(this);
+        Background.screen(this, true);
+        Background.startService(this);
+        Background.schedule(this);
+    }
+
+    @Override
+    protected void onPause() {
+        Background.visible = false;
+        Background.screen(this, false);
+        super.onPause();
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        takeOpen(intent);
+        openPending();
+    }
+
+    /** a tap on a message notification: that conversation is opened in the Community page */
+    private void takeOpen(Intent in) {
+        String id = in == null ? null : in.getStringExtra(Background.EXTRA_CONVERSATION);
+        if (id != null && id.matches("cnv_[0-9a-f]{24}")) pendingOpen = id;
+    }
+
+    private void openPending() {
+        if (pendingOpen == null || web == null || !pageReady) return;
+        String id = pendingOpen;
+        pendingOpen = null;
+        // the id was checked above (letters and digits only): a value, never code
+        web.evaluateJavascript("location.hash='#u-community?open=" + id + "'", null);
+    }
+
+    /** "New messages when the app is closed" changed: the page reads the switch again */
+    private void backgroundChanged() {
+        if (web != null) web.evaluateJavascript("window.dispatchEvent(new Event('appbuilder-background'))", null);
+    }
+
+    private void switchOn() {
+        Background.setSwitch(this, true);
+        backgroundChanged();
+        if (Background.autostartHintDue(this)) {
+            new android.app.AlertDialog.Builder(this).setTitle(R.string.autostart_title).setMessage(R.string.autostart_text).setPositiveButton(R.string.ok, null).show();
+        }
     }
 
     @Override
@@ -133,6 +192,7 @@ public class MainActivity extends Activity {
      */
     private void forgetEverything() {
         vault.clear();
+        Background.setSwitch(this, false);
         try {
             keptPage().delete();
             WebStorage.getInstance().deleteAllData();
@@ -545,6 +605,7 @@ public class MainActivity extends Activity {
     @SuppressWarnings("SetJavaScriptEnabled")
     private void showPages(String origin, String pin, String cookie, String keptPage) {
         screen++;
+        pageReady = false;
         if (web != null) web.destroy();
         web = new WebView(this);
         WebSettings s = web.getSettings();
@@ -601,7 +662,10 @@ public class MainActivity extends Activity {
                 if (request.isForMainFrame() && at == screen && keptPage == null) offline(getString(R.string.unreachable));
             }
             @Override public void onPageFinished(WebView view, String url) {
-                if (at != screen || keptPage != null || !Door.inside(origin, url)) return;
+                if (at != screen) return;
+                pageReady = true;
+                openPending();
+                if (keptPage != null || !Door.inside(origin, url)) return;
                 // connected: keep what a start without the computer needs
                 keepPage(origin, pin);
                 askForKey(view, at, 40);
@@ -666,6 +730,25 @@ public class MainActivity extends Activity {
         web.addJavascriptInterface(new Object() {
             @JavascriptInterface public void reconnect() {
                 ui.post(() -> { if (at == screen) connect(); });
+            }
+            // "New messages when the app is closed" (Background): on, off, or unavailable (not in the community here)
+            @JavascriptInterface public String backgroundMessages() {
+                if (!cloud.hasDevice() || !community.hasAccount()) return "unavailable";
+                return Background.switchOn(MainActivity.this) && Background.mayNotify(MainActivity.this) ? "on" : "off";
+            }
+            // turned on: Android asks the person for notifications first (13+); off: the service and the job stop
+            @JavascriptInterface public void setBackgroundMessages(boolean on) {
+                ui.post(() -> {
+                    if (at != screen || !cloud.hasDevice() || !community.hasAccount()) return;
+                    if (!on) {
+                        Background.setSwitch(MainActivity.this, false);
+                        backgroundChanged();
+                    } else if (Background.mayNotify(MainActivity.this)) {
+                        switchOn();
+                    } else {
+                        requestPermissions(new String[] { android.Manifest.permission.POST_NOTIFICATIONS }, NOTIFY);
+                    }
+                });
             }
             // "the main page has requests for the cloud": no arguments, no answer (takeCloudRequests)
             @JavascriptInterface public void cloud() {
@@ -740,6 +823,11 @@ public class MainActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(request, permissions, results);
+        if (request == NOTIFY) {
+            if (Background.mayNotify(this)) switchOn();
+            else backgroundChanged();
+            return;
+        }
         if (request != DEVICE_PERMISSIONS) return;
         if (pendingMedia != null) answerMedia();
         if (pendingGeo != null) {

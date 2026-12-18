@@ -10,6 +10,8 @@ import { BellOff, MessagesSquare } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
+import { Switch } from '@/components/ui/switch'
+import { backgroundMessages, setBackgroundMessages } from '../../phone/app-bridge'
 import { cn } from '@/lib/utils'
 import { Empty, Panel, errMsg, useToast } from '../kit'
 import { ConversationView } from './CommunityConversation'
@@ -98,6 +100,26 @@ export function useChats(newest: number, showTab: () => void): Chats {
   }
 }
 
+/**
+ * In the phone app only: "New messages when the app is closed" (phone/android Background.java). The app keeps a quiet
+ * notification while it is on; Android asks for notifications when it is turned on.
+ */
+export function BackgroundSwitch() {
+  const [state, setState] = useState(backgroundMessages)
+  useEffect(() => {
+    const again = () => setState(backgroundMessages())
+    window.addEventListener('appbuilder-background', again)
+    return () => window.removeEventListener('appbuilder-background', again)
+  }, [])
+  if (state === null || state === 'unavailable') return null
+  return (
+    <label className="mb-3 flex items-center gap-3 rounded-xl border border-border px-4 py-3 text-sm" data-testid="community-background">
+      <span className="min-w-0 flex-1">New messages when the app is closed<span className="block text-xs text-muted-foreground">A quiet notification stays while this is on.</span></span>
+      <Switch checked={state === 'on'} onCheckedChange={(v) => setBackgroundMessages(v)} aria-label="New messages when the app is closed" />
+    </label>
+  )
+}
+
 export function MessagesTab({ chats, myId }: { chats: Chats; myId: string }) {
   const { list, error, current, opening, reload } = chats
   useEffect(() => { reload() }, [reload]) // when the tab opens
@@ -111,6 +133,7 @@ export function MessagesTab({ chats, myId }: { chats: Chats; myId: string }) {
   return (
     <div data-testid="community-conversations">
       <h2 className="mb-2 text-sm font-semibold">Messages</h2>
+      <BackgroundSwitch />
       {error && <p className="mb-3 text-sm text-destructive" role="alert" data-testid="community-conversations-error">{error}</p>}
       {list.length === 0 ? <div data-testid="community-no-conversations"><Empty icon={MessagesSquare} title="No conversations yet" description="Open one from a connection." /></div> : (
         <Panel className="divide-y divide-border">

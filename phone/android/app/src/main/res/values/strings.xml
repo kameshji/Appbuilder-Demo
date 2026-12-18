@@ -37,4 +37,16 @@
     <string name="pair_again">This phone is no longer paired with the computer. Pair it again.</string>
     <string name="try_again">Try again</string>
     <string name="pair_anew">Pair this phone again</string>
+    <!-- the community doorbell in the background (Background, BellService) -->
+    <string name="channel_on">Messages on</string>
+    <string name="channel_on_about">Shown while PA Studio listens for new messages with the app closed. You can hide it here.</string>
+    <string name="channel_messages">New messages</string>
+    <string name="channel_messages_about">A new message in a community conversation.</string>
+    <string name="on_title">Messages on</string>
+    <string name="on_text">PA Studio tells you about new messages.</string>
+    <string name="new_message">New message</string>
+    <string name="new_messages">%1$d new messages</string>
+    <string name="autostart_title">One more step on this phone</string>
+    <string name="autostart_text">This phone may stop apps in the background. To get new messages with the app closed, allow Autostart for PA Studio in the phone\'s settings (Apps, PA Studio, Autostart or Battery).</string>
+    <string name="ok">OK</string>
 </resources>

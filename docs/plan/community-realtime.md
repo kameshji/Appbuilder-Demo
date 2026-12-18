@@ -82,7 +82,7 @@ gateway". The ring carries numbers and ids, never message text (the text is seal
   measured) + up to 250 ms screen tick + one gateway read. Target: about 1 s.
 - The page shows nothing new. No "live" badge; the UI stays as it is.
 
-### 2.4 Phone (plan, 18 Dec 2026; waiting for the owner's choice)
+### 2.4 Phone (built 18 Dec 2026, steps 1 and 2; see "What was built on the phone" at the end of this section)
 
 Where the phone stands today:
 - At home the phone's pages use the computer's routes, so the computer's doorbell already serves them: an open
@@ -111,7 +111,7 @@ since Android does not keep a websocket alive in the background.
 - Or no notifications with the app closed (as today).
 
 Owner's choice (18 Dec 2026): the app keeps running in the background, as other messaging apps do, for this only;
-no Firebase. The plan (not built yet):
+no Firebase. The plan (built the same day, below):
 - An Android foreground service of the type "remote messaging" (Android 14+) holds the Supabase websocket of
   step 1 while the app is closed. Android requires a lasting notification for it: on a quiet channel of its own
   ("PA Studio: messages on"), which the person can hide in Android's settings.
@@ -129,6 +129,30 @@ no Firebase. The plan (not built yet):
   a ring on a phone lying still; Google Play asks for a declaration of the foreground service type. To be tried on a
   real phone of such a maker before release.
 - The privacy page: the phone stays connected to Supabase in the background while the switch is on.
+
+What was built on the phone (18 Dec 2026, branch claude/pa-community-realtime):
+- `phone/android/.../Bell.java`: the websocket and Phoenix 2.0.0 client in plain Java (no library): join of the
+  private topic, heartbeat 25 s, the token replaced on the live socket a minute before it ends, waits 1-60 s after
+  trouble; TLS with the platform's authorities and the host name checked; plain ws only to the phone itself (tests).
+  `BellTest` (11) runs it against a small websocket server of the test.
+- `Community.java`: the token as the phone's own device (`realtimeToken`), the check after a ring that says which
+  conversations got a new unread message (`checkForNotices`: id, name, count; no text), and the live rules of the
+  computer (the view says `live`; an open conversation is answered from memory until a ring, safety read every 15 s).
+  `CommunityTest` +2.
+- `Background.java`: one Cloud, one Community and one Bell for the whole app; the bell is held while the screen is in
+  front or the service runs. A ring above what the phone took: the check, and with the app not in front one
+  notification per conversation ("Ravi Kumar" / "New message", "3 new messages"), on the channel "New messages"; the
+  service's lasting notification on the quiet channel "Messages on". Notifications go when the app comes to the front.
+- `BellService` (foreground service, type remoteMessaging), `BellJob` (every 15 minutes with a network: the service
+  again if Android allows it, and one check), `BootReceiver` (after a restart or an update of the app).
+- The switch "New messages when the app is closed" at the top of the Messages tab, in the phone app only
+  (`BackgroundSwitch`, `app-bridge.ts`); turning it on asks Android for notifications (13+); a one-time hint about
+  Autostart on Xiaomi, Redmi, Poco, Oppo, Vivo, Realme and OnePlus. A tap on a notification opens the conversation
+  (`#u-community?open=<id>`, `CommunityPage`).
+- Checked on the emulator (`scripts/exit-check/personal-c7-android.mjs`, steps R1 to R4, with the stand-in for
+  Supabase); results in section 11.
+- Not checked: a real phone (battery, Doze, the makers' own limits), the real Supabase from the phone, and the Play
+  declaration for the foreground service type.
 
 ## 3. How a copy gets a Supabase token
 

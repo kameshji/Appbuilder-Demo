@@ -6,6 +6,7 @@ import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -368,6 +369,87 @@ public class CommunityTest {
         JSONObject error = answer.getJSONObject("data").getJSONObject("error");
         assertEquals(code, error.getString("code"));
         if (message != null) assertEquals(message, error.getString("message"));
+    }
+
+    /* ------------------------------------------------------------------ the doorbell (Bell, Background) */
+
+    private static int countOf(List<String> calls, String part) {
+        int n = 0;
+        for (String c : calls) if (c.contains(part)) n++;
+        return n;
+    }
+
+    @Test
+    public void whileLiveAnOpenConversationIsAnsweredFromMemoryUntilItRings() throws Exception {
+        Phone p = new Phone();
+        assertTrue(p.enrol());
+        Conversation c = p.openDirect();
+        String path = "/conversations/" + c.id + "/messages";
+        String read = "/v1/pf/conversations/" + c.id + "/messages";
+        assertFalse("not live: the view says so", p.data(p.get("")).getBoolean("live"));
+        assertFalse(p.data(p.get(path)).has("live"));
+
+        p.community.setLive(true);
+        assertTrue(p.data(p.get("")).getBoolean("live"));
+        assertTrue("the first read goes to the gateway", p.data(p.get(path)).getBoolean("live"));
+        int reads = countOf(p.gw.calls, read);
+        for (int i = 0; i < 5; i++) {
+            JSONObject quiet = p.data(p.get(path));
+            assertEquals(0, quiet.getJSONArray("messages").length());
+            assertTrue(quiet.getBoolean("live"));
+        }
+        assertEquals("nothing rang: the gateway was not asked", reads, countOf(p.gw.calls, read));
+
+        p.community.rung();
+        p.data(p.get(path));
+        assertEquals("a ring: the next read goes to the gateway", reads + 1, countOf(p.gw.calls, read));
+        p.data(p.get(path));
+        assertEquals("and then from memory again", reads + 1, countOf(p.gw.calls, read));
+
+        p.time[0] += Community.LIVE_SAFETY_MS;
+        p.data(p.get(path));
+        assertEquals("the safety read after 15 s", reads + 2, countOf(p.gw.calls, read));
+
+        p.community.setLive(false);
+        p.time[0] += 1000;
+        p.data(p.get(path));
+        assertEquals("not live: every read goes to the gateway", reads + 3, countOf(p.gw.calls, read));
+    }
+
+    @Test
+    public void aRingSaysWhichConversationsHaveANewMessageAndNothingMore() throws Exception {
+        Phone p = new Phone();
+        assertTrue("not in the community here: nothing, and nothing asked", p.community.checkForNotices().length() == 0 && p.gw.calls.isEmpty());
+        assertTrue(p.enrol());
+        Conversation c = p.openDirect();
+        Conversation quiet = p.gw.add("cnv_0000000000000000000000e2", "direct");
+        c.messages.add(new JSONObject().put("seq", 1));
+        c.messages.add(new JSONObject().put("seq", 2));
+        quiet.messages.add(new JSONObject().put("seq", 1));
+        p.gw.events.add(new JSONObject().put("seq", 1).put("kind", "message").put("ref", c.id).put("at", "2026-12-02T09:00:00.000Z"));
+        p.gw.events.add(new JSONObject().put("seq", 2).put("kind", "connection").put("ref", "x").put("at", "2026-12-02T09:00:01.000Z"));
+
+        JSONArray news = p.community.checkForNotices();
+        assertEquals(news.toString(), 1, news.length());
+        JSONObject n = news.getJSONObject(0);
+        assertEquals(c.id, n.getString("id"));
+        assertEquals("Friend One", n.getString("name"));
+        assertEquals(2, n.getLong("unread"));
+        assertEquals("only the id, the name and the count", 3, n.length());
+        assertEquals("the events were taken as this phone", 2, p.gw.seenByPhone);
+        assertEquals(2, p.community.seen());
+
+        assertEquals("nothing new: nothing to tell", 0, p.community.checkForNotices().length());
+        p.gw.events.add(new JSONObject().put("seq", 3).put("kind", "connection").put("ref", "y").put("at", "2026-12-02T09:00:02.000Z"));
+        assertEquals("another kind of event: nothing to tell", 0, p.community.checkForNotices().length());
+        p.gw.down = true;
+        try {
+            p.gw.events.add(new JSONObject().put("seq", 4).put("kind", "message").put("ref", c.id).put("at", "2026-12-02T09:00:03.000Z"));
+            p.community.checkForNotices();
+            fail("the gateway cannot be reached: said so");
+        } catch (Exception expected) {
+            // the ring or the job tries again
+        }
     }
 
     /* ------------------------------------------------------------------ enrolment */

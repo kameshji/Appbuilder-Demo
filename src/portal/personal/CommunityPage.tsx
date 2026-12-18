@@ -9,7 +9,7 @@
  * to and by the person and the templates people made public (both in CommunityShare, package C5) and the notices
  * that arrived. The rules of the page and the calls are in communityApi.
  */
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   Bell, CircleDot, CircleUserRound, Hash, LayoutTemplate, ListChecks, MessageSquare, Power, RefreshCw, Smartphone, UsersRound, type LucideIcon,
 } from 'lucide-react'
@@ -143,6 +143,20 @@ function Joined({ view, account, onView }: { view: CommunityView; account: Commu
   // a conversation is opened from a connection, from the list or from a notice: each brings the Messages tab forward
   const chats = useChats(newestMessageEvent(view.events), useCallback(() => { setPerson(null); setTab('messages') }, []))
   const people = usePeople(setPerson, chats.openWith)
+  // a tap on a phone notification (phone/android Background.java) opens its conversation: #u-community?open=<id>
+  const openById = useRef(chats.openById)
+  openById.current = chats.openById
+  useEffect(() => {
+    const take = () => {
+      const m = /[?&]open=(cnv_[0-9a-f]{24})(?:&|$)/.exec(location.hash)
+      if (!m) return
+      history.replaceState(null, '', '#u-community')
+      openById.current(m[1])
+    }
+    take()
+    window.addEventListener('hashchange', take)
+    return () => window.removeEventListener('hashchange', take)
+  }, [])
   // a Circle is opened from the list or from a notice; a notice brings the Circles tab forward
   const circles = useCircles(newestCircleEvent(view.events), useCallback(() => { setPerson(null); chats.close(); setTab('circles') }, [chats]))
   const { reloadLists } = people

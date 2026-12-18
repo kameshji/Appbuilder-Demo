@@ -38,6 +38,13 @@
  *      in this script, connected to the first) opens it with its own copy of that key;
  *  A3. a message sent from that second account is read on the phone;
  *  A4. nothing readable lies at the gateway or on the phone;
+ *  R1. the community doorbell with the app in front, away from home: the phone joins its own topic at the stand-in for
+ *      Supabase Realtime (server/core/community/fake-realtime.ts) and the open conversation is answered from memory
+ *      until a ring; a message of the second account still arrives at once;
+ *  R2. "New messages when the app is closed": the switch starts the background service; with the app closed a message
+ *      of the second account becomes a notification "Ravi Kumar / New message" (no text of the message);
+ *  R3. a tap on that notification opens the conversation;
+ *  R4. the stand-in for Supabase away: the open conversation reads the gateway every second again (the old way);
  *  A5. another authority's certificate at the same address: the app does not talk to it.
  *
  * Settings: EXIT_DB_* (EXIT_DB_PORT, EXIT_DB_PASSWORD ...), PUPPETEER_CORE, KEEP, ANDROID_SDK_ROOT as
@@ -47,7 +54,7 @@ import fs from 'node:fs'
 import net from 'node:net'
 import path from 'node:path'
 import { spawn, spawnSync } from 'node:child_process'
-import { randomBytes } from 'node:crypto'
+import { generateKeyPairSync, randomBytes, randomUUID } from 'node:crypto'
 import { createRequire } from 'node:module'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import pg from 'pg'
@@ -79,6 +86,7 @@ const { openDb } = await mod('server', 'licence-service', 'store.ts')
 const { gatewayKit, havePhp, startTestGateway } = await mod('server', 'core', 'cloud', 'gateway-testkit.ts')
 const { deviceIdOf } = await mod('server', 'core', 'cloud', 'gateway-sign.ts')
 const { newBoxKey, newClientId, openKey, openMessage, sealMessage, signBoxKey } = await mod('server', 'core', 'community', 'seal.ts')
+const { startFakeRealtime } = await mod('server', 'core', 'community', 'fake-realtime.ts')
 const KEY_PASS = `exit-${randomBytes(12).toString('hex')}`
 const KEY = generateLicenceKey(KEY_PASS)
 
@@ -166,6 +174,7 @@ let licServer = null
 let licDb = null
 let gw = null
 let front = null
+let fake = null
 let builtWithAuthority = false
 try {
   if (!puppeteer) throw new Error('puppeteer-core not found (set PUPPETEER_CORE).')
@@ -187,7 +196,17 @@ try {
   fs.writeFileSync(authorityFile, authority.caPem)
   const frontPort = await freePort()
   gatewayUrl = `https://127.0.0.1:${frontPort}`
-  gw = await startTestGateway([`'ticket_secret' => '${randomBytes(32).toString('base64')}'`, `'max_phones' => 2`, `'audience' => '${gatewayUrl}'`], { licencePublicKey: KEY.publicPem, ownKeyToo: true })
+  // the stand-in for Supabase Realtime, with test keys of this run only; the gateway signs its tokens and rings it
+  const rtKeys = generateKeyPairSync('ec', { namedCurve: 'P-256' })
+  const rtKid = randomUUID()
+  const rtSecret = 'sb_secret_run_' + randomBytes(8).toString('hex')
+  const rtPublishable = 'sb_publishable_run_' + randomBytes(8).toString('hex')
+  fake = await startFakeRealtime({ secretKey: rtSecret, publishableKey: rtPublishable, publicKeyPem: rtKeys.publicKey, kid: rtKid })
+  closers.push(() => fake?.close())
+  gw = await startTestGateway([`'ticket_secret' => '${randomBytes(32).toString('base64')}'`, `'max_phones' => 2`, `'audience' => '${gatewayUrl}'`,
+    `'realtime_url' => '${fake.url}'`, `'realtime_publishable_key' => '${rtPublishable}'`, `'realtime_secret_key' => '${rtSecret}'`,
+    `'realtime_jwt_kid' => '${rtKid}'`, `'realtime_jwt_private' => '${rtKeys.privateKey.export({ type: 'pkcs8', format: 'der' }).toString('base64')}'`,
+  ], { licencePublicKey: KEY.publicPem, ownKeyToo: true })
   closers.push(() => gw.stop())
   front = await startHttpsFront({ target: gw.base, port: frontPort, ...authority })
   closers.push(() => front?.stop())
@@ -310,7 +329,7 @@ try {
   const exe = (name) => (process.platform === 'win32' ? `${name}.exe` : name)
   const ADB = path.join(SDK, 'platform-tools', exe('adb'))
   const APP = 'com.appbuilder.personal.phone'
-  const androidEnv = { ...E, ANDROID_ADB_SERVER_PORT: '5097', ANDROID_AVD_HOME: path.join(root, '.sandbox', 'avd'), ANDROID_SDK_ROOT: SDK }
+  const androidEnv = { ...E, ANDROID_ADB_SERVER_PORT: '5097', ANDROID_AVD_HOME: E.C7_AVD_HOME || path.join(root, '.sandbox', 'avd'), ANDROID_SDK_ROOT: SDK }
   delete androidEnv.ANDROID_SERIAL
   if (!fs.existsSync(ADB)) throw new Error(`adb not found at ${ADB} (set ANDROID_SDK_ROOT).`)
   /** adb for THE EMULATOR ONLY: every command names its serial */
@@ -386,6 +405,9 @@ try {
   // two ways from the phone to this computer: the computer's door, and the gateway. They are taken away separately.
   adb('reverse', `tcp:${doorPort}`, `tcp:${doorPort}`)
   adb('reverse', `tcp:${frontPort}`, `tcp:${frontPort}`)
+  // the stand-in for Supabase at the same address on the phone (the gateway hands out its address)
+  const rtPort = new URL(fake.url).port
+  adb('reverse', `tcp:${rtPort}`, `tcp:${rtPort}`)
   adb('uninstall', APP)
   const installed = adb('install', '-r', APK)
   if (!/Success/.test(installed)) throw new Error(`install: ${installed}`)
@@ -517,13 +539,87 @@ try {
     replied.status === 201 && !!readOnPhone && stillAway && view?.locked === false && view.messages.length === 2 && readByTicket > 0 && tickets >= 1,
     `sent by the second account: ${replied.status}; on the phone: ${JSON.stringify(view?.messages ?? [])} in the conversation with "${view?.name}"; the computer still out of reach: ${stillAway}; the phone asked for ${tickets} ticket(s) with its device key and read the conversation ${readByTicket} time(s) with it`)
 
+  /* ---------------------------------------------------------------- R1. the doorbell with the app in front */
+  const topic = `pf:${asha}`
+  const raviSays = async (t) => {
+    const s2 = (await k.send(ravi.pc, 'GET', `/v1/pf/conversations/${conv}/keys`)).data
+    const key = openKey(ravi.box, s2.mine, { conversation: conv, epoch: s2.conversation.epoch, device: ravi.device })
+    const clientId = newClientId()
+    return k.send(ravi.pc, 'POST', `/v1/pf/conversations/${conv}/messages`, { clientId, epoch: s2.conversation.epoch, body: sealMessage(key, { conversation: conv, sender: ravi.id, epoch: s2.conversation.epoch, clientId }, { t }) })
+  }
+  const shownText = (t) => app.evaluate((x) => (document.querySelector('[data-testid="community-messages"]')?.innerText ?? '').includes(x), t).catch(() => false)
+  const liveOnPhone = await until(() => fake.joined(topic) >= 1, 60_000, 250)
+  await sleep(2500)
+  const readsBefore1 = phoneReads().length
+  await sleep(6000)
+  const quietReads = phoneReads().length - readsBefore1
+  const LIVE_TEXT = `Live from Ravi ${randomBytes(4).toString('hex')}`
+  const t1 = Date.now()
+  const sent1 = await raviSays(LIVE_TEXT)
+  const arrived1 = await until(() => shownText(LIVE_TEXT), 20_000, 100)
+  const ms1 = Date.now() - t1
+  record('R1', 'the community doorbell with the app in front, away from home: the phone joins its own topic, the open conversation is answered from memory until a ring, and a message of the second account still arrives at once',
+    !!liveOnPhone && quietReads <= 2 && sent1.status === 201 && !!arrived1 && ms1 <= 3000,
+    `joined at the stand-in for Supabase: ${fake.joined(topic)} socket(s) on ${topic}; reads of the open conversation at the gateway in 6 s while nothing rang: ${quietReads} (about 6 without the doorbell); sent by the second account: ${sent1.status}; on the phone's screen after ${ms1} ms`)
+
+  /* ---------------------------------------------------------------- R2. the app closed: a notification */
+  adb('shell', 'pm', 'grant', APP, 'android.permission.POST_NOTIFICATIONS')
+  await app.evaluate(() => { location.hash = '#u-community' })
+  const switchShown = await until(() => app.evaluate(() => !!document.querySelector('[data-testid="community-background"]')).catch(() => false), 30_000, 300)
+  await app.evaluate(() => window.AppbuilderPhone.setBackgroundMessages(true))
+  const switchOn = await until(() => app.evaluate(() => document.querySelector('[data-testid="community-background"] [role="switch"]')?.getAttribute('aria-checked') === 'true').catch(() => false), 15_000, 300)
+  const serviceUp = await until(() => /ServiceRecord/.test(adb('shell', 'dumpsys', 'activity', 'services', `${APP}/.BellService`)), 15_000, 500)
+  // another page, then the app goes to the background (Home): only the service holds the doorbell now
+  await app.evaluate(() => { location.hash = '#u-tasks' })
+  await sleep(1000)
+  adb('shell', 'input', 'keyevent', 'KEYCODE_HOME')
+  const closed = await until(() => !inFront(), 10_000, 300)
+  await sleep(3000)
+  const stillJoined = fake.joined(topic)
+  const notes = () => adb('shell', 'dumpsys', 'notification', '--noredact')
+  const HIDDEN_TEXT = `Closed-app message ${randomBytes(4).toString('hex')}`
+  const t2 = Date.now()
+  const sent2 = await raviSays(HIDDEN_TEXT)
+  const told = await until(() => { const n = notes(); return /android\.title=String \(Ravi Kumar\)/.test(n) && /android\.text=String \(New message\)/.test(n) ? n : null }, 30_000, 250)
+  const ms2 = Date.now() - t2
+  const lasting = /channel=messages-on|messages-on/.test(told ?? notes())
+  shot('c7-notification.png')
+  adb('shell', 'cmd', 'statusbar', 'expand-notifications')
+  await sleep(1200)
+  const png = adbBytes('exec-out', 'screencap', '-p')
+  if (png?.length) fs.writeFileSync(path.join(OUT, 'c7-notification.png'), png)
+  adb('shell', 'cmd', 'statusbar', 'collapse')
+  record('R2', '"New messages when the app is closed": the switch starts the background service, and with the app closed a message of the second account becomes a notification "Ravi Kumar / New message"; the message\'s text is not in it',
+    !!switchShown && !!switchOn && !!serviceUp && !!closed && stillJoined >= 1 && sent2.status === 201 && !!told && !told.includes(HIDDEN_TEXT) && lasting,
+    `the switch on the page: ${!!switchShown}, on: ${!!switchOn}; the service runs: ${!!serviceUp}; the app in the background: ${!!closed}, still joined: ${stillJoined}; sent: ${sent2.status}; the notification after ${ms2} ms: ${told ? 'Ravi Kumar / New message' : 'NONE'}; the text in it: ${!!told && told.includes(HIDDEN_TEXT)}; the lasting notification of the service: ${lasting}`)
+
+  /* ---------------------------------------------------------------- R3. a tap opens the conversation */
+  // what a tap on the notification starts: the app with that conversation (the same intent as Background.tell)
+  adb('shell', 'am', 'start', '-n', `${APP}/.MainActivity`, '-f', '0x24000000', '--es', 'conversation', conv)
+  const tapOpened = await until(() => app.evaluate(() => ({ name: document.querySelector('[data-testid="community-conversation-name"]')?.textContent ?? '', hash: location.hash })).then((v) => (v.name ? v : null)).catch(() => null), 30_000, 300)
+  const shownAfterTap = await until(() => shownText(HIDDEN_TEXT), 15_000, 300)
+  const notesAfter = notes()
+  record('R3', 'a tap on that notification opens the conversation (with the new message), and the message notifications go when the app is in front',
+    !!tapOpened && /Ravi Kumar/.test(tapOpened.name) && tapOpened.hash === '#u-community' && !!shownAfterTap && !/android\.text=String \(New message\)/.test(notesAfter),
+    `the conversation shown: "${tapOpened?.name ?? 'NONE'}" at ${tapOpened?.hash}; the new message on screen: ${!!shownAfterTap}; a message notification left: ${/android\.text=String \(New message\)/.test(notesAfter)}`)
+
+  /* ---------------------------------------------------------------- R4. the stand-in for Supabase away */
+  fake.setDown(true)
+  await sleep(3000)
+  const readsBefore4 = phoneReads().length
+  await sleep(6000)
+  const readsDown = phoneReads().length - readsBefore4
+  record('R4', 'the stand-in for Supabase away: the open conversation reads the gateway about once a second again (the way without the doorbell)',
+    readsDown >= 3, `reads of the open conversation at the gateway in 6 s: ${readsDown}`)
+  await app.evaluate(() => window.AppbuilderPhone.setBackgroundMessages(false)).catch(() => {})
+
   /* ---------------------------------------------------------------- A4. nothing readable at the gateway or on the phone */
   const dbText = fs.readFileSync(gw.databaseFile).toString('latin1')
   const prefs4 = prefs()
   const keyText = convKey ? convKey.toString('base64url') : 'no-key'
   const pageKeeps = await app.evaluate(() => JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage })).catch(() => '')
   record('A4', 'nothing readable lies at the gateway (neither message, no key) and the phone keeps its keys only encrypted; a page never gets a key',
-    !dbText.includes(FROM_PHONE) && !dbText.includes(FROM_RAVI) && !dbText.includes('see you at ten') && !dbText.includes(keyText) && /name="community\.keys"/.test(prefs4) && /name="community\.box"/.test(prefs4) && !prefs4.includes(keyText) && !prefs4.includes(FROM_PHONE) && !prefs4.includes(FROM_RAVI) && !pageKeeps.includes(keyText),
+    !dbText.includes(FROM_PHONE) && !dbText.includes(FROM_RAVI) && !dbText.includes(LIVE_TEXT) && !dbText.includes(HIDDEN_TEXT) && !dbText.includes('see you at ten') && !dbText.includes(keyText) && /name="community\.keys"/.test(prefs4) && /name="community\.box"/.test(prefs4) && !prefs4.includes(keyText) && !prefs4.includes(FROM_PHONE) && !prefs4.includes(FROM_RAVI) && !pageKeeps.includes(keyText),
     `in the gateway's database: the phone's message ${dbText.includes(FROM_PHONE)}, the other's ${dbText.includes(FROM_RAVI)}, the conversation key ${dbText.includes(keyText)}; on the phone: entries for its encryption key ${/name="community\.box"/.test(prefs4)} and the conversation keys ${/name="community\.keys"/.test(prefs4)}, the conversation key in the clear ${prefs4.includes(keyText)}, a message in the clear ${prefs4.includes(FROM_PHONE) || prefs4.includes(FROM_RAVI)}; the key in what the page keeps: ${pageKeeps.includes(keyText)}`)
 
   /* ---------------------------------------------------------------- A5. another authority's certificate at the same address */

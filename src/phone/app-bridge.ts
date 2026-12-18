@@ -12,7 +12,7 @@
  */
 export interface PhoneKey { userId: string; key: string; epoch: number }
 interface PhoneWindow {
-  AppbuilderPhone?: { reconnect?: unknown; listen?: unknown; share?: unknown }
+  AppbuilderPhone?: { reconnect?: unknown; listen?: unknown; share?: unknown; backgroundMessages?: unknown; setBackgroundMessages?: unknown }
   __appbuilderSpeech?: (text: string | null) => void
   __appbuilderPhoneBoot?: unknown
   __appbuilderOfferKey?: () => string
@@ -32,6 +32,27 @@ export function asPhoneKey(v: unknown): PhoneKey | null {
 export function phoneApp(): { reconnect(): void } | null {
   const a = w()?.AppbuilderPhone
   return a && typeof a.reconnect === 'function' ? (a as { reconnect(): void }) : null
+}
+
+/**
+ * "New messages when the app is closed" (phone/android Background.java): 'on', 'off', 'unavailable' (this phone is not
+ * in the community), or null outside the app (or an older app without it). Turning it on makes Android ask for
+ * notifications first; the app then fires 'appbuilder-background' on the window and the page reads it again.
+ */
+export function backgroundMessages(): 'on' | 'off' | 'unavailable' | null {
+  const a = w()?.AppbuilderPhone
+  if (!a || typeof a.backgroundMessages !== 'function' || typeof a.setBackgroundMessages !== 'function') return null
+  try {
+    const v = (a.backgroundMessages as () => unknown)()
+    return v === 'on' || v === 'off' || v === 'unavailable' ? v : null
+  } catch {
+    return null
+  }
+}
+
+export function setBackgroundMessages(on: boolean): void {
+  const a = w()?.AppbuilderPhone
+  if (a && typeof a.setBackgroundMessages === 'function') (a.setBackgroundMessages as (on: boolean) => void)(on)
 }
 
 /** the key the app put in front of the page (a start without the computer), or null */
