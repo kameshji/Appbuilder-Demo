@@ -97,6 +97,7 @@ final class Bell {
     private Thread thread;
     private int ref;
     private int fails;
+    private volatile String lastError = "";
 
     Bell(Hooks hooks, Options options) {
         this.hooks = hooks;
@@ -158,6 +159,7 @@ final class Bell {
             try {
                 t = hooks.token();
             } catch (Exception e) {
+                lastError = "token: " + reason(e);
                 if (!failAndWait()) return;
                 continue;
             }
@@ -173,6 +175,7 @@ final class Bell {
                 session(t);
             } catch (Exception e) {
                 // any trouble ends this connection: not live, another try after the wait
+                lastError = reason(e);
             }
             closeQuietly(socket);
             socket = null;
@@ -311,6 +314,17 @@ final class Bell {
                 refreshAt = now + Math.max(5_000, fresh.ttlMs - o.refreshBeforeMs);
             }
         }
+    }
+
+    /** why the last connection ended, for the log: the kind of trouble and its message, never an address's query */
+    String lastError() {
+        return lastError;
+    }
+
+    static String reason(Throwable e) {
+        String m = e.getMessage() == null ? "" : e.getMessage().replaceAll("\\?\\S*", "").replaceAll("\\s+", " ").trim();
+        String r = e.getClass().getSimpleName() + (m.isEmpty() ? "" : ": " + m);
+        return r.length() > 140 ? r.substring(0, 140) : r;
     }
 
     private String next() {

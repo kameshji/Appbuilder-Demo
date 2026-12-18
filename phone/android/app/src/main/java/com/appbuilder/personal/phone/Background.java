@@ -105,16 +105,18 @@ final class Background {
                 }
                 @Override public void ring(long s) {
                     // only the state and the number are logged (what a person or the check can read with logcat)
-                    android.util.Log.i(LOG, "ring " + s);
+                    long seen = community.seen();
+                    android.util.Log.i(LOG, "ring " + s + " (seen " + seen + ")");
                     community.rung();
-                    if (s > community.seen()) checks.execute(Background::checkAndTell);
+                    if (s > seen) checks.execute(Background::checkAndTell);
                 }
                 @Override public void joined() {
                     // whatever was rung while not live is asked for now
                     checks.execute(Background::checkAndTell);
                 }
                 @Override public void state(String s) {
-                    android.util.Log.i(LOG, "state " + s);
+                    String why = Bell.DOWN.equals(s) && bell != null ? bell.lastError() : "";
+                    android.util.Log.i(LOG, "state " + s + (why.isEmpty() ? "" : " (" + why + ")"));
                     community.setLive(Bell.LIVE.equals(s));
                 }
             }, null);
@@ -134,9 +136,12 @@ final class Background {
         if (c == null) return;
         try {
             JSONArray news = community.checkForNotices();
+            // how many conversations have news, and whether they were shown: no names, no text
+            android.util.Log.i(LOG, "notices " + news.length() + (visible ? " (app in front)" : ""));
             if (!visible) tell(c, news);
         } catch (Exception e) {
             // tried again at the next ring or the next job
+            android.util.Log.i(LOG, "check failed: " + Bell.reason(e));
         }
     }
 

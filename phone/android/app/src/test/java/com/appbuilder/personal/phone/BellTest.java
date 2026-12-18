@@ -215,6 +215,14 @@ public class BellTest {
     }
 
     @Test
+    public void theLoggedReasonNamesTheTroubleButNoAddressQuery() {
+        String r = Bell.reason(new IOException("not a websocket: GET /realtime/v1/websocket?apikey=sb_publishable_x&vsn=2.0.0 refused"));
+        assertEquals("IOException: not a websocket: GET /realtime/v1/websocket refused", r);
+        assertEquals("SocketTimeoutException", Bell.reason(new java.net.SocketTimeoutException()));
+        assertTrue(Bell.reason(new IOException("x".repeat(500))).length() <= 140);
+    }
+
+    @Test
     public void joinsTheOwnPrivateTopicAndPassesRingsOn() throws Exception {
         Seen seen = start(WELL, fast());
         bell.start();
