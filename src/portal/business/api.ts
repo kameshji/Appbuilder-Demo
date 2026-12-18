@@ -4,13 +4,26 @@ import type { StarterItem } from '@/platform/business-starter'
 
 export type Registration = 'regular' | 'composition' | 'unregistered' | 'other'
 export interface BizState {
-  business: { legalName: string; tradeName: string; gstin: string; stateCode: string; regType: string; address: string } | null
+  business: { legalName: string; tradeName: string; gstin: string; stateCode: string; regType: string; address: string; phone: string; email: string } | null
+  extra: BizExtra
   registration: Registration; booksReady: boolean; notice: string
-  counts: { staff: number; customers: number; suppliers: number; items: number }
+  /** bills: sales and purchases made (opening balances not counted); payments: money in or out; pay: salaries paid */
+  counts: { staff: number; customers: number; suppliers: number; items: number; bills: number; payments: number; pay: number }
 }
+export interface BizExtra { upiId: string; logo: string }
+/** what a printed bill shows (GET /business/bills/:kind/:id/print) */
+export interface BillPrint {
+  kind: 'bill' | 'gst'; id: string; title: string; number: string; date: string; direction: 'sale' | 'purchase'; opening: boolean; cancelled: boolean
+  business: { name: string; address: string; phone: string; email: string; gstin: string; stateCode: string; footer: string; upiId: string; logo: string }
+  party: { name: string; address: string; phone: string; gstin: string } | null
+  lines: { description: string; hsn: string; quantity: string; unitPrice: string; amount: number; gstRate: string }[]
+  totals: { taxable: number; cgst: number; sgst: number; igst: number; cess: number; roundOff: number; total: number }
+  paid: number; due: number; notice: string | null
+}
+export interface OpeningDue { name: string; phone?: string; amount: string }
 export interface Party { id: string; role: 'customer' | 'supplier' | 'both'; name: string; phone: string; email: string; gstin: string; stateCode: string; address: string; notes: string; active: boolean; owesYou: number; youOwe: number; sold: number; bought: number; lastDate: string | null }
 export interface Item { id: string; name: string; kind: 'goods' | 'service'; hsn: string; unitPrice: string | null; gstRate: string | null; active: boolean; rateNote?: string }
-export interface Bill { kind: 'bill' | 'gst'; id: string; direction: 'sale' | 'purchase'; number: string; date: string; partyId: string | null; partyName: string; total: number; paid: number; due: number; title: string }
+export interface Bill { kind: 'bill' | 'gst'; id: string; direction: 'sale' | 'purchase'; number: string; date: string; partyId: string | null; partyName: string; total: number; paid: number; due: number; title: string; opening: boolean }
 export interface BillLine { description: string; quantity: string; unitPrice: string; amount: number }
 export interface Staff { id: string; name: string; phone: string; email: string; role: string; payType: 'monthly' | 'daily'; payRate: number; joinedOn: string | null; leftOn: string | null; active: boolean }
 export interface Pay { id: string; employeeId: string; name: string; month: string; days: string | null; base: number; bonus: number; deductions: number; net: number; paidOn: string; moneyAccount: 'cash' | 'bank' }
@@ -52,6 +65,10 @@ export const biz = {
   paySheet: (month: string) => idCall<{ month: string; items: PayLine[] }>('GET', `/business/pay${q({ month })}`).then((r) => r.items),
   paySalary: (b: Record<string, unknown>) => idCall<{ pay: Pay }>('POST', '/business/pay', b).then((r) => r.pay),
   undoPay: (id: string) => idCall<{ ok: true }>('POST', `/business/pay/${id}/undo`, {}),
+  extra: (b: Partial<BizExtra>) => idCall<{ extra: BizExtra }>('POST', '/business/extra', b).then((r) => r.extra),
+  opening: (b: { cash?: string; bank?: string; owedBy?: OpeningDue[]; owedTo?: OpeningDue[] }) =>
+    idCall<{ opening: { cash: number; bank: number; owedBy: number; owedTo: number } }>('POST', '/business/opening', b).then((r) => r.opening),
+  print: (kind: 'bill' | 'gst', id: string) => idCall<{ bill: BillPrint }>('GET', `/business/bills/${kind}/${id}/print`).then((r) => r.bill),
   summary: (from?: string, to?: string) => idCall<{ summary: Summary }>('GET', `/business/summary${q({ from, to })}`).then((r) => r.summary),
 }
 

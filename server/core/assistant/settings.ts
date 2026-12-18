@@ -59,6 +59,8 @@ export interface BusinessProfile {
   level: 'ask' | 'build'
   /** the first-run questions were answered or skipped */
   setupDone: boolean
+  /** the "Getting started" card on Today was finished or put away */
+  guideDone: boolean
   /**
    * In the person's own words, sent with every request (like a CLAUDE.md for the assistant): who they are, what their
    * business is, and standing instructions on how the assistant should work. '' = not written.
@@ -78,7 +80,7 @@ export const DEFAULTS: AssistantSettings = {
   tools: {},
   skills: {},
   knowledge: { notes: true, tasks: true, clips: true, tables: [], embeddingModel: '', results: 6, auto: true },
-  business: { type: '', focus: [], language: '', level: 'ask', setupDone: false, about: '', story: '', instructions: '' },
+  business: { type: '', focus: [], language: '', level: 'ask', setupDone: false, guideDone: false, about: '', story: '', instructions: '' },
 }
 
 type Json = Record<string, unknown>
@@ -193,6 +195,7 @@ export function businessOf(o: Json): BusinessProfile {
     language: one(o.language, LANGUAGES),
     level: o.level === 'build' ? 'build' : 'ask',
     setupDone: bool(o.setupDone, false),
+    guideDone: bool(o.guideDone, false),
     about: str(o.about, '', PROFILE_LIMITS.about),
     story: str(o.story, '', PROFILE_LIMITS.story),
     instructions: str(o.instructions, '', PROFILE_LIMITS.instructions),

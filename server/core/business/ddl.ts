@@ -69,6 +69,9 @@ export function businessEnvironmentDdl(schema: string): string[] {
       created_on timestamptz NOT NULL DEFAULT now()
     )`,
     `CREATE INDEX IF NOT EXISTS "ab_biz_bills_date" ON ${E('ab_biz_bills')} (direction, date)`,
+    // an opening balance: what someone owed (sale) or was owed (purchase) on the day the business started using PA Studio.
+    // No lines; posted against Capital, so it is not a sale or a purchase of this year
+    `ALTER TABLE ${E('ab_biz_bills')} ADD COLUMN IF NOT EXISTS opening boolean NOT NULL DEFAULT false`,
     `CREATE TABLE IF NOT EXISTS ${E('ab_biz_bill_lines')} (
       bill_id text NOT NULL,
       line_no integer NOT NULL,

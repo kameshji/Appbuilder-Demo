@@ -85,7 +85,19 @@ Each type uses its own words and turns on its own parts. The tables stay the sam
 
 ## What has to be built
 
-**Phase A: the setup and the first win (next)**
+**Phase A: the setup and the first win (built 18 Dec 2026)**
+
+What was built differs from the plan above in three places:
+- The setup screens are in English. Only the assistant and the WhatsApp message use the chosen language.
+- The AI model is not a setup screen. It is a step on the Getting started card, which opens the Assistant page.
+- Connecting mail is not on the card.
+
+Where it is in the code:
+- Setup: `src/portal/personal/WelcomeSetup.tsx`.
+- The card: `src/portal/personal/GettingStarted.tsx`.
+- The bill view: `src/portal/business/BillView.tsx`.
+- Server: `POST /business/extra`, `POST /business/opening` and `GET /business/bills/:kind/:id/print` in `server/core/business/`.
+- Opening balances: `ab_biz_bills.opening`, posted against Capital. They are counted in what is owed, never as a sale.
 
 - Business details: a table, a Settings section, and the details on the bill (name, address, phone, UPI ID, logo).
 - The stepped setup that replaces today's single dialog. It keeps the existing test ids where it can.

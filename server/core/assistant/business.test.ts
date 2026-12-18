@@ -8,7 +8,7 @@ const seal = (s: string) => `sealed:${s}`
 
 describe('assistant settings: the business profile', () => {
   it('starts unanswered, at the Ask level', () => {
-    expect(DEFAULTS.business).toEqual({ type: '', focus: [], language: '', level: 'ask', setupDone: false, about: '', story: '', instructions: '' })
+    expect(DEFAULTS.business).toEqual({ type: '', focus: [], language: '', level: 'ask', setupDone: false, guideDone: false, about: '', story: '', instructions: '' })
     expect(effective(undefined, known).business).toEqual(DEFAULTS.business)
   })
   it("the person's own texts: stored, sent to the model as theirs, and refused when too long", () => {
@@ -25,7 +25,7 @@ describe('assistant settings: the business profile', () => {
   })
   it('is stored as a change like the other parts, and every value is checked when read', () => {
     const stored = applyChange({}, { business: { type: 'shop', focus: ['stock', 'stock', 'nonsense'], language: 'hinglish', level: 'build', setupDone: true } }, seal)
-    expect(effective(stored, known).business).toEqual({ type: 'shop', focus: ['stock'], language: 'hinglish', level: 'build', setupDone: true, about: '', story: '', instructions: '' })
+    expect(effective(stored, known).business).toEqual({ type: 'shop', focus: ['stock'], language: 'hinglish', level: 'build', setupDone: true, guideDone: false, about: '', story: '', instructions: '' })
     // a later change keeps what it does not name
     expect(effective(applyChange(stored, { business: { level: 'ask' } }, seal), known).business).toMatchObject({ type: 'shop', level: 'ask', setupDone: true })
     expect(businessOf({ type: 'spaceship', language: 'fr', level: 'admin', setupDone: 'yes' })).toEqual(DEFAULTS.business)

@@ -12,6 +12,9 @@
  *   GET  /business/staff?find=                   POST /business/staff       PATCH|DELETE /business/staff/:id
  *   GET  /business/pay?month=                    POST /business/pay         POST /business/pay/:id/undo
  *   GET  /business/summary?from=&to=
+ *   POST /business/extra { upiId?, logo? }        the UPI ID and logo printed on bills (GET /business/state has them)
+ *   POST /business/opening { date?, cash?, bank?, owedBy: [{ name, phone?, amount }], owedTo: [...] }   day-one balances
+ *   GET  /business/bills/:kind/:id/print          what a printed bill shows
  */
 import { HttpError } from '../contracts.ts'
 import type { Ctx, Router, SqlDb } from '../contracts.ts'
@@ -21,7 +24,7 @@ import { DRAFT_NOTICE, T, dateOf, guarded, invalid, isObj, oneOf } from '../ledg
 import { getBusiness, putBusiness } from '../gst/reference.ts'
 import { starterFor } from '../../../src/platform/business-starter.ts'
 import {
-  addStarter, billLines, cancelBill, ensureBooks, listItems2, listParties, listPayments, listStaff, monthOf, paySheet, readBill, readPay, readPayment, recordBill, recordPay, recordPayment, register,
+  addStarter, billLines, billPrint, getExtra, putExtra, readOpening, recordOpening, cancelBill, ensureBooks, listItems2, listParties, listPayments, listStaff, monthOf, paySheet, readBill, readPay, readPayment, recordBill, recordPay, recordPayment, register,
   registration, removeStaff, saveItem2, saveParty2, saveStaff, summary, today, undoPay, undoPayment,
 } from './service.ts'
 
@@ -43,11 +46,13 @@ export function businessRoutes(router: Router, services: CoreServices): void {
     router.add(method as 'GET', path, async (ctx) => { const d = db(); return guarded(() => fn(ctx, d)) }, { auth: 'user' })
 
   add('GET', '/business/state', async (_ctx, d) => {
-    const [business, reg, staff, parties, items] = await Promise.all([getBusiness(d), registration(d), listStaff(d), listParties(d), listItems2(d)])
+    const [business, reg, staff, parties, items, extra] = await Promise.all([getBusiness(d), registration(d), listStaff(d), listParties(d), listItems2(d), getExtra(d)])
+    const bills = await d.query<{ n: number }>(`SELECT (SELECT count(*) FROM ${T('ab_biz_bills')} WHERE NOT opening) + (SELECT count(*) FROM ${T('ab_gst_documents')} WHERE state <> 'draft') AS n`)
+    const pays = await d.query<{ p: number; s: number }>(`SELECT (SELECT count(*) FROM ${T('ab_biz_payments')} WHERE NOT reversed)::int AS p, (SELECT count(*) FROM ${T('ab_biz_pay')})::int AS s`)
     const years = await d.query<{ n: number }>(`SELECT count(*)::int AS n FROM ${T('ab_led_years')}`)
     return {
-      business, registration: reg, booksReady: Number(years[0]?.n) > 0, notice: DRAFT_NOTICE,
-      counts: { staff: staff.filter((s) => s.active).length, customers: parties.filter((p) => p.role !== 'supplier').length, suppliers: parties.filter((p) => p.role !== 'customer').length, items: items.length },
+      business, extra, registration: reg, booksReady: Number(years[0]?.n) > 0, notice: DRAFT_NOTICE,
+      counts: { staff: staff.filter((s) => s.active).length, customers: parties.filter((p) => p.role !== 'supplier').length, suppliers: parties.filter((p) => p.role !== 'customer').length, items: items.length, bills: Number(bills[0]?.n ?? 0), payments: Number(pays[0]?.p ?? 0), pay: Number(pays[0]?.s ?? 0) },
     }
   })
   add('POST', '/business/start', async (ctx, d) => {
@@ -69,13 +74,16 @@ export function businessRoutes(router: Router, services: CoreServices): void {
   add('POST', '/business/starter', async (ctx, d) => {
     const b = body(ctx)
     if (!Array.isArray(b.items)) throw invalid('items is a list of { name, kind }.', 'items')
-    return { added: await addStarter(d, b.items.filter(isObj).map((x) => ({ name: String(x.name ?? ''), kind: x.kind === 'service' ? 'service' : 'goods' }))) }
+    return { added: await addStarter(d, b.items.filter(isObj).map((x) => ({ name: String(x.name ?? ''), kind: x.kind === 'service' ? 'service' : 'goods', price: x.price === undefined || x.price === '' ? undefined : String(x.price).slice(0, 20) }))) }
   })
 
   add('GET', '/business/bills', async (ctx, d) => ({
     items: await register(d, { direction: q(ctx, 'direction') ? oneOf(q(ctx, 'direction'), ['sale', 'purchase'], 'direction', 'direction') : undefined, from: qDate(ctx, 'from'), to: qDate(ctx, 'to'), partyId: q(ctx, 'party') || null }),
   }))
   add('POST', '/business/bills', async (ctx, d) => ({ bill: await recordBill(d, readBill(body(ctx)), by(ctx)) }))
+  add('GET', '/business/bills/:kind/:id/print', async (ctx, d) => ({ bill: await billPrint(d, oneOf(ctx.params.kind, ['bill', 'gst'], 'kind', 'kind'), ctx.params.id, DRAFT_NOTICE) }))
+  add('POST', '/business/extra', async (ctx, d) => ({ extra: await putExtra(d, body(ctx)) }))
+  add('POST', '/business/opening', async (ctx, d) => ({ opening: await recordOpening(d, readOpening(body(ctx)), by(ctx)) }))
   add('GET', '/business/bills/:kind/:id/lines', async (ctx, d) => ({ lines: await billLines(d, oneOf(ctx.params.kind, ['bill', 'gst'], 'kind', 'kind'), ctx.params.id) }))
   add('POST', '/business/bills/:kind/:id/cancel', async (ctx, d) => {
     const b = isObj(ctx.body) ? ctx.body : {}

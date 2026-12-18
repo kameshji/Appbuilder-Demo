@@ -13,6 +13,7 @@ import type { TaskItem } from '@/platform/collab-api'
 import { go } from '@/router'
 import { CalendarCard } from '../calendar/TodayEvents'
 import { RecentCard, SuggestCard, TasksCard } from './TodayCards'
+import { GettingStarted } from './GettingStarted'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { cn } from '@/lib/utils'
@@ -341,6 +342,7 @@ export function TodayHome() {
             <Examples examples={examplesFor(profile)} />
           </section>
 
+          {!device && profile.setupDone && !profile.guideDone && <div className="mb-3"><GettingStarted /></div>}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2" data-testid="today-jobs">
             <RecentCard />
             <CalendarCard />

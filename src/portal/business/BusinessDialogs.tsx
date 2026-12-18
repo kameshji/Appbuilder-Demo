@@ -1,5 +1,5 @@
 /** The Business page's forms: a bill, a payment, a customer or supplier, a product, a person on staff, a pay, GST setup. */
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
@@ -59,14 +59,17 @@ const MONEY = ({ value, onChange, id, placeholder }: { value: string; onChange(v
 
 interface LineDraft { item: string; quantity: string; price: string }
 export function BillDialog({ open, direction, registration, parties, items, onClose, onDone }: {
-  open: boolean; direction: 'sale' | 'purchase'; registration: Registration; parties: Party[]; items: Item[]; onClose(): void; onDone(): void
+  open: boolean; direction: 'sale' | 'purchase'; registration: Registration; parties: Party[]; items: Item[]; onClose(): void
+  /** saved: the bill just made, to show it (print, WhatsApp) */
+  onDone(saved?: { kind: 'bill' | 'gst'; id: string }): void
 }) {
+  const saved = useRef<{ kind: 'bill' | 'gst'; id: string } | undefined>(undefined)
   const [partyId, setPartyId] = useState('')
   const [lines, setLines] = useState<LineDraft[]>([{ item: '', quantity: '1', price: '' }])
   const [paidNow, setPaidNow] = useState('')
   const [by, setBy] = useState<'cash' | 'bank'>('cash')
   const [ref, setRef] = useState('')
-  const { busy, run } = useSubmit(onDone)
+  const { busy, run } = useSubmit(() => onDone(saved.current))
   useEffect(() => { if (open) { setPartyId(''); setLines([{ item: '', quantity: '1', price: '' }]); setPaidNow(''); setRef('') } }, [open])
   const who = parties.filter((p) => p.active && (p.role === 'both' || p.role === (direction === 'sale' ? 'customer' : 'supplier')))
   const priceOf = (name: string) => items.find((i) => i.name.toLowerCase() === name.trim().toLowerCase())?.unitPrice ?? ''
@@ -83,7 +86,9 @@ export function BillDialog({ open, direction, registration, parties, items, onCl
       title={direction === 'sale' ? (registration === 'regular' ? 'New tax invoice' : 'New bill') : 'New purchase'}
       description={gst ? 'GST is worked out from the HSN/SAC code and rate of each product.' : direction === 'sale' ? 'A plain bill (you are not set up for GST).' : 'A bill from a supplier.'}
       onSubmit={() => run(async () => {
+        saved.current = undefined
         const b = await biz.addBill({ direction, partyId: partyId || null, ref, paidNow: paidNow || undefined, moneyAccount: by, lines: lines.filter((l) => l.item.trim()).map((l) => ({ item: l.item, quantity: l.quantity || '1', price: l.price || undefined })) })
+        saved.current = { kind: b.kind, id: b.id }
         return `${b.title} ${b.number} saved: ${inr(b.total)}.`
       })}>
       <Field label={direction === 'sale' ? 'Customer' : 'Supplier'}>

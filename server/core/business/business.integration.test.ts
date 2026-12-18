@@ -212,5 +212,71 @@ describe.skipIf(!PG_URL)('a GST-registered business (PostgreSQL)', () => {
     const after = ok(await h.admin.get(`/accounts/documents/${bill.id}`))
     expect((after.item ?? after.document).paymentStatus).toBe('paid')
     expect(ok(await h.admin.get('/business/summary')).summary).toMatchObject({ sales: 236000, moneyIn: 236000, toCome: 0 })
+
+    // printed: the business and the customer, the rate on each line, the taxes, the accountant notice
+    const pr = ok(await h.admin.get(`/business/bills/gst/${bill.id}/print`)).bill
+    expect(pr).toMatchObject({ title: 'Tax invoice', business: { name: 'Asha Pumps', gstin: '23ABCDE1234F1Z5' }, party: { name: 'Bhopal Traders', gstin: '23AAAAA0000A1Z5' }, totals: { cgst: 18000, sgst: 18000, total: 236000 }, paid: 236000, due: 0 })
+    expect(pr.lines[0]).toMatchObject({ description: 'Monoblock pump', hsn: '84137010', gstRate: '18', amount: 200000 })
+    expect(pr.notice).toMatch(/accountant/)
+  })
+})
+
+describe.skipIf(!PG_URL)('day one: details on the bill, opening balances, a printed bill (PostgreSQL)', () => {
+  let p: PersonalHarness
+  let h: KernelHarness
+  beforeAll(async () => { p = await startPersonalHarness('biz3', 'free'); h = p.h }, 120_000)
+  afterAll(async () => { await p?.close() }, 120_000)
+
+  it('the name, UPI ID and logo; what is refused', async () => {
+    ok(await h.admin.post('/business/start', { legalName: 'Sharma Kirana', address: 'Rajwada, Indore', stateCode: '23', regType: 'unregistered', phone: '98260 00000' }))
+    fails(await h.admin.post('/business/extra', { upiId: 'not a upi' }), 422, /not a UPI ID/)
+    fails(await h.admin.post('/business/extra', { logo: 'data:text/html;base64,PGI+' }), 422, /PNG, JPEG or WebP/)
+    const logo = 'data:image/png;base64,iVBORw0KGgo='
+    expect(ok(await h.admin.post('/business/extra', { upiId: 'sharma.kirana@okaxis', logo })).extra).toEqual({ upiId: 'sharma.kirana@okaxis', logo })
+    expect(ok(await h.admin.post('/business/extra', { upiId: '' })).extra).toEqual({ upiId: '', logo })
+    ok(await h.admin.post('/business/extra', { upiId: 'sharma.kirana@okaxis' }))
+    expect(ok(await h.admin.get('/business/state'))).toMatchObject({ extra: { upiId: 'sharma.kirana@okaxis' }, counts: { bills: 0, payments: 0, pay: 0 } })
+  })
+
+  it('opening balances: cash and bank once, who owes and whom you owe; they are owed, not sold', async () => {
+    ok(await h.admin.post('/business/parties', { name: 'Ravi Kumar', phone: '98260 11111' }))
+    fails(await h.admin.post('/business/opening', { owedBy: [{ name: '', amount: '10' }] }), 422, /name/)
+    fails(await h.admin.post('/business/opening', { owedBy: [{ name: 'X', amount: '0' }] }), 422, /more than zero/)
+    const o = ok(await h.admin.post('/business/opening', {
+      cash: '5000', bank: '20000',
+      owedBy: [{ name: 'ravi kumar', amount: '1200' }, { name: 'Meena Devi', phone: '98260 33333', amount: '800' }],
+      owedTo: [{ name: 'Gupta Wholesale', amount: '3000' }, { name: '', amount: '' }],
+    })).opening
+    expect(o).toEqual({ cash: 500000, bank: 2000000, owedBy: 2, owedTo: 1 })
+    fails(await h.admin.post('/business/opening', { cash: '1' }), 409, /set on/)
+
+    const parties = ok(await h.admin.get('/business/parties')).items
+    expect(parties.map((x: any) => [x.name, x.role, x.owesYou, x.youOwe, x.sold])).toEqual([
+      ['Gupta Wholesale', 'supplier', 0, 300000, 0], ['Meena Devi', 'customer', 80000, 0, 0], ['Ravi Kumar', 'customer', 120000, 0, 0],
+    ])
+    const s = ok(await h.admin.get('/business/summary')).summary
+    expect(s).toMatchObject({ sales: 0, purchases: 0, toCome: 200000, toGo: 300000, heroes: [] })
+    expect(s.owedBy.map((x: any) => x.name)).toEqual(['Ravi Kumar', 'Meena Devi'])
+    const reg = ok(await h.admin.get('/business/bills')).items
+    expect(reg.every((r: any) => r.opening && r.title === 'Opening balance' && /^OB\//.test(r.number))).toBe(true)
+
+    // money against an opening balance clears it
+    const ravi = reg.find((r: any) => r.partyName === 'Ravi Kumar')
+    ok(await h.admin.post('/business/payments', { againstKind: 'bill', againstId: ravi.id, amount: '1200' }))
+    expect(ok(await h.admin.get('/business/summary')).summary).toMatchObject({ toCome: 80000, moneyIn: 120000 })
+    expect(ok(await h.admin.get('/business/state')).counts).toMatchObject({ bills: 0, payments: 1 })
+  })
+
+  it('a printed bill: the business with its UPI ID, the customer, the lines, what is due', async () => {
+    const bill = ok(await h.admin.post('/business/bills', { partyName: 'Ravi Kumar', partyId: ok(await h.admin.get('/business/parties?find=Ravi')).items[0].id, lines: [{ description: 'Sugar', quantity: 3, price: 45 }], paidNow: '35' })).bill
+    const pr = ok(await h.admin.get(`/business/bills/bill/${bill.id}/print`)).bill
+    expect(pr).toMatchObject({
+      title: 'Bill', direction: 'sale', opening: false, cancelled: false,
+      business: { name: 'Sharma Kirana', address: 'Rajwada, Indore', phone: '98260 00000', upiId: 'sharma.kirana@okaxis', gstin: '' },
+      party: { name: 'Ravi Kumar', phone: '98260 11111' }, totals: { total: 13500, cgst: 0 }, paid: 3500, due: 10000, notice: null,
+    })
+    expect(pr.lines).toEqual([{ description: 'Sugar', hsn: '', quantity: '3', unitPrice: '45.00', amount: 13500, gstRate: '' }])
+    fails(await h.admin.get('/business/bills/bill/nope/print'), 404)
+    expect(ok(await h.admin.get('/business/state')).counts).toMatchObject({ bills: 1 })
   })
 })

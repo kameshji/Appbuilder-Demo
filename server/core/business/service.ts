@@ -10,7 +10,7 @@
  */
 import type { SqlDb } from '../contracts.ts'
 import { rowUid, uid } from '../util.ts'
-import { T, conflict, dateOf, invalid, isObj, notFound, oneOf, optionalDate, requiredText, text, type Level } from '../ledger/core.ts'
+import { T, conflict, dateOf, getSetting, invalid, isObj, notFound, oneOf, optionalDate, putSetting, requiredText, text, type Level } from '../ledger/core.ts'
 import { accountsByKey, createYear, listYears, postJournal, profitAndLoss, reverseJournal, seedChart } from '../ledger/service.ts'
 import { divRound, lineGross, paise, parseDecimal, decimalText, rupeesIN, PRICE_SCALE, QTY_SCALE, RATE_SCALE, type Paise } from '../gst/money.ts'
 import { financialYearOf } from '../gst/engine.ts'
@@ -76,7 +76,8 @@ export async function listParties(db: SqlDb, f: { role?: string; find?: string }
     return {
       id: str(r.id), role: r.role as PartyRow['role'], name: str(r.name), phone: str(r.phone), email: str(r.email), gstin: str(r.gstin), stateCode: str(r.state_code), address: str(r.address),
       notes: str(r.notes), active: r.active === true,
-      owesYou: sales.reduce((a, x) => a + x.due, 0), youOwe: buys.reduce((a, x) => a + x.due, 0), sold: sales.reduce((a, x) => a + x.total, 0), bought: buys.reduce((a, x) => a + x.total, 0),
+      owesYou: sales.reduce((a, x) => a + x.due, 0), youOwe: buys.reduce((a, x) => a + x.due, 0),
+      sold: sales.filter((x) => !x.opening).reduce((a, x) => a + x.total, 0), bought: buys.filter((x) => !x.opening).reduce((a, x) => a + x.total, 0),
       lastDate: mine.map((x) => x.date).sort().at(-1) ?? null,
     }
   }).filter((p) => (!f.role || p.role === f.role || p.role === 'both' || f.role === 'both')
@@ -183,7 +184,7 @@ export async function addStarter(db: SqlDb, items: StarterItem[]): Promise<numbe
     for (const it of items.slice(0, 60)) {
       const name = text(it.name, 200)
       if (!name || have.has(name.toLowerCase())) continue
-      await saveItem(tx, null, { name, kind: it.kind === 'service' ? 'service' : 'goods' })
+      await saveItem(tx, null, { name, kind: it.kind === 'service' ? 'service' : 'goods', ...(it.price ? { unitPrice: it.price } : {}) })
       have.add(name.toLowerCase())
       added++
     }
@@ -354,24 +355,28 @@ export async function cancelBill(db: SqlDb, kind: 'bill' | 'gst', id: string, re
 
 /* ------------------------------------------------------------------ the register: every open sale and purchase */
 
-export interface RegRow { kind: 'bill' | 'gst'; id: string; direction: 'sale' | 'purchase'; number: string; date: string; partyId: string | null; partyName: string; total: Paise; paid: Paise; due: Paise; title: string }
+export interface RegRow {
+  kind: 'bill' | 'gst'; id: string; direction: 'sale' | 'purchase'; number: string; date: string; partyId: string | null; partyName: string; total: Paise; paid: Paise; due: Paise; title: string
+  /** an opening balance (recordOpening): owed from before, not a sale or a purchase */
+  opening: boolean
+}
 
 export async function register(db: SqlDb, f: { direction?: 'sale' | 'purchase'; from?: string | null; to?: string | null; partyId?: string | null }): Promise<RegRow[]> {
   const rows = await db.query<Record<string, unknown>>(`
     WITH paid AS (SELECT against_id, sum(amount)::bigint AS paid FROM ${T('ab_biz_payments')} WHERE NOT reversed AND against_id IS NOT NULL GROUP BY against_id)
     SELECT 'bill' AS kind, b.id, b.direction, b.number, b.date::text AS date, b.party_id, COALESCE(p.name, '') AS party_name, b.total, COALESCE(pd.paid, 0) AS paid,
-      CASE WHEN b.direction = 'sale' THEN 'Bill' ELSE 'Purchase bill' END AS title
+      CASE WHEN b.opening THEN 'Opening balance' WHEN b.direction = 'sale' THEN 'Bill' ELSE 'Purchase bill' END AS title, b.opening
     FROM ${T('ab_biz_bills')} b LEFT JOIN ${T('ab_gst_parties')} p ON p.id = b.party_id LEFT JOIN paid pd ON pd.against_id = b.id WHERE b.state = 'open'
     UNION ALL
     SELECT 'gst', d.id, CASE WHEN d.doc_type = 'purchase_invoice' THEN 'purchase' ELSE 'sale' END, COALESCE(d.number, ''), d.date::text, d.party_id, COALESCE(p.name, ''), d.total, COALESCE(pd.paid, 0),
-      CASE d.doc_type WHEN 'tax_invoice' THEN 'Tax invoice' WHEN 'bill_of_supply' THEN 'Bill of supply' ELSE 'Purchase invoice' END
+      CASE d.doc_type WHEN 'tax_invoice' THEN 'Tax invoice' WHEN 'bill_of_supply' THEN 'Bill of supply' ELSE 'Purchase invoice' END, false
     FROM ${T('ab_gst_documents')} d LEFT JOIN ${T('ab_gst_parties')} p ON p.id = d.party_id LEFT JOIN paid pd ON pd.against_id = d.id
     WHERE d.state = 'issued' AND d.doc_type IN ('tax_invoice', 'bill_of_supply', 'purchase_invoice')
     ORDER BY 5 DESC, 4 DESC`)
   return rows.map((r): RegRow => {
     const total = n(r.total), paid = n(r.paid)
     return { kind: r.kind as RegRow['kind'], id: str(r.id), direction: r.direction as RegRow['direction'], number: str(r.number), date: str(r.date).slice(0, 10), partyId: r.party_id ? str(r.party_id) : null,
-      partyName: str(r.party_name) || (r.direction === 'sale' ? 'Cash sale' : ''), total, paid, due: Math.max(0, total - paid), title: str(r.title) }
+      partyName: str(r.party_name) || (r.direction === 'sale' ? 'Cash sale' : ''), total, paid, due: Math.max(0, total - paid), title: str(r.title), opening: r.opening === true }
   }).filter((r) => (!f.direction || r.direction === f.direction) && (!f.from || r.date >= f.from) && (!f.to || r.date <= f.to) && (!f.partyId || r.partyId === f.partyId))
 }
 
@@ -383,6 +388,50 @@ export async function billLines(db: SqlDb, kind: 'bill' | 'gst', id: string): Pr
   }
   return (await db.query<Record<string, unknown>>(`SELECT * FROM ${T('ab_biz_bill_lines')} WHERE bill_id = $1 ORDER BY line_no`, [id]))
     .map((l) => ({ description: str(l.description), quantity: decimalText(parseDecimal(str(l.quantity), QTY_SCALE), QTY_SCALE, 0), unitPrice: decimalText(parseDecimal(str(l.unit_price), PRICE_SCALE), PRICE_SCALE, 2), amount: n(l.amount) }))
+}
+
+/** everything a printed bill shows: the business, the other side, the lines, the taxes and what is still due */
+export interface BillPrint {
+  kind: 'bill' | 'gst'; id: string; title: string; number: string; date: string; direction: 'sale' | 'purchase'; opening: boolean; cancelled: boolean
+  business: { name: string; address: string; phone: string; email: string; gstin: string; stateCode: string; footer: string; upiId: string; logo: string }
+  party: { name: string; address: string; phone: string; gstin: string } | null
+  lines: { description: string; hsn: string; quantity: string; unitPrice: string; amount: Paise; gstRate: string }[]
+  totals: { taxable: Paise; cgst: Paise; sgst: Paise; igst: Paise; cess: Paise; roundOff: Paise; total: Paise }
+  paid: Paise; due: Paise
+  /** for a GST document: the ledger's DRAFT notice (check with your accountant) */
+  notice: string | null
+}
+export async function billPrint(db: SqlDb, kind: 'bill' | 'gst', id: string, notice: string): Promise<BillPrint> {
+  const [b, extra] = await Promise.all([getBusiness(db), getExtra(db)])
+  const paidRows = await db.query<{ p: number }>(`SELECT COALESCE(sum(amount), 0)::bigint AS p FROM ${T('ab_biz_payments')} WHERE against_id = $1 AND NOT reversed`, [id])
+  const paid = n(paidRows[0]?.p)
+  const business = { name: b?.tradeName || b?.legalName || '', address: b?.address ?? '', phone: b?.phone ?? '', email: b?.email ?? '', gstin: b?.gstin ?? '', stateCode: b?.stateCode ?? '', footer: b?.footer ?? '', upiId: extra.upiId, logo: extra.logo }
+  const partyOf = async (pid: string | null) => {
+    if (!pid) return null
+    const r = await db.query<Record<string, unknown>>(`SELECT name, address, phone, gstin FROM ${T('ab_gst_parties')} WHERE id = $1`, [pid])
+    return r.length ? { name: str(r[0].name), address: str(r[0].address), phone: str(r[0].phone), gstin: str(r[0].gstin) } : null
+  }
+  if (kind === 'gst') {
+    const d = await getDocument(db, id, false)
+    if (!d || d.state === 'draft') throw notFound('Bill')
+    const rate = (l: { igstRate: string; cgstRate: string; sgstRate: string; taxed: boolean }) => (!l.taxed ? '' : Number(l.igstRate) ? l.igstRate : String(Number(l.cgstRate) + Number(l.sgstRate)))
+    return {
+      kind, id, title: d.title, number: d.number ?? '', date: d.date.slice(0, 10), direction: d.docType === 'purchase_invoice' ? 'purchase' : 'sale', opening: false, cancelled: d.state === 'cancelled',
+      business, party: await partyOf(d.partyId),
+      lines: d.lines.map((l) => ({ description: l.description, hsn: l.hsn, quantity: l.quantity, unitPrice: l.unitPrice, amount: l.taxable, gstRate: rate(l) })),
+      totals: d.totals, paid, due: Math.max(0, d.totals.total - paid), notice,
+    }
+  }
+  const r = await db.query<Record<string, unknown>>(`SELECT * FROM ${T('ab_biz_bills')} WHERE id = $1`, [id])
+  if (!r.length) throw notFound('Bill')
+  const row = r[0], total = n(row.total), opening = row.opening === true
+  return {
+    kind, id, title: opening ? 'Opening balance' : row.direction === 'sale' ? 'Bill' : 'Purchase bill', number: str(row.number), date: str(row.date instanceof Date ? row.date.toISOString() : row.date).slice(0, 10),
+    direction: row.direction as 'sale' | 'purchase', opening, cancelled: row.state === 'cancelled',
+    business, party: await partyOf(row.party_id ? str(row.party_id) : null),
+    lines: (await billLines(db, 'bill', id)).map((l) => ({ ...l, hsn: '', gstRate: '' })),
+    totals: { taxable: total, cgst: 0, sgst: 0, igst: 0, cess: 0, roundOff: 0, total }, paid, due: Math.max(0, total - paid), notice: null,
+  }
 }
 
 /* ------------------------------------------------------------------ money in and out */
@@ -614,7 +663,8 @@ export interface Summary {
 
 export async function summary(db: SqlDb, from: string, to: string): Promise<Summary> {
   const reg = await register(db, {})
-  const inRange = reg.filter((r) => r.date >= from && r.date <= to)
+  // opening balances count in what is still owed, never as a sale or a purchase
+  const inRange = reg.filter((r) => !r.opening && r.date >= from && r.date <= to)
   const pays = await listPayments(db, { from, to })
   const payRows = await db.query<{ net: number }>(`SELECT COALESCE(sum(net), 0)::bigint AS net FROM ${T('ab_biz_pay')} WHERE paid_on >= $1::date AND paid_on <= $2::date`, [from, to])
   const payTotal = n(payRows[0]?.net)
@@ -686,6 +736,92 @@ export async function summary(db: SqlDb, from: string, to: string): Promise<Summ
     bestRates,
     topItems: [...sold.entries()].sort((a, b) => b[1].amount - a[1].amount).slice(0, 5).map(([item, s]) => ({ item, amount: s.amount, quantity: String(Math.round(s.qty * 1000) / 1000) })),
   }
+}
+
+/* ------------------------------------------------------------------ details printed on a bill, beyond the registration */
+
+/** the UPI ID (a QR to pay on every bill) and the logo; name, address and phone are the registration's (gst/reference.ts) */
+export interface BizExtra { upiId: string; logo: string }
+const UPI_ID = /^[a-zA-Z0-9._-]{2,256}@[a-zA-Z][a-zA-Z0-9]{1,63}$/
+const LOGO = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/
+const LOGO_MAX = 300_000
+export async function getExtra(db: SqlDb): Promise<BizExtra> {
+  return { upiId: '', logo: '', ...(await getSetting<Partial<BizExtra>>(db, 'biz.extra', {})) }
+}
+export async function putExtra(db: SqlDb, b: Record<string, unknown>): Promise<BizExtra> {
+  const cur = await getExtra(db)
+  const upiId = b.upiId === undefined ? cur.upiId : text(b.upiId, 300).replace(/\s+/g, '')
+  if (upiId && !UPI_ID.test(upiId)) throw invalid(`"${upiId.slice(0, 60)}" is not a UPI ID (it looks like name@bank).`, 'upiId')
+  const logo = b.logo === undefined ? cur.logo : String(b.logo ?? '')
+  if (logo && (!LOGO.test(logo) || logo.length > LOGO_MAX)) throw invalid('The logo is a PNG, JPEG or WebP picture of at most about 200 KB.', 'logo')
+  const out = { upiId, logo }
+  await putSetting(db, 'biz.extra', out)
+  return out
+}
+
+/* ------------------------------------------------------------------ opening balances: where the business stands on day one */
+
+export interface OpeningDue { name: string; phone: string; amount: Paise }
+export interface OpeningIn { date: string; cash: Paise; bank: Paise; owedBy: OpeningDue[]; owedTo: OpeningDue[] }
+export function readOpening(b: Record<string, unknown>): OpeningIn {
+  const dues = (v: unknown, field: string): OpeningDue[] => (Array.isArray(v) ? v : []).slice(0, 200).filter(isObj)
+    .filter((x) => text(x.name, 200) || x.amount)
+    .map((x) => ({ name: requiredText(x.name, 200, 'The name', field), phone: text(x.phone, 40), amount: amountOf(x.amount, 'The amount', field) }))
+  return {
+    date: optionalDate(b.date, 'The date', 'date') ?? today(),
+    cash: b.cash === undefined || b.cash === '' ? 0 : amountOf(b.cash, 'Cash in hand', 'cash', true),
+    bank: b.bank === undefined || b.bank === '' ? 0 : amountOf(b.bank, 'Bank balance', 'bank', true),
+    owedBy: dues(b.owedBy, 'owedBy'), owedTo: dues(b.owedTo, 'owedTo'),
+  }
+}
+
+/**
+ * posts where the business stands when it starts: cash and bank against Capital (once), and each amount owed by a
+ * customer or to a supplier as an opening balance in the register, so the Summary, the payment dialog and the
+ * customer list see it from day one. A name that matches a customer or supplier is that one; any other is added.
+ */
+export async function recordOpening(db: SqlDb, o: OpeningIn, by: string | null): Promise<{ cash: Paise; bank: Paise; owedBy: number; owedTo: number }> {
+  await ensureBooks(db, o.date, by)
+  return db.tx(async (tx) => {
+    const acc = await accountsByKey(tx)
+    if (o.cash || o.bank) {
+      const done = await getSetting<string | null>(tx, 'biz.opening.money', null)
+      if (done) throw conflict(`Cash and bank on day one were set on ${done}. To change them, correct that entry in Accounts.`)
+      await postJournal(tx, {
+        date: o.date, narration: 'Opening balance: cash and bank', sourceKind: 'business.opening', sourceId: `money-${o.date}`,
+        lines: [
+          ...(o.cash ? [{ accountId: acc('cash'), debit: o.cash }] : []),
+          ...(o.bank ? [{ accountId: acc('bank'), debit: o.bank }] : []),
+          { accountId: acc('capital'), credit: o.cash + o.bank },
+        ],
+      }, who(by))
+      await putSetting(tx, 'biz.opening.money', o.date)
+    }
+    const parties = await listParties(tx)
+    const fy = financialYearOf(o.date, FY_START_MONTH)
+    for (const [dir, list] of [['sale', o.owedBy], ['purchase', o.owedTo]] as const) {
+      for (const d of list) {
+        const role = dir === 'sale' ? 'customer' : 'supplier'
+        let party = parties.find((p) => p.name.trim().toLowerCase() === d.name.trim().toLowerCase())
+        if (!party) {
+          party = await saveParty2(tx, null, { name: d.name, role, phone: d.phone })
+          parties.push(party)
+        }
+        const id = rowUid()
+        const c = await tx.query<{ v: number }>(`INSERT INTO ${T('ab_counters')} (k, v) VALUES ($1, 1) ON CONFLICT (k) DO UPDATE SET v = ${T('ab_counters')}.v + 1 RETURNING v`, [`biz.bill.opening.${fy.short}`])
+        const number = `OB/${fy.short}/${String(Number(c[0].v)).padStart(5, '0')}`
+        const j = await postJournal(tx, {
+          date: o.date, narration: `Opening balance ${number}, ${party.name}`, sourceKind: 'business.bill', sourceId: id,
+          lines: dir === 'sale'
+            ? [{ accountId: acc('receivables'), partyId: party.id, debit: d.amount }, { accountId: acc('capital'), credit: d.amount, memo: number }]
+            : [{ accountId: acc('capital'), debit: d.amount, memo: number }, { accountId: acc('payables'), partyId: party.id, credit: d.amount }],
+        }, who(by))
+        await tx.exec(`INSERT INTO ${T('ab_biz_bills')} (id, direction, number, date, party_id, total, notes, state, journal_id, added_by, opening) VALUES ($1, $2, $3, $4, $5, $6, $7, 'open', $8, $9, true)`,
+          [id, dir, number, o.date, party.id, d.amount, 'Owed from before PA Studio', j.id, by])
+      }
+    }
+    return { cash: o.cash, bank: o.bank, owedBy: o.owedBy.length, owedTo: o.owedTo.length }
+  })
 }
 
 /* ------------------------------------------------------------------ undo from the chat (assistant/undo.ts) */

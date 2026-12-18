@@ -3,7 +3,7 @@
  * no HSN/SAC code, no GST rate and no price, which the person fills in (with their accountant) for their own business.
  */
 export type StarterKind = 'goods' | 'service'
-export interface StarterItem { name: string; kind: StarterKind }
+export interface StarterItem { name: string; kind: StarterKind; /** rupees, as the person typed it (first-run setup) */ price?: string }
 
 const g = (...names: string[]): StarterItem[] => names.map((name) => ({ name, kind: 'goods' }))
 const s = (...names: string[]): StarterItem[] => names.map((name) => ({ name, kind: 'service' }))

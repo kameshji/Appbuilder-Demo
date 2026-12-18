@@ -10,6 +10,7 @@ import { Empty, PageHeader, Segmented, usePageBar, useToast } from '../kit'
 import { appColor } from '../personal/appColors'
 import { askAssistant } from '../personal/business'
 import { biz, day, inr, thisMonth, type Bill, type BizState, type Item, type Party, type PayLine, type Staff, type Summary } from './api'
+import { BillView } from './BillView'
 import { BillDialog, GstDialog, ItemDialog, PartyDialog, PayDialog, PaymentDialog, StaffDialog } from './BusinessDialogs'
 
 type Tab = 'summary' | 'bills' | 'people' | 'items' | 'staff'
@@ -17,6 +18,8 @@ const TABS: { value: Tab; label: string }[] = [
   { value: 'summary', label: 'Summary' }, { value: 'bills', label: 'Bills' }, { value: 'people', label: 'Customers' }, { value: 'items', label: 'Products' }, { value: 'staff', label: 'Staff & pay' },
 ]
 
+/** #u-business?tab=bills&new=1 (the setup's "Make your first bill") opens a new sale */
+const newBillInHash = () => new URLSearchParams(location.hash.split('?')[1] ?? '').get('new') === '1'
 const tabOfHash = (): Tab | null => {
   const t = new URLSearchParams(location.hash.split('?')[1] ?? '').get('tab')
   return TABS.some((x) => x.value === t) ? (t as Tab) : null
@@ -150,8 +153,18 @@ function BillsView({ state, parties, items, onChanged, tick }: { state: BizState
   const { fail, toast } = useToast()
   const [dir, setDir] = useState<'sale' | 'purchase'>('sale')
   const [list, setList] = useState<Bill[] | null>(null)
-  const [adding, setAdding] = useState(false)
+  const [adding, setAdding] = useState(newBillInHash)
   const [paying, setPaying] = useState<Bill | null>(null)
+  const [viewing, setViewing] = useState<{ kind: 'bill' | 'gst'; id: string } | null>(null)
+  const closeView = useCallback(() => setViewing(null), [])
+  useEffect(() => {
+    // the link is used once: a reload does not open the dialog again
+    const clear = () => history.replaceState(null, '', location.hash.replace(/&new=1/, ''))
+    if (newBillInHash()) clear()
+    const on = () => { if (newBillInHash()) { clear(); setDir('sale'); setAdding(true) } }
+    window.addEventListener('hashchange', on)
+    return () => window.removeEventListener('hashchange', on)
+  }, [])
   useEffect(() => { setList(null); biz.bills(dir).then(setList).catch(fail) }, [dir, tick, fail])
   const cancel = async (b: Bill) => {
     if (!confirm(`Cancel ${b.title.toLowerCase()} ${b.number}? Its number stays used and the books are corrected.`)) return
@@ -170,7 +183,9 @@ function BillsView({ state, parties, items, onChanged, tick }: { state: BizState
             {list.map((b) => (
               <li key={b.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5 text-sm">
                 <span className="w-16 shrink-0 text-muted-foreground">{day(b.date)}</span>
-                <span className="min-w-0 flex-1 truncate"><span className="font-medium">{b.partyName}</span> <span className="text-xs text-muted-foreground">{b.number}</span></span>
+                <button type="button" className="min-w-0 flex-1 truncate text-left hover:underline" onClick={() => setViewing({ kind: b.kind, id: b.id })} title="See the bill, print it or send it" data-testid="biz-bill-open">
+                  <span className="font-medium">{b.partyName}</span> <span className="text-xs text-muted-foreground">{b.opening ? 'Owed from before' : b.number}</span>
+                </button>
                 <span className="tabular-nums">{inr(b.total)}</span>
                 {b.due > 0
                   ? <Button variant="outline" size="sm" onClick={() => setPaying(b)} data-testid="biz-record-payment">{inr(b.due)} due</Button>
@@ -180,7 +195,9 @@ function BillsView({ state, parties, items, onChanged, tick }: { state: BizState
             ))}
           </ul>
         )}
-      <BillDialog open={adding} direction={dir} registration={state.registration} parties={parties} items={items} onClose={() => setAdding(false)} onDone={() => { setAdding(false); onChanged() }} />
+      <BillDialog open={adding} direction={dir} registration={state.registration} parties={parties} items={items} onClose={() => setAdding(false)}
+        onDone={(saved) => { setAdding(false); onChanged(); if (saved && dir === 'sale') setViewing(saved) }} />
+      <BillView bill={viewing} onClose={closeView} />
       <PaymentDialog bill={paying} onClose={() => setPaying(null)} onDone={() => { setPaying(null); onChanged() }} />
     </div>
   )

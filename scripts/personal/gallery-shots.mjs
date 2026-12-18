@@ -85,11 +85,18 @@ try {
   await page.goto(state.origin + '/', { waitUntil: 'domcontentloaded' })
   await page.reload({ waitUntil: 'domcontentloaded' })
   if (!(await page.waitForSelector('[data-testid="portal-root"][data-product="personal"]', { timeout: 60_000 }).catch(() => null))) { await page.screenshot({ path: path.join(OUT, 'stuck.png') }); throw new Error('the portal did not open after activation') }
-  // since 1.3 the first start asks three questions: a services business that builds its own apps
+  // the first start is a short setup (docs/plan/pa-onboarding-smb.md): a services business that wants help with customers;
+  // every other screen skipped, then Today
   if (await page.waitForSelector('[data-testid="welcome-setup"]', { timeout: 10_000 }).catch(() => null)) {
-    await page.evaluate(() => { const bs = [...document.querySelectorAll('[data-testid="welcome-setup"] button')]; for (const t of ['Services', 'Customers and follow-ups']) bs.find((x) => x.textContent.trim().startsWith(t))?.click() })
-    await sleep(300)
-    await click('[data-testid="welcome-start"]')
+    await click('[data-testid="welcome-focus-customers"]')
+    await click('[data-testid="welcome-next"]')
+    await click('[data-testid="welcome-type-services"]')
+    await click('[data-testid="welcome-next"]')
+    for (let i = 0; i < 8 && !(await page.$('[data-testid="welcome-done"]')); i++) {
+      await click('[data-testid="welcome-skip-step"]')
+      await sleep(200)
+    }
+    await click('[data-testid="welcome-later"]')
     await page.waitForSelector('[data-testid="welcome-setup"]', { hidden: true, timeout: 10_000 })
   }
   for (const a of APPS) {
