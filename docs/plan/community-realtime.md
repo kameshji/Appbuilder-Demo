@@ -1,0 +1,235 @@
+# PA Studio community: messages that arrive at once (Supabase Realtime "doorbell")
+
+Status: design note, waiting for the owner's approval. Nothing is built. Nothing is deployed.
+Branch: `claude/pa-community-realtime` (from `claude/personal-edition-1f0fd5`). Date: 18 Dec 2026.
+
+## 1. Today
+
+- The gateway (cloud.pothipath.com, PHP on shared hosting, MariaDB) keeps the community: accounts, events,
+  conversations with sealed messages (`gateway/site/app/conversation.php`). It cannot hold websockets.
+- The desktop server asks the gateway's pulse every 30 s (`DEFAULT_PULSE_MS`, `server/core/community/index.ts`).
+  A new message therefore shows in the list and as a notice after up to 30 s.
+- An open conversation asks the gateway for new messages once a second, through the desktop server
+  (`communityChat.ts`: `ASK_EVERY_MS`, paused after 2 minutes without activity). The screen reads its own server
+  every 250 ms (`CommunityConversation.tsx`). So an open conversation already gets about 1 s, but every open
+  window costs the shared host one request a second, and after the pause it costs up to 30 s again.
+- The gateway writes an event (`pf_event`) only once per stretch of unread messages, and none for a muted
+  conversation, for an edit, a deletion or a "Read" mark. Events alone are not enough to ring on.
+
+## 2. The doorbell (recommended first step)
+
+Messages stay on the gateway exactly as now. Supabase only carries a "ring": "something changed for you, ask the
+gateway". The ring carries numbers and ids, never message text (the text is sealed anyway).
+
+```
+ writer's PA Studio ──POST message──> gateway (PHP, MariaDB)  ──stores, commits──┐
+                                                                                  │ HTTPS POST (server key)
+                                                                                  v
+ reader's PA Studio <──websocket── Supabase Realtime (Mumbai) <── broadcast "ring" on topic pf:<account id>
+        │
+        └── at once: asks the gateway (events, and the open conversation's messages) as today
+```
+
+### 2.1 Gateway (PHP)
+
+- New settings in the host's `config.php` (entered by the owner, see section 9): the project address, the
+  publishable key, the secret key, and the signing key for tokens. With any of them missing the doorbell is off
+  and everything works as today.
+- `pf_ring($accountIds)`: one batched call to Supabase's broadcast endpoint
+  (`POST https://<project>.supabase.co/realtime/v1/api/broadcast`, the secret key, never leaves the gateway),
+  one message per account: topic `pf:<account id>`, event `ring`, payload `{ "s": <that account's last event number> }`,
+  private channel.
+- Who is rung:
+  - every `pf_event` (invites, connections, Circles, notices) rings its account;
+  - a new message, an edit, a deletion and a "Read" mark ring every other member of the conversation, muted or not
+    (a ring makes no notice; it only makes an open window read). The writer's own other devices are rung too.
+- Rings are sent after the database transaction commits, never inside it (a rolled-back change must not ring).
+  They are collected during the request and sent after the answer has gone to the writer
+  (`fastcgi_finish_request` where the host has it; otherwise just before the answer, with a short time-out).
+  A ring that fails is dropped and counted; the reader then learns at the next check (section 6).
+- Time-out for the call to Supabase: 1.5 s. The writer never waits for, or sees, a Supabase failure.
+
+### 2.2 Desktop server
+
+- New file `server/core/community/bell.ts` (added to the `KNOWN` list in `server/core/hosting/hosting.test.ts`).
+- After the community starts and the account exists, it asks the gateway for a token (section 3). The answer says
+  whether the doorbell is on, the project address, the publishable key, the topic and the token. The app needs no
+  build setting and holds no Supabase key of its own.
+- It opens one websocket to Supabase Realtime (protocol 2.0.0), joins the private topic `pf:<account id>`,
+  sends the heartbeat every 25 s, replaces the token on the live socket before it ends (`access_token`), and joins
+  again with growing waits (1, 2, 5, 10 s, then at most 60 s) after an error.
+- Small own client on the `ws` package already in `package.json`, not the Supabase SDK: the part needed is small
+  (join, heartbeat, broadcast in, token refresh), and it keeps the dependency list as it is. If the owner prefers the
+  official `@supabase/realtime-js`, that is a one-file change.
+- On a ring:
+  1. every open conversation is marked "rung", so its next read goes to the gateway at once;
+  2. when `s` is above the last event this computer took, the usual check runs at once (events, notices, list).
+- After every (re)join the check runs once, so nothing rung while the socket was down is missed.
+- While the doorbell is live the 30 s pulse slows to a safety check every 5 minutes.
+
+### 2.3 Conversation screen
+
+- The screen keeps reading its own server every 250 ms. While the doorbell is live the server answers
+  "nothing new" from memory, without asking the gateway, unless the conversation was rung, this computer changed
+  it (send, edit, delete, read), or 15 s passed since its last gateway read (safety). The rule "at most about once a
+  second to the gateway" stays.
+- The 2-minute pause stays only when the doorbell is not live: with it, an idle open window costs the gateway one
+  read every 15 s instead of one a second.
+- Expected time from "Send" to the other screen: Supabase delivery (well under 0.5 s in the same region, to be
+  measured) + up to 250 ms screen tick + one gateway read. Target: about 1 s.
+- The page shows nothing new. No "live" badge; the UI stays as it is.
+
+### 2.4 Phone
+
+Later. The Android app away from home can use the same token call and topic. Not in this build.
+
+## 3. How a copy gets a Supabase token
+
+1. The desktop server makes its usual signed call to the gateway (device key signature, licence check, account
+   active), `POST /v1/pf/realtime`.
+2. The gateway answers `{ on: false }` when the doorbell is off, else a short-lived JWT plus the project address,
+   the publishable key and the topic.
+3. The JWT is signed by the gateway with an ES256 key the owner made and imported into the Supabase project as a
+   signing key (Supabase docs, "JWT signing keys": import of own ES256/RS256 keys is supported; the old shared HS256
+   secret still works but Supabase marks it "no longer recommended"). Header `kid` = the imported key's id.
+   Claims: `role: "authenticated"`, `exp` (10 minutes), `iat`, `aud: "authenticated"`, and `pf_account: <account id>`.
+   No name, no handle, no licence, no device id.
+4. Realtime Authorization (private channels; "Allow public access" turned off in the project) with one policy on
+   `realtime.messages`:
+
+   ```sql
+   create policy "pa studio: own doorbell only" on realtime.messages
+     for select to authenticated
+     using (
+       realtime.messages.extension = 'broadcast'
+       and (select realtime.topic()) = 'pf:' || (current_setting('request.jwt.claims', true)::json ->> 'pf_account')
+     );
+   ```
+
+   No insert policy: a copy can listen to its own topic and cannot send anything. Only the gateway, with the secret
+   key, sends.
+5. Supabase checks the policy when the channel is joined and caches it. A token ends after 10 minutes, so an account
+   that was deleted or suspended at the gateway stops being let in within 10 minutes (the gateway refuses the next
+   token).
+
+To check during the build, against the owner's project: that the batched broadcast accepts the `private` flag per
+message with the new secret key, and that Realtime accepts a token without `sub`. If not, the fixes are small
+(per-topic endpoint with `?private=true`; a `sub` made from the account id).
+
+## 4. Typing and online (Presence), optional, not in the first build
+
+- Per conversation topic `pc:<conversation id>`; the token would list the conversations the account is in
+  (claim `pf_convs`), and the policy would allow `presence` on those topics, `select` and `insert`.
+- Payload `{ typing: true }` only, the key a random id per session.
+- Privacy cost: Supabase would see which accounts are online in which conversation at the same time, that is who
+  talks with whom. The doorbell alone shows only "account X was rung at time T".
+- Suggest: leave it out now; if wanted later, behind a setting "Show when I'm typing", off by default.
+- Limits to know: Presence keys per object 10, Presence messages 20/s (Free) and 1,000/s (Pro).
+
+## 5. Region
+
+Supabase lists "South Asia (Mumbai), `ap-south-1`" as a project region, and the region cannot be changed after the
+project is made. The owner picks Mumbai when he makes the project. Supabase's pages do not say where Realtime itself
+is served from beyond "each project is deployed to one primary region"; the delay is measured in the test.
+
+## 6. When Supabase cannot be reached
+
+- No settings at the gateway, the token call refused, or the websocket down: the desktop server works exactly as
+  today (30 s pulse, open conversation reads once a second with the 2-minute pause).
+- It keeps trying to join in the background (waits up to 60 s). On joining it runs one check.
+- A ring the gateway could not send is caught by the 5-minute safety check, the 15 s safety read of an open
+  conversation, or the check after the next join.
+- A free Supabase project is paused after 1 week of inactivity (pricing page). Paused = unreachable = today's
+  behaviour, nothing breaks.
+
+## 7. Plans and limits (read from supabase.com on 18 Dec 2026; check again before deciding)
+
+| | Free | Pro |
+|---|---|---|
+| Price | $0 | from $25 / month (includes $10 compute credits) |
+| Realtime peak connections (billing) | 200 included | 500 included, then $10 per 1,000 |
+| Concurrent connections (hard limit, limits page) | 200 | 10,000 |
+| Realtime messages / month | 2 million | 5 million, then $2.50 per million |
+| Messages per second | 100 | 2,500 |
+| Channel joins per second | 100 | 2,500 |
+| Channels per connection | 100 | 100 |
+| Broadcast payload | 256 KB | 3,000 KB |
+| Paused after inactivity | after 1 week | never |
+| Projects | 2 active | (not read) |
+
+How it is counted: "each broadcast message counts as one message sent plus one message per subscribed client that
+receives it". One ring to an account with a computer and a phone online = 3 messages.
+
+What this means for PA Studio:
+- One running copy = one connection. Free allows 200 copies online at the same time; above that new copies are
+  refused and fall back to today's checks (section 6). Pro: 500 included, more at $10 per 1,000, up to 10,000.
+- About 3 messages per chat message delivered: Free 2 million ≈ 650,000 chat messages a month.
+- Suggest: start on Free for the tests and the first users; move to Pro before sales grow past about 150 copies
+  online at once, or as soon as a pause after a quiet week is not acceptable.
+
+## 8. What goes to Supabase (for the privacy page)
+
+Sent to Supabase (Supabase Inc., project in Mumbai):
+- per account, a random account id (`acc_` + 24 hex) as the topic name; Supabase cannot tell who it is without the
+  gateway's database;
+- per ring, a number (that account's event count) and the time;
+- per connected copy, its IP address and connection times (as any server sees), and the short-lived token above.
+
+Not sent: names, handles, e-mail, licence, device ids, conversation ids, message text (sealed or plain), pictures,
+workspace data.
+
+What Supabase could still learn: when an account gets activity, and by matching times, perhaps that two accounts
+are active together. Section 4 (Presence) would make that much clearer, which is why it is left out.
+
+Needs the owner or a lawyer (no compliance is claimed here):
+- adding Supabase as a processor on the privacy page and in the community terms (the community texts already wait
+  for a lawyer, C9);
+- accepting Supabase's Data Processing Agreement in the dashboard, and reading its list of sub-processors;
+- whether India's DPDP Act 2023 and its Rules need anything more for this use (data stored in Mumbai, but Supabase
+  is a US company);
+- whether users in other countries (EU) need anything more for the transfer.
+
+## 9. What the owner does himself (Claude never sees or types these)
+
+1. Makes a Supabase project, region South Asia (Mumbai).
+2. In Realtime settings: turn off "Allow public access" (private channels only).
+3. Runs the policy in section 3 in the SQL editor.
+4. Makes an ES256 signing key (`supabase gen signing-key --algorithm ES256`, or a small script in this repo that
+   writes the key files only on his computer) and imports it as a standby key, then rotates to it.
+   Note: rotating changes the keys of the project's own Auth; that is fine because PA Studio does not use Supabase
+   Auth. Do this on a project used only for PA Studio.
+5. Puts the project address, publishable key, secret key, key id and private key into the host's `config.php`
+   (the same way as `ticket_secret`), and gives his yes to deploy the gateway.
+
+## 10. Later option: message storage in Supabase Postgres with row-level security
+
+What it would be: conversations, members and sealed messages in Supabase Postgres; copies read and write there
+directly with the gateway's token; RLS policies on membership; Realtime "Broadcast from the database" or Postgres
+Changes delivers the new row itself (one step less than the doorbell).
+
+What it would change:
+- Faster (no second request to the shared host) and the shared host carries much less.
+- Two systems of record: accounts, connections, blocks, licences stay at the gateway; membership and messages move.
+  Every rule in `conversation.php` (who may write, blocks, Circles, key epochs, edit window, rate limits) must be
+  written again as RLS policies or database functions, and kept in step with the gateway.
+- Sealing stays end to end, so Supabase would store sealed text, but it would hold who is in which conversation and
+  every message's size and time. The privacy page and section 8 change a lot; the lawyer questions grow.
+- Deletion: leaving the community, deleting an account, the gateway's clean-ups must also delete there.
+- Cost: database size (Free 500 MB, Pro 8 GB then $0.125/GB), egress (Free 5 GB, Pro 250 GB), and Realtime
+  messages per row delivered.
+- A move of the existing messages, and the phone app would talk to Supabase too.
+- Suggest: only if the doorbell is not fast enough or the shared host becomes the bottleneck.
+
+## 11. Build plan after approval
+
+1. Gateway: settings, token call, `pf_ring` with the queue flushed after commit, rings at `pf_event`, message,
+   edit, delete, read. Tests in the existing SQLite gateway test (a fake Supabase endpoint records the rings;
+   a rolled-back change rings nothing; the token's claims and expiry; doorbell off without settings).
+2. Desktop: `bell.ts` (join, heartbeat, token refresh, backoff, ring handling), pulse 5 min while live, the
+   conversation read rule. Unit tests against a small fake Realtime websocket server (join refused, token ended,
+   socket dropped, ring while a check runs).
+3. Two test copies (`scripts/personal/dev-desktop.mjs`) sending messages to each other through a local gateway and
+   the fake Realtime server, measuring Send-to-shown time (target about 1 s).
+4. With the owner's project and his yes to deploy the gateway: the same test against real Supabase in Mumbai.
+   Until then the real-Supabase part is not verified, and this note says so.
+5. Commit on this branch. No push and no PR without the owner's word.
