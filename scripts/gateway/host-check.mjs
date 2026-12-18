@@ -20,6 +20,7 @@ import { acceptAnswer, fetchTransport } from '../../server/core/licence/client.t
 import { verifyStamp } from '../../server/core/personal/stamp.ts'
 import { bindingNonce, deviceIdOf, newDeviceKey, signRequest } from '../../server/core/cloud/gateway-sign.ts'
 import { newSyncKey, openMail, sealMail } from '../../server/core/cloud/mail-seal.ts'
+import WebSocket from 'ws'
 
 const root = path.resolve(import.meta.dirname, '..', '..')
 const configFile = path.join(root, 'gateway', 'config.local.php')
@@ -157,6 +158,50 @@ try {
     free.code === '200 ok' && free.data.licence?.plan === 'personal-free' && free.data.limits?.cloudFlows === 0 && freeGone?.data?.deleted === true
       && reg.code === '200 ok' && reg.data.limits?.cloudFlows === 8 && acc.data?.device?.name === 'Host check äन\u{1F4BB}' && acc.data?.devices?.length === 1,
     `Free: ${free.code}, ${free.data?.limits?.cloudFlows} cloud flows, deleted ${freeGone?.status ?? '-'}; register: ${reg.code}, ${reg.data?.limits?.cloudFlows} cloud flows; account: ${acc.code}, name stored as sent: ${acc.data?.device?.name === 'Host check äन\u{1F4BB}'}`)
+
+  // the community doorbell (docs/plan/community-realtime.md): the host signs a token, Supabase takes it for the own
+  // topic only, and a connection request rings through the host's own PHP. Skipped when the host has no doorbell set.
+  {
+    const tag = RUN.slice(-6)
+    const mine = await send(pc, 'POST', '/v1/pf/account', { handle: `hostchk_a${tag}`, name: 'Host check' })
+    const bell = await send(pc, 'POST', '/v1/pf/realtime', {})
+    if (bell.status === 200 && bell.data?.on === false) console.log('SKIP  the community doorbell: not set up on this host.')
+    else {
+      const t = bell.data ?? {}
+      const join = (topic) => new Promise((resolve) => {
+        const ws = new WebSocket(`${String(t.url).replace(/^http/, 'ws')}/realtime/v1/websocket?apikey=${encodeURIComponent(t.apikey)}&vsn=2.0.0`)
+        const got = []
+        const done = (status) => resolve({ ws, status, got })
+        ws.on('open', () => ws.send(JSON.stringify(['1', '1', `realtime:${topic}`, 'phx_join', { config: { broadcast: { ack: false, self: false }, presence: { enabled: false, key: '' }, postgres_changes: [], private: true }, access_token: t.token }])))
+        ws.on('message', (raw) => {
+          const [, ref, , event, payload] = JSON.parse(String(raw))
+          if (event === 'phx_reply' && ref === '1') done(payload?.status === 'ok' ? 'ok' : `refused: ${payload?.response?.reason ?? ''}`.slice(0, 120))
+          else if (event === 'system' && payload?.status === 'error') done(`refused: ${payload?.message ?? ''}`.slice(0, 120))
+          else if (event === 'broadcast') got.push({ at: Date.now(), payload })
+        })
+        ws.on('error', (e) => done(`socket: ${e.message}`))
+        setTimeout(() => done('timeout'), 10_000)
+      })
+      const own = await join(t.topic)
+      const asker = newDeviceKey()
+      const askerLic = { licenceId: `lic_hostcheckr${RUN}`.slice(0, 36), installId: `ins_hostcheckr${RUN}`.slice(0, 44) }
+      const ar = await send(asker, 'POST', '/v1/register', { answer: answerFor(asker, { ...askerLic, plan: 'personal-free' }), publicKey: asker.publicKey, name: 'Host check ring' })
+      if (ar.status === 200) registered.push(asker)
+      const theirs = await send(asker, 'POST', '/v1/pf/account', { handle: `hostchk_b${tag}`, name: 'Host check' })
+      const other = await join(`pf:${theirs.data?.account?.id}`)
+      const t0 = Date.now()
+      const asked = await send(asker, 'POST', '/v1/pf/connections', { handle: `hostchk_a${tag}` })
+      for (let i = 0; i < 150 && own.got.length === 0; i++) await new Promise((r) => setTimeout(r, 20))
+      const ringMs = own.got.length ? own.got[0].at - t0 : null
+      const onlyNumber = own.got.every((g) => g.payload?.event === 'ring' && JSON.stringify(g.payload.payload) === JSON.stringify({ s: g.payload.payload?.s }))
+      for (const x of [own, other]) { try { x.ws.close() } catch { /* gone */ } }
+      const askerGone = ar.status === 200 ? await send(asker, 'DELETE', '/v1/account') : null
+      if (askerGone?.status === 200) registered.splice(registered.indexOf(asker), 1)
+      record('the community doorbell: the host signs a token Supabase takes for the own topic only, and a request rings through the host within 2 s, with only a number',
+        mine.status === 201 && bell.code === '200 ok' && t.on === true && own.status === 'ok' && other.status.startsWith('refused') && asked.status === 201 && ringMs !== null && ringMs < 2000 && onlyNumber && other.got.length === 0,
+        `account ${mine.code}; token ${bell.code}; own topic ${own.status}; other topic ${other.status}; request ${asked.code}; ring after ${ringMs ?? 'NEVER'} ms; only the number: ${onlyNumber}`)
+    }
+  }
 
   const fixed = { nowMs: Date.now(), nonce: 'AbCdEfGhIjKlMnOpQrStUv' }
   const once = await send(pc, 'GET', '/v1/account', undefined, fixed)

@@ -235,9 +235,10 @@ Step 4, 18 Dec 2026: gateway deployed to cloud.pothipath.com (health and file ch
 PAStudio (Mumbai), with a local gateway taking only the realtime_* settings from his config
 (`scripts/exit-check/realtime-supabase-check.mjs`): the gateway's ES256 token is accepted for the account's own private
 topic; the same token is refused on another account's topic (RLS); the secret key's broadcast (202) reaches the
-topic in 0.3 to 0.43 s; rings carry only the number. Not yet checked on the host itself (its PHP's openssl and curl
-to Supabase, the finish-request): that needs `scripts/gateway/host-check.mjs`, which adds a test key to the owner's
-config for its run, so only with his word.
+topic in 0.3 to 0.43 s; rings carry only the number. On the host itself, with the owner's word
+(`scripts/gateway/host-check.mjs`, 11 of 11): the host's PHP 8.3 signs the token, Supabase takes it for the own topic
+and refuses another, a connection request rings through the host in 0.54 s with only the number; the check's test
+key was out of the settings again afterwards.
 
 1. Gateway: settings, token call, `pf_ring` with the queue flushed after commit, rings at `pf_event`, message,
    edit, delete, read. Tests in the existing SQLite gateway test (a fake Supabase endpoint records the rings;
