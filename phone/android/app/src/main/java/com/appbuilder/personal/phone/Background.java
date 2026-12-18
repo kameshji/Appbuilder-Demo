@@ -37,6 +37,7 @@ final class Background {
     static final int JOB = 41;
     static final String EXTRA_CONVERSATION = "conversation";
     private static final String PREFS = "background";
+    static final String LOG = "PAStudioBell";
 
     private static Vault vault;
     private static Cloud cloud;
@@ -98,6 +99,8 @@ final class Background {
                     return community.realtimeToken();
                 }
                 @Override public void ring(long s) {
+                    // only the state and the number are logged (what a person or the check can read with logcat)
+                    android.util.Log.i(LOG, "ring " + s);
                     community.rung();
                     if (s > community.seen()) checks.execute(Background::checkAndTell);
                 }
@@ -106,11 +109,14 @@ final class Background {
                     checks.execute(Background::checkAndTell);
                 }
                 @Override public void state(String s) {
+                    android.util.Log.i(LOG, "state " + s);
                     community.setLive(Bell.LIVE.equals(s));
                 }
             }, null);
             bell.start();
+            android.util.Log.i(LOG, "start (screen " + screen + ", service " + service + ")");
         } else if (!want && bell != null) {
+            android.util.Log.i(LOG, "stop");
             bell.stop();
             bell = null;
             community.setLive(false);
