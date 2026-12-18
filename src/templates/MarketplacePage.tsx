@@ -3,8 +3,8 @@
  * person's own, as a card grid with search and a kind filter. Draft and inactive templates are managed on the
  * Templates page and never show here. Online templates from others come later; there are no payments.
  *
- * PA Studio (Appbuilder Personal) is delivered without built-in templates for now: there the catalogue is not asked
- * for, the page shows the templates the person published, and "coming later" while there are none.
+ * PA Studio (Appbuilder Personal) lists only the built-in templates of its allow-list (server/core/templates/routes.ts
+ * PERSONAL_BUILTIN_TEMPLATES: the WhatsApp CRM); the server filters the catalogue, so the page asks for it as everywhere.
  */
 import { useEffect, useMemo, useState } from 'react'
 import { LayoutTemplate, Search, Store, type LucideIcon } from 'lucide-react'
@@ -41,8 +41,7 @@ export function MarketplacePage() {
   const [useOwn, setUseOwn] = useState<OwnTemplate | null>(null)
   useEffect(() => {
     if (mode !== 'server') return
-    if (onePerson) setBuiltin([])
-    else void fetchCatalogue().then(setBuiltin, (e) => { setBuiltin([]); fail(e) })
+    void fetchCatalogue().then(setBuiltin, (e) => { setBuiltin([]); fail(e) })
     void fetchOwnTemplates().then(setMine, () => setMine([]))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode, onePerson])
@@ -59,13 +58,13 @@ export function MarketplacePage() {
     else if (c.builtin) (c.builtin.kind === 'component' || c.builtin.kind === 'screen' ? setInStudio(c.builtin) : setUseBuiltin(c.builtin.id))
   }
   return (
-    <div className="grid gap-4 p-6" data-testid="marketplace-page">
-      <PageHeader title="Marketplace" icon={Store} subtitle={onePerson ? 'The templates you published, ready to use. Online templates from others are coming later.' : 'Templates ready to use: the built-in ones and the ones you published. Online templates from others are coming later.'} />
+    <div className="grid grid-cols-1 gap-4 p-6 max-sm:p-3" data-testid="marketplace-page">
+      <PageHeader title="Marketplace" icon={Store} subtitle={onePerson ? 'Ready-made apps and the templates you published, ready to use. Online templates from others are coming later.' : 'Templates ready to use: the built-in ones and the ones you published. Online templates from others are coming later.'} />
       <div className="flex flex-wrap items-center gap-2">
         {['all', ...kinds].map((k) => (
           <Button key={k} size="sm" variant={kind === k ? 'default' : 'outline'} onClick={() => setKind(k)} data-testid={`mkt-kind-${k}`}>{k === 'all' ? 'All' : k}</Button>
         ))}
-        <div className="relative ml-auto w-72">
+        <div className="relative ml-auto w-72 max-sm:ml-0 max-sm:w-full">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
           <Input className="h-8 pl-8" placeholder="Search the Marketplace" value={q} onChange={(e) => setQ(e.target.value)} data-testid="mkt-search" />
         </div>
@@ -75,12 +74,12 @@ export function MarketplacePage() {
           ? <Empty icon={Store} title="Online templates are coming later" description="Until then, the templates you publish on the Templates page show here." />
           : <Empty icon={Store} title="Nothing to use yet" description="Publish a template on the Templates page to see it here." />
       ) : (
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" data-testid="mkt-grid">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3" data-testid="mkt-grid">
           {shown.length === 0 && <p className="text-sm text-muted-foreground">No template matches.</p>}
           {shown.map((c) => {
             const Icon = c.icon
             return (
-              <div key={c.key} className="grid content-start gap-2 rounded-lg border border-border bg-card p-4" data-testid={`mkt-card-${c.key}`}>
+              <div key={c.key} className="grid min-w-0 content-start gap-2 rounded-xl border border-border bg-card p-4" data-testid={`mkt-card-${c.key}`}>
                 <div className="flex items-start gap-2">
                   <div className="grid size-9 shrink-0 place-items-center rounded-md bg-primary/10 text-primary"><Icon className="size-4" /></div>
                   <div className="min-w-0 flex-1">

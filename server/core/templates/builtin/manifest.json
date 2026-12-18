@@ -54,6 +54,12 @@
       "id": "builtin.erp-lite",
       "version": "1.0.0",
       "sha256": "8cf32e3c14733d5f0a75093493579f608baa77910bb518e1ae4fc9c9e802b5ff"
+    },
+    {
+      "file": "pa-whatsapp-crm.json",
+      "id": "builtin.pa-whatsapp-crm",
+      "version": "1.0.0",
+      "sha256": "32de40f1528a8f952390391a0f642f4f19126c4a7a60da508e9f1c253e0875c9"
     }
   ]
 }
