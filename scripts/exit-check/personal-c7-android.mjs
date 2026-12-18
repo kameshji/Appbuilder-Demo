@@ -548,7 +548,9 @@ try {
     return k.send(ravi.pc, 'POST', `/v1/pf/conversations/${conv}/messages`, { clientId, epoch: s2.conversation.epoch, body: sealMessage(key, { conversation: conv, sender: ravi.id, epoch: s2.conversation.epoch, clientId }, { t }) })
   }
   const shownText = (t) => app.evaluate((x) => (document.querySelector('[data-testid="community-messages"]')?.innerText ?? '').includes(x), t).catch(() => false)
-  const liveOnPhone = await until(() => fake.joined(topic) >= 1, 60_000, 250)
+  // the computer of the same account is joined too; the phone says so itself in its log
+  const bellLog = () => adb('logcat', '-d', '-s', 'PAStudioBell:I').split('\n').filter((l) => l.includes('PAStudioBell')).map((l) => l.replace(/^.*PAStudioBell\s*:\s*/, '').trim())
+  const liveOnPhone = await until(() => bellLog().includes('state live') && fake.joined(topic) >= 2, 60_000, 500)
   await sleep(2500)
   const readsBefore1 = phoneReads().length
   await sleep(6000)
@@ -558,10 +560,9 @@ try {
   const sent1 = await raviSays(LIVE_TEXT)
   const arrived1 = await until(() => shownText(LIVE_TEXT), 20_000, 100)
   const ms1 = Date.now() - t1
-  const bellLog = () => adb('logcat', '-d', '-s', 'PAStudioBell:I').split('\n').filter((l) => l.includes('PAStudioBell')).map((l) => l.replace(/^.*PAStudioBell\s*:\s*/, '').trim())
   record('R1', 'the community doorbell with the app in front, away from home: the phone joins its own topic, the open conversation is answered from memory until a ring, and a message of the second account still arrives at once',
     !!liveOnPhone && quietReads <= 2 && sent1.status === 201 && !!arrived1 && ms1 <= 3000,
-    `joined at the stand-in for Supabase: ${fake.joined(topic)} socket(s) on ${topic}; reads of the open conversation at the gateway in 6 s while nothing rang: ${quietReads} (about 6 without the doorbell); sent by the second account: ${sent1.status}; on the phone's screen after ${ms1} ms; the doorbell on the phone: ${bellLog().join(', ')}`)
+    `joined at the stand-in for Supabase: ${fake.joined(topic)} socket(s) on ${topic} (the computer and the phone); reads of the open conversation at the gateway in 6 s while nothing rang: ${quietReads} (about 6 without the doorbell); sent by the second account: ${sent1.status}; on the phone's screen after ${ms1} ms; the doorbell on the phone: ${bellLog().join(', ')}`)
 
   /* ---------------------------------------------------------------- R2. the app closed: a notification */
   adb('shell', 'pm', 'grant', APP, 'android.permission.POST_NOTIFICATIONS')
@@ -592,7 +593,7 @@ try {
   if (png?.length) fs.writeFileSync(path.join(OUT, 'c7-notification.png'), png)
   adb('shell', 'cmd', 'statusbar', 'collapse')
   record('R2', '"New messages when the app is closed": the switch starts the background service, and with the app closed a message of the second account becomes a notification "Ravi Kumar / New message"; the message\'s text is not in it',
-    !!switchShown && !!switchOn && !!serviceUp && !!closed && stillJoined >= 1 && sent2.status === 201 && !!told && !told.includes(HIDDEN_TEXT) && lasting,
+    !!switchShown && !!switchOn && !!serviceUp && !!closed && stillJoined >= 2 && sent2.status === 201 && !!told && !told.includes(HIDDEN_TEXT) && lasting,
     `the switch on the page: ${!!switchShown}, on: ${!!switchOn}; the service runs: ${!!serviceUp}; the app in the background: ${!!closed}, still joined: ${stillJoined}; sent: ${sent2.status}; the notification after ${ms2} ms: ${told ? 'Ravi Kumar / New message' : 'NONE'}; the text in it: ${!!told && told.includes(HIDDEN_TEXT)}; the lasting notification of the service: ${lasting}; the doorbell on the phone: ${bellLog().slice(-8).join(', ')}`)
 
   /* ---------------------------------------------------------------- R3. a tap opens the conversation */

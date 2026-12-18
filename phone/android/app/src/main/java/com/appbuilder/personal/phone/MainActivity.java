@@ -502,7 +502,7 @@ public class MainActivity extends Activity {
             if (cloud.hasDevice() && community.hasAccount()) return;
             String publicKey = cloud.newPublicKey();
             PinnedClient.Answer r = PinnedClient.post(origin, pin, "/personal/community/phone", new JSONObject().put("publicKey", publicKey).toString(), cookie);
-            if (r.status == 200) cloud.enrolDevice(r.body);
+            if (r.status == 200 && cloud.enrolDevice(r.body)) Background.again(this);
         } catch (Exception e) {
             // tried again at the next start at home
         }
@@ -665,6 +665,7 @@ public class MainActivity extends Activity {
                 if (at != screen) return;
                 pageReady = true;
                 openPending();
+                Background.again(MainActivity.this);
                 if (keptPage != null || !Door.inside(origin, url)) return;
                 // connected: keep what a start without the computer needs
                 keepPage(origin, pin);

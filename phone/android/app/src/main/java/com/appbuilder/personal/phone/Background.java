@@ -88,6 +88,11 @@ final class Background {
         hold(c, null, on);
     }
 
+    /** this phone may have joined the community meanwhile (registered at home): the bell starts if it is wanted now */
+    static void again(Context c) {
+        hold(c, null, null);
+    }
+
     private static synchronized void hold(Context c, Boolean byScreen, Boolean byService) {
         init(c);
         if (byScreen != null) screen = byScreen;
