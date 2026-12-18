@@ -320,3 +320,9 @@ key was out of the settings again afterwards.
 4. With the owner's project and his yes to deploy the gateway: the same test against real Supabase in Mumbai.
    Until then the real-Supabase part is not verified, and this note says so.
 5. Commit on this branch. No push and no PR without the owner's word.
+6. Phone (18 Dec 2026): `scripts/exit-check/personal-c7-android.mjs` on the emulator (Android 15), real PHP gateway,
+   the stand-in for Supabase: 12 of 12. R1 app in front away from home: the phone joins its own topic, the open
+   conversation reads the gateway 0 times in 6 s while nothing rings (about 6 without), a message shows in about 1 s.
+   R2 app closed (Home) with the switch on: "Ravi Kumar / New message" in about 0.9-1 s, no text of the message in
+   it. R3 a tap opens the conversation. R4 the stand-in away: back to one read a second. At home the phone does not
+   ask the gateway (A1 unchanged). Not yet: a real phone, the real Supabase from the phone.
