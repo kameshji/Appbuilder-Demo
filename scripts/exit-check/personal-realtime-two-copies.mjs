@@ -12,6 +12,12 @@
  *
  * Needs .sandbox/sample/state.json (scripts/personal/dev-sample.mjs) and the sandbox PostgreSQL on 5436 for the sample
  * licence database. REALTIME_OUT=<folder> keeps screenshots and the timings there.
+ *
+ * REALTIME_REAL_CONFIG=<the owner's gateway/config.local.php>: the doorbell goes through the owner's real Supabase
+ * project instead of the stand-in; the gateway takes only the five realtime_* settings from that file through PHP's
+ * include (this script never reads it). The part with Supabase stopped is then left out.
+ * REALTIME_KEEP=1: after the measured messages the two windows stay open for a person to chat in; closing either
+ * window ends the run.
  */
 import fs from 'node:fs'
 import https from 'node:https'
@@ -38,6 +44,8 @@ async function until(fn, ms, every = 250) { const end = Date.now() + ms; for (;;
 
 const WORK = fs.mkdtempSync(path.join(os.tmpdir(), 'pa-rt-'))
 const OUT = E.REALTIME_OUT || WORK
+const REAL = E.REALTIME_REAL_CONFIG || ''
+const KEEP = E.REALTIME_KEEP === '1'
 fs.mkdirSync(OUT, { recursive: true })
 const results = []
 const step = (s) => console.log(`[two-copies] ${s}`)
@@ -64,10 +72,24 @@ async function main() {
   // the gateway, behind HTTPS
   const hport = await freePort()
   const audience = `https://127.0.0.1:${hport}`
-  gw = await startTestGateway([
-    `'ticket_secret' => '${randomBytes(32).toString('base64')}'`, `'audience' => '${audience}'`,
+  let bell = [
     `'realtime_url' => '${fake.url}'`, `'realtime_publishable_key' => '${publishableKey}'`, `'realtime_secret_key' => '${secretKey}'`,
     `'realtime_jwt_kid' => '${kid}'`, `'realtime_jwt_private' => '${privateKey.export({ type: 'pkcs8', format: 'der' }).toString('base64')}'`,
+  ]
+  if (REAL) {
+    const php = REAL.replaceAll('\\', '/').replaceAll("'", "\\'")
+    bell = ['realtime_url', 'realtime_publishable_key', 'realtime_secret_key', 'realtime_jwt_kid', 'realtime_jwt_private'].map((k) => `'${k}' => ((include '${php}')['${k}'] ?? '')`)
+    // PHP on Windows often trusts no certificate: give it Git's list, for this run only
+    const bundle = 'C:/Program Files/Git/mingw64/etc/ssl/certs/ca-bundle.crt'
+    if (process.platform === 'win32' && fs.existsSync(bundle)) {
+      const iniDir = path.join(WORK, 'php-ini')
+      fs.mkdirSync(iniDir, { recursive: true })
+      fs.writeFileSync(path.join(iniDir, 'ca.ini'), `curl.cainfo="${bundle}"\nopenssl.cafile="${bundle}"\n`)
+      process.env.PHP_INI_SCAN_DIR = `;${iniDir}`
+    }
+  }
+  gw = await startTestGateway([
+    `'ticket_secret' => '${randomBytes(32).toString('base64')}'`, `'audience' => '${audience}'`, ...bell,
   ], { licencePublicKey: sample.publicPem, ownKeyToo: true })
   const target = new URL(gw.base)
   proxy = https.createServer({ key: fs.readFileSync(keyFile), cert: fs.readFileSync(certFile) }, (req, res) => {
@@ -76,7 +98,7 @@ async function main() {
     req.pipe(up)
   })
   await new Promise((r) => proxy.listen(hport, '127.0.0.1', r))
-  step(`gateway ${audience}, Realtime stand-in ${fake.url}`)
+  step(`gateway ${audience}, Realtime ${REAL ? 'the owner\'s Supabase project' : `stand-in ${fake.url}`}`)
 
   // a second test licence on the sample's licence database (the first is dev-desktop's own)
   const DB = { host: '127.0.0.1', port: Number(E.EXIT_DB_PORT || 5436), user: E.EXIT_DB_USER || 'abdev', password: E.EXIT_DB_PASSWORD || 'abdev-sandbox-only' }
@@ -210,6 +232,21 @@ async function main() {
 
   for (let i = 1; i <= 5; i++) { await measure(`live ${i}`, A, B); await sleep(1200); await measure(`live reply ${i}`, B, A); await sleep(1200) }
   await B.page.screenshot({ path: path.join(OUT, 'copy-b-live.png') })
+
+  if (REAL || KEEP) {
+    const live_ = results.map((r) => r.shownMs)
+    const max = Math.max(...live_.map((x) => x ?? Infinity))
+    step(`live: avg ${Math.round(live_.reduce((a, b) => a + (b ?? 0), 0) / live_.length)} ms, max ${max} ms`)
+    fs.writeFileSync(path.join(OUT, REAL ? 'timings-supabase.json' : 'timings.json'), JSON.stringify({ real: !!REAL, results }, null, 2))
+    if (KEEP) {
+      await A.api('POST', `/personal/community/conversations/${convId}/messages`, { text: 'Namaste Ravi! Ye message turant pahuncha?' })
+      step('the two windows stay open: write in either one; close a window to end')
+      await new Promise((r) => { for (const b of browsers) b.on('disconnected', r) })
+    }
+    const ok = max <= 1500
+    step(ok ? 'PASS' : 'FAIL')
+    return ok
+  }
 
   // Supabase unreachable: both fall back to the old reads
   fake.setDown(true)
