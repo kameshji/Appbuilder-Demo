@@ -248,16 +248,16 @@ function fo_comment_view(array $r, string $me, bool $staff): array
     return $v;
 }
 
-/** the comments of a post as $me sees them (all of them, the best first; the screen builds the tree) */
-function fo_comments(GwDb $db, string $me, string $postId, bool $staff): array
+/** the comments of a post as $me sees them (all of them, the best first; the screen builds the tree); `$one`: only that comment */
+function fo_comments(GwDb $db, string $me, string $postId, bool $staff, ?string $one = null): array
 {
     $rows = $db->all(
         'SELECT c.comment_id, c.parent_id, c.depth, c.account_id, c.body, c.score, c.status, c.created_at, c.edited_at, a.handle, a.name, a.status AS a_status, ph.upload_id AS photo, m.role AS by_role, v.value AS my_vote,'
         . ' CASE WHEN EXISTS (SELECT 1 FROM pf_blocks b WHERE (b.blocker = ? AND b.blocked = c.account_id) OR (b.blocker = c.account_id AND b.blocked = ?)) THEN 1 ELSE 0 END AS blocked'
         . ' FROM pf_replies c LEFT JOIN pf_accounts a ON a.account_id = c.account_id LEFT JOIN pf_photos ph ON ph.account_id = c.account_id'
         . ' LEFT JOIN pf_forum_members m ON m.account_id = c.account_id LEFT JOIN pf_votes v ON v.target = c.comment_id AND v.account_id = ?'
-        . ' WHERE c.post_id = ? ORDER BY c.score DESC, c.created_at, c.comment_id LIMIT ' . FO_COMMENTS_MAX,
-        [$me, $me, $me, $postId]
+        . ' WHERE c.post_id = ?' . ($one === null ? '' : ' AND c.comment_id = ?') . ' ORDER BY c.score DESC, c.created_at, c.comment_id LIMIT ' . FO_COMMENTS_MAX,
+        array_merge([$me, $me, $me, $postId], $one === null ? [] : [$one])
     );
     return array_map(fn (array $r) => fo_comment_view($r, $me, $staff), $rows);
 }
@@ -602,7 +602,7 @@ function fo_route(GwDb $db, array $config, array $req, int $now, array $device, 
     /* ---- one comment ---- */
     if ($m === 'POST' && preg_match('#^/v1/pf/forum/comments/([^/]{1,40})/(edit|delete)$#', $path, $mm)) {
         $b = $mm[2] === 'edit' ? gw_json_body($req) : [];
-        $out = $db->transaction(function () use ($db, $me, $mm, $b, $now) {
+        $out = $db->transaction(function () use ($db, $me, $mm, $b, $now, $staff) {
             $c = preg_match(FO_COMMENT_RE, $mm[1]) ? $db->one('SELECT comment_id, post_id, account_id, status FROM pf_replies WHERE comment_id = ?' . $db->forUpdate(), [$mm[1]]) : null;
             if (!$c || $c['account_id'] !== $me) throw new GwError(404, 'not_found', 'There is no such comment of yours.');
             if ($mm[2] === 'delete') { fo_delete_comment($db, $c); return ['deleted' => $c['comment_id']]; }
@@ -612,7 +612,7 @@ function fo_route(GwDb $db, array $config, array $req, int $now, array $device, 
             $text = po_body($b['body'] ?? null, FO_COMMENT_MAX);
             if ($text === null || $text === '') throw new GwError(400, 'bad_request', 'A comment needs text, at most 4,000 characters.');
             $db->run('UPDATE pf_replies SET body = ?, edited_at = ? WHERE comment_id = ?', [$text, $now, $c['comment_id']]);
-            return ['comment' => $c['comment_id']];
+            return ['comment' => fo_comments($db, $me, $c['post_id'], $staff, $c['comment_id'])[0]];
         });
         return [200, $out];
     }
@@ -676,7 +676,7 @@ function fo_route(GwDb $db, array $config, array $req, int $now, array $device, 
         if ($parent !== null && !(is_string($parent) && preg_match(FO_COMMENT_RE, $parent))) throw new GwError(404, 'not_found', 'There is no such comment.');
         $brake('fc', 'comments_per_day', 86400000);
         $id = 'rpl_' . bin2hex(random_bytes(12));
-        $db->transaction(function () use ($db, $me, $mm, $id, $text, $parent, $now) {
+        $postId = $db->transaction(function () use ($db, $me, $mm, $id, $text, $parent, $now) {
             $p = fo_post_for($db, $me, $mm[1], true);
             if ($p['status'] !== 'shown') throw new GwError(409, 'gone', 'This post takes no new comments.');
             if ((int) $p['locked'] === 1) throw new GwError(403, 'locked', 'This post is locked: it takes no new comments.');
@@ -695,8 +695,9 @@ function fo_route(GwDb $db, array $config, array $req, int $now, array $device, 
             foreach (array_unique([$p['account_id'], $parentWriter]) as $who) {
                 if ($who !== '' && $who !== $me && !pp_blocked($db, $me, $who)) fo_tell($db, $who, $p['post_id'], $now);
             }
+            return $p['post_id'];
         });
-        return [201, ['comment' => $id]];
+        return [201, ['comment' => fo_comments($db, $me, $postId, $staff, $id)[0]]];
     }
     return null;
 }

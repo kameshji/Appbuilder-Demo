@@ -696,8 +696,25 @@ owner commands: forum-role { handle, role: admin | mod | none }, forum-topic { i
   chosen a name; `personal/edition.ts`: the community gate is "activated and not turned off".
 - Phone: reads, votes, writes posts and comments, reports; choosing the name, turning off and staff actions are on the
   computer.
-- Screens: Community opens on **Home**: the topics as a quiet list beside the posts in a wide window (a row of chips on
-  a narrow one), Hot / New / Top, a post row with its score and vote arrows on the left, the title, topic, flair, writer
+- Screens: Community opens on **Home**: the topics as a row of quiet chips over the posts (the left list of a wide
+  window already holds the Community sections, so a second list would crowd it), Hot / New / Top, a post row with its score and vote arrows on the left, the title, topic, flair, writer
   and age, and the number of comments. A post opens in place with its comments as a tree with thin guide lines. The
   look is PA Studio's own (indigo, quiet greys, hairlines); the structure is a forum's, nothing of any other site's
   marks or colours.
+
+### 17.12 What is built (18 Dec 2026, branch `claude/pa-community-reddit`)
+- Gateway: `forum.php` with its tables (`pf_topics`, `pf_forum_members`, `pf_threads`, `pf_replies`, `pf_votes`,
+  `pf_forum_told`), the automatic account, naming, topics and flairs, posts, votes and karma, Hot / New / Top, pinned and
+  locked posts, comments 8 deep, notices, search, a member's page, the staff role and its audit, reports and appeals of
+  posts (`thread`) and comments (`reply`) through the C6 queue, and deleting it all with the account. A new or edited
+  comment is answered whole (as the screen shows it). Tests: `server/core/cloud/forum.php.test.ts`.
+- Computer: `server/core/community/forum.ts`, the automatic account and the name in `index.ts`, "turned off" in
+  `personal/edition.ts`; phone rules in `phone.ts`. Tests: `community.integration.test.ts`, `phone.test.ts`.
+- Screens: `CommunityForum.tsx` (Home, a post with its threads, writing a post, a member, the naming card and dialog,
+  the staff menu), `forumRules.ts` (pure rules, `forumRules.test.ts`); `CommunityPage.tsx` has no join form any more
+  (setting up, turned off, Home, one People tab); Profile asks for a name while there is none and turns the community
+  off. Checked in the desktop shell against a local gateway behind HTTPS, with screenshots.
+- Not yet: the Android app away from home does not read the topics (the tab waits for the computer there); the old
+  feed screens (`CommunityFeed.tsx`) are no longer shown but not deleted, and the gateway keeps the old calls for the
+  phone app; nothing is deployed to cloud.pothipath.com (the owner deploys); no load test of the host.
+

@@ -180,8 +180,11 @@ describe.skipIf(!havePhp)('the community in topics at the gateway (PHP)', () => 
     const b = await k.member()
     k.settled(op); k.settled(a); k.settled(b)
     const id = await k.post(op, { title: 'Printing on A4' })
-    const first = (await k.comment(a, id, 'Use the A4 layout in Print.')).data.comment as string
-    const answer = (await k.comment(b, id, 'That worked, thanks.', first)).data.comment as string
+    const first = (await k.comment(a, id, 'Use the A4 layout in Print.')).data.comment.id as string
+    const answered = await k.comment(b, id, 'That worked, thanks.', first)
+    // the new comment comes back whole, as the screen shows it
+    expect(answered.data.comment).toMatchObject({ parent: first, depth: 1, body: 'That worked, thanks.', score: 0, myVote: 0, mine: true, edited: null, by: { handle: b.handle } })
+    const answer = answered.data.comment.id as string
     // the post's writer once, the comment's writer once
     expect(k.events(op, 'forum')).toEqual([`reply:${id}`])
     expect(k.events(a, 'forum')).toEqual([`reply:${id}`])
@@ -193,7 +196,7 @@ describe.skipIf(!havePhp)('the community in topics at the gateway (PHP)', () => 
     expect(k.events(op, 'forum')).toEqual([`reply:${id}`, `reply:${id}`])
     // the depth: a chain of 8 levels, the 9th refused
     let parent = answer
-    for (let d = 2; d < 8; d++) parent = (await k.comment(d % 2 ? a : b, id, `Level ${d}`, parent)).data.comment as string
+    for (let d = 2; d < 8; d++) parent = (await k.comment(d % 2 ? a : b, id, `Level ${d}`, parent)).data.comment.id as string
     expect(code(await k.comment(a, id, 'Level 8', parent))).toBe('400 too_deep')
     expect(code(await k.comment(a, id, 'Lost', 'rpl_000000000000000000000000'))).toBe('404 not_found')
     for (const body of ['', 'x'.repeat(4001)]) expect(code(await k.comment(a, id, body))).toBe('400 bad_request')
@@ -215,7 +218,10 @@ describe.skipIf(!havePhp)('the community in topics at the gateway (PHP)', () => 
     expect((await k.me(a)).karma.comment).toBe(0)
     // a comment of somebody else is not mine to edit; my own is, and says so
     expect(code(await k.send(a.pc, 'POST', `/v1/pf/forum/comments/${answer}/edit`, { body: 'Mine now' }))).toBe('404 not_found')
-    expect((await k.send(b.pc, 'POST', `/v1/pf/forum/comments/${answer}/edit`, { body: 'That worked. Thanks!' })).status).toBe(200)
+    const edited = await k.send(b.pc, 'POST', `/v1/pf/forum/comments/${answer}/edit`, { body: 'That worked. Thanks!' })
+    expect(edited.status).toBe(200)
+    expect(edited.data.comment).toMatchObject({ id: answer, body: 'That worked. Thanks!', mine: true })
+    expect(edited.data.comment.edited).toEqual(expect.any(String))
     expect(((await k.open(a, id)).data.comments as { id: string; edited: string | null }[]).find((c) => c.id === answer)!.edited).not.toBeNull()
   })
 
@@ -245,7 +251,7 @@ describe.skipIf(!havePhp)('the community in topics at the gateway (PHP)', () => 
     k.settled(op); k.settled(rude)
     const id = await k.post(op, { topic: 'lounge', title: 'Morning chai' })
     const theirs = await k.post(rude, { topic: 'lounge', title: 'Something rude' })
-    const c = (await k.comment(rude, id, 'A rude comment')).data.comment as string
+    const c = (await k.comment(rude, id, 'A rude comment')).data.comment.id as string
     await k.comment(op, id, 'Please be kind.', c)
     expect((await k.send(reader.pc, 'POST', '/v1/pf/blocks', { handle: rude.handle })).status).toBe(200)
     expect((await k.list(reader, 'topic=lounge&sort=new')).map((p) => p.id)).toEqual([id])
@@ -265,7 +271,7 @@ describe.skipIf(!havePhp)('the community in topics at the gateway (PHP)', () => 
     k.settled(m)
     const id = await k.post(m, { topic: 'billing-gst', title: 'Buy my course now' })
     const keep = await k.post(m, { topic: 'billing-gst', title: 'HSN codes on a bill' })
-    const c = (await k.comment(r, keep, 'Spam comment')).data.comment as string
+    const c = (await k.comment(r, keep, 'Spam comment')).data.comment.id as string
     for (const body of [{ target: id, action: 'explode' }, { target: c, action: 'lock' }, { target: 'thr_x', action: 'remove' }]) expect(code(await k.send(staff.pc, 'POST', '/v1/pf/forum/mod', body))).toBe('400 bad_request')
     expect((await k.send(staff.pc, 'POST', '/v1/pf/forum/mod', { target: id, action: 'remove' })).status).toBe(200)
     expect(code(await k.open(r, id))).toBe('404 not_found')
@@ -302,7 +308,7 @@ describe.skipIf(!havePhp)('the community in topics at the gateway (PHP)', () => 
     const [x, y] = [await k.member(), await k.member()]
     k.settled(m)
     const id = await k.post(m, { topic: 'lounge', title: 'Rude title here', body: 'Rude words' })
-    const c = (await k.comment(m, id, 'A rude comment')).data.comment as string
+    const c = (await k.comment(m, id, 'A rude comment')).data.comment.id as string
     expect(code(await k.send(m.pc, 'POST', '/v1/pf/reports', { kind: 'thread', ref: id, reason: 'This is rude' }))).toBe('400 bad_request')
     expect((await k.send(x.pc, 'POST', '/v1/pf/reports', { kind: 'reply', ref: c, reason: 'Rude comment' })).status).toBe(200)
     expect((await k.send(x.pc, 'POST', '/v1/pf/reports', { kind: 'thread', ref: id, reason: 'This is rude' })).data).toEqual({ ok: true })

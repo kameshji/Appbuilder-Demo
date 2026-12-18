@@ -13,6 +13,7 @@ import { Spinner } from '@/components/ui/spinner'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { ConfirmDialog, Field, Panel, errMsg, useToast } from '../kit'
+import { NameForm } from './CommunityForum'
 import { Avatar, PictureButton } from './CommunityPicture'
 import {
   ABOUT_MAX, EMPTY_PROFILE, HEADLINE_MAX, LINKS_MAX, NAME_MAX, SKILLS_MAX, VISIBILITY_LABEL, isWebLink, leaveCommunity, parseLinks, parseSkills, profileProblem,
@@ -26,7 +27,7 @@ interface Draft { name: string; headline: string; about: string; skills: string;
 const SEEN_BY: Record<Visibility, string> = { public: 'Seen by everybody', connections: 'Seen by your connections' }
 const LISTED_OFF = 'you are not found in search, and people you are not connected with cannot see your profile.'
 
-export function ProfileTab({ account: a, profile, onView }: { account: CommunityAccount; profile: CommunityProfile | null | undefined; onView(v: CommunityView): void }) {
+export function ProfileTab({ account: a, profile, named = true, onView }: { account: CommunityAccount; profile: CommunityProfile | null | undefined; named?: boolean; onView(v: CommunityView): void }) {
   const p = profile ?? EMPTY_PROFILE
   // on a phone the profile is read; it is changed, and the community left, on the computer
   const onPhone = useOnPhone()
@@ -77,6 +78,17 @@ export function ProfileTab({ account: a, profile, onView }: { account: Community
     } finally {
       setBusy(false)
     }
+  }
+
+  // an account the computer made by itself: the person chooses how they appear before anything else here
+  if (!named) {
+    return (
+      <Panel className="p-5" data-testid="community-choose-name">
+        <h2 className="text-sm font-semibold">How you appear in the community</h2>
+        <p className="mt-1 text-sm text-muted-foreground">You are a member because this copy of PA Studio is activated. Choose a name and a handle to post, comment and fill in a profile.</p>
+        {offered('chooseName', onPhone) ? <NameForm handle={a.handle} name={a.name} onDone={onView} /> : <p className="mt-3 text-sm text-muted-foreground">Choose your name on the computer.</p>}
+      </Panel>
+    )
   }
 
   return (
@@ -149,11 +161,11 @@ export function ProfileTab({ account: a, profile, onView }: { account: Community
         <>
           <p className="mt-6 text-xs text-muted-foreground">
             {' '}
-            <button type="button" className="underline-offset-2 hover:underline" onClick={() => setLeaving(true)} data-testid="community-leave">Leave the community</button>
+            <button type="button" className="underline-offset-2 hover:underline" onClick={() => setLeaving(true)} data-testid="community-leave">Turn off the community on this computer</button>
           </p>
           <ConfirmDialog
-            open={leaving} onOpenChange={setLeaving} title="Leave the community?" confirmLabel="Leave and delete my account"
-            description={<p>Your account @{a.handle} is deleted at PA Studio&apos;s server, and the handle becomes free for somebody else. Nothing on this computer is deleted.</p>}
+            open={leaving} onOpenChange={setLeaving} title="Turn off the community?" confirmLabel="Turn off and delete my account"
+            description={<p>Your account @{a.handle}, your posts and your comments are deleted at PA Studio&apos;s server, and the handle becomes free for somebody else. Nothing on this computer is deleted. You can turn the community on again later; that makes a new account.</p>}
             onConfirm={async () => { onView(await leaveCommunity()) }}
           />
         </>

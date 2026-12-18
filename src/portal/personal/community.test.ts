@@ -916,12 +916,12 @@ describe('posts, pictures and reports', () => {
 describe('the Community page on a paired phone', () => {
   it('has its own tabs in its own order, without Public templates, and opens with Messages', async () => {
     const { COMMUNITY_TABS, PHONE_TABS, asTab, communityTabs, firstTab, phoneTabs } = await import('./phoneRules')
-    expect(communityTabs(true)).toEqual(['messages', 'circles', 'tasks', 'feed', 'people', 'connections', 'notices', 'profile'])
-    expect(communityTabs(false)).toEqual(['feed', 'profile', 'people', 'connections', 'circles', 'messages', 'tasks', 'public', 'notices'])
+    expect(communityTabs(true)).toEqual(['messages', 'circles', 'tasks', 'home', 'people', 'notices', 'profile'])
+    expect(communityTabs(false)).toEqual(['home', 'profile', 'people', 'circles', 'messages', 'tasks', 'public', 'notices'])
     expect(phoneTabs(COMMUNITY_TABS)).toEqual([...PHONE_TABS])
     expect(phoneTabs(['public', 'profile', 'messages'])).toEqual(['messages', 'profile'])
     expect(firstTab(true)).toBe('messages')
-    expect(firstTab(false)).toBe('feed')
+    expect(firstTab(false)).toBe('home')
     // a tab the phone does not have is never opened
     expect(asTab('public', true)).toBe('messages')
     expect(asTab('public', true, 'profile')).toBe('profile')
@@ -953,7 +953,7 @@ describe('the Community page on a paired phone', () => {
 
   it('says where the rest is done', async () => {
     const { ADD_ON_COMPUTER, JOIN_ON_COMPUTER } = await import('./phoneRules')
-    expect(JOIN_ON_COMPUTER).toBe('Join the community on your computer first. Then your messages, tasks and Circles show up here.')
+    expect(JOIN_ON_COMPUTER).toBe('Open the community on your computer first. Then the topics, your messages, tasks and Circles show up here.')
     expect(ADD_ON_COMPUTER).toBe('Add it on the computer.')
   })
 })
@@ -1061,12 +1061,12 @@ describe('the way a community call takes (the computer, or the phone app away fr
     expect(t2.log.length).toBe(2)
   })
 
-  it('keeps the tabs of a phone the same away from home: the app brings the feed too', () => {
-    expect(communityTabs(true, true)).toEqual(communityTabs(true))
-    expect(communityTabs(true)).toContain('feed')
+  it('keeps the tabs of a phone away from home, except the topics, which wait for the computer', () => {
+    expect(communityTabs(true, true)).toEqual(communityTabs(true).filter((t) => t !== 'home'))
+    expect(communityTabs(true)).toContain('home')
     expect(communityTabs(false, true)).toEqual(communityTabs(false))
-    expect(asTab('feed', true, 'profile', true)).toBe('feed')
-    expect(asTab('feed', true, 'profile')).toBe('feed')
+    expect(asTab('home', true, 'profile', true)).toBe('profile')
+    expect(asTab('home', true, 'profile')).toBe('home')
     expect(asTab('tasks', true, undefined, true)).toBe('tasks')
     expect(AWAY_LINE).toBe('Away from your computer: the community works through the cloud. Your profile, new Circles and sharing wait until you are home.')
   })
