@@ -17,7 +17,7 @@ import { cn } from '@/lib/utils'
 import { ConfirmDialog, Empty } from '../kit'
 import { NETWORKS, networkOf, useSocialUnread } from './socials'
 
-export interface BrowserProfile { id: string; name: string; social: boolean; home: string; keepOpen?: boolean; sendForMe?: boolean }
+export interface BrowserProfile { id: string; name: string; social: boolean; home: string; keepOpen?: boolean }
 export interface BrowserTab { id: string; profileId: string; url: string; title: string; loading: boolean; canGoBack: boolean; canGoForward: boolean; problem: string }
 export interface BrowserState { profiles: BrowserProfile[]; tabs: BrowserTab[]; activeTabId: string | null; shown: boolean; limits: { tabs: number; profiles: number } }
 interface Answer { ok: boolean; problem?: string; state?: BrowserState; tabId?: string; profileId?: string }
@@ -41,7 +41,7 @@ export function areaRect(r: { left: number; top: number; width: number; height: 
 /** something of the portal that would be drawn under the shell's view (a dialog, a menu, a list) */
 const OVERLAYS = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [data-radix-popper-content-wrapper]'
 
-export const SOCIAL_NOTICE = 'A social account opens the site\'s own web page; you sign in there yourself. PA Studio does not read these pages and does not type in them: a WhatsApp message from PA Studio opens there ready, and you press Send yourself, unless you switch on sending from PA Studio below (it then asks you before every message). A site can change or block browsers like this one at any time, and using several accounts may be against a site\'s terms: that is between you and the site.'
+export const SOCIAL_NOTICE = 'A social account opens the site\'s own web page; you sign in there yourself. PA Studio does not read these pages and does not type or send anything in them: a WhatsApp message from PA Studio opens there ready, and you press Send yourself. A site can change or block browsers like this one at any time, and using several accounts may be against a site\'s terms: that is between you and the site.'
 
 export type BrowserMode = 'browser' | 'socials'
 
@@ -244,12 +244,6 @@ export function BrowserPage({ mode = 'browser' }: { mode?: BrowserMode }) {
                       <Switch checked={!!p.keepOpen} onCheckedChange={(v) => void run('setProfile', { profileId: p.id, keepOpen: v })} data-testid="socials-keep-open" />
                       Keep open in the background and show new unread chats
                     </label>
-                    {networkOf(p)?.key.startsWith('whatsapp') && (
-                      <label className="flex items-center gap-2">
-                        <Switch checked={!!p.sendForMe} onCheckedChange={(v) => void run('setProfile', { profileId: p.id, sendForMe: v })} data-testid="socials-send-for-me" />
-                        Send from PA Studio: before every message it shows you the number and the text, and sends when you press Send
-                      </label>
-                    )}
                   </div>
                 )}
               </li>

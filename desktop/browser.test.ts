@@ -9,7 +9,7 @@ import path from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import {
   DEFAULT_PROFILE, MAX_PROFILES, SEARCH_URL, addressFromInput, browserUserAgent, cleanBounds, loadBrowserFile, newProfile, permissionDecision, permissionKey, saveBrowserFile, tabMayLoad,
-  tabMayRequest, webAddress, cleanMessage, isWhatsAppProfile, sendQuestion, whatsAppSendScript, WHATSAPP_SENT_SCRIPT,
+  tabMayRequest, webAddress,
 } from './browser.mjs'
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ab-browser-'))
@@ -164,60 +164,14 @@ describe('the page area', () => {
   })
 })
 
-describe('WhatsApp: send for the owner (opt-in)', () => {
-  const wa = { id: 'wa0001', name: 'WhatsApp', social: true, home: 'https://web.whatsapp.com/' }
-  it('only a WhatsApp account of Socials can send, and the switches are kept only where they belong', () => {
-    expect(isWhatsAppProfile(wa)).toBe(true)
-    expect(isWhatsAppProfile({ ...wa, social: false })).toBe(false)
-    expect(isWhatsAppProfile({ ...wa, home: 'https://www.instagram.com/' })).toBe(false)
+describe('Socials: kept open', () => {
+  it('keepOpen is kept for social profiles only; nothing else is kept', () => {
     const file = path.join(tmp, 'switches.json')
-    const ig = { id: 'ig0001', name: 'Instagram', social: true, home: 'https://www.instagram.com/', keepOpen: true, sendForMe: true }
-    const plain = { id: 'pl0001', name: 'Work', social: false, home: '', keepOpen: true, sendForMe: true }
-    fs.writeFileSync(file, JSON.stringify({ profiles: [{ ...wa, keepOpen: true, sendForMe: true }, ig, plain] }))
+    const wa = { id: 'wa0001', name: 'WhatsApp', social: true, home: 'https://web.whatsapp.com/' }
+    const plain = { id: 'pl0001', name: 'Work', social: false, home: '', keepOpen: true }
+    fs.writeFileSync(file, JSON.stringify({ profiles: [{ ...wa, keepOpen: true, sendForMe: true }, plain] }))
     const got = loadBrowserFile(file).profiles
-    expect(got[1]).toEqual({ ...wa, keepOpen: true, sendForMe: true })
-    expect(got[2]).toEqual({ id: 'ig0001', name: 'Instagram', social: true, home: 'https://www.instagram.com/', keepOpen: true })
-    expect(got[3]).toEqual({ id: 'pl0001', name: 'Work', social: false, home: '' })
-  })
-  it('a message needs a full number and some text; the question shows both', () => {
-    expect(cleanMessage({ phone: '+91 96441 89829', text: ' Namaste\r\nRavi ' })).toEqual({ phone: '919644189829', text: 'Namaste\nRavi' })
-    expect(cleanMessage({ phone: '12345', text: 'x' }).problem).toBeTruthy()
-    expect(cleanMessage({ phone: '919644189829', text: '  ' }).problem).toBeTruthy()
-    expect(cleanMessage({ phone: '919644189829', text: 'x'.repeat(4001) }).problem).toBeTruthy()
-    const q = sendQuestion('WhatsApp', '919644189829', 'Namaste Ravi')
-    expect(q.message).toContain('+919644189829')
-    expect(q.detail).toContain('Namaste Ravi')
-  })
-  // the page script against a stand-in for WhatsApp Web's page: it presses Send only when the box holds the approved text
-  const page = (o: { side?: boolean; qr?: boolean; dialog?: string; box?: string | null; button?: boolean }) => {
-    const pressed = { n: 0 }
-    const el = (text: string) => ({ innerText: text, textContent: text, closest: () => ({ click: () => { pressed.n++ } }) })
-    const document = {
-      querySelector: (sel: string) => {
-        if (sel.includes('dialog')) return o.dialog ? el(o.dialog) : null
-        if (sel.includes('#side')) return o.side ? {} : null
-        if (sel.includes('data-ref')) return o.qr ? {} : null
-        if (sel.includes('contenteditable')) return o.box == null ? null : el(o.box)
-        if (sel.includes('Send')) return o.button ? el('') : null
-        return null
-      },
-    }
-    return { run: (script: string) => new Function('document', `return ${script}`)(document) as string, pressed }
-  }
-  it('presses Send only for the approved text, and says why not otherwise', () => {
-    const text = 'Namaste Ravi,\n₹ 450 baki hai.'
-    expect(page({ qr: true }).run(whatsAppSendScript(text, true))).toBe('signed-out')
-    expect(page({}).run(whatsAppSendScript(text, true))).toBe('wait')
-    expect(page({ side: true, dialog: 'Phone number shared via url is invalid.' }).run(whatsAppSendScript(text, true))).toBe('invalid')
-    expect(page({ side: true, box: '' }).run(whatsAppSendScript(text, true))).toBe('wait')
-    const other = page({ side: true, box: 'Something else', button: true })
-    expect(other.run(whatsAppSendScript(text, true))).toBe('different')
-    expect(other.pressed.n).toBe(0)
-    expect(page({ side: true, box: 'Namaste Ravi,\u00a0 ₹ 450 baki hai.', button: true }).run(whatsAppSendScript(text, false))).toBe('ready')
-    expect(page({ side: true, box: 'Namaste Ravi, ₹ 450 baki hai.' }).run(whatsAppSendScript(text, true))).toBe('no-button')
-    const ok = page({ side: true, box: 'Namaste Ravi, ₹ 450 baki hai.', button: true })
-    expect(ok.run(whatsAppSendScript(text, true))).toBe('pressed')
-    expect(ok.pressed.n).toBe(1)
-    expect(page({ side: true, box: '' }).run(WHATSAPP_SENT_SCRIPT)).toBe('empty')
+    expect(got[1]).toEqual({ ...wa, keepOpen: true })
+    expect(got[2]).toEqual({ id: 'pl0001', name: 'Work', social: false, home: '' })
   })
 })

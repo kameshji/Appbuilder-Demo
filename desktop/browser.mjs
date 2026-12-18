@@ -17,10 +17,6 @@
  *    asked once per site and profile and the answer is kept; everything else is refused
  *  - profiles marked social are for the official web clients of messaging sites: the product does not read their
  *    pages or type in them. textOfTab() (for the assistant of package P6) refuses them here, in the shell.
- *    The one exception is opt-in, per WhatsApp account ("sendForMe", off unless the owner switches it on and confirms):
- *    for each message the shell shows the number and the exact text in its own dialog, and only after the owner
- *    presses Send there it opens that chat with the text and presses WhatsApp's Send button (whatsAppSendScript).
- *    That script looks at the message box and the Send button only, and returns a word, nothing of the page.
  *  - a social profile kept open ("keepOpen") gets a background tab when the shell starts, so the site stays connected
  *    and its title (WhatsApp's "(3) WhatsApp") can show how many chats are unread
  */
@@ -118,7 +114,7 @@ function cleanProfile(p) {
   if (!id || !name) return null
   const home = typeof p.home === 'string' && p.home ? (webAddress(p.home) ?? '') : ''
   const social = p.social === true
-  return { id, name, social, home, ...(social && p.keepOpen === true ? { keepOpen: true } : {}), ...(social && p.sendForMe === true && isWhatsAppProfile({ social, home }) ? { sendForMe: true } : {}) }
+  return { id, name, social, home, ...(social && p.keepOpen === true ? { keepOpen: true } : {}) }
 }
 const PERMISSIONS_ASKED = ['notifications', 'media']
 function cleanPermissions(v) {
@@ -174,64 +170,6 @@ export function newProfile(input, existing, id = randomBytes(6).toString('hex'))
   const social = input?.social === true
   if (social && !home) return { problem: 'A social account needs the address of its web site.' }
   return { profile: { id, name, social, home } }
-}
-
-/* ------------------------------------------------------------------ WhatsApp: send for the owner (opt-in) */
-
-export const WHATSAPP_HOST = 'web.whatsapp.com'
-const hostOf = (url) => { try { return new URL(url).hostname } catch { return '' } }
-/** a Socials account on WhatsApp Web (WhatsApp, WhatsApp Business): the only kind that can send for the owner */
-export const isWhatsAppProfile = (p) => !!p?.social && hostOf(p.home) === WHATSAPP_HOST
-/** the message the page asks to send: { phone, text } or { problem } */
-export function cleanMessage(a) {
-  const phone = String(a?.phone ?? '').replace(/[\s+()-]/g, '')
-  if (!/^\d{8,15}$/.test(phone)) return { problem: 'The phone number is not complete.' }
-  const text = typeof a?.text === 'string' ? a.text.replace(/\r\n?/g, '\n').trim() : ''
-  if (!text) return { problem: 'The message is empty.' }
-  if (text.length > 4000) return { problem: 'The message is too long for one WhatsApp message here.' }
-  return { phone, text }
-}
-export const sendQuestion = (profileName, phone, text) => ({
-  message: `Send this WhatsApp message to +${phone}?`,
-  detail: `${text}\n\nFrom: ${profileName}. It is sent exactly as shown.`,
-})
-export const SEND_SWITCH_QUESTION = {
-  message: 'Let PA Studio press Send in WhatsApp for you?',
-  detail: 'Before every message PA Studio shows you the number and the exact text, and sends only when you press Send. '
-    + 'WhatsApp does not allow automated or bulk messages: use this for your own customers, one message at a time. You can switch it off in Socials, Accounts.',
-}
-/**
- * The only script PA Studio runs in a social page: in WhatsApp Web, after the owner approved this text. It looks at the
- * message box (which WhatsApp filled from the address PA Studio opened) and, when press is true and the box holds
- * exactly the approved text, presses Send. It returns one word, never anything of the page:
- * wait | signed-out | invalid | different | ready | no-button | pressed
- */
-export function whatsAppSendScript(text, press) {
-  return `(() => {
-  const dialog = document.querySelector('[role="dialog"], [data-animate-modal-popup]')
-  if (dialog && /invalid/i.test(dialog.textContent || '')) return 'invalid'
-  if (!document.querySelector('#side, #pane-side')) return document.querySelector('[data-ref], canvas[aria-label]') ? 'signed-out' : 'wait'
-  const box = document.querySelector('footer [contenteditable="true"]')
-  if (!box) return 'wait'
-  const norm = (s) => String(s || '').replace(/\\u00a0/g, ' ').replace(/\\s+/g, ' ').trim()
-  const now = norm(box.innerText)
-  if (now !== norm(${JSON.stringify(text)})) return now ? 'different' : 'wait'
-  if (!${press ? 'true' : 'false'}) return 'ready'
-  const icon = document.querySelector('footer button[aria-label="Send"], footer [data-icon="send"], footer [data-icon="wds-ic-send-filled"]')
-  const button = icon && (icon.closest('button') || icon)
-  if (!button) return 'no-button'
-  button.click()
-  return 'pressed'
-})()`
-}
-/** after Send: is the message box empty again (WhatsApp took the message)? 'empty' | 'full' */
-export const WHATSAPP_SENT_SCRIPT = `(() => { const box = document.querySelector('footer [contenteditable="true"]'); return box && !box.innerText.trim() ? 'empty' : 'full' })()`
-export const SEND_PROBLEMS = {
-  'signed-out': 'WhatsApp is not signed in. Open Socials and scan the code with your phone. Nothing was sent.',
-  invalid: 'WhatsApp says this number is not on WhatsApp. Nothing was sent.',
-  different: 'The message in WhatsApp is not the one you approved, so nothing was sent. The chat is open: send it yourself.',
-  'no-button': 'WhatsApp\'s Send button was not found. Nothing was sent. The chat is open: send it yourself.',
-  wait: 'WhatsApp did not open the chat in time. Nothing was sent.',
 }
 
 /* ------------------------------------------------------------------ permissions */
@@ -294,7 +232,6 @@ export function createBrowser(deps) {
   let bounds = null
   let seq = 0
   let closed = false
-  let sending = false
   let keptOpen = false
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
@@ -437,13 +374,6 @@ export function createBrowser(deps) {
     keptOpen = true
     for (const p of data.profiles) if (p.keepOpen && p.social && ![...tabs.values()].some((t) => t.profileId === p.id)) openTab(p.id, '', { activate: false })
   }
-  const ask = async (q, buttons, cancelId) => {
-    if (deps.test) return deps.testAnswers?.send === 'yes' ? 0 : cancelId
-    const win = deps.window()
-    if (!win) return cancelId
-    const r = await deps.dialog.showMessageBox(win, { type: 'question', buttons, defaultId: cancelId, cancelId, noLink: true, title: 'PA Studio', message: q.message, detail: q.detail })
-    return r.response
-  }
 
   function removeProfileData(p) {
     const ses = sessionOf(p)
@@ -513,20 +443,11 @@ export function createBrowser(deps) {
       await removeProfileData(p)
       return ok()
     },
-    /** a Socials account's switches: keepOpen (a background tab, unread count), sendForMe (WhatsApp only, asks first) */
-    setProfile: async (a) => {
+    /** a Socials account's switch: keepOpen (a background tab, so its unread count shows) */
+    setProfile: (a) => {
       const p = profile(a?.profileId)
       if (!p) return no('This profile does not exist any more.')
       if (!p.social) return no('Only an account of Socials has these settings.')
-      if (a.sendForMe === true && !p.sendForMe) {
-        if (!isWhatsAppProfile(p)) return no('Only a WhatsApp account can send from PA Studio.')
-        if (await ask(SEND_SWITCH_QUESTION, ['Switch on', 'Cancel'], 1) !== 0) return ok({ changed: false })
-        p.sendForMe = true
-        deps.log({ kind: 'send-switch', profile: p.id, on: true })
-      } else if (a.sendForMe === false && p.sendForMe) {
-        delete p.sendForMe
-        deps.log({ kind: 'send-switch', profile: p.id, on: false })
-      }
       if (typeof a.keepOpen === 'boolean') {
         if (a.keepOpen) p.keepOpen = true
         else delete p.keepOpen
@@ -536,54 +457,6 @@ export function createBrowser(deps) {
       if (p.keepOpen) openKept()
       changed()
       return ok({ changed: true })
-    },
-    /**
-     * Sends one WhatsApp message for the owner, only on an account with sendForMe and only after the owner pressed Send
-     * in the shell's own dialog, which shows the number and the exact text. { sent: true } or { sent: false, choice } or a problem.
-     */
-    sendWhatsApp: async (a) => {
-      const p = profile(a?.profileId)
-      if (!p || !isWhatsAppProfile(p)) return no('This is not a WhatsApp account of Socials.')
-      if (!p.sendForMe) return no('Sending from PA Studio is off for this account. Switch it on in Socials, Accounts.')
-      const m = cleanMessage(a)
-      if (m.problem) return no(m.problem)
-      if (sending) return no('Another message is being sent. Try again in a moment.')
-      sending = true
-      try {
-        const choice = await ask(sendQuestion(p.name, m.phone, m.text), ['Send', 'Open the chat to change it', 'Cancel'], 2)
-        if (choice !== 0 && choice !== 1) return ok({ sent: false, choice: 'cancel' })
-        const url = `https://${WHATSAPP_HOST}/send?phone=${m.phone}&text=${encodeURIComponent(m.text)}`
-        let t = [...tabs.values()].find((x) => x.profileId === p.id)
-        if (t) t.view.webContents.loadURL(url).catch(() => {})
-        else {
-          const r = openTab(p.id, url, { activate: false })
-          if (!r.tab) return no(r.problem)
-          t = tabs.get(r.tab.id)
-        }
-        if (choice === 1) {
-          activeId = t.id
-          place()
-          changed()
-          return ok({ sent: false, choice: 'open', tabId: t.id })
-        }
-        const wc = t.view.webContents
-        const run = (script) => wc.executeJavaScript(script, true).catch(() => 'wait')
-        await sleep(1500)
-        let word = 'wait'
-        for (let i = 0; i < 90 && word === 'wait'; i++) {
-          word = await run(whatsAppSendScript(m.text, true))
-          if (word === 'wait') await sleep(500)
-        }
-        deps.log({ kind: 'whatsapp-send', profile: p.id, result: word })
-        if (word !== 'pressed') return { ...no(SEND_PROBLEMS[word] ?? SEND_PROBLEMS.wait), tabId: t.id }
-        for (let i = 0; i < 20; i++) {
-          await sleep(500)
-          if (await run(WHATSAPP_SENT_SCRIPT) === 'empty') return ok({ sent: true, tabId: t.id })
-        }
-        return { ...no('Send was pressed but WhatsApp still shows the message in the box. Look at the chat.'), tabId: t.id }
-      } finally {
-        sending = false
-      }
     },
     removeProfile: async (a) => {
       const p = profile(a?.profileId)

@@ -224,9 +224,9 @@ describe('Socials', () => {
   })
 })
 
-describe('Socials: unread chats and sending', () => {
+describe('Socials: unread chats', () => {
   it('reads the unread count from page titles only, per social account', async () => {
-    const { unreadOf, socialUnread, newlyUnread, whatsAppMessage } = await import('./socials')
+    const { unreadOf, socialUnread, newlyUnread } = await import('./socials')
     expect(unreadOf('(18) WhatsApp')).toBe(18)
     expect(unreadOf('(9+) Facebook')).toBe(9)
     expect(unreadOf('WhatsApp')).toBe(0)
@@ -241,8 +241,5 @@ describe('Socials: unread chats and sending', () => {
     expect(u).toEqual({ total: 3, byProfile: { a: 3, b: 0 } })
     expect(newlyUnread({ total: 1, byProfile: { a: 1 } }, u, profiles)).toEqual([{ name: 'WhatsApp', n: 3 }])
     expect(newlyUnread(u, { total: 2, byProfile: { a: 2, b: 0 } }, profiles)).toEqual([])
-    expect(whatsAppMessage('https://wa.me/919644189829?text=Namaste%20Ravi')).toEqual({ phone: '919644189829', text: 'Namaste Ravi' })
-    expect(whatsAppMessage('https://wa.me/?text=Namaste')).toBeNull()
-    expect(whatsAppMessage('https://wa.me/919644189829')).toBeNull()
   })
 })
