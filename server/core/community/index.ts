@@ -11,6 +11,8 @@
  * - While joined, a timer asks the pulse ("anything pending for this device?") with a short ticket. Only when the
  *   answer is yes the events are fetched, kept here (the newest ones) and confirmed as taken.
  * - Leaving deletes the account at the gateway and what is kept here.
+ * - The doorbell (bell.ts, docs/plan/community-realtime.md): while a websocket to Supabase Realtime is live, a ring
+ *   makes the check run at once and the pulse slows to a safety check every 5 minutes; without it, the pulse as above.
  *
  * Kept in <workspace>/community.json: the account as last seen, the number of the last event taken, the newest events.
  *
@@ -37,7 +39,8 @@ import { asHttp, forgetGatewayRegistration, gatewayDevice, withLicence, type Gat
 import { GatewayError, type PlatformAccount, type PlatformEvent, type PlatformProfile, type ProfileChange } from '../cloud/gateway-client.ts'
 import { communityAvailable, communityConsent, communityEndpoint, communityTurnedOff, personalFor, setCommunityConsent } from '../personal/edition.ts'
 import { errText, log } from '../util.ts'
-import { conversationRoutes, forgetConversationKeys } from './conversations.ts'
+import { conversationRoutes, forgetConversationKeys, ringConversations } from './conversations.ts'
+import { startBell, type Bell, type BellAnswer, type BellState } from './bell.ts'
 import { circleRoutes } from './circles.ts'
 import { forgetShared, shareRoutes } from './share.ts'
 import { postRoutes } from './posts.ts'
@@ -46,6 +49,8 @@ import { communityPhoneRoutes, forgetCommunityPhones } from './phone.ts'
 
 export const COMMUNITY_FILE_NAME = 'community.json'
 export const DEFAULT_PULSE_MS = 30_000
+/** while the doorbell is live: a safety check this often (a ring that was lost is found then) */
+export const LIVE_PULSE_MS = 5 * 60_000
 const EVENTS_KEPT = 50
 /** a ticket is asked for anew this long before it ends */
 const TICKET_MARGIN_MS = 30_000
@@ -102,6 +107,8 @@ function writeFile(dir: string, f: CommunityFile): void {
 export interface CommunityOptions {
   /** how often the pulse is asked; 0: only when asked */
   pulseMs?: number
+  /** the doorbell (bell.ts); by default on when the pulse runs by itself */
+  bell?: boolean
 }
 interface State {
   file: CommunityFile
@@ -113,13 +120,19 @@ interface State {
   pending: boolean
   last: { at: string; error: string | null } | null
   busy: Promise<unknown> | null
+  /** the doorbell: wanted here, the running one, and its state */
+  bellOn: boolean
+  bell: Bell | null
+  bellState: BellState
+  /** a check asked for by a ring is waiting to start */
+  queued: boolean
 }
 const states = new WeakMap<object, State>()
 function stateOf(services: CoreServices): State {
   let s = states.get(services)
   if (!s) {
     const dir = services.config.workspaceDir
-    s = { file: readFile(dir), dir, timer: null, pulseMs: DEFAULT_PULSE_MS, ticket: null, pending: false, last: null, busy: null }
+    s = { file: readFile(dir), dir, timer: null, pulseMs: DEFAULT_PULSE_MS, ticket: null, pending: false, last: null, busy: null, bellOn: false, bell: null, bellState: 'off', queued: false }
     states.set(services, s)
   }
   return s
@@ -298,20 +311,65 @@ export async function checkCommunity(services: CoreServices): Promise<{ taken: n
   }
 }
 
-function setTimer(services: CoreServices): void {
+/** the doorbell is live: rings arrive (the screens and the conversation reads go by it) */
+export function communityLive(services: CoreServices): boolean {
+  return states.get(services)?.bellState === 'live'
+}
+
+/** a check as soon as the one running (if any) is done; rings while one waits are one check */
+function checkSoon(services: CoreServices): void {
+  const s = stateOf(services)
+  if (s.queued) return
+  s.queued = true
+  void (async () => {
+    while (s.busy) await s.busy.catch(() => {})
+    s.queued = false
+    await checkCommunity(services)
+  })()
+}
+
+function setPulse(services: CoreServices): void {
   const s = stateOf(services)
   if (s.timer) clearInterval(s.timer)
   s.timer = null
   if (s.pulseMs > 0 && personalFor(services).personal && communityConsent(services) && s.file.account) {
-    s.timer = setInterval(() => { void checkCommunity(services) }, s.pulseMs)
+    s.timer = setInterval(() => { void checkCommunity(services) }, s.bellState === 'live' ? Math.max(s.pulseMs, LIVE_PULSE_MS) : s.pulseMs)
     s.timer.unref?.()
   }
+}
+
+function setTimer(services: CoreServices): void {
+  const s = stateOf(services)
+  setPulse(services)
+  const wanted = s.bellOn && personalFor(services).personal && !!communityConsent(services) && !!s.file.account && communityAvailable(services)
+  if (!wanted) {
+    s.bell?.stop()
+    s.bell = null
+    s.bellState = 'off'
+    return
+  }
+  if (s.bell) return
+  s.bell = startBell({
+    token: () => asDevice(services, (d) => d.client.pfDo<BellAnswer>('POST', '/v1/pf/realtime', {})),
+    ring: (n) => {
+      // whatever is open reads at once; the events only when there is a new one
+      ringConversations(services)
+      if (n > s.file.seen) checkSoon(services)
+    },
+    joined: () => { ringConversations(services); checkSoon(services) },
+    state: (st) => {
+      const was = s.bellState === 'live'
+      s.bellState = st
+      if (was !== (st === 'live')) setPulse(services)
+    },
+  })
 }
 
 /** server/main.ts and tests: the timer */
 export function startCommunity(services: CoreServices, o: CommunityOptions = {}): void {
   const s = stateOf(services)
   if (o.pulseMs !== undefined) s.pulseMs = o.pulseMs
+  s.bellOn = o.bell ?? s.pulseMs > 0
   setTimer(services)
   // a member from activation: the account is made at start-up when the copy is activated and has none yet
   if (s.pulseMs > 0 && !s.file.account) void checkCommunity(services)
@@ -320,6 +378,8 @@ export function stopCommunity(services: CoreServices): void {
   const s = states.get(services)
   if (s?.timer) clearInterval(s.timer)
   if (s) s.timer = null
+  s?.bell?.stop()
+  if (s) { s.bell = null; s.bellState = 'off' }
 }
 
 /* ------------------------------------------------------------------ routes */
@@ -338,6 +398,8 @@ export interface CommunityView {
   profile: PlatformProfile | null
   /** something is waiting at the gateway that this computer has not taken yet */
   pending: boolean
+  /** the doorbell is live: new things arrive at once */
+  live: boolean
   /** the newest events, newest first */
   events: PlatformEvent[]
   lastCheck: { at: string; error: string | null } | null
@@ -350,7 +412,7 @@ export function communityRoutes(router: Router, services: CoreServices): void {
     const joined = !!communityConsent(services) && !!s.file.account
     return {
       available: communityAvailable(services), joined, named: joined ? s.file.named ?? null : null, off: !!communityTurnedOff(services),
-      account: joined ? s.file.account : null, profile: joined ? s.file.profile : null, pending: joined && s.pending, events: joined ? [...s.file.events].reverse() : [], lastCheck: s.last,
+      account: joined ? s.file.account : null, profile: joined ? s.file.profile : null, pending: joined && s.pending, live: joined && s.bellState === 'live', events: joined ? [...s.file.events].reverse() : [], lastCheck: s.last,
     }
   }
   /** the account is made here the first time the page is opened (when start-up could not reach the gateway) */

@@ -72,7 +72,7 @@ export interface OpenConversation { id: string; with: Peer; open: boolean; lastS
  * next read, which then brings what changed since in `changed`); `peerRead`: how far the other person of a direct
  * message has read (null in a channel); `muted`; `editMs`: how long after sending a message may be changed.
  */
-export interface MessagePage { messages: Msg[]; more: boolean; rev?: number; changed?: Msg[]; peerRead?: number | null; muted?: boolean; editMs?: number }
+export interface MessagePage { messages: Msg[]; more: boolean; rev?: number; changed?: Msg[]; peerRead?: number | null; muted?: boolean; editMs?: number; /** the doorbell is live (docs/plan/community-realtime.md) */ live?: boolean }
 /** a device and its code, for two people to compare; `here`: this computer; `isNew`: not there when I last said "Seen" */
 export interface DeviceLine { id: string; code: string; here?: boolean; isNew?: boolean }
 export interface DeviceCodes { kind: string; mine: DeviceLine[]; theirs: DeviceLine[] }

@@ -50,13 +50,15 @@ import type { GatewayDevice } from '../cloud/index.ts'
 import { GatewayError, type ConversationKeys, type MemberDevice, type SealedMessage } from '../cloud/gateway-client.ts'
 import { deviceIdOf } from '../cloud/gateway-sign.ts'
 import { personalFor } from '../personal/edition.ts'
-import { asDevice, asOurs, communityAccount, readWithTicket } from './index.ts'
+import { asDevice, asOurs, communityAccount, communityLive, readWithTicket } from './index.ts'
 import { NotOpened, boxKeyIsOf, boxKeyIsWhole, newBoxKey, newClientId, newConversationKey, openKey, openMessage, sealKey, sealMessage, signBoxKey, type BoxKey } from './seal.ts'
 
 export const KEYS_FILE_NAME = 'community-keys.json'
 export const MESSAGE_MAX = 4000
 /** an open conversation asks once a second; asked faster than this, the answer is "wait" and the gateway is not asked */
 export const MIN_READ_GAP_MS = 700
+/** while the doorbell is live: an open conversation that was not rung still reads the gateway this often (safety) */
+export const LIVE_SAFETY_MS = 15_000
 export const DEVICES_FILE_NAME = 'community-devices.json'
 const ID_RE = /^cnv_[0-9a-f]{24}$/
 const DEVICE_RE = /^dev_[0-9a-f]{24}$/
@@ -82,7 +84,9 @@ interface KeysFile {
 interface Held { epoch: number; key: Buffer }
 /** per other account: the devices this computer sealed a conversation key for, and the ones the person has confirmed */
 interface DevicesFile { v: 1; accounts: Record<string, { sealed: string[]; confirmed: string[] }> }
-interface State { file: KeysFile; devices: DevicesFile | null; dir: string; open: Map<string, Held>; opened: Map<string, Buffer>; missing: Map<string, number>; lastRead: Map<string, number> }
+interface State { file: KeysFile; devices: DevicesFile | null; dir: string; open: Map<string, Held>; opened: Map<string, Buffer>; missing: Map<string, number>; lastRead: Map<string, number>
+  /** the doorbell: when the last ring (or a change made here) came, and per conversation the last read at the gateway and the rev it answered */
+  rungAt: number; gatewayAt: Map<string, { at: number; rev: number | undefined }> }
 const states = new WeakMap<object, State>()
 
 function readFile(dir: string): KeysFile {
@@ -104,7 +108,7 @@ function stateOf(services: CoreServices): State {
   let s = states.get(services)
   if (!s) {
     const dir = services.config.workspaceDir
-    s = { file: readFile(dir), devices: null, dir, open: new Map(), opened: new Map(), missing: new Map(), lastRead: new Map() }
+    s = { file: readFile(dir), devices: null, dir, open: new Map(), opened: new Map(), missing: new Map(), lastRead: new Map(), rungAt: 0, gatewayAt: new Map() }
     states.set(services, s)
   }
   return s
@@ -116,6 +120,11 @@ function save(s: State): void {
   fs.renameSync(tmp, file)
 }
 
+/** the doorbell rang, or this computer changed a conversation: whatever is open reads the gateway at its next ask (index.ts) */
+export function ringConversations(services: CoreServices): void {
+  stateOf(services).rungAt = Date.now()
+}
+
 /** leaving the community: the keys go (index.ts) */
 export function forgetConversationKeys(services: CoreServices): void {
   const s = stateOf(services)
@@ -124,6 +133,7 @@ export function forgetConversationKeys(services: CoreServices): void {
   s.opened.clear()
   s.missing.clear()
   s.lastRead.clear()
+  s.gatewayAt.clear()
   try { fs.rmSync(path.join(s.dir, KEYS_FILE_NAME), { force: true }) } catch { /* nothing to remove */ }
   s.devices = { v: 1, accounts: {} }
   try { fs.rmSync(path.join(s.dir, DEVICES_FILE_NAME), { force: true }) } catch { /* nothing to remove */ }
@@ -379,6 +389,7 @@ export async function plain(services: CoreServices, d: GatewayDevice, id: string
 
 /** seals and sends one message; a key the gateway no longer takes is fetched (or made) again, once */
 export async function sendSealed(services: CoreServices, d: GatewayDevice, id: string, account: string, content: Content, extra: { kind?: 'task' | 'asset'; assignee?: string; package?: string } = {}, clientId = newClientId()): Promise<{ seq: number; at: string; clientId: string }> {
+  ringConversations(services)
   const send = async (fresh: boolean) => {
     const k = await keyOf(services, d, id, { fresh })
     return d.client.pfSend(id, { clientId, epoch: k.epoch, body: sealMessage(k.key, { conversation: id, sender: account, epoch: k.epoch, clientId }, content), ...extra })
@@ -446,22 +457,31 @@ export function conversationRoutes(router: Router, services: CoreServices): void
     // the count of edits and deletions the screen knows: what changed since comes with the answer
     const rev = num(ctx.query.get('rev')) ?? undefined
     const s = stateOf(services)
+    const live = communityLive(services)
     if (before === null) {
-      // the repeated read: at most about once a second per conversation
       const now = Date.now()
+      // the doorbell is live: nothing rang and nothing was changed here since the last read at the gateway, which is
+      // recent and answered the same rev: nothing new, and the gateway is not asked (the screen may ask 4 times a second)
+      const last = s.gatewayAt.get(id)
+      if (live && last && s.rungAt < last.at && now - last.at < LIVE_SAFETY_MS && now >= last.at && last.rev === rev) return { messages: [], more: false, live: true }
+      // the repeated read: at most about once a second per conversation
       if (now - (s.lastRead.get(id) ?? 0) < MIN_READ_GAP_MS) throw new HttpError(429, 'rate_limited', 'Asked too fast. An open conversation asks once a second.')
       s.lastRead.set(id, now)
+      s.gatewayAt.set(id, { at: now, rev })
     }
     return readWithTicket(services, async (ticket, d) => {
       const page = await d.client.pfMessages(ticket, id, before !== null ? { before } : { after, rev })
       const messages: PlainMessage[] = []
       const locked = new Set<number>()
       for (const m of page.messages) messages.push(await plain(services, d, id, account, m, locked))
-      if (typeof page.rev !== 'number') return { messages, more: page.more }
+      if (typeof page.rev !== 'number') return { messages, more: page.more, ...(live ? { live } : {}) }
       const changed: PlainMessage[] = []
       for (const m of page.changed ?? []) changed.push(await plain(services, d, id, account, m, locked))
+      // the rev this answer brings is the one the screen will hand back next time
+      const g = before === null ? s.gatewayAt.get(id) : undefined
+      if (g) g.rev = Math.max(rev ?? 0, page.rev)
       // from the same answer of the gateway: nothing more is asked and nothing is written for these
-      return { messages, more: page.more, rev: page.rev, changed, peerRead: page.peerRead ?? null, muted: page.muted === true, editMs: page.editMs ?? 0 }
+      return { messages, more: page.more, rev: page.rev, changed, peerRead: page.peerRead ?? null, muted: page.muted === true, editMs: page.editMs ?? 0, ...(live ? { live } : {}) }
     })
   }), opts)
 
@@ -480,12 +500,14 @@ export function conversationRoutes(router: Router, services: CoreServices): void
     const id = idOf(ctx)
     const upTo = (ctx.body as { upTo?: unknown } | null)?.upTo
     if (!Number.isSafeInteger(upTo) || (upTo as number) < 0) throw new HttpError(400, 'invalid', 'upTo is a number.', 'upTo')
+    ringConversations(services)
     return asDevice(services, (d) => d.client.pfMarkRead(id, upTo as number))
   }), opts)
 
   router.add('POST', '/personal/community/conversations/:id/messages/:seq/delete', guarded(async (ctx) => {
     const id = idOf(ctx)
     if (!/^[0-9]{1,15}$/.test(ctx.params.seq ?? '')) throw new HttpError(404, 'not-found', 'There is no such message.')
+    ringConversations(services)
     await asDevice(services, (d) => d.client.pfDeleteMessage(id, Number(ctx.params.seq)))
     return { deleted: Number(ctx.params.seq) }
   }), opts)
@@ -508,6 +530,7 @@ export function conversationRoutes(router: Router, services: CoreServices): void
       const k = await keyOf(services, d, id, { fresh })
       return d.client.pfDo<{ seq: number; edited: string; rev: number }>('POST', `/v1/pf/conversations/${id}/messages/${seq}/edit`, { epoch: k.epoch, body: sealMessage(k.key, { conversation: id, sender: account, epoch: k.epoch, clientId: m.clientId }, { t: text }) })
     }
+    ringConversations(services)
     try {
       const r = await asDevice(services, (d) => put(d, false).catch((e) => { if (e instanceof GatewayError && e.code === 'epoch_old') return put(d, true); throw e }))
       return { seq, text, edited: r.edited }

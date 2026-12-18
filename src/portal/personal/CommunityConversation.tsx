@@ -53,7 +53,7 @@ const linkButton = 'text-[11px] text-muted-foreground underline-offset-2 hover:t
  * The active conversation rule while `on`. `ask` fetches what is new and answers whether the other person wrote
  * (that is an activity); it never throws. `touch` notes any other activity and is what "Continue" does.
  */
-function useActiveRule(on: boolean, ask: () => Promise<boolean>): { phase: ChatPhase; touch(): void } {
+function useActiveRule(on: boolean, ask: () => Promise<boolean>, live: { current: boolean }): { phase: ChatPhase; touch(): void } {
   const [phase, setPhase] = useState<ChatPhase>('active')
   const asker = useRef(ask)
   asker.current = ask
@@ -69,8 +69,8 @@ function useActiveRule(on: boolean, ask: () => Promise<boolean>): { phase: ChatP
     const look = () => {
       if (!alive) return
       const now = Date.now()
-      if (chatPhase(chat, now) === 'paused') { stop(); setPhase('paused'); return }
-      if (!shouldAsk(chat, now, document.hidden, inFlight.current)) return
+      if (chatPhase(chat, now, live.current) === 'paused') { stop(); setPhase('paused'); return }
+      if (!shouldAsk(chat, now, document.hidden, inFlight.current, live.current)) return
       chat = noteAsked(chat, now)
       inFlight.current = true
       void asker.current().then((wrote) => { inFlight.current = false; if (wrote) toucher.current() }, () => { inFlight.current = false })
@@ -78,8 +78,8 @@ function useActiveRule(on: boolean, ask: () => Promise<boolean>): { phase: ChatP
     const touch = () => {
       if (!alive) return
       const now = Date.now()
-      const wasPaused = timer === null || chatPhase(chat, now) === 'paused'
-      chat = noteActivity(chat, now)
+      const wasPaused = timer === null || chatPhase(chat, now, live.current) === 'paused'
+      chat = noteActivity(chat, now, live.current)
       if (!wasPaused) return
       if (timer === null) timer = window.setInterval(look, LOOK_EVERY_MS)
       setPhase('active')
@@ -161,6 +161,7 @@ export function ConversationView({ conversation: c, onClose, onRead, channel, my
   const [muting, setMuting] = useState(false)
   const [codes, setCodes] = useState<DeviceCodes | null>(null)
   const [codesOpen, setCodesOpen] = useState(false)
+  const bellLive = useRef(false) // the doorbell is live: the server answers from memory until something rings
   const rev = useRef<number | undefined>(undefined) // the conversation's count of edits and deletions as this view knows it
   const composer = useRef<HTMLTextAreaElement>(null)
   const alive = useRef(true)
@@ -231,6 +232,7 @@ export function ConversationView({ conversation: c, onClose, onRead, channel, my
     try {
       const page = await fetchMessages(id, { after: cursor.current, rev: rev.current })
       if (!alive.current) return false
+      bellLive.current = page.live === true
       setQuiet('')
       noteMarks(page)
       if (page.messages.length === 0) return false
@@ -244,7 +246,7 @@ export function ConversationView({ conversation: c, onClose, onRead, channel, my
       return false
     }
   }
-  const { phase, touch } = useActiveRule(live, ask)
+  const { phase, touch } = useActiveRule(live, ask, bellLive)
 
   // read: once per new newest message of the other person, while the person is looking
   useEffect(() => {

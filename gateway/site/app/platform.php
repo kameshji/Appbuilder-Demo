@@ -82,6 +82,7 @@ function pf_event(GwDb $db, string $accountId, string $kind, string $ref, int $n
     $db->run('UPDATE pf_accounts SET last_event = last_event + 1 WHERE account_id = ?', [$accountId]);
     $seq = (int) $db->one('SELECT last_event FROM pf_accounts WHERE account_id = ?', [$accountId])['last_event'];
     $db->run('INSERT INTO pf_events (account_id, seq, kind, ref, at) VALUES (?, ?, ?, ?, ?)', [$accountId, $seq, $kind, substr($ref, 0, 80), $now]);
+    pr_ring([$accountId]);
     return $seq;
 }
 
@@ -265,6 +266,8 @@ function pf_signed_route(GwDb $db, array $config, array $req, int $now, array $d
     }
 
     if ($path === '/v1/pf/ticket' && $m === 'POST') return [200, pf_ticket_make($config, $me, $id, $now)];
+    // the doorbell's short token (realtime.php)
+    if (($rt = pr_route($config, $req, $now, $account)) !== null) return $rt;
 
     if ($path === '/v1/pf/events/seen' && $m === 'POST') {
         $upTo = gw_json_body($req)['upTo'] ?? null;

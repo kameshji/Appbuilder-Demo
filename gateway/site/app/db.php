@@ -229,12 +229,15 @@ final class GwDb
     public function transaction(callable $work)
     {
         $this->pdo->beginTransaction();
+        // rings queued by this work (realtime.php) go only when it is committed
+        $rings = function_exists('pr_mark') ? pr_mark() : null;
         try {
             $out = $work();
             $this->pdo->commit();
             return $out;
         } catch (Throwable $e) {
             if ($this->pdo->inTransaction()) $this->pdo->rollBack();
+            if ($rings !== null) pr_restore($rings);
             // a table of a newer part is not there yet (the gateway was updated): make the tables, then do the work again
             if ($this->installed || !($e instanceof PDOException) || !self::tableMissing($e)) throw $e;
             $this->install();

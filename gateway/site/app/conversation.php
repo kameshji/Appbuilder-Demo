@@ -97,6 +97,12 @@ function pc_message_view(array $r): array
 }
 
 /** the conversation as a member sees it, or the same refusal as for one that does not exist */
+/** the doorbell (realtime.php): the other members' copies read what they have open (muted ones too: a ring makes no notice) */
+function pc_ring_others(GwDb $db, string $convId, string $me): void
+{
+    pr_ring(array_column($db->all('SELECT account_id FROM pf_conv_members WHERE conv_id = ? AND account_id <> ?', [$convId, $me]), 'account_id'));
+}
+
 function pc_mine(GwDb $db, string $me, string $convId, bool $forUpdate = false): array
 {
     $c = preg_match(PC_ID_RE, $convId) ? $db->one(
@@ -348,6 +354,7 @@ function pc_route(GwDb $db, array $config, array $req, int $now, array $device, 
             $told = px_after_message($db, $me, $conv, $seq, $kind, $ref, $now);
             $db->run('UPDATE pf_conversations SET last_seq = ?, last_at = ? WHERE conv_id = ?', [$seq, $now, $conv['conv_id']]);
             $db->run('UPDATE pf_conv_members SET read_seq = ? WHERE conv_id = ? AND account_id = ?', [$seq, $conv['conv_id'], $me]);
+            pc_ring_others($db, $conv['conv_id'], $me);
             // the others are told once per stretch of unread messages; whoever muted the conversation is not told
             // (the unread number still counts: it is last_seq against read_seq)
             foreach ($db->all('SELECT account_id FROM pf_conv_members WHERE conv_id = ? AND account_id <> ? AND notified = 0 AND muted = 0', [$conv['conv_id'], $me]) as $o) {
@@ -367,6 +374,8 @@ function pc_route(GwDb $db, array $config, array $req, int $now, array $device, 
             $conv = pc_mine($db, $me, $mm[1], true);
             $to = max((int) $conv['read_seq'], min($upTo, (int) $conv['last_seq']));
             $db->run('UPDATE pf_conv_members SET read_seq = ?, notified = 0 WHERE conv_id = ? AND account_id = ?', [$to, $conv['conv_id'], $me]);
+            // the "Read" mark of a direct message shows at once on the other side (a channel's reads ring nobody)
+            if ($to > (int) $conv['read_seq'] && $conv['kind'] !== 'channel') pc_ring_others($db, $conv['conv_id'], $me);
             return $to;
         });
         return [200, ['readSeq' => $read]];
@@ -381,6 +390,7 @@ function pc_route(GwDb $db, array $config, array $req, int $now, array $device, 
             if (!$n) throw new GwError(404, 'not_found', 'There is no such message of yours.');
             $db->run('UPDATE pf_conversations SET rev = ? WHERE conv_id = ?', [$rev, $conv['conv_id']]);
             px_message_deleted($db, $conv['conv_id'], (int) $sm[1]);
+            pc_ring_others($db, $conv['conv_id'], $me);
         });
         return [200, ['deleted' => (int) $sm[1]]];
     }
@@ -407,6 +417,7 @@ function pc_route(GwDb $db, array $config, array $req, int $now, array $device, 
             // the same number and the same id of its own: only the sealed content, its epoch and the marks change
             $db->run('UPDATE pf_messages SET body = ?, epoch = ?, edited_at = ?, rev = ? WHERE conv_id = ? AND seq = ?', [$sealed, $epoch, $now, $rev, $conv['conv_id'], $seq]);
             $db->run('UPDATE pf_conversations SET rev = ? WHERE conv_id = ?', [$rev, $conv['conv_id']]);
+            pc_ring_others($db, $conv['conv_id'], $me);
             return ['seq' => $seq, 'edited' => pf_iso($now), 'rev' => $rev];
         });
         return [200, $out];

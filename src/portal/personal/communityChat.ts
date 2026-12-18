@@ -13,6 +13,12 @@ import type { DeviceCodes, DeviceLine, ListedConversation, Msg } from './communi
 
 export const ASK_EVERY_MS = 1000
 export const PAUSE_AFTER_MS = 120_000
+/**
+ * While the doorbell is live (docs/plan/community-realtime.md) the computer's own server answers "nothing new" without
+ * asking the gateway until something rings: the screen may ask four times a second, and pauses only after 30 minutes.
+ */
+export const LIVE_ASK_EVERY_MS = 250
+export const LIVE_PAUSE_AFTER_MS = 30 * 60_000
 
 export type ChatPhase = 'active' | 'paused'
 /** `activeAt`: the last activity; `askedAt`: when the last request for new messages was started (null: not yet) */
@@ -20,17 +26,17 @@ export interface ChatState { activeAt: number; askedAt: number | null }
 
 /** a conversation that was just opened: active, and nothing asked yet */
 export const startChat = (nowMs: number): ChatState => ({ activeAt: nowMs, askedAt: null })
-/** paused from exactly two minutes after the last activity */
-export const chatPhase = (s: ChatState, nowMs: number): ChatPhase => (nowMs - s.activeAt >= PAUSE_AFTER_MS ? 'paused' : 'active')
+/** paused from exactly two minutes after the last activity (30 minutes while the doorbell is live) */
+export const chatPhase = (s: ChatState, nowMs: number, live = false): ChatPhase => (nowMs - s.activeAt >= (live ? LIVE_PAUSE_AFTER_MS : PAUSE_AFTER_MS) ? 'paused' : 'active')
 /** typing, sending, a new message, a click or scrolling, or "Continue". Coming back from paused asks at once. */
-export const noteActivity = (s: ChatState, nowMs: number): ChatState => ({ activeAt: nowMs, askedAt: chatPhase(s, nowMs) === 'paused' ? null : s.askedAt })
+export const noteActivity = (s: ChatState, nowMs: number, live = false): ChatState => ({ activeAt: nowMs, askedAt: chatPhase(s, nowMs, live) === 'paused' ? null : s.askedAt })
 /** a request for new messages starts now */
 export const noteAsked = (s: ChatState, nowMs: number): ChatState => ({ ...s, askedAt: nowMs })
-/** may a request for new messages start now: active, shown, none on its way, and a second since the last one */
-export function shouldAsk(s: ChatState, nowMs: number, hidden: boolean, inFlight: boolean): boolean {
-  if (hidden || inFlight || chatPhase(s, nowMs) === 'paused') return false
+/** may a request for new messages start now: active, shown, none on its way, and a second (live: 250 ms) since the last one */
+export function shouldAsk(s: ChatState, nowMs: number, hidden: boolean, inFlight: boolean, live = false): boolean {
+  if (hidden || inFlight || chatPhase(s, nowMs, live) === 'paused') return false
   // a clock that was set back must not stop the asking
-  return s.askedAt === null || nowMs - s.askedAt >= ASK_EVERY_MS || nowMs < s.askedAt
+  return s.askedAt === null || nowMs - s.askedAt >= (live ? LIVE_ASK_EVERY_MS : ASK_EVERY_MS) || nowMs < s.askedAt
 }
 
 /* ------------------------------------------------------------------ what the server refused */

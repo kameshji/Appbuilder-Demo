@@ -53,7 +53,7 @@ import { SYS } from '../../../src/platform/system-tables.ts'
 import { personalFor } from '../personal/edition.ts'
 import { PACKAGE_JSON_MAX, deleteOwn, listOwn, packageOfOwn, takeOwnPackage, type OwnOrigin, type OwnPackage } from '../templates/own.ts'
 import { asDevice, asOurs, communityAccount, readWithTicket } from './index.ts'
-import { openContent, sendSealed, type AssetContent, type Content } from './conversations.ts'
+import { openContent, ringConversations, sendSealed, type AssetContent, type Content } from './conversations.ts'
 import { openMessage, sealMessage } from './seal.ts'
 
 export const SHARED_FILE_NAME = 'community-shared.json'
@@ -248,6 +248,8 @@ export function shareRoutes(router: Router, services: CoreServices): void {
     if (!personalFor(services).personal) throw new HttpError(404, 'not-found', 'Unknown API route.')
     const a = communityAccount(services)
     if (!a) throw new HttpError(403, 'community_not_joined', 'The community is off until you join it.')
+    // a change made here to a conversation: whatever is open reads the gateway at once (the doorbell's rule)
+    if (ctx.method === 'POST' && ctx.path.startsWith('/personal/community/conversations/')) ringConversations(services)
     try {
       return await fn(ctx, a.id)
     } catch (e) {

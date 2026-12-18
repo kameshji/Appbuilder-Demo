@@ -243,9 +243,10 @@ describe('outbound policy of a hosted install: APPBUILDER_OUTBOUND_PRIVATE=deny 
       'server/core/cloud/gateway-testkit.ts': 'tests only',
       'server/core/personal/updates.ts': 'Appbuilder Personal desktop updates: the owner update address (APPBUILDER_UPDATE_URL, https), latest.json and the release ZIP; trusted only when signed with a key of the installed copy',
       'server/core/cloud/index.ts': 'this server\'s own API on 127.0.0.1 (the address server/main.ts listens on), to apply what a paired phone sent through the cloud; the gateway itself is reached through gateway-client.ts',
+      'server/core/community/bell.ts': 'PA Studio community doorbell: one websocket to the Supabase Realtime address the gateway gives with a signed device call (docs/plan/community-realtime.md); it sends only the join, the heartbeat and the short token, and receives rings',
       'server/core/kernel-testkit.ts': 'tests only', 'server/core/testdb.ts': 'tests only', 'server/core/print/print-testkit.ts': 'tests only',
     }
-    const re = /\bnet\.connect\(|\btls\.connect\(|\bhttps?\.request\(|new pg\.(Client|Pool)\(|createPgDb\(|createPool\(|\.env\.fetch\(|(?<![.\w])fetch\(/
+    const re = /\bnet\.connect\(|\btls\.connect\(|\bhttps?\.request\(|new pg\.(Client|Pool)\(|createPgDb\(|createPool\(|\.env\.fetch\(|(?<![.\w])fetch\(|new WebSocket\(/
     const found: string[] = []
     const walk = (dir: string) => {
       for (const e of fs.readdirSync(dir, { withFileTypes: true })) {

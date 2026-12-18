@@ -15,8 +15,7 @@ import {
 import {
   ASK_EVERY_MS, DELETED_TEXT, PAUSE_AFTER_MS, UNREADABLE_TEXT, atBottom, chatPhase, dayKey, dayLabel, groupByDay, isClosed, isTooFast, listTime, markDeleted, markSent,
   mergeMessages, messageText, newClientId, newestSeq, noteActivity, noteAsked, oldestSeq, pendingMessage, previewText, readTarget, sendable, shouldAsk,
-  sortConversations, startChat, timeText, totalUnread, withState, type ChatMessage,
-} from './communityChat'
+  sortConversations, startChat, timeText, totalUnread, withState, type ChatMessage, LIVE_ASK_EVERY_MS, LIVE_PAUSE_AFTER_MS } from './communityChat'
 import { applyChanged, canEdit, markEdited, newDeviceLine, newDevices, readMark } from './communityChat'
 import {
   SHARING_LABEL, TASK_ACTION_STATUS, assetKindLabel, bytesText, dueMoment, installsText, mayShare, reportProblem, shareable, sharingLabel, sharingState, sideOfListed, sideOfMessage, sortTasks,
@@ -193,6 +192,19 @@ describe('the Community page: the active conversation rule', () => {
     expect(chatPhase(s, T0 + 120_000)).toBe('active')
     expect(chatPhase(s, T0 + 238_999)).toBe('active')
     expect(chatPhase(s, T0 + 239_000)).toBe('paused')
+  })
+  it('while the doorbell is live: asks every 250 ms (its own server answers from memory) and pauses only after 30 minutes', () => {
+    expect(LIVE_ASK_EVERY_MS).toBe(250)
+    expect(LIVE_PAUSE_AFTER_MS).toBe(30 * 60_000)
+    const s = noteAsked(startChat(T0), T0)
+    expect(shouldAsk(s, T0 + 249, false, false, true)).toBe(false)
+    expect(shouldAsk(s, T0 + 250, false, false, true)).toBe(true)
+    expect(shouldAsk(s, T0 + 250, true, false, true)).toBe(false)
+    expect(chatPhase(s, T0 + 120_000, true)).toBe('active')
+    expect(chatPhase(s, T0 + 30 * 60_000 - 1, true)).toBe('active')
+    expect(chatPhase(s, T0 + 30 * 60_000, true)).toBe('paused')
+    // not live any more: the two-minute rule again
+    expect(chatPhase(s, T0 + 120_000, false)).toBe('paused')
   })
   it('asks at most once per 1000 ms', () => {
     const s = noteAsked(startChat(T0), T0)

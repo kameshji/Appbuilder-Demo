@@ -38,6 +38,7 @@ require __DIR__ . '/contact.php';
 require __DIR__ . '/kelviq.php';
 require __DIR__ . '/razorpay.php';
 require __DIR__ . '/platform.php';
+require __DIR__ . '/realtime.php';
 require __DIR__ . '/people.php';
 require __DIR__ . '/conversation.php';
 require __DIR__ . '/circle.php';
@@ -489,4 +490,9 @@ function gw_serve(string $configPath): void
     header('Cache-Control: no-store');
     header('X-Content-Type-Options: nosniff');
     echo $text;
+    // the doorbell (realtime.php): after the answer, only for work that was committed
+    if (!empty($GLOBALS['pr_queue'])) {
+        pr_finish_answer();
+        pr_flush($db, $config ?? null);
+    }
 }
