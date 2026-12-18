@@ -110,6 +110,26 @@ since Android does not keep a websocket alive in the background.
   privacy page.
 - Or no notifications with the app closed (as today).
 
+Owner's choice (18 Dec 2026): the app keeps running in the background, as other messaging apps do, for this only;
+no Firebase. The plan (not built yet):
+- An Android foreground service of the type "remote messaging" (Android 14+) holds the Supabase websocket of
+  step 1 while the app is closed. Android requires a lasting notification for it: on a quiet channel of its own
+  ("PA Studio: messages on"), which the person can hide in Android's settings.
+- A switch on the phone, "New messages when the app is closed", asks for the notification permission when turned on.
+  The service starts with the switch, when the app opens, and after the phone restarts; a job every 15 minutes starts
+  it again if Android or the phone's maker stopped it, and checks once.
+- A ring with a number above what this phone took: the service takes the events as this phone's own device (the
+  gateway keeps "taken" per device, so the computer is not disturbed), and shows one notification per conversation:
+  "Asha Rao: new message" (the text is opened on the phone only if the owner wants it shown; it never leaves the
+  phone). Tapping opens that conversation. Muted conversations make no event, so no notification. Rings for edits
+  and reads show nothing.
+- Home or away does not matter to the service: it always asks the gateway as the phone's device.
+- Limits to say plainly: battery use (one idle websocket, a heartbeat every 25 s); some makers (Xiaomi, Oppo, Vivo,
+  Realme) stop background apps unless the person allows "autostart", so the app shows a one-time hint; Doze may delay
+  a ring on a phone lying still; Google Play asks for a declaration of the foreground service type. To be tried on a
+  real phone of such a maker before release.
+- The privacy page: the phone stays connected to Supabase in the background while the switch is on.
+
 ## 3. How a copy gets a Supabase token
 
 1. The desktop server makes its usual signed call to the gateway (device key signature, licence check, account
