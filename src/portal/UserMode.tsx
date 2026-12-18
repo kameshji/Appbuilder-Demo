@@ -19,6 +19,7 @@ import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { ShareToChatButton } from '@/chat/share'
 import { useOnePerson } from '@/portal/personal/onePerson'
 import { AppChatButton, AppChatPane, useAppChat } from '@/portal/personal/AppChat'
+import { PhoneAppTile } from '@/portal/personal/PhoneAppTile'
 
 /* ------------------------------------------------------------------ helpers */
 
@@ -68,13 +69,13 @@ export function RunChoice({ app, size = 'xs', variant = 'ghost' }: { app: AppMet
 
 /* ------------------------------------------------------------------ launcher */
 
-function AppTile({ app, row }: { app: AppMeta; /** PA Studio below 640 px: edge to edge, hairlines top and bottom */ row?: boolean }) {
+function AppTile({ app }: { app: AppMeta }) {
   const inWindow = useOpenInWindow()
   const onePerson = useOnePerson()
   const device = deviceOf(app.width, app.height)
   const portrait = app.height > app.width
   return (
-    <div data-testid={`launcher-app-${app.id}`} className={cn('group relative flex flex-col overflow-hidden rounded-xl border border-border bg-card transition-colors hover:border-foreground/20', row && 'max-sm:-mx-4 max-sm:rounded-none max-sm:border-x-0')}>
+    <div data-testid={`launcher-app-${app.id}`} className="group relative flex flex-col overflow-hidden rounded-xl border border-border bg-card transition-colors hover:border-foreground/20">
       <button
         type="button"
         onClick={() => openAppTab(app.id)}
@@ -146,16 +147,16 @@ export function MyApps() {
       ) : (
         <>
           {!q.trim() && recent.length > 0 && (
-            <section aria-label="Recently opened" className="mb-7">
+            <section aria-label="Recently opened" className="mb-7 max-sm:mb-5">
               <h2 className="mb-2.5 flex items-center gap-1.5 text-sm font-semibold"><Clock className="size-3.5 text-muted-foreground" /> Recently opened</h2>
-              <div className="flex flex-wrap gap-2" data-testid="recent-opened">
+              <div className="flex flex-wrap gap-2 max-sm:-mx-4 max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:px-4 max-sm:[scrollbar-width:none]" data-testid="recent-opened">
                 {recent.map((a) => (
                   <button
                     key={a.id}
                     type="button"
                     onClick={() => openAppTab(a.id)}
                     data-testid={`recent-app-${a.id}`}
-                    className="flex h-10 items-center gap-2 rounded-lg border border-border bg-card px-3 text-sm font-medium outline-none transition-colors hover:border-foreground/20 focus-visible:ring-2 focus-visible:ring-ring/40"
+                    className="flex h-10 shrink-0 items-center gap-2 rounded-lg border max-sm:rounded-full border-border bg-card px-3 text-sm font-medium outline-none transition-colors hover:border-foreground/20 focus-visible:ring-2 focus-visible:ring-ring/40"
                   >
                     <DeviceIcon app={a} className="size-4 text-primary" />
                     <span className="max-w-48 truncate">{a.name}</span>
@@ -169,9 +170,13 @@ export function MyApps() {
             {list.length === 0 ? (
               <Empty icon={LayoutGrid} title="No matching apps" description={`Nothing matches "${q}".`} />
             ) : (
-              <div className={cn('grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-4', full && 'max-sm:gap-0 max-sm:[&>*+*]:-mt-px')} data-testid="launcher-grid">
-                {list.map((a) => <AppTile key={a.id} app={a} row={full} />)}
-              </div>
+              <>
+                <div className={cn('grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-4', full && 'max-sm:hidden')} data-testid="launcher-grid">
+                  {list.map((a) => <AppTile key={a.id} app={a} />)}
+                </div>
+                {/* PA Studio below 640 px: two columns of small tiles, each with its icon and a play button */}
+                {full && <div className="grid grid-cols-2 gap-2.5 sm:hidden" data-testid="launcher-grid-phone">{list.map((a) => <PhoneAppTile key={a.id} app={a} />)}</div>}
+              </>
             )}
           </section>
         </>

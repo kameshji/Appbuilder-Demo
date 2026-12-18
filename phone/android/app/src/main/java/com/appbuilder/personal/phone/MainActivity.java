@@ -12,6 +12,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.speech.RecognizerIntent;
 import android.text.InputType;
+import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.CookieManager;
@@ -770,6 +771,11 @@ public class MainActivity extends Activity {
                         said(null);
                     }
                 });
+            }
+            // a short haptic touch for the bottom bar's Striker menu: open, tick (the choice changed), run. No permission.
+            @JavascriptInterface public void haptic(String kind) {
+                int c = "tick".equals(kind) ? HapticFeedbackConstants.CLOCK_TICK : "run".equals(kind) ? HapticFeedbackConstants.VIRTUAL_KEY : HapticFeedbackConstants.LONG_PRESS;
+                ui.post(() -> { if (at == screen) web.performHapticFeedback(c); });
             }
             // the phone's share menu (WhatsApp, SMS, mail...) with this text; the person picks where, and sends it there
             @JavascriptInterface public void share(String text) {

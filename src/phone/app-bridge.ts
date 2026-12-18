@@ -12,7 +12,7 @@
  */
 export interface PhoneKey { userId: string; key: string; epoch: number }
 interface PhoneWindow {
-  AppbuilderPhone?: { reconnect?: unknown; listen?: unknown; share?: unknown; backgroundMessages?: unknown; setBackgroundMessages?: unknown }
+  AppbuilderPhone?: { reconnect?: unknown; listen?: unknown; share?: unknown; backgroundMessages?: unknown; setBackgroundMessages?: unknown; haptic?: unknown }
   __appbuilderSpeech?: (text: string | null) => void
   __appbuilderPhoneBoot?: unknown
   __appbuilderOfferKey?: () => string
@@ -94,4 +94,19 @@ export function phoneListen(): ((lang: string, done: (text: string | null) => vo
 export function phoneShare(): ((text: string) => void) | null {
   const a = w()?.AppbuilderPhone
   return a && typeof a.share === 'function' ? (text) => (a.share as (t: string) => void).call(a, text) : null
+}
+
+/**
+ * A short touch of the phone's vibration (the Striker's quick actions, PhoneNav.tsx): 'open' when something opens under
+ * the finger, 'tick' when the choice under it changes, 'run' when it is let go to run. In the phone app it is the
+ * system's own haptic feedback (no permission); in a browser it is a few milliseconds of vibration where there is one.
+ */
+export function phoneHaptic(kind: 'open' | 'tick' | 'run'): void {
+  const a = w()?.AppbuilderPhone
+  if (a && typeof a.haptic === 'function') {
+    try { (a.haptic as (k: string) => void).call(a, kind) } catch { /* an older app */ }
+    return
+  }
+  const nav = typeof navigator !== 'undefined' ? (navigator as Navigator & { vibrate?: (ms: number) => boolean }) : null
+  try { nav?.vibrate?.(kind === 'tick' ? 6 : kind === 'open' ? 14 : 10) } catch { /* not allowed here */ }
 }

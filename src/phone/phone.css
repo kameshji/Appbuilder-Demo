@@ -137,3 +137,23 @@ html.touch [data-fab-seat] > [data-fab-ring] { inset: -14px; }
 [data-fab-seat]:is([data-ring-hover], [data-state=aim]) > button {
   box-shadow: 0 0 0 2px var(--background), 0 0 0 4px color-mix(in oklab, var(--foreground) 32%, transparent), 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
 }
+
+/* PA Studio's bottom bar (portal/personal/PhoneNav.tsx): the round cradle the Striker rests in, cut into the bar's top
+   edge. The circle has the bar's own ground and a hairline only on its upper arc, so the edge seems to dip around it. */
+.pa-cradle {
+  background: var(--background);
+  border-top: 1px solid var(--border);
+}
+/* the drawer menu below 900 px slides in from the left (Shell.tsx) */
+@keyframes pa-drawer-in { from { transform: translateX(-100%); } to { transform: none; } }
+@keyframes pa-scrim-in { from { opacity: 0; } to { opacity: 1; } }
+.pa-drawer-in { animation: pa-drawer-in 280ms cubic-bezier(0.32, 0.72, 0, 1); }
+.pa-scrim-in { animation: pa-scrim-in 200ms ease-out; }
+@media (prefers-reduced-motion: reduce) { .pa-drawer-in, .pa-scrim-in { animation: none; } }
+/* an open conversation on a phone is full screen, like a messenger: the bottom bar steps away (its back arrow leads out) */
+@media (max-width: 639.98px) {
+  body:has([data-testid="community-conversation"][data-full]) .pa-phone-nav { display: none; }
+}
+/* the Striker takes the finger's drag itself (its quick-action arc); the global "manipulation" rule for buttons would
+   let the browser pan and cancel the drag */
+html.touch [data-testid="phone-nav-striker"], [data-testid="phone-nav-striker"] { touch-action: none; }

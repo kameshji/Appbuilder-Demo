@@ -507,7 +507,7 @@ export function ConversationView({ conversation: c, onClose, onRead, channel, my
             {!open ? <p className={cn('mt-3 text-sm text-muted-foreground', full && 'mb-3', side)} data-testid="community-closed">{channel?.closedText ?? 'You are no longer connected, so no new messages can be sent.'}</p>
               : channel?.readOnly ? <p className="mt-3 text-sm text-muted-foreground" data-testid="community-read-only">{channel.readOnly}</p> : (
               // a phone: the bottom bar (field and Send, a hairline above), above the keyboard; the assistant button keeps off it
-              <form className={cn(full ? 'ab-composer shrink-0 border-t border-border bg-background px-3 py-2' : 'mt-3')} data-fab-avoid={full ? '' : undefined} onSubmit={(e) => { e.preventDefault(); send() }}>
+              <form className={cn(full ? 'ab-composer shrink-0 border-t border-border/70 bg-background px-3 py-2' : 'mt-3')} data-fab-avoid={full ? '' : undefined} onSubmit={(e) => { e.preventDefault(); send() }}>
                 <label htmlFor="cm-composer" className="sr-only">{editing !== null ? 'Your message, changed' : `Message to ${title}`}</label>
                 {editing !== null && (
                   <div className="mb-1 flex items-center gap-2 text-xs text-muted-foreground" data-testid="community-editing">
@@ -517,10 +517,13 @@ export function ConversationView({ conversation: c, onClose, onRead, channel, my
                 )}
                 <div className="flex items-end gap-2">
                   <Textarea
-                    id="cm-composer" ref={composer} rows={full ? 1 : 2} value={draft} maxLength={MESSAGE_MAX} placeholder="Write a message" className={cn('max-h-40 resize-none', full && 'min-h-10')}
+                    id="cm-composer" ref={composer} rows={full ? 1 : 2} value={draft} maxLength={MESSAGE_MAX} placeholder="Write a message" className={cn('max-h-40 resize-none', full && 'min-h-11 rounded-[22px] border-transparent bg-muted px-4 py-2.5 shadow-none focus-visible:border-ring focus-visible:bg-background')}
                     onChange={(e) => { setDraft(e.target.value); touch() }} onKeyDown={onKey} data-testid="community-composer"
                   />
-                  <Button type="submit" disabled={!sendable(draft) || saving} data-testid="community-send">{editing !== null ? <>{saving && <Spinner />} Save</> : <><Send /> Send</>}</Button>
+                  {full && editing === null
+                    // a phone: a round send button beside the round field
+                    ? <Button type="submit" size="icon" disabled={!sendable(draft) || saving} aria-label="Send" title="Send" className="size-11 shrink-0 rounded-full" data-testid="community-send"><Send className="size-[18px]" /></Button>
+                    : <Button type="submit" disabled={!sendable(draft) || saving} data-testid="community-send">{editing !== null ? <>{saving && <Spinner />} Save</> : <><Send /> Send</>}</Button>}
                 </div>
                 {(!full || draft.length > COUNTER_FROM) && (
                   <div className="mt-1 flex gap-3 text-xs text-muted-foreground">

@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import {
   Boxes, ChevronRight, Cloud, Cable, Database, FileSpreadsheet, Hammer, Home, HardDrive, LayoutGrid, Menu, Moon, Search, Shapes, ShieldCheck, Sun, Table2, X,
 } from 'lucide-react'
@@ -36,6 +36,8 @@ import { useSocialUnread } from './personal/socials'
 import { appColor, appTint } from './personal/appColors'
 import { LiquidMark } from './liquid'
 import { AiSplit, announceAiChange, focusOfRoute, useHash, type AiFocus } from './personal/AiSplit'
+import { PhoneNav } from './personal/PhoneNav'
+import { useBackClose } from '@/phone/back'
 // the person's chat look (accent, background colours) applies from the start, on every page
 import './personal/chat/look'
 
@@ -312,6 +314,15 @@ export function Shell({ route, mode, canSwitch, onModeChange, activeTab, hidden,
   // screen; from 900 px up it sits beside the page
   const [navOpen, setNavOpen] = useState(false)
   useEffect(() => { setNavOpen(false) }, [route])
+  // the drawer closes with a tap outside it (the scrim), Escape, or the phone's Back gesture
+  const closeNav = useCallback(() => setNavOpen(false), [])
+  useBackClose(navOpen, closeNav)
+  useEffect(() => {
+    if (!navOpen) return
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setNavOpen(false) }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [navOpen])
   // from 900 px the menu is a rail of icons; resting the pointer on it opens it over the page, and its pin keeps it
   // open beside the page (kept on this device: fold.tsx)
   const [pinned, setPinned] = usePinned('main-nav')
@@ -413,6 +424,8 @@ export function Shell({ route, mode, canSwitch, onModeChange, activeTab, hidden,
       {/* PA Studio: the open apps stay in sight on every page (a minimised app is one click away) */}
       {(user || (personal && openTabs > 0)) && <TabStrip activeId={user ? activeTab : null} away={!user} />}
       <div className="flex min-h-0 flex-1">
+        {/* below 900 px the open drawer dims the page; a tap on it closes the drawer */}
+        {!appTab && navOpen && <button type="button" aria-label="Close the menu" tabIndex={-1} onClick={closeNav} data-testid="nav-scrim" className="pa-scrim-in fixed inset-x-0 bottom-0 top-12 z-[65] cursor-default bg-foreground/25 min-[900px]:hidden" />}
         {!appTab && (
           <nav
             aria-label="Main" data-testid={personal ? 'personal-nav' : user ? 'user-nav' : 'dev-nav'} data-rail={rail ? 'true' : 'false'} data-pinned={pinned ? 'true' : 'false'}
@@ -422,7 +435,7 @@ export function Shell({ route, mode, canSwitch, onModeChange, activeTab, hidden,
             onKeyDown={(e) => { if (e.key === 'Escape') navPeek.close() }}
             // a click on the rail's empty space opens it (from 900 px; below that the menu is a drawer that shows the names)
             onClick={(e) => { if (rail && clickedEmpty(e) && window.matchMedia('(min-width: 900px)').matches) navPeek.open() }}
-            className={cn('relative z-20 w-56 shrink-0 flex-col border-r border-border bg-background transition-[width] duration-300 ease-fluid motion-reduce:transition-none min-[900px]:flex min-[900px]:border-r-0', !pinned && 'min-[900px]:w-14', personal && (pinned ? 'pa-island-wrap min-[900px]:w-[248px] min-[900px]:bg-transparent' : 'pa-island-wrap min-[900px]:w-[88px] min-[900px]:bg-transparent'), rail && 'min-[900px]:cursor-pointer', navOpen ? 'fixed top-12 bottom-0 left-0 z-40 flex shadow-lg min-[900px]:static min-[900px]:shadow-none' : 'hidden')}
+            className={cn('relative z-20 w-56 shrink-0 flex-col border-r border-border bg-background transition-[width] duration-300 ease-fluid motion-reduce:transition-none min-[900px]:flex min-[900px]:border-r-0', !pinned && 'min-[900px]:w-14', personal && (pinned ? 'pa-island-wrap min-[900px]:w-[248px] min-[900px]:bg-transparent' : 'pa-island-wrap min-[900px]:w-[88px] min-[900px]:bg-transparent'), rail && 'min-[900px]:cursor-pointer', navOpen ? 'pa-drawer-in fixed top-12 bottom-0 left-0 z-[70] flex shadow-lg min-[900px]:static min-[900px]:animate-none min-[900px]:shadow-none' : 'hidden')}
           >
             {/* from 900 px the menu's own box: a rail in the nav's room, or opened over the page while the pointer rests on it */}
             {/* PA Studio: an island with a round cradle cut into its top, like the open end of a spanner, where the assistant's
@@ -480,6 +493,8 @@ export function Shell({ route, mode, canSwitch, onModeChange, activeTab, hidden,
           <AppTabPanes activeId={user ? activeTab : null} />
         </main>
       </div>
+      {/* PA Studio below 640 px: the bottom bar with the Striker (PhoneNav.tsx) */}
+      {personal && !hidden && <PhoneNav active={active} routePage={route.page} routeId={'id' in route ? String(route.id) : undefined} />}
       <QuickAssistant />
       {personal && <WelcomeSetup />}
     </div>

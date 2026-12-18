@@ -15,8 +15,8 @@
  *
  * Where it shows: PA Studio only, signed in (the Shell is drawn after sign-in), on every page of the Shell except the
  * full-window designers (Studio, automation designer, data model, print template designer), whose canvases use the
- * corner and the Alt key themselves, and Settings; nor on the Assistant page at phone width. A phone width or a paired phone gets the button and the side chat,
- * not the picker (no Alt key).
+ * corner and the Alt key themselves, and Settings. Below 640 px the button is not drawn here: the Striker rests in the
+ * bottom bar (personal/PhoneNav.tsx), which opens the chat and the quick actions; the side chat stays (the "ask" action).
  *
  * Windows: a tap of Alt is left alone (the window menu keeps working). Once the picker is open, the release of Alt
  * and the arrows are taken (preventDefault), so the menu bar does not get the focus and Alt+Left does not go back.
@@ -103,9 +103,11 @@ export function QuickAssistant() {
   const sm = useSm()
   // the button moves like a carrom striker; the open side chat (448 px from 640 px) is taken off the right
   const toggleAi = () => setAiOpen(!useAiSplit.getState().open)
-  const striker = useStriker(seat, fab, { active: shown, disabled: picker.open, reduced, tethered, rightTaken: chatOpen && sm ? 448 : 0, onTap: () => { if (aiHere || tethered) toggleAi(); else if (sideChat) setChatOpen(!chatOpen); else if (!onAssistant) go({ page: 'u', id: 'assistant' }) } })
+  const striker = useStriker(seat, fab, { active: shown && sm, disabled: picker.open, reduced, tethered, rightTaken: chatOpen && sm ? 448 : 0, onTap: () => { if (aiHere || tethered) toggleAi(); else if (sideChat) setChatOpen(!chatOpen); else if (!onAssistant) go({ page: 'u', id: 'assistant' }) } })
 
   if (!shown) return null
+  // below 640 px the Striker rests in the bottom bar (personal/PhoneNav.tsx); only the side chat stays here
+  if (!sm) return <SideChat open={chatOpen} onOpenChange={setChatOpen} fab={fab} />
   return (
     <>
       {/* the seat is moved (transform: translate3d, written by useStriker); the picker moves the button inside it */}
