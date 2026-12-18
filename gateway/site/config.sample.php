@@ -35,6 +35,16 @@ return [
     'razorpay_key_secret' => '',     // never leaves this server
     'razorpay_webhook_secret' => '', // optional: Razorpay > Webhooks, events order.paid and refund.processed
     'razorpay_test_allow' => [],     // e-mail addresses that may buy while the keys are test keys
+    // WhatsApp Business (app/whatsapp.php): Pothipath as a Tech Provider; each user connects their own number with
+    // Embedded Signup. Meta app "PA Studio Messaging" > App settings > Basic, and WhatsApp > Configuration (callback
+    // https://<this host>/v1/wa/webhook, fields messages and account_update). Empty: the feature answers "not set up".
+    'wa_app_id' => '',
+    'wa_app_secret' => '',          // SECRET: never leaves this server; checks Meta's webhook signatures, exchanges signup codes
+    'wa_verify_token' => '',        // SECRET: the word typed into Meta's webhook form (any long random text)
+    'wa_config_id' => '',           // Facebook Login for Business > Configurations: the Embedded Signup configuration
+    'wa_token_key' => '',           // SECRET: base64 of 32 random bytes; seals users' tokens here. Changing it means everyone reconnects
+    // 'wa_dev_links' => ['<test WABA id>' => '<licence id>'],   // Meta's test number, connected by hand (developer only)
+    // 'wa_keep_ms' => 1209600000,  // queued messages nobody collected are dropped after 14 days
     // 'razorpay_prices' => ['hero' => ['amount' => 2999, 'currency' => 'USD'], 'superhero' => ['amount' => 6999, 'currency' => 'USD']],   // Kelviq > Settings > Webhooks: the endpoint's signing secret (kq_whsec_...)    // feedback and support messages an hour from one network address
     'site_origin' => 'https://pastudio.pothipath.com', // the site that may read the counts
     'privacy_url' => '',

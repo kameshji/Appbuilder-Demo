@@ -17,6 +17,8 @@
  *    asked once per site and profile and the answer is kept; everything else is refused
  *  - profiles marked social are for the official web clients of messaging sites: the product does not read their
  *    pages or type in them. textOfTab() (for the assistant of package P6) refuses them here, in the shell.
+ *  - approveSend: the shell's own dialog before a message of the official WhatsApp Business API goes out (the server
+ *    sends it; the shell only shows the number, the exact text and the cost note, and answers yes or no)
  *  - a social profile kept open ("keepOpen") gets a background tab when the shell starts, so the site stays connected
  *    and its title (WhatsApp's "(3) WhatsApp") can show how many chats are unread
  */
@@ -170,6 +172,23 @@ export function newProfile(input, existing, id = randomBytes(6).toString('hex'))
   const social = input?.social === true
   if (social && !home) return { problem: 'A social account needs the address of its web site.' }
   return { profile: { id, name, social, home } }
+}
+
+/**
+ * The question before a message goes out through the official WhatsApp Business API (server/core/pa-whatsapp): the
+ * number, who it is, the exact text and what Meta may charge. The shell only asks; the server sends the draft.
+ */
+export function approveQuestion(a) {
+  const to = String(a?.to ?? '').replace(/[^\d+]/g, '').slice(0, 16)
+  const preview = typeof a?.preview === 'string' ? a.preview.slice(0, 4096) : ''
+  if (!/^\+\d{8,15}$/.test(to) || !preview.trim()) return null
+  const who = typeof a?.customer === 'string' && a.customer.trim() ? ` (${a.customer.trim().slice(0, 80)})` : ''
+  const kind = a?.kind === 'template' ? 'template message' : 'WhatsApp message'
+  const cost = typeof a?.cost === 'string' ? a.cost.slice(0, 300) : ''
+  return {
+    message: `Send this ${kind} to ${to}${who}?`,
+    detail: `${preview}\n\nFrom: your WhatsApp Business number, through Meta's official API. It is sent exactly as shown.${cost ? `\n${cost}` : ''}`,
+  }
 }
 
 /* ------------------------------------------------------------------ permissions */
@@ -375,6 +394,15 @@ export function createBrowser(deps) {
     for (const p of data.profiles) if (p.keepOpen && p.social && ![...tabs.values()].some((t) => t.profileId === p.id)) openTab(p.id, '', { activate: false })
   }
 
+  /** the shell's own question dialog; in tests the answer comes from deps.testAnswers.send */
+  const ask = async (q, buttons, cancelId) => {
+    if (deps.test) return deps.testAnswers?.send === 'yes' ? 0 : cancelId
+    const win = deps.window()
+    if (!win) return cancelId
+    const r = await deps.dialog.showMessageBox(win, { type: 'question', buttons, defaultId: cancelId, cancelId, noLink: true, title: 'PA Studio', message: q.message, detail: q.detail })
+    return r.response
+  }
+
   function removeProfileData(p) {
     const ses = sessionOf(p)
     for (const key of Object.keys(data.permissions)) if (key.startsWith(`${p.id}|`)) delete data.permissions[key]
@@ -457,6 +485,14 @@ export function createBrowser(deps) {
       if (p.keepOpen) openKept()
       changed()
       return ok({ changed: true })
+    },
+    /** the owner's yes or no before a message of the official WhatsApp Business API is sent (the server sends it) */
+    approveSend: async (a) => {
+      const q = approveQuestion(a)
+      if (!q) return no('The message to approve is not complete.')
+      const choice = await ask(q, ['Send', 'Cancel'], 1)
+      deps.log({ kind: 'whatsapp-api-approve', result: choice === 0 ? 'send' : 'cancel' })
+      return ok({ approved: choice === 0 })
     },
     removeProfile: async (a) => {
       const p = profile(a?.profileId)

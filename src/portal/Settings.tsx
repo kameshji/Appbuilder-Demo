@@ -11,7 +11,7 @@ import { beforeSignOut, wipeDeviceData } from '@/phone/offline'
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react'
 import {
   ArrowLeft, BadgeCheck, Bell, Check, Database, Download, ExternalLink, FileText, Info, KeyRound, Languages, LogOut, MessagesSquare, Monitor, Moon, MousePointerClick,
-  Activity, Archive, ArrowUpCircle, ListChecks, Mail, Palette, PenTool, ScrollText, ShieldHalf, Store, Sun, Trash2, UserRound, Workflow, X, Zap, type LucideIcon,
+  Activity, Archive, ArrowUpCircle, ListChecks, Mail, MessageCircle, Palette, PenTool, ScrollText, ShieldHalf, Store, Sun, Trash2, UserRound, Workflow, X, Zap, type LucideIcon,
 } from 'lucide-react'
 import { AssistantProfile, BusinessSettings } from './personal/BusinessSettings'
 import { platform, usePlatform } from '@/platform'
@@ -37,6 +37,7 @@ import type { NotificationSettings } from '@/platform/live-api'
 import { fetchServerInfo } from './serverApi'
 import type { ShellMode } from './modules'
 import { EditionSection } from './personal/EditionSection'
+import { WaCloudSettings } from './personal/WaCloudSettings'
 import { TrashSection } from './personal/TrashSection'
 import { UpdatesSection } from './personal/updates'
 import { useOnePerson } from './personal/onePerson'
@@ -53,7 +54,7 @@ import {
 
 /** PA Studio has no admin console: what one computer needs (ONE_PERSON_ADMIN, Admin.tsx) are sections here */
 type ComputerSection = Extract<AdminSection, 'backups' | 'email' | 'jobs' | 'flows' | 'events' | 'logs' | 'usage'>
-export type SettingsSection = 'profile' | 'business' | 'edition' | 'updates' | 'appearance' | 'quick' | 'region' | 'notifications' | 'chat' | 'studio' | 'data' | 'trash' | 'admin' | 'about' | ComputerSection
+export type SettingsSection = 'profile' | 'business' | 'whatsapp-business' | 'edition' | 'updates' | 'appearance' | 'quick' | 'region' | 'notifications' | 'chat' | 'studio' | 'data' | 'trash' | 'admin' | 'about' | ComputerSection
 interface SectionDef { key: SettingsSection; label: string; icon: LucideIcon; need?: 'maker' | 'admin'; personal?: true; /** a heading above this entry in the list */ heading?: string }
 const COMPUTER: Record<ComputerSection, { label: string; icon: LucideIcon }> = {
   backups: { label: 'Backups', icon: Archive }, email: { label: 'Email', icon: Mail }, jobs: { label: 'Jobs', icon: ListChecks }, flows: { label: 'Automation runs', icon: Workflow },
@@ -62,6 +63,7 @@ const COMPUTER: Record<ComputerSection, { label: string; icon: LucideIcon }> = {
 const SECTIONS: SectionDef[] = [
   { key: 'profile', label: 'Profile', icon: UserRound },
   { key: 'business', label: 'Your business', icon: Store, personal: true },
+  { key: 'whatsapp-business', label: 'WhatsApp Business', icon: MessageCircle, personal: true, need: 'admin' },
   { key: 'edition', label: 'Edition', icon: BadgeCheck, personal: true },
   { key: 'updates', label: 'Updates', icon: ArrowUpCircle, personal: true, need: 'admin' },
   { key: 'appearance', label: 'Appearance', icon: Palette },
@@ -180,6 +182,7 @@ export function SettingsPage({ section, mode }: { section?: string; mode: ShellM
                 <div className="rounded-xl border border-border bg-card p-4"><AssistantProfile /></div>
               </div>
             )}
+            {current === 'whatsapp-business' && <WaCloudSettings />}
             {current === 'edition' && <EditionSection />}
             {current === 'updates' && <UpdatesSection />}
             {current === 'appearance' && <AppearanceSection />}

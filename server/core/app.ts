@@ -52,6 +52,7 @@ import { clipboardRoutes } from './clipboard/index.ts'
 import { calendarRoutes } from './calendar/index.ts'
 import { businessRoutes } from './business/index.ts'
 import { mailRoutes, stopMail } from './mail/index.ts'
+import { paWhatsappRoutes } from './pa-whatsapp/index.ts'
 import { assistantRoutes } from './assistant/index.ts'
 import { deviceRoutes, withDevices } from './devices/index.ts'
 import { cloudSyncRoutes } from './cloud/index.ts'
@@ -181,6 +182,7 @@ export async function createApp(opts: CreateAppOptions = {}): Promise<AppServer>
   businessRoutes(router, services)
   // PA Studio Mail: one inbox for many IMAP/SMTP accounts (404 outside Personal)
   mailRoutes(router, services)
+  paWhatsappRoutes(router, services)
   // Appbuilder Personal P6: the assistant (404 outside Personal)
   assistantRoutes(router, services)
   // Appbuilder Personal P7: paired phones (404 outside Personal)

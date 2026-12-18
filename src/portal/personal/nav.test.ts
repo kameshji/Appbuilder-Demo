@@ -193,7 +193,11 @@ describe('Appbuilder Personal navigation', () => {
     // and the Trash (rows the assistant deleted, 30 days)
     expect(settingsSections({ isAdmin: false, isMaker: false }, true)).toContain('trash')
     expect(settingsSections(admin)).not.toContain('trash')
-    expect(settingsSections(admin, true).filter((s) => s !== 'business' && s !== 'edition' && s !== 'updates' && s !== 'quick' && s !== 'trash' && !computer.includes(s))).toEqual(settingsSections(admin).filter((s) => s !== 'chat' && s !== 'admin'))
+    // and WhatsApp Business through the official API (administrators only)
+    expect(settingsSections(admin, true)).toContain('whatsapp-business')
+    expect(settingsSections(admin)).not.toContain('whatsapp-business')
+    expect(settingsSections({ isAdmin: false, isMaker: true }, true)).not.toContain('whatsapp-business')
+    expect(settingsSections(admin, true).filter((s) => s !== 'business' && s !== 'whatsapp-business' && s !== 'edition' && s !== 'updates' && s !== 'quick' && s !== 'trash' && !computer.includes(s))).toEqual(settingsSections(admin).filter((s) => s !== 'chat' && s !== 'admin'))
   })
   it('what the Edition page says about limits and updates', () => {
     expect(limitText(5, 'tables')).toBe('5 tables')

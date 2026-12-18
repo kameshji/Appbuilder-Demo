@@ -141,6 +141,15 @@ final class GwDb
             'CREATE TABLE IF NOT EXISTS lic_audit (id VARCHAR(24) NOT NULL PRIMARY KEY, at BIGINT NOT NULL, admin VARCHAR(40) NOT NULL, command VARCHAR(20) NOT NULL, licence_id VARCHAR(40) NULL, details TEXT NULL)' . $end,
             'CREATE TABLE IF NOT EXISTS lic_owner_tokens (id VARCHAR(20) NOT NULL PRIMARY KEY, token_hash VARCHAR(64) NOT NULL, label VARCHAR(60) NOT NULL, created_at BIGINT NOT NULL, last_used_at BIGINT NULL, revoked_at BIGINT NULL)' . $end,
             'CREATE INDEX lic_owner_tokens_hash ON lic_owner_tokens (token_hash)',
+            // WhatsApp Business through Meta's Cloud API (whatsapp.php): one connected number per licence, its token sealed
+            'CREATE TABLE IF NOT EXISTS gwa_accounts (licence_id VARCHAR(40) NOT NULL PRIMARY KEY, phone_number_id VARCHAR(40) NOT NULL, waba_id VARCHAR(40) NOT NULL, business_id VARCHAR(40) NOT NULL, token_sealed TEXT NOT NULL, display_number VARCHAR(30) NOT NULL, verified_name VARCHAR(120) NOT NULL, quality VARCHAR(20) NOT NULL, limit_tier VARCHAR(30) NOT NULL, status VARCHAR(12) NOT NULL, created_at BIGINT NOT NULL, updated_at BIGINT NOT NULL)' . $end,
+            'CREATE INDEX gwa_accounts_phone ON gwa_accounts (phone_number_id)',
+            'CREATE INDEX gwa_accounts_waba ON gwa_accounts (waba_id)',
+            'CREATE TABLE IF NOT EXISTS gwa_states (state_hash VARCHAR(64) NOT NULL PRIMARY KEY, licence_id VARCHAR(40) NOT NULL, created_at BIGINT NOT NULL, used_at BIGINT NULL)' . $end,
+            'CREATE TABLE IF NOT EXISTS gwa_inbox (seq ' . ($mysql ? 'BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY' : 'INTEGER PRIMARY KEY AUTOINCREMENT') . ', licence_id VARCHAR(40) NOT NULL, field VARCHAR(30) NOT NULL, waba_id VARCHAR(40) NOT NULL, body ' . ($mysql ? 'MEDIUMTEXT' : 'TEXT') . ' NOT NULL, created_at BIGINT NOT NULL)' . $end,
+            'CREATE INDEX gwa_inbox_licence ON gwa_inbox (licence_id, seq)',
+            'CREATE TABLE IF NOT EXISTS gwa_seen (sig_hash VARCHAR(64) NOT NULL PRIMARY KEY, seen_at BIGINT NOT NULL)' . $end,
+            'CREATE TABLE IF NOT EXISTS gwa_partners (id VARCHAR(24) NOT NULL PRIMARY KEY, waba_id VARCHAR(40) NOT NULL, business_id VARCHAR(40) NOT NULL, event VARCHAR(30) NOT NULL, at BIGINT NOT NULL)' . $end,
         ];
     }
 

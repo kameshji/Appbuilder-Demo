@@ -57,6 +57,11 @@ export interface MemberDevice { id: string; account: string; publicKey: string; 
 export interface ConversationKeys { conversation: ConversationState; /** the epoch `mine` and `hasKey` are about */ epoch: number; mine: string | null; devices: MemberDevice[] }
 /** a Circle as the gateway gives it (gateway/site/app/circle.php): the card for everybody who may see it, the rest for a member */
 export type CircleData = Record<string, unknown>
+/** WhatsApp Business through the gateway */
+export interface WaGatewayAccount { status: 'none' | 'needs_pin' | 'connected' | 'removed'; phoneNumberId?: string; wabaId?: string; displayNumber?: string; verifiedName?: string; quality?: string; messagingLimit?: string; connectedAt?: string }
+export type WaGatewaySend = { to: string; text: string } | { to: string; template: { name: string; language: string; body: string[] } }
+/** one webhook change as Meta sent it: field "messages" (value with metadata, messages, statuses) or "account_update" */
+export interface WaGatewayItem { seq: number; field: string; wabaId: string; value: unknown; at: string }
 
 export interface GatewayClientOptions {
   /** the gateway's address (https, no trailing slash), from cloudEndpoint() */
@@ -190,6 +195,16 @@ export function gatewayClient(o: GatewayClientOptions) {
     mailAck: async (from: string, upTo: number) => (await call<MailProgress>('POST', '/v1/mail/ack', { from, upTo })).data,
     /** for this device as sender: how far each receiver has got */
     mailStatus: async () => (await call<{ receivers: (MailProgress & { to: string })[] }>('GET', '/v1/mail/status')).data.receivers,
+
+    /** WhatsApp Business through the gateway (gateway/site/app/whatsapp.php): the user's own number, Meta's token stays there */
+    waConnect: async () => (await call<{ url: string; expiresInMs: number }>('POST', '/v1/wa/connect', {})).data,
+    waAccount: async (refresh = false) => (await call<{ account: WaGatewayAccount }>('GET', '/v1/wa/account' + (refresh ? '?refresh=1' : ''))).data.account,
+    waRegister: async (pin: string) => (await call<{ account: WaGatewayAccount }>('POST', '/v1/wa/register', { pin })).data.account,
+    waDisconnect: async () => (await call<{ account: WaGatewayAccount }>('DELETE', '/v1/wa/account')).data.account,
+    waSend: async (body: WaGatewaySend) => (await call<{ id: string; waId: string }>('POST', '/v1/wa/send', body)).data,
+    waTemplates: async () => (await call<{ data: unknown[] }>('GET', '/v1/wa/templates')).data,
+    waInbox: async () => (await call<{ items: WaGatewayItem[]; more: boolean }>('GET', '/v1/wa/inbox')).data,
+    waAck: async (upTo: number) => (await call<{ removed: number }>('POST', '/v1/wa/inbox/ack', { upTo })).data.removed,
   }
 }
 export type GatewayClient = ReturnType<typeof gatewayClient>

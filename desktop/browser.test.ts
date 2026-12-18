@@ -9,7 +9,7 @@ import path from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import {
   DEFAULT_PROFILE, MAX_PROFILES, SEARCH_URL, addressFromInput, browserUserAgent, cleanBounds, loadBrowserFile, newProfile, permissionDecision, permissionKey, saveBrowserFile, tabMayLoad,
-  tabMayRequest, webAddress,
+  tabMayRequest, webAddress, approveQuestion,
 } from './browser.mjs'
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ab-browser-'))
@@ -173,5 +173,13 @@ describe('Socials: kept open', () => {
     const got = loadBrowserFile(file).profiles
     expect(got[1]).toEqual({ ...wa, keepOpen: true })
     expect(got[2]).toEqual({ id: 'pl0001', name: 'Work', social: false, home: '' })
+  })
+  it('the official API: the question shows the number, the customer, the exact text and the cost note', () => {
+    const q = approveQuestion({ to: '+910000000002', customer: 'Ramesh', kind: 'template', preview: 'Namaste Ramesh, Rs 500 is due.', cost: 'A utility template.' })!
+    expect(q.message).toBe('Send this template message to +910000000002 (Ramesh)?')
+    expect(q.detail).toContain('Namaste Ramesh, Rs 500 is due.')
+    expect(q.detail).toContain('A utility template.')
+    expect(approveQuestion({ to: '12', preview: 'x' })).toBeNull()
+    expect(approveQuestion({ to: '+910000000002', preview: ' ' })).toBeNull()
   })
 })
