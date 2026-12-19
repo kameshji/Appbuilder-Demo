@@ -122,7 +122,7 @@ export function phoneHaptic(kind: 'open' | 'tick' | 'run'): void {
 
 /** what the phone app reads from Android's clipboard (clipboard v2: docs/plan/pa-clipboard-v2.md) */
 export type PhoneClip =
-  | { kind: 'text'; text: string; at: number; sensitive: boolean }
+  | { kind: 'text'; text: string; html?: string; at: number; sensitive: boolean }
   | { kind: 'image'; mime: string; base64: string; at: number; sensitive: boolean }
 /** is this what the app hands over for a clip? */
 export function asPhoneClip(v: unknown): PhoneClip | null {
@@ -130,7 +130,7 @@ export function asPhoneClip(v: unknown): PhoneClip | null {
   const o = v as Record<string, unknown>
   const at = typeof o.at === 'number' && Number.isFinite(o.at) ? o.at : 0
   const sensitive = o.sensitive === true
-  if (o.kind === 'text' && typeof o.text === 'string' && o.text.trim()) return { kind: 'text', text: o.text, at, sensitive }
+  if (o.kind === 'text' && typeof o.text === 'string' && o.text.trim()) return { kind: 'text', text: o.text, ...(typeof o.html === 'string' && o.html ? { html: o.html } : {}), at, sensitive }
   if (o.kind === 'image' && typeof o.base64 === 'string' && o.base64 && typeof o.mime === 'string' && /^image\/(png|jpeg|gif|webp)$/.test(o.mime)) return { kind: 'image', mime: o.mime, base64: o.base64, at, sensitive }
   return null
 }
@@ -144,7 +144,7 @@ export function asPhoneClip(v: unknown): PhoneClip | null {
  *  - read(): the clip (text, or an image of up to 10 MB; at: when it was copied, ms since 1970), or null.
  *  - write(): puts text or an image (base64) on it; false when it could not.
  */
-export function phoneClipboard(): { stamp(): number; read(): PhoneClip | null; write(c: { kind: 'text'; text: string } | { kind: 'image'; mime: string; base64: string }): boolean } | null {
+export function phoneClipboard(): { stamp(): number; read(): PhoneClip | null; write(c: { kind: 'text'; text: string; html?: string } | { kind: 'image'; mime: string; base64: string }): boolean } | null {
   const a = w()?.AppbuilderPhone
   if (!a || typeof a.clipStamp !== 'function' || typeof a.readClip !== 'function' || typeof a.writeClip !== 'function') return null
   return {

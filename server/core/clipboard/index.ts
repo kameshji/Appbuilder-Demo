@@ -6,7 +6,8 @@
  *   GET    /api/v1/clipboard?q=&kind=&only=     the clips (only: unsorted, favourite, pinned), pinned first, newest first
  *   GET    /api/v1/clipboard/latest?after=&wait= the newest copy for the other device's clipboard, files sent here, unsorted count;
  *                                                with wait (seconds, at most 120) the answer waits for a new copy (the phone's background link)
- *   POST   /api/v1/clipboard/text               { text, private?, via?, copiedAt?, send?, sync? } -> the clip
+ *   POST   /api/v1/clipboard/text               { text, html?, private?, via?, copiedAt?, send?, sync? } -> the clip
+ *                                                (html: rich text as copied, kept next to the text; the page shows it sanitized)
  *   POST   /api/v1/clipboard/file?name=&private=1&via=&copiedAt=&send=1   raw body -> the clip (an image by its bytes)
  *   GET    /api/v1/clipboard/:id                one clip, text in full
  *   GET    /api/v1/clipboard/:id/data           its bytes; shown in a page only when it is an image, a download otherwise
@@ -111,6 +112,18 @@ export function clipFileName(v: unknown, fallback = 'file'): string {
   return name
 }
 
+/** a list shows the HTML of a rich text clip up to this size; a larger one comes with the clip on its own */
+export const LIST_HTML_CHARS = 50_000
+
+/** rich text as copied, or null: a string within the text limit (it is never served as a page, only shown sanitized) */
+export function clipHtml(v: unknown): string | null {
+  if (v === undefined || v === null || v === '') return null
+  if (typeof v !== 'string') throw new HttpError(422, 'invalid', 'html is text.', 'html')
+  if (v.includes('\u0000')) throw new HttpError(422, 'invalid', 'This rich text cannot be kept: it holds a character that is not text.', 'html')
+  if (Buffer.byteLength(v, 'utf8') > CLIP_LIMITS.textBytes) throw new HttpError(413, 'invalid', `The formatting of a text clip holds at most ${CLIP_LIMITS.textBytes / MB} MB.`, 'html')
+  return v.trim() ? v : null
+}
+
 /** a text clip: a string with something in it, within the limit; 422 otherwise */
 export function clipText(v: unknown): string {
   if (typeof v !== 'string' || !v.trim()) throw new HttpError(422, 'invalid', 'There is no text to keep.', 'text')
@@ -161,10 +174,10 @@ function contentDisposition(kind: 'inline' | 'attachment', name: string): string
 interface Row {
   id: string; kind: ClipKind; text: string | null; file_name: string; mime: string; bytes: number | string; pinned: boolean; private: boolean
   favourite: boolean; source: ClipSource; via: ClipVia; sorted: boolean; filed_to: string | null; filed_ref: string | null; remember: boolean
-  sync_on: unknown; sent_to: ClipSource | null; received_on: unknown
+  sync_on: unknown; sent_to: ClipSource | null; received_on: unknown; html: string | null
   created_on: unknown; used_on: unknown; inserted?: boolean; more?: boolean
 }
-const COLS = 'id, kind, file_name, mime, bytes, pinned, private, favourite, source, via, sorted, filed_to, filed_ref, remember, sync_on, sent_to, received_on, created_on, used_on'
+const COLS = 'id, kind, file_name, mime, bytes, pinned, private, favourite, source, via, sorted, filed_to, filed_ref, remember, sync_on, sent_to, received_on, created_on, used_on, html'
 /** a clip as the API gives it. text: the preview in a list, all of it for one clip; left out for a private clip in a list */
 function clip(r: Row, o: { list: boolean }) {
   const out: Record<string, unknown> = {
@@ -177,6 +190,9 @@ function clip(r: Row, o: { list: boolean }) {
     if (!(o.list && r.private)) out.text = r.text ?? ''
     if (o.list) out.more = !!r.more
     out.link = !r.private && r.text ? linkOf(r.text) : null
+    // rich text: its HTML (a list leaves out a private clip's and a very long one's; the clip on its own has it)
+    out.rich = !!r.html
+    if (r.html && !(o.list && (r.private || r.html.length > LIST_HTML_CHARS))) out.html = r.html
   } else {
     out.fileName = r.file_name
     out.mime = r.mime
@@ -194,6 +210,8 @@ function oneWriter<T>(fn: () => Promise<T>): Promise<T> {
 
 interface NewClip {
   kind: ClipKind; text: string | null; fileName: string; mime: string; data: Buffer; private: boolean
+  /** rich text: the HTML as copied */
+  html?: string | null
   source: ClipSource; via: ClipVia; copiedAt?: Date; send?: boolean
   /** false: kept in the history only, not put on the other device's clipboard (Phone Link on the PC already moves it) */
   sync?: boolean
@@ -286,15 +304,16 @@ export function clipboardRoutes(router: Router, services: CoreServices): void {
     const keepSync = `EXCLUDED.sync_on IS NULL OR (c.sync_on IS NOT NULL AND c.sync_on >= (SELECT max(sync_on) FROM ${C()}))`
     const stored = await oneWriter(() => d.tx(async (t) => {
       const rows = await t.query<Row>(
-        `INSERT INTO ${C()} AS c (id, kind, text, file_name, mime, bytes, sha256, private, owner_id, source, via, sorted, sync_on, sent_to, created_on, used_on)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, clock_timestamp(), clock_timestamp())
+        `INSERT INTO ${C()} AS c (id, kind, text, file_name, mime, bytes, sha256, private, owner_id, source, via, sorted, sync_on, sent_to, html, created_on, used_on)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, clock_timestamp(), clock_timestamp())
          ON CONFLICT (sha256, kind, file_name) DO UPDATE SET used_on = clock_timestamp(), private = c.private OR EXCLUDED.private,
+           html = COALESCE(EXCLUDED.html, c.html),
            source = CASE WHEN ${keepSync} THEN c.source ELSE EXCLUDED.source END,
            sync_on = CASE WHEN ${keepSync} THEN c.sync_on ELSE EXCLUDED.sync_on END,
            sent_to = COALESCE(EXCLUDED.sent_to, c.sent_to),
            received_on = CASE WHEN EXCLUDED.sent_to IS NOT NULL THEN NULL ELSE c.received_on END
          RETURNING ${COLS}, text, (xmax = 0) AS inserted`,
-        [services.uid('clip'), c.kind, c.text, c.fileName, c.mime, bytes, hash, priv, userId, c.source, c.via, c.via === 'page', syncs ? at : null, c.send ? other(c.source) : null],
+        [services.uid('clip'), c.kind, c.text, c.fileName, c.mime, bytes, hash, priv, userId, c.source, c.via, c.via === 'page', syncs ? at : null, c.send ? other(c.source) : null, c.kind === 'text' ? (c.html ?? null) : null],
       )
       const row = rows[0]!
       if (row.inserted) {
@@ -396,7 +415,7 @@ export function clipboardRoutes(router: Router, services: CoreServices): void {
     const b = body(ctx)
     const text = clipText(b.text)
     return add(d, ctx.user!.user.id, {
-      kind: 'text', text, fileName: '', mime: 'text/plain', data: Buffer.from(text, 'utf8'), private: flag(b.private, 'private') ?? false,
+      kind: 'text', text, html: clipHtml(b.html), fileName: '', mime: 'text/plain', data: Buffer.from(text, 'utf8'), private: flag(b.private, 'private') ?? false,
       source: sourceOf(ctx), via: viaOf(b.via), copiedAt: copiedAt(b.copiedAt), send: flag(b.send, 'send') ?? false, sync: flag(b.sync, 'sync') ?? true,
     })
   }, { auth: 'user', maxBodyMB: 8 })

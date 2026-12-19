@@ -6,7 +6,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
-import { MAX_FILE_BYTES, MAX_SEND_BYTES, clipboardFilePath, copiedAsSecret, createPhoneLinkCheck, createWatcher, fileClipboard, readClips, readSentFiles, sentToArgs, writeClip } from './clipboard.mjs'
+import { MAX_FILE_BYTES, MAX_SEND_BYTES, clipboardFilePath, copiedAsSecret, createPhoneLinkCheck, createWatcher, fileClipboard, htmlOf, readClips, readSentFiles, sentToArgs, writeClip } from './clipboard.mjs'
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ab-clip-'))
 afterAll(() => fs.rmSync(tmp, { recursive: true, force: true }))
@@ -253,5 +253,24 @@ describe("Windows' Phone Link (createPhoneLinkCheck)", () => {
     expect(await failing()).toBe(false)
     expect(await createPhoneLinkCheck({ list: async () => out, platform: 'linux', env: {} })()).toBe(false)
     expect(await createPhoneLinkCheck({ list: async () => '', platform: 'win32', env: { APPBUILDER_PHONE_LINK: '1' } })()).toBe(true)
+  })
+})
+
+describe('rich text on the computer\'s clipboard (stand-in)', () => {
+  it('a copy with formatting is read with its HTML; written back as HTML and text', () => {
+    const file = path.join(tmp, 'rich.json')
+    fs.writeFileSync(file, JSON.stringify({ text: 'Quote for Nair', html: '<b>Quote</b> for Nair' }))
+    const { clipboard, imageFrom } = fileClipboard(file)
+    expect(readClips(clipboard).items).toEqual([{ kind: 'text', text: 'Quote for Nair', html: '<b>Quote</b> for Nair' }])
+    expect(writeClip(clipboard, { kind: 'text', text: 'Back', html: '<i>Back</i>' }, imageFrom)).toEqual({ ok: true })
+    const after = JSON.parse(fs.readFileSync(file, 'utf8'))
+    expect(after.written.at(-1)).toEqual({ kind: 'text', text: 'Back', html: '<i>Back</i>' })
+    expect(readClips(clipboard).items[0]).toEqual({ kind: 'text', text: 'Back', html: '<i>Back</i>' })
+  })
+  it('HTML without markup, or none, is no formatting', () => {
+    expect(htmlOf({ readHTML: () => 'just words' })).toBeNull()
+    expect(htmlOf({ readHTML: () => '' })).toBeNull()
+    expect(htmlOf({})).toBeNull()
+    expect(htmlOf({ readHTML: () => { throw new Error('no') } })).toBeNull()
   })
 })

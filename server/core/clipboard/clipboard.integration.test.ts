@@ -470,6 +470,29 @@ describe.skipIf(!PG_URL)('the clipboard in Appbuilder Personal (PostgreSQL)', ()
     expect([l.newest, l.unsorted]).toEqual([null, 2])
   })
 
+  it('rich text keeps its HTML next to the text: in the list, on its own, again, never for a private clip in a list', async () => {
+    await wipe()
+    const html = '<p><b>Quote</b> for <a href="https://example.invalid/q">Nair</a></p>'
+    const r = await h.admin.post('/clipboard/text', { text: 'Quote for Nair', html, via: 'copy' })
+    expect(r.status, JSON.stringify(r.data)).toBe(200)
+    expect(r.data).toMatchObject({ text: 'Quote for Nair', html, rich: true })
+    const listed = (await h.admin.get('/clipboard')).data.clips[0]
+    expect(listed).toMatchObject({ html, rich: true })
+    // the same text copied again without formatting keeps the formatting it had
+    expect((await h.admin.post('/clipboard/text', { text: 'Quote for Nair', via: 'copy' })).data).toMatchObject({ again: true, html })
+    // plain text has none
+    expect((await h.admin.post('/clipboard/text', { text: 'plain' })).data).toMatchObject({ rich: false })
+    expect((await h.admin.post('/clipboard/text', { text: 'plain' })).data.html).toBeUndefined()
+    // private: not in the list, there on its own
+    const p = (await h.admin.post('/clipboard/text', { text: 'private rich', html: '<i>private rich</i>', private: true })).data
+    expect((await h.admin.get('/clipboard')).data.clips.find((c: { id: string }) => c.id === p.id).html).toBeUndefined()
+    expect((await h.admin.get(`/clipboard/${p.id}`)).data.html).toBe('<i>private rich</i>')
+    // the limits
+    expect((await h.admin.post('/clipboard/text', { text: 'x', html: 5 })).status).toBe(422)
+    CLIP_LIMITS.textBytes = 100
+    expect((await h.admin.post('/clipboard/text', { text: 'y', html: '<b>' + 'y'.repeat(200) + '</b>' })).status).toBe(413)
+  })
+
   it('the background link: latest?wait= is held until a synced copy is stored, then answered; bad waits are refused', async () => {
     await wipe()
     const fromPhone = (await text('phone copy for the wait', { via: 'copy' })).data

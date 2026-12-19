@@ -13,9 +13,13 @@
  */
 import type { Clip, ClipSource, Latest, AddOptions } from './clipboardApi'
 import type { PhoneClip } from '@/phone/app-bridge'
+import { sanitizeHtml } from './richText'
+
+/** rich text written back to a clipboard: its formatting through the same allow-list as on the page (no scripts, no outside pictures) */
+export const richForClipboard = (html: string): string => sanitizeHtml(html)
 
 export type CopiedItem =
-  | { kind: 'text'; text: string; copiedAt?: string; private?: boolean }
+  | { kind: 'text'; text: string; html?: string; copiedAt?: string; private?: boolean }
   | { kind: 'image' | 'file'; name: string; data: Uint8Array; copiedAt?: string; private?: boolean }
 export interface SentBatch { action: 'keep' | 'send'; items: { name: string; data: Uint8Array; send: boolean }[]; problems: string[] }
 
@@ -67,7 +71,7 @@ export function createClipSync(o: { host: ClipHost | null; api: SyncApi; store: 
     async keepCopied(i: CopiedItem): Promise<Clip | null> {
       const opts: AddOptions = { via: 'copy', copiedAt: i.copiedAt, private: i.private, ...(await leave() ? { sync: false as const } : {}) }
       try {
-        const clip = i.kind === 'text' ? await o.api.addText(i.text, opts) : await o.api.addFile(i.name, new Blob([i.data as BlobPart]), opts)
+        const clip = i.kind === 'text' ? await o.api.addText(i.text, i.html ? { ...opts, html: i.html } : opts) : await o.api.addFile(i.name, new Blob([i.data as BlobPart]), opts)
         say({ type: 'kept', clip })
         return clip
       } catch (e) {
@@ -113,7 +117,7 @@ export function createClipSync(o: { host: ClipHost | null; api: SyncApi; store: 
 /* ------------------------------------------------------------------ the two hosts */
 
 interface ShellClipboard {
-  write(item: { kind: 'text'; text: string } | { kind: 'image'; data: Uint8Array }): Promise<{ ok: boolean; problem?: string }>
+  write(item: { kind: 'text'; text: string; html?: string } | { kind: 'image'; data: Uint8Array }): Promise<{ ok: boolean; problem?: string }>
   watch?(on: boolean): Promise<unknown>
   onCopied?(fn: (i: CopiedItem) => void): () => void
   onFiles?(fn: (b: SentBatch) => void): () => void
@@ -133,13 +137,13 @@ export function desktopHost(win: unknown = typeof window === 'undefined' ? undef
     // the shell puts PNG and JPEG images on the clipboard; other pictures stay in the list
     canWrite: (c) => c.kind === 'text' || (c.kind === 'image' && (c.mime === 'image/png' || c.mime === 'image/jpeg')),
     write: async (c, data) => {
-      const r = c.kind === 'text' ? await shell.write({ kind: 'text', text: c.text ?? '' }) : data ? await shell.write({ kind: 'image', data }) : { ok: false }
+      const r = c.kind === 'text' ? await shell.write({ kind: 'text', text: c.text ?? '', ...(c.html ? { html: richForClipboard(c.html) } : {}) }) : data ? await shell.write({ kind: 'image', data }) : { ok: false }
       return r.ok
     },
   }
 }
 
-export interface PhoneClipboard { stamp(): number; read(): PhoneClip | null; write(c: { kind: 'text'; text: string } | { kind: 'image'; mime: string; base64: string }): boolean }
+export interface PhoneClipboard { stamp(): number; read(): PhoneClip | null; write(c: { kind: 'text'; text: string; html?: string } | { kind: 'image'; mime: string; base64: string }): boolean }
 const STAMP = 'pa.clipboard.phoneStamp'
 const EXT: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp' }
 
@@ -170,11 +174,11 @@ export function phoneHost(pc: PhoneClipboard | null, store: KeyStore): ClipHost 
       // the app that copied it marked it sensitive (a password manager): not kept
       if (r.sensitive) return null
       const copiedAt = new Date(r.at || Date.now()).toISOString()
-      return r.kind === 'text' ? { kind: 'text', text: r.text, copiedAt } : { kind: 'image', name: `image.${EXT[r.mime] ?? 'png'}`, data: fromBase64(r.base64), copiedAt }
+      return r.kind === 'text' ? { kind: 'text', text: r.text, ...(r.html ? { html: r.html } : {}), copiedAt } : { kind: 'image', name: `image.${EXT[r.mime] ?? 'png'}`, data: fromBase64(r.base64), copiedAt }
     },
     canWrite: (c) => c.kind === 'text' || (c.kind === 'image' && !!c.mime && c.mime in EXT),
     write: async (c, data) => {
-      const ok = c.kind === 'text' ? pc.write({ kind: 'text', text: c.text ?? '' }) : !!data && pc.write({ kind: 'image', mime: c.mime ?? 'image/png', base64: toBase64(data) })
+      const ok = c.kind === 'text' ? pc.write({ kind: 'text', text: c.text ?? '', ...(c.html ? { html: richForClipboard(c.html) } : {}) }) : !!data && pc.write({ kind: 'image', mime: c.mime ?? 'image/png', base64: toBase64(data) })
       // what this page put there is not a new copy of the person
       if (ok) store.set(STAMP, String(pc.stamp()))
       return ok
