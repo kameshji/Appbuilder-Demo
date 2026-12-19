@@ -43,9 +43,10 @@ public final class AppPickerActivity extends Activity {
                 ImageView img = new ImageView(AppPickerActivity.this);
                 img.setImageBitmap(Widgets.icon(e[1], Widgets.colorOf(e[0], e[2]), px));
                 row.addView(img, new LinearLayout.LayoutParams(px, px));
-                TextView name = new TextView(AppPickerActivity.this);
+                TextView name = new TextView(parent.getContext());
                 name.setText(e[1]);
                 name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+                name.setTextColor(0xFF1F2430); // the dialog is always light (Theme_DeviceDefault_Light_Dialog_Alert)
                 name.setPadding(pad, 0, 0, 0);
                 row.addView(name);
                 return row;
