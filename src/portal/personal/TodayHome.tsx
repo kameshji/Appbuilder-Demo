@@ -7,7 +7,7 @@
  * Nothing changes without the person pressing a button that says what will happen.
  */
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { ArrowUp, ArrowUpRight, Plus, Database, FileUp, LayoutGrid, LayoutTemplate, MessageSquare, Pencil, Sparkles } from 'lucide-react'
+import { ArrowUp, ArrowUpRight, ChevronRight, Plus, Database, FileUp, LayoutGrid, LayoutTemplate, ListChecks, MessageSquare, MessagesSquare, Pencil, Sparkles } from 'lucide-react'
 import { platform, usePlatform, type AppMeta } from '@/platform'
 import type { TaskItem } from '@/platform/collab-api'
 import { go } from '@/router'
@@ -29,6 +29,8 @@ import { askAssistant, examplesFor, jobsFor, useBusiness, EMPTY_PROFILE, type Jo
 import { appColor } from './appColors'
 import { personalNav, type Edition } from './nav'
 import { useReducedMotion } from '@/platform/preferences'
+import { PhoneAppTile } from './PhoneAppTile'
+import { useCommunityUnread, usePhoneWidth } from './PhoneNav'
 
 function greeting(): string {
   const h = new Date().getHours()
@@ -97,6 +99,7 @@ function AskBox({ onNewApp }: { onNewApp?: () => void }) {
   const card = useRef<HTMLFormElement>(null)
   const reduced = useReducedMotion()
   const assets = useAssets()
+  const phone = usePhoneWidth()
   const found = shut ? [] : findAssets(text, assets)
   // the last row of the list sends the text to the assistant instead
   const rows = found.length ? found.length + 1 : 0
@@ -121,7 +124,7 @@ function AskBox({ onNewApp }: { onNewApp?: () => void }) {
             if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit() }
           }}
           rows={1}
-          placeholder="Ask, find, or tell PA Studio what to note or remind"
+          placeholder={phone ? 'Ask or tell PA Studio anything' : 'Ask, find, or tell PA Studio what to note or remind'}
           aria-label="Ask or find"
           aria-autocomplete="list"
           aria-controls={rows ? 'today-ask-results' : undefined}
@@ -299,6 +302,43 @@ export function dueToday(items: TaskItem[], now: Date, max = 5): { item: TaskIte
     .map(({ item, day }) => ({ item, overdue: day < today }))
 }
 
+/** a phone's first look (below 640 px): two small square tiles, the tasks due today and the new messages; each opens its page */
+function PhoneGlance() {
+  const [items, setItems] = useState<TaskItem[] | null>(null)
+  const unread = useCommunityUnread((s) => s.n)
+  useEffect(() => {
+    let live = true
+    const load = platform.collab?.myTasks
+    if (!load) { setItems([]); return }
+    load().then((l) => { if (live) setItems(l) }, () => { if (live) setItems([]) })
+    return () => { live = false }
+  }, [])
+  const due = items ? dueToday(items, new Date(), 99) : null
+  const late = due?.filter((d) => d.overdue).length ?? 0
+  const tile = 'relative flex aspect-[1.55] min-w-0 flex-col justify-between rounded-2xl border p-3.5 text-left outline-none transition-colors active:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring/40'
+  return (
+    <div className="mb-3 grid grid-cols-2 gap-2.5 sm:hidden" data-testid="today-glance">
+      <button type="button" onClick={() => go({ page: 'u', id: 'tasks' })} className={tile} style={{ borderColor: 'color-mix(in oklab, var(--app-tasks) 26%, var(--border))', background: 'color-mix(in oklab, var(--app-tasks) 7%, var(--card))' }} data-testid="today-glance-tasks">
+        <span className="flex items-center justify-between text-[12.5px] text-muted-foreground"><span className="flex items-center gap-1.5"><ListChecks className="size-4" style={{ color: appColor('tasks') }} aria-hidden /> Due today</span><ChevronRight className="size-4 opacity-60" aria-hidden /></span>
+        <span>
+          <span className="block text-[30px] font-normal leading-none tracking-tight tabular-nums">{due ? due.length : '–'}</span>
+          <span className="mt-1 block truncate text-xs text-muted-foreground">{!due ? ' ' : late ? `${late} running late` : due.length ? 'On time so far' : 'Nothing due'}</span>
+        </span>
+      </button>
+      <button type="button" onClick={() => go({ page: 'u', id: 'community' })} className={tile} style={{ borderColor: 'color-mix(in oklab, var(--app-community) 26%, var(--border))', background: 'color-mix(in oklab, var(--app-community) 7%, var(--card))' }} data-testid="today-glance-messages">
+        <span className="flex items-center justify-between text-[12.5px] text-muted-foreground"><span className="flex items-center gap-1.5"><MessagesSquare className="size-4" style={{ color: appColor('community') }} aria-hidden /> Messages</span><ChevronRight className="size-4 opacity-60" aria-hidden /></span>
+        <span>
+          <span className="block text-[30px] font-normal leading-none tracking-tight tabular-nums">{unread}</span>
+          <span className="mt-1 block truncate text-xs text-muted-foreground">{unread ? 'New in Community' : 'All read'}</span>
+        </span>
+      </button>
+    </div>
+  )
+}
+
+/** today's date as a phone shows it above the greeting ("Friday, 18 December") */
+const todayLine = (): string => new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })
+
 export function TodayHome() {
   const apps = usePlatform((s) => s.apps)
   const tables = usePlatform((s) => s.tables).filter((t) => !t.system)
@@ -335,14 +375,16 @@ export function TodayHome() {
       }>
         <div className="relative mx-auto w-full max-w-3xl pb-6">
           {/* the opening: a big greeting with the name marked, and the question under it */}
-          <section aria-label="Greeting" className="pb-7 pt-10 sm:pt-16">
-            <h1 className="text-[34px] font-normal leading-[1.15] tracking-[-0.02em] sm:text-[42px]" data-testid="today-greeting">
+          <section aria-label="Greeting" className="pb-7 pt-10 max-sm:pb-5 max-sm:pt-5 sm:pt-16">
+            <p className="mb-1.5 text-[13px] text-muted-foreground sm:hidden" data-testid="today-date">{todayLine()}</p>
+            <h1 className="text-[34px] font-normal leading-[1.15] tracking-[-0.02em] max-sm:text-[28px] sm:text-[42px]" data-testid="today-greeting">
               {greeting()}{first ? <>, <span className="pa-name-mark"><span className="pa-name">{first}</span></span></> : ''}
             </h1>
-            <p className="mt-1 text-[28px] leading-[1.2] tracking-[-0.015em] text-muted-foreground/70 sm:text-[34px]">How can I help you today?</p>
+            <p className="mt-1 text-[28px] leading-[1.2] tracking-[-0.015em] text-muted-foreground/70 max-sm:text-[22px] sm:text-[34px]">How can I help you today?</p>
             <Examples examples={examplesFor(profile)} />
           </section>
 
+          <PhoneGlance />
           {!device && profile.setupDone && !profile.guideDone && <div className="mb-3"><GettingStarted /></div>}
           {!device && profile.setupDone && profile.guideDone && <div className="mb-3"><BusinessNote /></div>}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2" data-testid="today-jobs">
@@ -354,26 +396,28 @@ export function TodayHome() {
           <div className="mt-3"><TasksCard onPlan={plan} /></div>
 
           {more.length > 0 && (
-            <section aria-label="For your business" className="mt-9">
+            <section aria-label="For your business" className="mt-9 max-sm:mt-7">
               <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold"><Sparkles className="size-4 text-primary" aria-hidden /> More for your business</h2>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">{more.map((j) => <SuggestCard key={j.id} job={j} onOpen={open} />)}</div>
             </section>
           )}
 
           {recent.length > 0 && (
-            <section aria-label="Your apps" className="mt-9">
+            <section aria-label="Your apps" className="mt-9 max-sm:mt-7">
               <div className="mb-3 flex items-center">
                 <h2 className="text-sm font-semibold">Your apps</h2>
-                {!device && <Button variant="ghost" size="xs" className="ml-auto" onClick={() => go({ page: 'apps' })}>All apps</Button>}
+                <Button variant="ghost" size="xs" className="ml-auto" onClick={() => go(device ? { page: 'u' } : { page: 'apps' })}>All apps</Button>
               </div>
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2" data-testid="today-apps">{recent.map((a) => <AppRow key={a.id} app={a} />)}</div>
+              <div className="grid grid-cols-1 gap-2 max-sm:hidden sm:grid-cols-2" data-testid="today-apps">{recent.map((a) => <AppRow key={a.id} app={a} />)}</div>
+              {/* a phone: a sideways row of small tiles, each with a play button */}
+              <div className="-mx-4 flex gap-2.5 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:hidden [&::-webkit-scrollbar]:hidden" data-testid="today-apps-phone">{recent.map((a) => <PhoneAppTile key={a.id} app={a} compact testId={`today-phone-app-${a.id}`} />)}</div>
             </section>
           )}
 
-          <div className="mt-9"><PinnedTiles /></div>
+          <div className="mt-9 max-sm:mt-7"><PinnedTiles /></div>
 
           {!device && profile.level === 'build' && (
-            <section aria-label="Start building" className="mt-9">
+            <section aria-label="Start building" className="mt-9 max-sm:mt-7">
               <h2 className="mb-3 text-sm font-semibold">Build</h2>
               <div className={cn('grid grid-cols-1 gap-3 sm:grid-cols-3')}>
                 <StartCard testId="new-app-button" icon={LayoutTemplate} accent="text-muted-foreground" color={appColor('apps')} title="Blank app" text="Design an app from scratch for desktop, phone or tablet." onClick={() => setDlg('blank')} />

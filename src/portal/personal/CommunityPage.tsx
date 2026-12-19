@@ -11,8 +11,11 @@
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import {
-  Bell, CircleDot, CircleUserRound, Hash, LayoutTemplate, ListChecks, MessageSquare, Power, RefreshCw, Smartphone, UsersRound, type LucideIcon,
+  Bell, CircleDot, CircleUserRound, Ellipsis, Hash, LayoutTemplate, ListChecks, MessageSquare, Power, RefreshCw, Search, Smartphone, UsersRound, type LucideIcon,
 } from 'lucide-react'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { Avatar } from './CommunityPicture'
+import { useCommunityUnread, usePhoneWidth } from './PhoneNav'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -125,7 +128,7 @@ export function CommunityPage() {
     )
   }
 
-  return <Root onPhone={onPhone} className="max-w-5xl">{header}<Joined view={view} account={view.account} onView={setView} /></Root>
+  return <Root onPhone={onPhone} className="max-w-5xl"><Joined view={view} account={view.account} onView={setView} /></Root>
 }
 
 /** the page of somebody who joined: the nine tabs, and one person's profile in place of a tab while it is open */
@@ -161,6 +164,10 @@ function Joined({ view, account, onView }: { view: CommunityView; account: Commu
   const circles = useCircles(newestCircleEvent(view.events), useCallback(() => { setPerson(null); chats.close(); setTab('circles') }, [chats]))
   const { reloadLists } = people
   const requests = people.lists?.incoming.length ?? 0
+  // the bottom bar's Community count follows the page while it is open
+  const setUnread = useCommunityUnread((st) => st.set)
+  useEffect(() => { setUnread(chats.unread) }, [chats.unread, setUnread])
+  const phone = usePhoneWidth()
   const newest = newestConnectionEvent(view.events)
 
   // the lists of people are read when the page opens, when the Connections tab opens and when a notice about a
@@ -188,16 +195,47 @@ function Joined({ view, account, onView }: { view: CommunityView; account: Commu
   const trigger = (t: CommunityTab) => (
     <TabsTrigger
       key={t} value={t} data-testid={`community-tab-${t}`}
-      className={wide ? NAV_ITEM : ROW_ITEM}
+      className={wide ? NAV_ITEM : phone ? PILL_ITEM : ROW_ITEM}
       onMouseDown={(e) => { if (e.button === 0 && !e.ctrlKey) sameAgain(t) }} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') sameAgain(t) }}
     >
-      {wide && (() => { const Icon = TAB_ICON[t]; return <Icon aria-hidden /> })()}
-      <span className="truncate">{TAB_LABEL[t]}</span>
+      {(wide || phone) && (() => { const Icon = TAB_ICON[t]; return <Icon aria-hidden /> })()}
+      <span className="truncate">{phone ? PHONE_LABEL[t] ?? TAB_LABEL[t] : TAB_LABEL[t]}</span>
       {count(t)}
     </TabsTrigger>
   )
+  // a phone width: four sections as pill tabs; the others are in the bar's menu, and open with a back arrow
+  const pills: CommunityTab[] = PHONE_PILLS.filter((t) => tabs.includes(t))
+  const others = tabs.filter((t) => !pills.includes(t))
+  const inOther = phone && others.includes(tab)
+  const menu = (
+    <>
+      <Button variant="ghost" size="icon" className="size-10" aria-label="Find people" title="Find people" onClick={() => open('people')} data-testid="community-bar-search"><Search className="size-5" /></Button>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" size="icon" className="relative size-10" aria-label="More" title="More" data-testid="community-bar-menu">
+            <Ellipsis className="size-5" />
+            {(view.events.length > 0 && tab !== 'notices') && <span aria-hidden className="absolute right-2 top-2 size-1.5 rounded-full bg-primary" />}
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-52">
+          {others.filter((t) => t !== 'profile').map((t) => { const Icon = TAB_ICON[t]; return <DropdownMenuItem key={t} onSelect={() => open(t)} data-testid={`community-menu-${t}`}><Icon /> {TAB_LABEL[t]}</DropdownMenuItem> })}
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onSelect={() => open('profile')} data-testid="community-menu-profile"><CircleUserRound /> Your profile</DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <button type="button" onClick={() => open('profile')} aria-label="Your profile" title={account.name} className="mr-1 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring/50" data-testid="community-bar-avatar">
+        <Avatar photo={view.profile?.photo} name={account.name} className="size-8" />
+      </button>
+    </>
+  )
   return (
     <>
+      <PageHeader
+        icon={UsersRound} title={inOther ? TAB_LABEL[tab] : 'Community'}
+        subtitle="Everybody who uses PA Studio, in one place: questions, ideas and what worked. Your apps, tables, files and notes stay on this computer."
+        onBack={inOther ? () => open(pills[0] ?? firstTab(onPhone)) : undefined} backLabel="Back to Community"
+        barActions={inOther ? null : menu}
+      />
       <Tabs
         value={tab} onValueChange={(v) => open(asTab(v, onPhone, 'profile', away))}
         orientation={wide ? 'vertical' : 'horizontal'}
@@ -218,9 +256,17 @@ function Joined({ view, account, onView }: { view: CommunityView; account: Commu
             })}
           </TabsList>
         ) : (
-          <TabsList aria-label="Community" data-screen-strip="" className={cn('flex h-auto w-full max-w-full flex-nowrap justify-start gap-1 overflow-x-auto overscroll-x-contain rounded-none border-b border-border bg-transparent p-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden max-sm:shrink-0 max-sm:bg-background max-sm:px-2', inConversation && 'max-sm:hidden')}>
-            {tabs.map(trigger)}
-          </TabsList>
+          phone ? (
+            <div data-screen-strip="" className={cn('shrink-0 bg-background px-3 pb-2 pt-2.5', (inConversation || inOther) && 'hidden')}>
+              <TabsList aria-label="Community" className="grid h-auto w-full grid-cols-4 gap-0.5 rounded-full bg-muted p-1" data-testid="community-pills">
+                {pills.map(trigger)}
+              </TabsList>
+            </div>
+          ) : (
+            <TabsList aria-label="Community" data-screen-strip="" className={cn('flex h-auto w-full max-w-full flex-nowrap justify-start gap-1 overflow-x-auto overscroll-x-contain rounded-none border-b border-border bg-transparent p-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden max-sm:shrink-0 max-sm:bg-background max-sm:px-2', inConversation && 'max-sm:hidden')}>
+              {tabs.map(trigger)}
+            </TabsList>
+          )
         )}
         <div
           data-screen-body="" data-pad={inConversation ? undefined : ''}
@@ -253,6 +299,11 @@ const TAB_ICON: Record<CommunityTab, LucideIcon> = {
 }
 /** an entry of the list on the left: the same quiet rows as the main menu, the chosen one on a light indigo ground */
 const NAV_ITEM = 'h-8 w-full flex-none justify-start gap-2.5 rounded-md px-2.5 text-sm font-normal text-muted-foreground shadow-none hover:bg-muted hover:text-foreground data-[state=active]:bg-accent data-[state=active]:font-medium data-[state=active]:text-foreground data-[state=active]:shadow-none data-[state=active]:[&>svg]:text-primary [&_svg]:size-4 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring/50'
+/** a phone width: the four sections shown as pills (the rest are in the bar's menu) and their shorter names */
+const PHONE_PILLS = ['messages', 'circles', 'home', 'people'] as const
+const PHONE_LABEL: Partial<Record<CommunityTab, string>> = { messages: 'Chats', home: 'Topics' }
+/** a pill of the phone's row: icon over the name, the chosen one lifted on the page's own ground */
+const PILL_ITEM = 'relative h-12 min-w-0 flex-col gap-0.5 rounded-full px-1 text-[11.5px] font-normal text-muted-foreground shadow-none transition-[background-color,color,box-shadow] duration-300 ease-fluid motion-reduce:transition-none data-[state=active]:bg-background data-[state=active]:font-medium data-[state=active]:text-foreground data-[state=active]:shadow-sm data-[state=active]:[&>svg]:text-primary [&>svg]:size-[18px] [&>[data-testid]]:absolute [&>[data-testid]]:right-[calc(50%-22px)] [&>[data-testid]]:top-0.5 [&>[data-testid]]:ml-0 [&>[data-testid]]:min-w-4 [&>[data-testid]]:px-1 [&>[data-testid]]:text-[10px] [&>[data-testid]]:leading-4'
 /** a tab of the row: text with a line under the chosen one */
 const ROW_ITEM = '-mb-px h-9 flex-none rounded-none border-b-2 border-transparent px-2.5 text-sm font-normal text-muted-foreground shadow-none hover:text-foreground data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:font-medium data-[state=active]:text-foreground data-[state=active]:shadow-none'
 

@@ -15,6 +15,7 @@ import { backgroundMessages, setBackgroundMessages } from '../../phone/app-bridg
 import { cn } from '@/lib/utils'
 import { Empty, Panel, errMsg, useToast } from '../kit'
 import { ConversationView } from './CommunityConversation'
+import { Avatar } from './CommunityPicture'
 import { fetchConversations, openConversation, type ListedConversation, type OpenConversation } from './communityApi'
 import { isClosed, listTime, previewText, sortConversations, totalUnread } from './communityChat'
 
@@ -132,16 +133,17 @@ export function MessagesTab({ chats, myId }: { chats: Chats; myId: string }) {
   const now = Date.now()
   return (
     <div data-testid="community-conversations">
-      <h2 className="mb-2 text-sm font-semibold">Messages</h2>
+      <h2 className="mb-2 text-sm font-semibold max-sm:sr-only">Messages</h2>
       <BackgroundSwitch />
       {error && <p className="mb-3 text-sm text-destructive" role="alert" data-testid="community-conversations-error">{error}</p>}
       {list.length === 0 ? <div data-testid="community-no-conversations"><Empty icon={MessagesSquare} title="No conversations yet" description="Open one from a connection." /></div> : (
-        <Panel className="divide-y divide-border">
+        <Panel className="divide-y divide-border max-sm:-mx-4 max-sm:rounded-none max-sm:border-x-0 max-sm:border-y-0 max-sm:divide-border/60 max-sm:bg-transparent max-sm:shadow-none">
           {list.map((c) => (
             <button
               key={c.id} type="button" disabled={opening !== ''} onClick={() => chats.openListed(c)} data-testid={`community-conversation-${c.with.handle}`}
-              className="flex w-full items-start gap-3 px-4 py-3 text-left outline-none first:rounded-t-xl last:rounded-b-xl hover:bg-accent/50 focus-visible:bg-accent/50 disabled:opacity-70"
+              className="flex w-full items-center gap-3 px-4 py-3 text-left outline-none first:rounded-t-xl last:rounded-b-xl hover:bg-accent/50 focus-visible:bg-accent/50 active:bg-accent/60 disabled:opacity-70 max-sm:first:rounded-none max-sm:last:rounded-none"
             >
+              <Avatar photo={null} name={c.with.name} className={cn('size-11 text-sm', c.unread > 0 && 'ring-2 ring-primary/30 ring-offset-2 ring-offset-background')} />
               <div className="min-w-0 flex-1">
                 <div className="flex items-baseline gap-2">
                   <span className={cn('truncate text-sm', c.unread > 0 ? 'font-semibold' : 'font-medium')}>{c.with.name}</span>
@@ -151,8 +153,8 @@ export function MessagesTab({ chats, myId }: { chats: Chats; myId: string }) {
                 <div className={cn('mt-0.5 truncate text-sm', c.unread > 0 ? 'text-foreground' : 'text-muted-foreground')} data-testid={`community-preview-${c.with.handle}`}>{previewText(c.last)}</div>
               </div>
               <div className="flex shrink-0 flex-col items-end gap-1">
-                <time className="text-xs text-muted-foreground" dateTime={c.lastAt}>{listTime(c.lastAt, now)}</time>
-                {opening === c.with.handle ? <Spinner /> : c.unread > 0 && <Badge className="px-1.5" aria-label={`${c.unread} unread ${c.unread === 1 ? 'message' : 'messages'}`} data-testid={`community-unread-${c.with.handle}`}>{c.unread}</Badge>}
+                <time className={cn('text-xs', c.unread > 0 ? 'font-medium text-primary' : 'text-muted-foreground')} dateTime={c.lastAt}>{listTime(c.lastAt, now)}</time>
+                {opening === c.with.handle ? <Spinner /> : c.unread > 0 && <Badge className="h-5 min-w-5 justify-center rounded-full px-1.5 tabular-nums" aria-label={`${c.unread} unread ${c.unread === 1 ? 'message' : 'messages'}`} data-testid={`community-unread-${c.with.handle}`}>{c.unread}</Badge>}
               </div>
             </button>
           ))}
