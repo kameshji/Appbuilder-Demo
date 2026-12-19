@@ -36,7 +36,8 @@ import { inLauncher, recordAppUse } from './personal/launcher'
 import { useSocialUnread } from './personal/socials'
 import { LiquidMark } from './liquid'
 import { AiSplit, announceAiChange, focusOfRoute, useHash, type AiFocus } from './personal/AiSplit'
-import { PhoneNav } from './personal/PhoneNav'
+import { PhoneNav, usePhoneWidth } from './personal/PhoneNav'
+import { Narration } from './personal/Narration'
 import { useBackClose } from '@/phone/back'
 // the person's chat look (accent, background colours) applies from the start, on every page
 import './personal/chat/look'
@@ -305,6 +306,8 @@ export function Shell({ route, mode, canSwitch, onModeChange, activeTab, hidden,
     el.animate([{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], { duration: PAGE_IN_MS, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' })
   }, [pageKey])
   const user = mode === 'user'
+  const phone = usePhoneWidth()
+  const onToday = route.page === 'home'
   const appTab = user && activeTab !== null
   const hash = useHash()
   const focus = personal && !hidden ? focusOfRoute(route as { page: string; id?: string }, hash) : null
@@ -361,11 +364,14 @@ export function Shell({ route, mode, canSwitch, onModeChange, activeTab, hidden,
       {/* PA Studio from 900 px: no bar; its icons stand in the open at the top right of the page */}
       <header data-fab-top="" className={cn('flex h-12 shrink-0 items-center gap-2 border-b border-border bg-background px-2 md:gap-3 md:px-4', personal && 'min-[900px]:absolute min-[900px]:right-3 min-[900px]:top-1.5 min-[900px]:z-40 min-[900px]:h-10 min-[900px]:border-0 min-[900px]:bg-transparent min-[900px]:px-0')}>
         {!appTab && (
-          <Button variant="ghost" size="icon-sm" className={cn('min-[900px]:hidden', personal && 'max-sm:size-11')} aria-label="Menu" aria-expanded={navOpen} onClick={() => setNavOpen((v) => !v)} data-testid="nav-toggle">
+          <Button variant="ghost" size="icon-sm" className={cn('min-[900px]:hidden', personal && 'max-sm:hidden')} aria-label="Menu" aria-expanded={navOpen} onClick={() => setNavOpen((v) => !v)} data-testid="nav-toggle">
             <Menu />
           </Button>
         )}
-        <button type="button" onClick={() => go(user && !personal ? { page: 'u' } : { page: 'home' })} title="Appbuilder home" data-bar-brand="" className={cn('flex shrink-0 items-center gap-2 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring/40', personal && 'min-[900px]:hidden')} aria-label="Appbuilder home">
+        {/* PA Studio on a phone: no menu button and no logo; the narration tile speaks for the app instead (Narration.tsx).
+            On Today it fills the bar; on a page with its own title only its emoji shows. */}
+        {personal && phone && <Narration compact={!onToday} />}
+        <button type="button" onClick={() => go(user && !personal ? { page: 'u' } : { page: 'home' })} title="Appbuilder home" data-bar-brand="" className={cn('flex shrink-0 items-center gap-2 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring/40', personal && 'max-sm:hidden min-[900px]:hidden')} aria-label="Appbuilder home">
           {personal ? <PaStudioIcon className="size-7 shrink-0 rounded-lg" /> : <span className="grid size-7 place-items-center rounded-lg bg-primary text-primary-foreground shadow-xs"><Shapes className="size-4" /></span>}
           <span className="hidden text-[15px] font-semibold tracking-tight sm:inline" data-bar-brand-text={personal ? '' : undefined}>{personal ? 'PA Studio' : 'Appbuilder'}</span>
         </button>
@@ -375,7 +381,7 @@ export function Shell({ route, mode, canSwitch, onModeChange, activeTab, hidden,
           </button>
         )}
         {canSwitch && !personal && <div className="hidden min-[900px]:block"><ModeSwitch mode={mode} onChange={onModeChange} /></div>}
-        {personal && <div id="page-bar" className="flex h-full min-w-0 flex-1 items-center sm:hidden" data-testid="page-bar" />}
+        {personal && <div id="page-bar" className={cn('flex h-full min-w-0 items-center sm:hidden', onToday && phone ? 'hidden' : 'flex-1')} data-testid="page-bar" />}
         <div className={cn('relative mx-auto hidden w-full max-w-lg md:block', personal && 'min-[900px]:!hidden')}>
           <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <input
@@ -417,7 +423,7 @@ export function Shell({ route, mode, canSwitch, onModeChange, activeTab, hidden,
           <QuickNoteButton />
           <NotificationBell />
           {!personal && <div className="hidden items-center gap-2 md:flex"><ChatButton /><EnvironmentPicker /></div>}
-          {personal ? <span className="contents max-sm:hidden"><ProfileAvatar /></span> : <ProfileAvatar />}
+          <ProfileAvatar />
         </div>
       </header>
       <EnvironmentStripe />

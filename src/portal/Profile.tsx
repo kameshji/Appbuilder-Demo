@@ -4,7 +4,7 @@
  */
 import { beforeSignOut } from '@/phone/offline'
 import { useState } from 'react'
-import { Check, KeyRound, LogOut, Settings as Gear, UserRound, Users } from 'lucide-react'
+import { Cable, Check, ClipboardList, KeyRound, LogOut, NotebookPen, Settings as Gear, Sparkles, UserRound, Users } from 'lucide-react'
 import { platform, usePlatform, type UserDef } from '@/platform'
 import { AVATAR_HEX, avatarColorOf, initialsOf, usePrefs } from '@/platform/preferences'
 import { go, parseRoute, type Route } from '@/router'
@@ -15,6 +15,7 @@ import { ChangePasswordDialog } from './Auth'
 import { useToast } from './kit'
 import { useCaps } from './security'
 import { useOnePerson } from './personal/onePerson'
+import { usePhoneWidth } from './personal/PhoneNav'
 
 /** the signed-in user (server mode) or the run-as user (demo mode); null while nobody is known */
 export function useMe(): { user: UserDef | null; demo: boolean } {
@@ -78,6 +79,9 @@ export function ProfileAvatar() {
   const onePerson = useOnePerson()
   const { fail, toast } = useToast()
   const [pw, setPw] = useState(false)
+  const personalKind = usePlatform((s) => s.product?.kind === 'personal')
+  const phoneWidth = usePhoneWidth()
+  const personalPhone = personalKind && phoneWidth
   const roleNames = user ? roles.filter((r) => user.roleIds.includes(r.id)).map((r) => r.name) : []
 
   const signOut = async () => {
@@ -125,6 +129,17 @@ export function ProfileAvatar() {
           <DropdownMenuItem onSelect={() => openSettings('profile')} data-testid="menu-profile-settings"><UserRound /> Profile settings</DropdownMenuItem>
           <DropdownMenuItem onSelect={() => openSettings()} data-testid="menu-settings"><Gear /> Settings</DropdownMenuItem>
           {!demo && <DropdownMenuItem onSelect={() => setPw(true)} data-testid="menu-change-password"><KeyRound /> Change password</DropdownMenuItem>}
+          {/* PA Studio on a phone has no menu button: the pages the bottom bar leaves out are here */}
+          {personalPhone && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Go to</DropdownMenuLabel>
+              <DropdownMenuItem onSelect={() => go({ page: 'u', id: 'assistant' })} data-testid="menu-go-assistant"><Sparkles /> Chat</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => go({ page: 'u', id: 'notes' })} data-testid="menu-go-notes"><NotebookPen /> Notes</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => go({ page: 'u', id: 'clipboard' })} data-testid="menu-go-clipboard"><ClipboardList /> Clipboard</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => go({ page: 'u', id: 'phonesync' })} data-testid="menu-go-phonesync"><Cable /> Link to computer</DropdownMenuItem>
+            </>
+          )}
           {demo && !onePerson && (
             <>
               <DropdownMenuSeparator />

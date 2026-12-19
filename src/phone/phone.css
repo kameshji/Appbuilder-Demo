@@ -157,3 +157,16 @@ html.touch [data-fab-seat] > [data-fab-ring] { inset: -14px; }
 /* the Striker takes the finger's drag itself (its quick-action arc); the global "manipulation" rule for buttons would
    let the browser pan and cancel the drag */
 html.touch [data-testid="phone-nav-striker"], [data-testid="phone-nav-striker"] { touch-action: none; }
+/* the narration tile at the top left of a phone (Narration.tsx): a slow flowing gradient, each new line pops in, the
+   emoji gives a small wave. All still with reduced motion. */
+.pa-narrate {
+  background-image: linear-gradient(115deg, oklch(0.62 0.21 285), oklch(0.66 0.22 330), oklch(0.78 0.16 55), oklch(0.66 0.22 330), oklch(0.62 0.21 285));
+  background-size: 320% 100%;
+  animation: pa-narrate-flow 9s linear infinite;
+}
+@keyframes pa-narrate-flow { from { background-position: 0% 50%; } to { background-position: 100% 50%; } }
+@keyframes pa-narrate-in { from { opacity: 0; transform: translateY(55%); } to { opacity: 1; transform: none; } }
+@keyframes pa-narrate-wave { 0%, 100% { transform: rotate(0) scale(1); } 30% { transform: rotate(-14deg) scale(1.15); } 60% { transform: rotate(10deg) scale(1.05); } }
+.pa-narrate-in { animation: pa-narrate-in 420ms cubic-bezier(0.34, 1.4, 0.5, 1); }
+.pa-narrate-wave { animation: pa-narrate-wave 900ms ease-in-out; display: inline-block; }
+@media (prefers-reduced-motion: reduce) { .pa-narrate, .pa-narrate-in, .pa-narrate-wave { animation: none; } }
