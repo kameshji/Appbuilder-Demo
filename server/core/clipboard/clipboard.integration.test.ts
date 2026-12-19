@@ -460,6 +460,30 @@ describe.skipIf(!PG_URL)('the clipboard in Appbuilder Personal (PostgreSQL)', ()
     expect(Math.abs(Date.parse(odd.syncOn) - Date.now())).toBeLessThan(60_000)
   })
 
+  it('the background link: latest?wait= is held until a synced copy is stored, then answered; bad waits are refused', async () => {
+    await wipe()
+    const fromPhone = (await text('phone copy for the wait', { via: 'copy' })).data
+    await h.q(`UPDATE env_default.ab_clips SET source = 'phone' WHERE id = $1`, [fromPhone.id])
+    // something new: answered at once, without waiting
+    let t0 = Date.now()
+    expect((await h.admin.get('/clipboard/latest?wait=30')).data.clip.id).toBe(fromPhone.id)
+    expect(Date.now() - t0).toBeLessThan(5000)
+    // nothing new: held for the time asked
+    const after = encodeURIComponent(fromPhone.syncOn)
+    t0 = Date.now()
+    expect((await h.admin.get(`/clipboard/latest?after=${after}&wait=1`)).data.clip).toBeNull()
+    expect(Date.now() - t0).toBeGreaterThanOrEqual(900)
+    // a copy stored meanwhile ends the wait long before its time
+    t0 = Date.now()
+    const held = h.admin.get(`/clipboard/latest?after=${after}&wait=30`)
+    await new Promise((r) => setTimeout(r, 300))
+    const mine = (await text('a copy that ends the wait', { via: 'copy' })).data
+    const answer = (await held).data
+    expect(Date.now() - t0).toBeLessThan(10_000)
+    expect(answer.newest.id).toBe(mine.id)
+    for (const w of ['121', '-1', '1.5', 'x']) expect((await h.admin.get(`/clipboard/latest?wait=${w}`)).status).toBe(422)
+  }, 60_000)
+
   it('send: a file becomes a download on the other device until it takes it; text and images also go to its clipboard', async () => {
     await wipe()
     const qs = new URLSearchParams({ name: 'movie.mp4', send: '1', via: 'menu' })

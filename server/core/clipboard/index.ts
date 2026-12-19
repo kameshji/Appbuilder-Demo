@@ -4,7 +4,8 @@
  * both devices read the same history. Nothing leaves this computer.
  *
  *   GET    /api/v1/clipboard?q=&kind=&only=     the clips (only: unsorted, favourite, pinned), pinned first, newest first
- *   GET    /api/v1/clipboard/latest?after=      the newest copy for the other device's clipboard, files sent here, unsorted count
+ *   GET    /api/v1/clipboard/latest?after=&wait= the newest copy for the other device's clipboard, files sent here, unsorted count;
+ *                                                with wait (seconds, at most 120) the answer waits for a new copy (the phone's background link)
  *   POST   /api/v1/clipboard/text               { text, private?, via?, copiedAt?, send? } -> the clip
  *   POST   /api/v1/clipboard/file?name=&private=1&via=&copiedAt=&send=1   raw body -> the clip (an image by its bytes)
  *   GET    /api/v1/clipboard/:id                one clip, text in full
@@ -196,6 +197,37 @@ interface NewClip {
   source: ClipSource; via: ClipVia; copiedAt?: Date; send?: boolean
 }
 /** the way to add a clip of each server (set by clipboardRoutes), for other parts of the server (the assistant's tool) */
+/** the most a waiting /clipboard/latest is held (the phone's background link asks again right away) */
+export const LATEST_WAIT_MAX_S = 120
+/** who waits for the next synced copy: woken by add() once it is stored (per server, so per workspace of this process) */
+const waiting = new WeakMap<CoreServices, Set<() => void>>()
+function waitersOf(services: CoreServices): Set<() => void> {
+  let w = waiting.get(services)
+  if (!w) waiting.set(services, (w = new Set()))
+  return w
+}
+/** waits until the next synced copy is stored, the time is up or the asker has gone; true when a copy came */
+export function nextSyncedCopy(services: CoreServices, ms: number, gone?: { once(e: 'close', f: () => void): unknown; off?(e: 'close', f: () => void): unknown }): Promise<boolean> {
+  const w = waitersOf(services)
+  return new Promise((resolve) => {
+    let timer: ReturnType<typeof setTimeout> | null = null
+    const done = (came: boolean) => {
+      if (!w.delete(wake)) return
+      if (timer) clearTimeout(timer)
+      gone?.off?.('close', left)
+      resolve(came)
+    }
+    const wake = () => done(true)
+    const left = () => done(false)
+    w.add(wake)
+    timer = setTimeout(left, ms)
+    gone?.once('close', left)
+  })
+}
+function wakeWaiters(services: CoreServices): void {
+  for (const f of [...waitersOf(services)]) f()
+}
+
 const adders = new WeakMap<CoreServices, (d: SqlDb, userId: string, c: NewClip) => Promise<Record<string, unknown>>>()
 /** a text clip added by the server itself, under the same rules as POST /clipboard/text (sorted, no sync) */
 export function addTextClip(services: CoreServices, d: SqlDb, userId: string, text: string): Promise<Record<string, unknown>> {
@@ -250,7 +282,7 @@ export function clipboardRoutes(router: Router, services: CoreServices): void {
     const at = c.copiedAt ?? new Date()
     // the newest synced copy coming back from the other device (it was put on that clipboard) keeps where it came from
     const keepSync = `EXCLUDED.sync_on IS NULL OR (c.sync_on IS NOT NULL AND c.sync_on >= (SELECT max(sync_on) FROM ${C()}))`
-    return oneWriter(() => d.tx(async (t) => {
+    const stored = await oneWriter(() => d.tx(async (t) => {
       const rows = await t.query<Row>(
         `INSERT INTO ${C()} AS c (id, kind, text, file_name, mime, bytes, sha256, private, owner_id, source, via, sorted, sync_on, sent_to, created_on, used_on)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, clock_timestamp(), clock_timestamp())
@@ -282,6 +314,9 @@ export function clipboardRoutes(router: Router, services: CoreServices): void {
       }
       return { ...clip(row, { list: false }), again: !row.inserted }
     }))
+    // after the commit: a device waiting for the other one's copy asks again now
+    if (syncs || c.send) wakeWaiters(services)
+    return stored
   }
 
   adders.set(services, add)
@@ -325,6 +360,17 @@ export function clipboardRoutes(router: Router, services: CoreServices): void {
     const me = sourceOf(ctx)
     const afterRaw = ctx.query.get('after')
     const after = afterRaw && Number.isFinite(Date.parse(afterRaw)) ? Date.parse(afterRaw) : null
+    const waitRaw = ctx.query.get('wait')
+    const wait = waitRaw === null ? 0 : Number(waitRaw)
+    if (!Number.isInteger(wait) || wait < 0 || wait > LATEST_WAIT_MAX_S) throw new HttpError(422, 'invalid', `wait is a whole number of seconds, 0 to ${LATEST_WAIT_MAX_S}.`, 'wait')
+    const answer = await latest(d, me, after)
+    // nothing new: held until the other device's next copy (or the time is up); then answered as it stands
+    if (!wait || answer.clip) return answer
+    const came = await nextSyncedCopy(services, wait * 1000, ctx.req)
+    return came && !ctx.req.destroyed ? latest(d, me, after) : answer
+  }, { auth: 'user' })
+
+  async function latest(d: SqlDb, me: ClipSource, after: number | null) {
     const newest = await d.query<Row>(
       `SELECT ${COLS}, text FROM ${C()} WHERE sync_on IS NOT NULL AND NOT private AND (kind = 'text' OR (kind = 'image' AND bytes <= $1)) ORDER BY sync_on DESC, id DESC LIMIT 1`,
       [CLIP_LIMITS.syncBytes],
@@ -341,7 +387,7 @@ export function clipboardRoutes(router: Router, services: CoreServices): void {
       sent: sent.map((r) => clip(r, { list: true })),
       unsorted: count[0]!.unsorted,
     }
-  }, { auth: 'user' })
+  }
 
   router.add('POST', '/clipboard/text', async (ctx) => {
     const d = db()
