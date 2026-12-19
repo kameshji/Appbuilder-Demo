@@ -103,6 +103,8 @@ function launch(debugPort) {
       APPBUILDER_DESKTOP_TEST_CLIPBOARD: clipFile,
       // the clipboard is looked at every 300 ms here (1 s in the product)
       APPBUILDER_CLIPBOARD_TICK_MS: '300',
+      // as if Windows' Phone Link were not running (with it, PA Studio leaves phone copies to Phone Link: V5 would wait)
+      APPBUILDER_PHONE_LINK: '0',
     },
   })
   child.stdout.on('data', (d) => { out += d })
