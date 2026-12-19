@@ -100,6 +100,11 @@
     <string name="widget_chat">Chat</string>
     <string name="widget_add">Add app</string>
     <string name="widget_pick_title">Put on the home screen</string>
+    <string name="widget_steps">%1$d/%2$d steps</string>
+    <string name="widget_task_done">Done: %1$s ✓</string>
+    <string name="widget_task_steps">This task has steps left. Tap it again to open them.</string>
+    <string name="widget_task_not_done">PA Studio could not mark this task done.</string>
+    <string name="widget_task_away">Your computer is not reachable. Try again when it is on.</string>
     <string name="widget_pin_unsupported">This home screen cannot take app icons from PA Studio.</string>
     <!-- the Striker knob over other apps (KnobService) -->
     <string name="knob_shortcut">Striker knob</string>

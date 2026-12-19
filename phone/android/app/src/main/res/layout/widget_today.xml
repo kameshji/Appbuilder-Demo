@@ -22,6 +22,7 @@
         <TextView android:id="@+id/today_t1" style="@style/WidgetTask" />
         <TextView android:id="@+id/today_t2" style="@style/WidgetTask" />
         <TextView android:id="@+id/today_t3" style="@style/WidgetTask" />
+        <TextView android:id="@+id/today_t4" style="@style/WidgetTask" />
     </LinearLayout>
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:paddingTop="6dp">
         <LinearLayout android:id="@+id/today_note" style="@style/WidgetButton" android:contentDescription="@string/widget_note">

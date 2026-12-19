@@ -31,7 +31,9 @@ import java.util.regex.Pattern;
 final class Widgets {
     static final String EXTRA_OPEN = "open";
     /** what a widget or shortcut may open: a page or an app (#u-<id>), or a quick action */
-    static final Pattern OPEN = Pattern.compile("#u(-[A-Za-z0-9_-]{1,80})?|quick:(new-task|new-note)");
+    static final Pattern OPEN = Pattern.compile("#u(-[A-Za-z0-9_-]{1,80})?|#u-tasks\\?open=[A-Za-z0-9_-]{1,80}|quick:(new-task|new-note)");
+    /** a task id the widget may name (in #u-tasks?open= and POST /collab/tasks/:id/done) */
+    static final Pattern TASK_ID = Pattern.compile("[A-Za-z0-9_-]{1,80}");
 
     private static final String PREFS = "pa_widgets";
     private static final ExecutorService work = Executors.newSingleThreadExecutor();
@@ -69,9 +71,32 @@ final class Widgets {
 
     /** a task as the Today widget shows it */
     static final class Task {
+        final String id;
         final String subject;
         final boolean late;
-        Task(String subject, boolean late) { this.subject = subject; this.late = late; }
+        final int steps;
+        final int stepsLeft;
+        Task(String id, String subject, boolean late, int steps, int stepsLeft) {
+            this.id = id; this.subject = subject; this.late = late; this.steps = steps; this.stepsLeft = stepsLeft;
+        }
+    }
+
+    private static final Pattern STEP = Pattern.compile("^\\s*(?:[-*\u2022]\\s*)?\\[( |x|X)\\].*$");
+
+    /** a task's steps: {all, open}, from "- [ ] ..." lines in its description (the same rule as src/platform/taskSteps.ts) */
+    static int[] steps(String description) {
+        if (description == null || description.isEmpty()) return new int[]{0, 0};
+        String plain = description.matches("(?s).*<[a-zA-Z][\\s\\S]*>.*")
+                ? description.replaceAll("(?i)<br\\s*/?>", "\n").replaceAll("(?i)</(p|li|div|h[1-6])>", "\n").replaceAll("<[^>]+>", "")
+                : description;
+        int all = 0, open = 0;
+        for (String l : plain.replace("\r", "").split("\n")) {
+            java.util.regex.Matcher m = STEP.matcher(l);
+            if (!m.matches()) continue;
+            all++;
+            if (" ".equals(m.group(1))) open++;
+        }
+        return new int[]{all, open};
     }
 
     /** the open tasks, the late ones first, then by due date (none last); at most `max` */
@@ -90,7 +115,8 @@ final class Widgets {
         for (JSONObject t : all) {
             if (out.size() >= max) break;
             String d = due(t);
-            out.add(new Task(t.optString("Subject", "").trim(), !d.isEmpty() && d.compareTo(today.toString()) < 0));
+            int[] st = steps(t.isNull("Description") ? null : t.optString("Description", null));
+            out.add(new Task(t.optString("id", ""), t.optString("Subject", "").trim(), !d.isEmpty() && d.compareTo(today.toString()) < 0, st[0], st[1]));
         }
         return out;
     }
@@ -170,6 +196,60 @@ final class Widgets {
         SharedPreferences.Editor e = prefs(c).edit().putString("tasks", new JSONObject(t.body).optJSONArray("items").toString());
         if (a.status == 200) e.putString("apps", new JSONObject(a.body).optJSONArray("apps").toString());
         e.putLong("readAt", System.currentTimeMillis()).apply();
+    }
+
+    /* ------------------------------------------------------------------ a task done from the widget */
+
+    /**
+     * A tap on a task in the Today widget: it leaves the list at once, then the computer is told (POST
+     * /collab/tasks/:id/done). If the computer is away or says no (steps left), the list is put back and a short note says why.
+     */
+    static void complete(Context c, String id, Runnable finished) {
+        Context app = c.getApplicationContext();
+        if (id == null || !TASK_ID.matcher(id).matches()) { finished.run(); return; }
+        String before = prefs(app).getString("tasks", "[]");
+        JSONArray kept = new JSONArray();
+        String subject = "";
+        JSONArray all = cachedTasks(app);
+        for (int i = 0; i < all.length(); i++) {
+            JSONObject t = all.optJSONObject(i);
+            if (t == null) continue;
+            if (id.equals(t.optString("id"))) subject = t.optString("Subject", "").trim(); else kept.put(t);
+        }
+        prefs(app).edit().putString("tasks", kept.toString()).apply();
+        redraw(app);
+        String done = subject;
+        work.execute(() -> {
+            String note;
+            try {
+                Vault vault = Background.vault(app);
+                if (!vault.paired()) throw new IllegalStateException("not paired");
+                String origin = vault.origin(), pin = vault.pin();
+                String cookie = ShareActivity.Session.cookie(origin);
+                PinnedClient.Answer a = PinnedClient.post(origin, pin, "/collab/tasks/" + id + "/done", "{}", cookie);
+                if (a.status == 401) {
+                    cookie = ShareActivity.Session.open(vault, origin, pin);
+                    a = PinnedClient.post(origin, pin, "/collab/tasks/" + id + "/done", "{}", cookie);
+                }
+                if (a.status == 200) {
+                    note = app.getString(R.string.widget_task_done, done);
+                } else {
+                    prefs(app).edit().putString("tasks", before).apply();
+                    note = a.status == 409 ? app.getString(R.string.widget_task_steps) : app.getString(R.string.widget_task_not_done);
+                    if (a.status == 409) refresh(app); // its steps, read again: the next tap opens it in the app
+                }
+            } catch (Exception e) {
+                android.util.Log.i("PAStudioWidget", "not done: " + Bell.reason(e));
+                prefs(app).edit().putString("tasks", before).apply();
+                note = app.getString(R.string.widget_task_away);
+            }
+            redraw(app);
+            String say = note;
+            new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+                android.widget.Toast.makeText(app, say, android.widget.Toast.LENGTH_SHORT).show();
+                finished.run();
+            });
+        });
     }
 
     /** draws every widget again from what the phone keeps */

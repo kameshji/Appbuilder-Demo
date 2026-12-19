@@ -8,6 +8,7 @@
  *   POST /collab/tags     { table?, row, tag, on }       put a tag on a record (the tag is created when new) / take it off
  *   GET  /collab/my-tasks?status=open|all&limit=         tasks assigned to me or my teams, and my own unassigned ones
  *   GET  /collab/mentions?limit=                         where I was mentioned (newest first)
+ *   POST /collab/tasks/:id/done                          one of my tasks done (the phone's Today widget); refused while it has open steps
  * The rows themselves (comments, activities, documents ...) are written through the normal data API.
  */
 import { HttpError } from './contracts.ts'
@@ -16,6 +17,7 @@ import type { ApiRouter } from './router.ts'
 import type { CoreServices } from './services.ts'
 import type { Condition } from '../../src/platform/http.ts'
 import { REGARDING, SYS } from '../../src/platform/system-tables.ts'
+import { openSteps } from '../../src/platform/taskSteps.ts'
 
 function body(ctx: Ctx): Record<string, unknown> {
   const b = ctx.body
@@ -99,6 +101,21 @@ export function collabRoutes(router: ApiRouter, s: CoreServices): void {
     const where: Condition = { and: [{ col: 'Type', op: 'eq', value: 'Task' }, { or: mine }, ...(all ? [] : [{ col: 'Status', op: 'in', value: ['Open', 'In progress'] } as Condition])] }
     const res = await s.data.query(user, acts, { where, orderBy: [{ col: 'DueOn', dir: 'asc' }], top: limit })
     return { items: await withLabels(user, res.rows) }
+  }, { auth: 'user' })
+
+  // a tap on a task in the phone's Today widget: done, through the same write as the Tasks page (recurrence, CompletedOn).
+  // A task with open steps ("- [ ] ..." in its description) is refused: the widget opens it in the app instead.
+  router.add('POST', '/collab/tasks/:id/done', async (ctx) => {
+    const user = ctx.user!
+    const acts = await table(SYS.activities)
+    const res = await s.data.query(user, acts, { where: { and: [{ col: 'id', op: 'eq', value: ctx.params.id }, { col: 'Type', op: 'eq', value: 'Task' }] }, select: ['id', 'Status', 'Description'], top: 1 })
+    const t = res.rows[0]
+    if (!t) throw new HttpError(404, 'not-found', 'This task is not there any more.')
+    if (t.Status === 'Done') return { done: true }
+    const left = openSteps(t.Description as string | null)
+    if (left > 0) throw new HttpError(409, 'steps-left', `This task has ${left} step${left === 1 ? '' : 's'} left. Open it to tick them.`)
+    await s.data.update(user, acts, String(t.id), { Status: 'Done' } as never)
+    return { done: true }
   }, { auth: 'user' })
 
   router.add('GET', '/collab/mentions', async (ctx) => {

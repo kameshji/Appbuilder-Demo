@@ -27,6 +27,7 @@ import { useOnePerson } from '@/portal/personal/onePerson'
 import { fetchTasks } from '@/portal/personal/communityApi'
 import { TaskPicture } from './TaskPicture'
 import { taskKind } from './taskKind'
+import { addStep, stepsOf, toggleStep } from '@/platform/taskSteps'
 
 const STATUSES = ['Open', 'In progress', 'Done'] as const
 
@@ -140,6 +141,34 @@ const repeatJson = (r: ScheduleValue): string => JSON.stringify({
 })
 const repeatText = (r: ScheduleValue): string => { try { return describeRecurrence(parseRecurrence(repeatJson(r))) } catch { return 'check the repeat settings' } }
 
+/** a task's steps ("- [ ] ..." lines in its description, taskSteps.ts): tick them, add one; once all are ticked, finish the task */
+function Steps({ description, done, onChange, onAllDone }: { description: string; done: boolean; onChange(next: string): void; onAllDone(): void }) {
+  const steps = stepsOf(description)
+  const [adding, setAdding] = useState('')
+  const left = steps.filter((s) => !s.done).length
+  const add = () => { if (adding.trim()) { onChange(addStep(description, adding)); setAdding('') } }
+  return (
+    <div className="grid gap-1 rounded-md border p-2" data-testid="task-steps">
+      <div className="flex items-center justify-between px-1 text-xs font-medium text-muted-foreground">
+        <span>Steps</span>{steps.length > 0 && <span>{steps.length - left} of {steps.length} done</span>}
+      </div>
+      {steps.map((s, i) => (
+        <label key={i} className="flex min-h-11 cursor-pointer items-center gap-3 rounded px-1 hover:bg-muted md:min-h-8" data-testid="task-step">
+          <input type="checkbox" className="size-5 shrink-0 accent-primary md:size-4" checked={s.done} onChange={() => onChange(toggleStep(description, i))} />
+          <span className={cn('text-sm', s.done && 'text-muted-foreground line-through')}>{s.text}</span>
+        </label>
+      ))}
+      <div className="flex items-center gap-2">
+        <Input className="h-11 md:h-8" value={adding} onChange={(e) => setAdding(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add() } }} placeholder="Add a step" aria-label="Add a step" data-testid="task-step-add" />
+        <Button variant="ghost" size="icon" className="size-11 shrink-0 md:size-8" aria-label="Add the step" disabled={!adding.trim()} onClick={add}><Plus className="size-4" /></Button>
+      </div>
+      {steps.length > 0 && left === 0 && !done && (
+        <Button className="mt-1 h-11 md:h-9" onClick={onAllDone} data-testid="task-steps-finish"><Check className="size-4" />All steps done. Finish the task</Button>
+      )}
+    </div>
+  )
+}
+
 /** the details of one task: edit, repeat, comments, sharing. Opens as a bottom sheet on a phone. */
 function Detail({ task, me, server, phone, onClose, onSaved }: { task: Task; me: string | null; server: boolean; phone: boolean; onClose(): void; onSaved(): void }) {
   const { toast } = useToast()
@@ -181,7 +210,8 @@ function Detail({ task, me, server, phone, onClose, onSaved }: { task: Task; me:
         </SheetHeader>
         <div className="grid gap-3 text-sm" data-testid="task-detail">
           <Input className="h-11 md:h-9" value={subject} onChange={(e) => setSubject(e.target.value)} aria-label="Subject" data-testid="task-subject" />
-          <Textarea rows={3} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Description" aria-label="Description" />
+          <Steps description={description} done={task.Status === 'Done'} onChange={(next) => { setDescription(next); quick({ Description: next }) }} onAllDone={() => { quick({ Status: 'Done' }); onClose() }} />
+          <Textarea rows={3} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Description. A line like - [ ] call the printer is a step." aria-label="Description" />
           <div className="grid grid-cols-2 gap-2">
             <label className="grid gap-1 text-xs"><span className="font-medium text-muted-foreground">Priority</span>
               <select className={cn(fieldSelect, 'h-11 md:h-8')} value={priority} onChange={(e) => setPriority(e.target.value)} data-testid="task-priority">{PRIORITIES.map((p) => <option key={p}>{p}</option>)}</select></label>
@@ -332,6 +362,18 @@ export function TasksPage() {
     return [...l].sort(by[sort])
   }, [items, prio, view, show, sort])
   const opened = items?.find((t) => t.id === openId) ?? null
+  // the phone's Today widget opens a task with steps left: #u-tasks?open=<id> (Widgets.java, widgetOpen.ts)
+  useEffect(() => {
+    const take = () => {
+      const m = /[?&]open=([A-Za-z0-9_-]{1,80})(?:&|$)/.exec(location.hash)
+      if (!m) return
+      history.replaceState(null, '', '#u-tasks')
+      setOpenId(m[1])
+    }
+    take()
+    window.addEventListener('hashchange', take)
+    return () => window.removeEventListener('hashchange', take)
+  }, [])
 
   const add = async () => {
     if (!subject.trim()) return

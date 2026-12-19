@@ -13,12 +13,25 @@ import org.json.JSONArray;
 import java.util.List;
 
 /**
- * The "Today" home-screen widget: how many tasks are open (and late), the first three, and four buttons: a new note,
+ * The "Today" home-screen widget: how many tasks are open (and late), the first four (a tap marks one done, or opens a
+ * task with steps left in the app), and four buttons: a new note,
  * the clipboard, the chat, and + (pins one of PA Studio's apps to the home screen, AppPickerActivity). Every tap opens
  * PA Studio at that page. Android redraws it every half hour; the app redraws it when it goes to the background.
  */
 public final class TodayWidget extends AppWidgetProvider {
-    private static final int[] LINES = {R.id.today_t1, R.id.today_t2, R.id.today_t3};
+    private static final int[] LINES = {R.id.today_t1, R.id.today_t2, R.id.today_t3, R.id.today_t4};
+    static final String ACTION_DONE = "com.appbuilder.personal.phone.TASK_DONE";
+    static final String EXTRA_TASK = "task";
+
+    @Override
+    public void onReceive(Context c, Intent in) {
+        if (ACTION_DONE.equals(in.getAction())) {
+            PendingResult r = goAsync();
+            Widgets.complete(c, in.getStringExtra(EXTRA_TASK), r::finish);
+            return;
+        }
+        super.onReceive(c, in);
+    }
 
     @Override
     public void onUpdate(Context c, AppWidgetManager m, int[] ids) {
@@ -42,14 +55,23 @@ public final class TodayWidget extends AppWidgetProvider {
             if (i < first.size()) {
                 Widgets.Task t = first.get(i);
                 v.setViewVisibility(LINES[i], View.VISIBLE);
-                v.setTextViewText(LINES[i], (t.late ? "⏰ " : "• ") + t.subject);
+                // a tap: done at once; a task with steps left opens in the app, where its steps are ticked
+                boolean stepsLeft = t.stepsLeft > 0;
+                String steps = t.steps > 0 ? "  ·  " + c.getString(R.string.widget_steps, t.steps - t.stepsLeft, t.steps) : "";
+                v.setTextViewText(LINES[i], (stepsLeft ? "☐  " : "○  ") + (t.late ? "⏰ " : "") + t.subject + steps);
+                boolean known = Widgets.TASK_ID.matcher(t.id).matches();
+                if (stepsLeft || !known) {
+                    v.setOnClickPendingIntent(LINES[i], Widgets.open(c, known ? "#u-tasks?open=" + t.id : "#u-tasks"));
+                } else {
+                    Intent done = new Intent(c, TodayWidget.class).setAction(ACTION_DONE).putExtra(EXTRA_TASK, t.id);
+                    v.setOnClickPendingIntent(LINES[i], PendingIntent.getBroadcast(c, ("done" + t.id).hashCode(), done, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
+                }
             } else {
                 v.setViewVisibility(LINES[i], View.GONE);
             }
         }
         PendingIntent tasks = Widgets.open(c, "#u-tasks");
         v.setOnClickPendingIntent(R.id.today_head, tasks);
-        v.setOnClickPendingIntent(R.id.today_list, tasks);
         v.setOnClickPendingIntent(R.id.today_note, Widgets.open(c, "quick:new-note"));
         v.setOnClickPendingIntent(R.id.today_clip, Widgets.open(c, "#u-clipboard"));
         v.setOnClickPendingIntent(R.id.today_chat, Widgets.open(c, "#u-assistant"));

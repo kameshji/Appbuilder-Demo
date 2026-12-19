@@ -48,4 +48,17 @@ public class WidgetsTest {
         assertEquals(1, Widgets.lateCount(items, today));
         assertEquals(0, Widgets.tasks(new JSONArray(), today, 3).size());
     }
+
+    @Test
+    public void aTaskWithStepsLeftIsOpenedNotDoneAndTheStepsAreCounted() {
+        org.junit.Assert.assertArrayEquals(new int[]{3, 2}, Widgets.steps("Order\n- [ ] call\n- [x] quote\n[ ] deliver"));
+        org.junit.Assert.assertArrayEquals(new int[]{2, 1}, Widgets.steps("<ul><li>[ ] one</li><li>[x] two</li></ul>"));
+        org.junit.Assert.assertArrayEquals(new int[]{0, 0}, Widgets.steps("just [a note]"));
+        org.junit.Assert.assertArrayEquals(new int[]{0, 0}, Widgets.steps(null));
+        assertTrue(Widgets.allowed("#u-tasks?open=act_9f2-x"));
+        assertFalse(Widgets.allowed("#u-notes?open=x"));
+        assertFalse(Widgets.allowed("#u-tasks?open=a';x"));
+        assertTrue(Widgets.TASK_ID.matcher("act_9f2-x").matches());
+        assertFalse(Widgets.TASK_ID.matcher("../x").matches());
+    }
 }
