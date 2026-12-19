@@ -130,6 +130,13 @@ public class MainActivity extends Activity {
         Background.schedule(this);
     }
 
+    /** Android lets the app read its clipboard once it has the focus: the page is told (ClipboardSync reads it then) */
+    @Override
+    public void onWindowFocusChanged(boolean focus) {
+        super.onWindowFocusChanged(focus);
+        if (focus && web != null && pageReady) web.evaluateJavascript("window.dispatchEvent(new Event('appbuilder-clipboard'))", null);
+    }
+
     @Override
     protected void onPause() {
         Background.visible = false;
@@ -727,6 +734,14 @@ public class MainActivity extends Activity {
                 return true;
             }
         });
+        // a download of the computer's own (a file sent to the phone from the Clipboard): saved to Downloads, through the
+        // pinned connection with this phone's session; anything else is not downloaded
+        web.setDownloadListener((url, agent, disposition, mime, length) -> {
+            String p = Uri.parse(url).getPath();
+            if (!Door.inside(origin, url) || p == null || !p.startsWith("/api/v1/")) return;
+            String name = android.webkit.URLUtil.guessFileName(url, disposition, mime);
+            saveDownload(at, origin, pin, url, name);
+        });
         // what a page can ask the app. reconnect: open this phone's session again (asked by the connect screen of the
         // computer's pages when the session has ended). It returns nothing; the token never reaches a page.
         web.addJavascriptInterface(new Object() {
@@ -777,6 +792,16 @@ public class MainActivity extends Activity {
                 int c = "tick".equals(kind) ? HapticFeedbackConstants.CLOCK_TICK : "run".equals(kind) ? HapticFeedbackConstants.VIRTUAL_KEY : HapticFeedbackConstants.LONG_PRESS;
                 ui.post(() -> { if (at == screen) web.performHapticFeedback(c); });
             }
+            // clipboard v2 (PhoneClip): Android's clipboard, for the main page only and only while this screen is in front
+            @JavascriptInterface public String clipStamp() {
+                return at == screen ? String.valueOf(PhoneClip.stamp(MainActivity.this)) : "0";
+            }
+            @JavascriptInterface public String readClip() {
+                return at == screen ? PhoneClip.read(MainActivity.this) : "";
+            }
+            @JavascriptInterface public boolean writeClip(String json) {
+                return at == screen && json != null && json.length() < 15_000_000 && PhoneClip.write(MainActivity.this, json);
+            }
             // the phone's share menu (WhatsApp, SMS, mail...) with this text; the person picks where, and sends it there
             @JavascriptInterface public void share(String text) {
                 if (text == null || text.isEmpty()) return;
@@ -795,6 +820,39 @@ public class MainActivity extends Activity {
         if (keptPage == null) web.loadUrl(origin + "/");
         // the phone's own copy, shown as the computer's page (same address, so it finds what the pages kept on this phone)
         else web.loadDataWithBaseURL(origin + "/", keptPage, "text/html", "UTF-8", origin + "/");
+    }
+
+    /** a file from the computer into the phone's Downloads folder (MediaStore: no storage permission on Android 10+) */
+    private void saveDownload(int at, String origin, String pin, String url, String name) {
+        android.widget.Toast.makeText(this, getString(R.string.download_saving, name), android.widget.Toast.LENGTH_SHORT).show();
+        io.execute(() -> {
+            android.content.ContentResolver cr = getContentResolver();
+            android.content.ContentValues v = new android.content.ContentValues();
+            v.put(android.provider.MediaStore.Downloads.DISPLAY_NAME, name);
+            v.put(android.provider.MediaStore.Downloads.IS_PENDING, 1);
+            Uri item = null;
+            String said;
+            try {
+                item = cr.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+                if (item == null) throw new IllegalStateException("no place");
+                Uri u = Uri.parse(url);
+                String path = u.getEncodedPath().substring("/api/v1".length()) + (u.getEncodedQuery() == null ? "" : "?" + u.getEncodedQuery());
+                int status;
+                try (java.io.OutputStream out = cr.openOutputStream(item)) {
+                    status = PinnedClient.download(origin, pin, path, ShareActivity.Session.cookie(origin), out, ShareActivity.SEND_BYTES + 1);
+                }
+                if (status != 200) throw new IllegalStateException("status " + status);
+                v.clear();
+                v.put(android.provider.MediaStore.Downloads.IS_PENDING, 0);
+                cr.update(item, v, null, null);
+                said = getString(R.string.download_saved, name);
+            } catch (Exception e) {
+                if (item != null) cr.delete(item, null, null);
+                said = getString(R.string.download_failed, name);
+            }
+            String s = said;
+            ui.post(() -> { if (at == screen) android.widget.Toast.makeText(this, s, android.widget.Toast.LENGTH_LONG).show(); });
+        });
     }
 
     /** same scheme (https), host and port: the computer's door the pages came from */

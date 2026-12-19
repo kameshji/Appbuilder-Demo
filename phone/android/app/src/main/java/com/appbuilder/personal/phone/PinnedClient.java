@@ -141,6 +141,66 @@ final class PinnedClient {
         }
     }
 
+    /**
+     * Raw bytes to the door with this phone's session (a file for the clipboard: clipboard v2), streamed from body.
+     * The answer as for post.
+     */
+    static Answer postStream(String origin, String pinned, String path, InputStream body, long length, String sessionCookie) throws Exception {
+        if (Door.cleanFingerprint(pinned).isEmpty()) throw new CertificateException("no pin");
+        HttpsURLConnection c = open(origin, "/api/v1" + path, new Pin(pinned));
+        try {
+            c.setRequestMethod("POST");
+            c.setDoOutput(true);
+            c.setFixedLengthStreamingMode(length);
+            // a large file takes a while to be stored on the computer
+            c.setReadTimeout(120_000);
+            c.setRequestProperty("Content-Type", "application/octet-stream");
+            c.setRequestProperty("X-Appbuilder", "1");
+            if (sessionCookie != null && !sessionCookie.isEmpty()) c.setRequestProperty("Cookie", sessionCookie);
+            try (OutputStream out = c.getOutputStream(); InputStream in = body) {
+                byte[] buf = new byte[65536];
+                long left = length;
+                int n;
+                while (left > 0 && (n = in.read(buf, 0, (int) Math.min(buf.length, left))) > 0) {
+                    out.write(buf, 0, n);
+                    left -= n;
+                }
+                if (left != 0) throw new IllegalStateException("the file changed while it was read");
+            }
+            int status = c.getResponseCode();
+            InputStream in = status >= 400 ? c.getErrorStream() : c.getInputStream();
+            return new Answer(status, in == null ? "" : read(in), "");
+        } finally {
+            c.disconnect();
+        }
+    }
+
+    /** a GET with this phone's session, streamed into out (at most max bytes; more fails); the status */
+    static int download(String origin, String pinned, String path, String sessionCookie, OutputStream out, long max) throws Exception {
+        if (Door.cleanFingerprint(pinned).isEmpty()) throw new CertificateException("no pin");
+        HttpsURLConnection c = open(origin, "/api/v1" + path, new Pin(pinned));
+        try {
+            c.setRequestMethod("GET");
+            c.setReadTimeout(120_000);
+            if (sessionCookie != null && !sessionCookie.isEmpty()) c.setRequestProperty("Cookie", sessionCookie);
+            int status = c.getResponseCode();
+            if (status != 200) return status;
+            try (InputStream i = c.getInputStream()) {
+                byte[] buf = new byte[65536];
+                long total = 0;
+                int n;
+                while ((n = i.read(buf)) > 0) {
+                    total += n;
+                    if (total > max) throw new IllegalStateException("too large");
+                    out.write(buf, 0, n);
+                }
+            }
+            return status;
+        } finally {
+            c.disconnect();
+        }
+    }
+
     private static String read(InputStream in) throws Exception {
         try (InputStream i = in) {
             ByteArrayOutputStream out = new ByteArrayOutputStream();

@@ -49,4 +49,21 @@
     <string name="autostart_title">One more step on this phone</string>
     <string name="autostart_text">This phone may stop apps in the background. To get new messages with the app closed, allow Autostart for PA Studio in the phone\'s settings (Apps, PA Studio, Autostart or Battery).</string>
     <string name="ok">OK</string>
+    <!-- clipboard v2: the share sheet, the text-selection menu, files from the computer -->
+    <string name="share_label">PA Studio</string>
+    <string name="share_pair_first">Pair this phone with your computer in PA Studio first.</string>
+    <string name="share_nothing">There is nothing here PA Studio can keep.</string>
+    <string name="share_what_text">Keep this text in PA Studio, or send it to your computer\'s clipboard?</string>
+    <string name="share_what_files">%1$d files</string>
+    <string name="share_send">Send to computer</string>
+    <string name="share_keep">Keep in PA Studio</string>
+    <string name="share_cancel">Cancel</string>
+    <string name="share_working">Sending to your computer…</string>
+    <string name="share_unreachable">Your computer cannot be reached. Is it on, with PA Studio open, on the same Wi-Fi?</string>
+    <string name="share_too_big">%1$s is larger than %2$d MB.</string>
+    <string name="share_sent">Sent to your computer (%1$d).</string>
+    <string name="share_kept">Kept in PA Studio (%1$d). Sort it on the Clipboard page.</string>
+    <string name="download_saving">Saving %1$s…</string>
+    <string name="download_saved">%1$s is in Downloads.</string>
+    <string name="download_failed">%1$s could not be saved.</string>
 </resources>
