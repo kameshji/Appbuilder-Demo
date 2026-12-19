@@ -60,7 +60,8 @@ public class ReleaseNetworkTest {
         for (String f : main) {
             assertFalse(f, f.contains("/raw/"));
             assertFalse(f, f.matches("(?i).*\\.(pem|crt|cer|der|p12|pfx|bks|jks)$"));
-            if (f.contains("/xml/")) assertTrue(f, f.endsWith("/xml/network.xml") || f.endsWith("/xml/no_transfer.xml"));
+            // network rules only in network.xml; the others: no backup, the app icon's shortcuts (no network rules)
+            if (f.contains("/xml/")) assertTrue(f, f.endsWith("/xml/network.xml") || f.endsWith("/xml/no_transfer.xml") || f.endsWith("/xml/shortcuts.xml"));
         }
         assertFalse("a release has no resources of its own", file("src/release").exists());
         // the debug build's own rules as they are committed: the release's, plus plain http to this device itself

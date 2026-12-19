@@ -83,7 +83,8 @@ public final class KnobService extends Service {
     private View panel;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final ExecutorService io = Executors.newSingleThreadExecutor();
-    private boolean appInFront;
+    /** PA Studio is in front (set by MainActivity, also before the knob starts) */
+    private static volatile boolean appInFront;
     private LinearLayout historyBox;
     private LinearLayout latestBox;
     private boolean readTried;
@@ -128,10 +129,10 @@ public final class KnobService extends Service {
 
     /** PA Studio came to the front (it has its own Striker): the knob hides; back in the background it shows again */
     static void appInFront(boolean front) {
+        appInFront = front;
         KnobService s = running;
         if (s == null) return;
         s.ui.post(() -> {
-            s.appInFront = front;
             if (s.knob != null) s.knob.setVisibility(front || s.panel != null ? View.GONE : View.VISIBLE);
             if (front) s.closePanel();
         });

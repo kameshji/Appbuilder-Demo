@@ -12,7 +12,7 @@
  */
 export interface PhoneKey { userId: string; key: string; epoch: number }
 interface PhoneWindow {
-  AppbuilderPhone?: { reconnect?: unknown; listen?: unknown; share?: unknown; backgroundMessages?: unknown; setBackgroundMessages?: unknown; haptic?: unknown; clipStamp?: unknown; readClip?: unknown; writeClip?: unknown; saveFile?: unknown; clipLink?: unknown; setClipLink?: unknown; clipLinkFree?: unknown; openBatterySettings?: unknown; knob?: unknown; setKnob?: unknown }
+  AppbuilderPhone?: { reconnect?: unknown; listen?: unknown; share?: unknown; backgroundMessages?: unknown; setBackgroundMessages?: unknown; haptic?: unknown; clipStamp?: unknown; readClip?: unknown; writeClip?: unknown; saveFile?: unknown; clipLink?: unknown; setClipLink?: unknown; clipLinkFree?: unknown; openBatterySettings?: unknown; knob?: unknown; setKnob?: unknown; openAppInfo?: unknown }
   __appbuilderSpeech?: (text: string | null) => void
   __appbuilderPhoneBoot?: unknown
   __appbuilderOfferKey?: () => string
@@ -181,9 +181,11 @@ export const QUICK_ACTION_EVENT = 'appbuilder-quick-action'
 /**
  * The Striker knob over other apps (the phone app's KnobService), or null outside the app (or an older app).
  *  - state(): "on", "off", or "needs-permission" (switched on, Android's "Display over other apps" not given yet);
- *  - set(on): switch it; turning on without the permission opens Android's screen for it.
+ *  - set(on): switch it; turning on without the permission opens Android's screen for it;
+ *  - appInfo(): Android's App info screen, where "Allow restricted settings" unblocks the permission for an app
+ *    installed outside a store (Android 13+ says "App was denied access" until then).
  */
-export function phoneKnob(): { state(): 'on' | 'off' | 'needs-permission'; set(on: boolean): void } | null {
+export function phoneKnob(): { state(): 'on' | 'off' | 'needs-permission'; set(on: boolean): void; appInfo(): void } | null {
   const a = w()?.AppbuilderPhone
   if (!a || typeof a.knob !== 'function' || typeof a.setKnob !== 'function') return null
   return {
@@ -194,6 +196,7 @@ export function phoneKnob(): { state(): 'on' | 'off' | 'needs-permission'; set(o
       } catch { return 'off' }
     },
     set: (on) => { try { (a.setKnob as (v: boolean) => void).call(a, on) } catch { /* an older app */ } },
+    appInfo: () => { try { if (typeof a.openAppInfo === 'function') (a.openAppInfo as () => void).call(a) } catch { /* an older app */ } },
   }
 }
 

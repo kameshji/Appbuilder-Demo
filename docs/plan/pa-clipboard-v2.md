@@ -176,6 +176,10 @@ allows without a keyboard, an accessibility service or a phone maker's built-in 
   is a `specialUse` foreground service (`FOREGROUND_SERVICE_SPECIAL_USE`, subtype "a floating quick-action knob the
   person turns on"); Play's foreground-service declaration must describe it, with a short video of turning it on and
   using it.
+- **Restricted settings (Android 13+, seen on the Nord 4 with Android 16):** for an app installed outside a store (our
+  website's APK and the in-app updater), Android answers the overlay switch with "App was denied access" until the person
+  opens App info, taps the menu and "Allow restricted settings". The Clipboard page and the knob's note say so and open
+  App info. Installed from Play, this block does not apply.
 - The share target, the text-selection entry and the Quick Settings tile need no permission.
 - The link adds `FOREGROUND_SERVICE_CONNECTED_DEVICE` (and `CHANGE_NETWORK_STATE`, which Android 14 asks a service of
   that type to hold). Play's foreground-service declaration must describe it: "keeps the phone's clipboard in step

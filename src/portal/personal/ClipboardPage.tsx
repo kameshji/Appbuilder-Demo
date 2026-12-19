@@ -319,7 +319,11 @@ export function ClipboardPage() {
               <span>
                 {KNOB_TEXT}
                 {knobState === 'needs-permission' && (
-                  <>{' '}<button type="button" className="underline underline-offset-2" onClick={() => knob.set(true)} data-testid="clipboard-knob-allow">Allow "Display over other apps"</button></>
+                  <>
+                    {' '}<button type="button" className="underline underline-offset-2" onClick={() => knob.set(true)} data-testid="clipboard-knob-allow">Allow "Display over other apps"</button>.
+                    {' '}If Android says access was denied, open{' '}
+                    <button type="button" className="underline underline-offset-2" onClick={() => knob.appInfo()} data-testid="clipboard-knob-app-info">App info</button>, tap the menu, then Allow restricted settings, and try again.
+                  </>
                 )}
               </span>
             </label>

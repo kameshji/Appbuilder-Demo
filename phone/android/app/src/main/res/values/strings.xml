@@ -78,6 +78,10 @@
     <string name="clip_sensitive">Not sent: the app you copied from marked it as private (like a password).</string>
     <string name="clip_from_computer">That copy came from your computer.</string>
     <!-- the Striker knob over other apps (KnobService) -->
+    <string name="knob_shortcut">Striker knob</string>
+    <string name="knob_shortcut_long">Striker knob over other apps</string>
+    <string name="knob_turned_on">Striker knob is on. Find it at the edge of the screen.</string>
+    <string name="knob_allow">Allow PA Studio to display over other apps, for the Striker knob. If Android says access was denied: App info, then the menu, then Allow restricted settings.</string>
     <string name="knob_label">PA Studio quick actions</string>
     <string name="knob_channel">Striker knob</string>
     <string name="knob_channel_about">Shown while the Striker knob is on, as Android asks</string>

@@ -15,6 +15,8 @@ final class Knob {
     /** the quick actions of the app's Striker menu (PhoneNav.tsx ARC), in its order; the page runs them */
     static final String[] ACTIONS = { "new-task", "new-note", "new-bill", "go-clipboard", "go-community", "ask" };
     static final String EXTRA_ACTION = "quickAction";
+    /** the app icon's shortcut "Striker knob" (res/xml/shortcuts.xml) */
+    static final String ACTION_ON = "com.appbuilder.personal.phone.action.KNOB";
 
     private Knob() {
     }
@@ -42,6 +44,14 @@ final class Knob {
     /** Android's screen for this app's "Display over other apps" permission */
     static Intent permissionScreen(Context c) {
         return new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + c.getPackageName()));
+    }
+
+    /**
+     * Android's App info screen for PA Studio. Android 13+ blocks "Display over other apps" for an app installed
+     * outside a store ("App was denied access") until the person taps the menu there, then "Allow restricted settings".
+     */
+    static Intent appInfo(Context c) {
+        return new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + c.getPackageName()));
     }
 
     static void start(Context c) {

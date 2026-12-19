@@ -168,6 +168,21 @@ public class MainActivity extends Activity {
         if (id != null && id.matches("cnv_[0-9a-f]{24}")) pendingOpen = id;
         String action = in == null ? null : in.getStringExtra(Knob.EXTRA_ACTION);
         if (Knob.isAction(action)) pendingAction = action;
+        // the icon's shortcut "Striker knob": on; Android's screen for "Display over other apps" when not allowed yet
+        if (in != null && Knob.ACTION_ON.equals(in.getAction())) {
+            in.setAction(Intent.ACTION_MAIN);
+            Knob.setWanted(this, true);
+            if (Knob.allowed(this)) {
+                android.widget.Toast.makeText(this, R.string.knob_turned_on, android.widget.Toast.LENGTH_LONG).show();
+            } else {
+                android.widget.Toast.makeText(this, R.string.knob_allow, android.widget.Toast.LENGTH_LONG).show();
+                try {
+                    startActivity(Knob.permissionScreen(this));
+                } catch (Exception e) {
+                    // no such screen on this phone
+                }
+            }
+        }
     }
 
     private void openPending() {
@@ -859,6 +874,17 @@ public class MainActivity extends Activity {
                         }
                     }
                     knobChanged();
+                });
+            }
+            // Android blocked "Display over other apps" (an app installed outside a store): its App info screen
+            @JavascriptInterface public void openAppInfo() {
+                ui.post(() -> {
+                    if (at != screen) return;
+                    try {
+                        startActivity(Knob.appInfo(MainActivity.this));
+                    } catch (Exception e) {
+                        // no such screen on this phone
+                    }
                 });
             }
             // Android may pause the link to save battery: whether it is exempt, and Android's list to exempt it

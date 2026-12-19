@@ -51,6 +51,8 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- a long press on the icon: "Striker knob" (turns the knob over other apps on) -->
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity>
         <!-- clipboard v2: PA Studio in the share sheet (text, links, pictures, files) and in the text-selection menu.
              The person then chooses "Keep in PA Studio" or "Send to computer" (ShareActivity). No permission. -->
