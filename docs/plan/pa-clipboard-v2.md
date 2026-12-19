@@ -40,8 +40,9 @@ Both devices show the same clipboard: the phone's pages come from the PC, so the
 | "Send to phone" / "Send to computer" | yes | yes | yes, as a download on the other side |
 
 - A clip syncs when it is the newest copy, it came from the other device, and it is not private.
-- The PC applies a phone copy within about 2 seconds. The phone applies the newest PC copy when it comes to the
-  front and every 2 seconds while it stays there.
+- The PC applies a phone copy within about 2 seconds while PA Studio runs there (also minimised; closing the window
+  quits it). The phone applies the newest PC copy when it comes to the front and every 2 seconds while it stays
+  there, and, with the background link on, at once even when PA Studio is closed (below).
 - Files (zips, videos, PDFs) never sync on their own. "Send to phone" on a file clip, the Windows "Send to" menu, or
   the phone's share sheet sends one; the other side shows "From your PC/phone" with **Save**.
 
@@ -82,15 +83,46 @@ Both devices show the same clipboard: the phone's pages come from the PC, so the
   Studio** or **Send to computer**. It needs the phone to be paired and the PC to be reachable.
 - The Windows 11 top-level context menu (`IExplorerCommand`) needs a signed sparse package. It is left for later.
 
+## In the background (the phone's clipboard link, 19 Dec 2026)
+
+Boss's reference is Windows' Phone Link: a copy on one device is on the other at once. This is as close as Android
+allows without a keyboard, an accessibility service or a phone maker's built-in support.
+
+- **PC to phone, at once, PA Studio closed.** The switch "Keep in step when PA Studio is closed" on the phone's
+  Clipboard page starts `ClipLinkService`, a foreground service of the type *connected device* with a quiet lasting
+  notification ("Clipboard linked with your computer"). It keeps one request open at the paired PC
+  (`GET /clipboard/latest?wait=90`, over the pinned connection, with the phone's own session). The PC answers the
+  moment something is copied there, and the service puts the text or image on the phone's clipboard. Android lets an
+  app *write* the clipboard from the background. While nothing is copied the traffic is one waiting request every
+  90 seconds. After a failure it waits 5 s, doubling up to 5 minutes, and tries at once when a network comes back.
+  It starts with the switch, when the app opens and after a restart or an update. The first answer only marks where
+  the PC is: older copies are not pushed.
+- **Phone to PC, one tap.** Android 10+ lets only the app in front (or the keyboard) *read* the clipboard, so a
+  background service never can. The allowed quick ways, all of which bring a see-through screen to the front for a
+  moment (`ClipSendActivity`: it reads, sends as a copy of the phone, shows a short note and goes):
+  - the **Quick Settings tile** "Send clipboard to PC";
+  - **Send clipboard** on the link's notification;
+  - **Share, then PA Studio** (and on Android 13+ the preview that pops up after copying has Share), and the
+    text-selection menu, as before.
+  A clip the app itself put there (it came from the PC) is not sent back. A clip marked sensitive is not sent.
+- **Why Phone Link can do more:** on Samsung (and a few other makers) the clipboard sync is built into the phone's
+  own software, and elsewhere it works through the SwiftKey keyboard, which as the keyboard may read what is typed and
+  copied. PA Studio is neither a system app nor a keyboard, and does not use an accessibility service or an overlay
+  to get around that (Play removes apps that do).
+- **Battery:** some makers pause background services anyway. The page offers Android's own list ("Let PA Studio run
+  in the background", `ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS`); PA Studio does not ask with the restricted
+  `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` permission.
+- **What the person sees:** Android 13+ shows its own short "copied" preview whenever an app writes the clipboard,
+  so a PC copy arriving shows that preview on the phone.
+
 ## What the OS does not allow
 
 - **Android 10 and later:** only the app in front (or the keyboard) may read the clipboard. A background service
-  cannot. So a phone copy reaches the PC when the person next opens PA Studio, or at once through the share sheet or
-  the text-selection menu. Android 12 and later show "PA Studio pasted from your clipboard" when the app reads it. The
+  cannot. So a phone copy reaches the PC when the person next opens PA Studio, or with one tap: the Quick Settings
+  tile, the link's notification, the share sheet or the text-selection menu. Android 12 and later show "PA Studio pasted from your clipboard" when the app reads it. The
   app reads only when the clip is newer than the last one it saw: it checks the time from the clip's description
   first, which shows no notice.
-- Writing the phone's clipboard while PA Studio is in the background is not done. The PC's copy is put there when the
-  app is in front.
+- Writing the phone's clipboard from the background is allowed and is done by the link (above).
 
 ## Play Store rules
 
@@ -100,5 +132,9 @@ Both devices show the same clipboard: the phone's pages come from the PC, so the
   person's own PC, not shared with third parties).
 - No accessibility service, no overlay, and no keyboard tricks to read the clipboard in the background. Play removes
   apps for those.
-- The share target and the text-selection entry need no permission.
+- The share target, the text-selection entry and the Quick Settings tile need no permission.
+- The link adds `FOREGROUND_SERVICE_CONNECTED_DEVICE` (and `CHANGE_NETWORK_STATE`, which Android 14 asks a service of
+  that type to hold). Play's foreground-service declaration must describe it: "keeps the phone's clipboard in step
+  with the person's paired computer over the home network; started by the person; a lasting notification shows it".
+  A short video of the switch and the notification goes with the declaration.
 - Saving a received file uses MediaStore Downloads (Android 10+). No storage permission is needed.

@@ -3,7 +3,7 @@
  * nothing of it exists in a plain browser.
  */
 import { afterEach, describe, expect, it } from 'vitest'
-import { asPhoneKey, injectedKey, offerKey, phoneApp, phoneListen, phoneShare } from './app-bridge'
+import { asPhoneKey, injectedKey, offerKey, phoneApp, phoneClipLink, phoneListen, phoneShare } from './app-bridge'
 import { createPlatformFacade } from '@/platform'
 
 type W = { AppbuilderPhone?: unknown; __appbuilderPhoneBoot?: unknown; __appbuilderOfferKey?: () => string; __appbuilderSpeech?: (t: string | null) => void }
@@ -82,5 +82,29 @@ describe('the phone app: its own speech input and share menu (phase 5)', () => {
     g.window = { AppbuilderPhone: { share: (t: string) => shared.push(t) } }
     phoneShare()!('Bill for Ramesh')
     expect(shared).toEqual(['Bill for Ramesh'])
+  })
+})
+
+describe('the clipboard link while PA Studio is closed (phoneClipLink)', () => {
+  it('is there only in an app that has it; switches, and tells about the battery', () => {
+    g.window = { AppbuilderPhone: { reconnect() {} } }
+    expect(phoneClipLink()).toBeNull()
+    let on = false
+    const asked: string[] = []
+    g.window = { AppbuilderPhone: { clipLink: () => (on ? 'on' : 'off'), setClipLink: (v: boolean) => { on = v }, clipLinkFree: () => false, openBatterySettings: () => { asked.push('battery') } } } as unknown as W
+    const l = phoneClipLink()!
+    expect([l.on(), l.free()]).toEqual([false, false])
+    l.set(true)
+    expect(l.on()).toBe(true)
+    l.openBattery()
+    expect(asked).toEqual(['battery'])
+  })
+
+  it('an app that throws is taken as off', () => {
+    g.window = { AppbuilderPhone: { clipLink: () => { throw new Error('gone') }, setClipLink: () => { throw new Error('gone') } } } as unknown as W
+    const l = phoneClipLink()!
+    expect(l.on()).toBe(false)
+    expect(() => l.set(true)).not.toThrow()
+    expect(l.free()).toBe(false)
   })
 })

@@ -76,6 +76,7 @@ public class MainActivity extends Activity {
     private static final int DEVICE_PERMISSIONS = 8;
     private static final int SPEECH = 9;
     private static final int NOTIFY = 10;
+    private static final int CLIP_NOTIFY = 11;
     /** a conversation to open, from a tap on its notification (Background.tell); opened once the page is there */
     private String pendingOpen;
     private boolean pageReady;
@@ -128,6 +129,8 @@ public class MainActivity extends Activity {
         Background.clearMessages(this);
         Background.startService(this);
         Background.schedule(this);
+        // the clipboard link (its own switch): started again if Android stopped it
+        ClipLink.start(this);
     }
 
     /** Android lets the app read its clipboard once it has the focus: the page is told (ClipboardSync reads it then) */
@@ -164,6 +167,11 @@ public class MainActivity extends Activity {
         pendingOpen = null;
         // the id was checked above (letters and digits only): a value, never code
         web.evaluateJavascript("location.hash='#u-community?open=" + id + "'", null);
+    }
+
+    /** the clipboard link changed (or its notification permission was answered): the page reads it again */
+    private void clipLinkChanged() {
+        if (web != null) web.evaluateJavascript("window.dispatchEvent(new Event('appbuilder-cliplink'))", null);
     }
 
     /** "New messages when the app is closed" changed: the page reads the switch again */
@@ -797,7 +805,36 @@ public class MainActivity extends Activity {
                 return at == screen ? String.valueOf(PhoneClip.stamp(MainActivity.this)) : "0";
             }
             @JavascriptInterface public String readClip() {
-                return at == screen ? PhoneClip.read(MainActivity.this) : "";
+                // what the app itself put there came from the computer: not sent back
+                return at == screen && !PhoneClip.ours(MainActivity.this) ? PhoneClip.read(MainActivity.this) : "";
+            }
+            // the clipboard link while the app is closed (ClipLink): "on" or "off"
+            @JavascriptInterface public String clipLink() {
+                return ClipLink.switchOn(MainActivity.this) ? "on" : "off";
+            }
+            // turned on: Android asks for notifications first (13+: the link's notification carries "Send clipboard")
+            @JavascriptInterface public void setClipLink(boolean on) {
+                ui.post(() -> {
+                    if (at != screen) return;
+                    ClipLink.setSwitch(MainActivity.this, on);
+                    if (on && !Background.mayNotify(MainActivity.this)) requestPermissions(new String[] { android.Manifest.permission.POST_NOTIFICATIONS }, CLIP_NOTIFY);
+                    clipLinkChanged();
+                });
+            }
+            // Android may pause the link to save battery: whether it is exempt, and Android's list to exempt it
+            @JavascriptInterface public boolean clipLinkFree() {
+                android.os.PowerManager pm = getSystemService(android.os.PowerManager.class);
+                return pm != null && pm.isIgnoringBatteryOptimizations(getPackageName());
+            }
+            @JavascriptInterface public void openBatterySettings() {
+                ui.post(() -> {
+                    if (at != screen) return;
+                    try {
+                        startActivity(new Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
+                    } catch (Exception e) {
+                        // no such screen on this phone
+                    }
+                });
             }
             @JavascriptInterface public boolean writeClip(String json) {
                 return at == screen && json != null && json.length() < 15_000_000 && PhoneClip.write(MainActivity.this, json);
@@ -888,6 +925,10 @@ public class MainActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(request, permissions, results);
+        if (request == CLIP_NOTIFY) {
+            clipLinkChanged();
+            return;
+        }
         if (request == NOTIFY) {
             if (Background.mayNotify(this)) switchOn();
             else backgroundChanged();

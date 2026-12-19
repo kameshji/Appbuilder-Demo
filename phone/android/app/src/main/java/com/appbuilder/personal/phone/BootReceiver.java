@@ -10,6 +10,8 @@ public final class BootReceiver extends BroadcastReceiver {
     public void onReceive(Context context, Intent intent) {
         String a = intent == null ? "" : String.valueOf(intent.getAction());
         if (!Intent.ACTION_BOOT_COMPLETED.equals(a) && !Intent.ACTION_MY_PACKAGE_REPLACED.equals(a)) return;
+        // the clipboard link with the computer (its own switch)
+        ClipLink.start(context);
         if (!Background.switchOn(context)) return;
         Background.startService(context);
         Background.schedule(context);

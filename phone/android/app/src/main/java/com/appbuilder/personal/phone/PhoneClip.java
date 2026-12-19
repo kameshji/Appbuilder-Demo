@@ -76,6 +76,29 @@ final class PhoneClip {
         }
     }
 
+    /** the same copy written twice within this time (the page in front and the background link both took it) is written once */
+    private static final long SAME_WRITE_MS = 120_000;
+    private static String lastWrite = "";
+    private static long lastWriteAt;
+
+    /** what is on the clipboard now is what this app put there (it came from the computer: nothing to send back) */
+    static boolean ours(Context c) {
+        long s = stamp(c);
+        return s != 0 && s == c.getSharedPreferences("phoneclip", Context.MODE_PRIVATE).getLong("ours", -1);
+    }
+
+    private static synchronized boolean again(String key) {
+        long now = SystemClock.elapsedRealtime();
+        if (key.equals(lastWrite) && now - lastWriteAt < SAME_WRITE_MS) return true;
+        lastWrite = key;
+        lastWriteAt = now;
+        return false;
+    }
+
+    private static void wrote(Context c) {
+        c.getSharedPreferences("phoneclip", Context.MODE_PRIVATE).edit().putLong("ours", stamp(c)).apply();
+    }
+
     /** puts text or an image (base64) on the clipboard; false when it could not */
     static boolean write(Context c, String json) {
         try {
@@ -85,7 +108,9 @@ final class PhoneClip {
             if ("text".equals(o.optString("kind"))) {
                 String text = o.optString("text", "");
                 if (text.isEmpty() || text.length() > MAX_TEXT) return false;
+                if (again("text:" + text.hashCode() + ":" + text.length())) return true;
                 cm.setPrimaryClip(ClipData.newPlainText("PA Studio", text));
+                wrote(c);
                 return true;
             }
             if ("image".equals(o.optString("kind"))) {
@@ -94,12 +119,14 @@ final class PhoneClip {
                 if (ext == null) return false;
                 byte[] bytes = Base64.decode(o.optString("base64", ""), Base64.DEFAULT);
                 if (bytes.length == 0 || bytes.length > MAX_IMAGE) return false;
+                if (again("image:" + java.util.Arrays.hashCode(bytes) + ":" + bytes.length)) return true;
                 File file = ClipProvider.newFile(c, ext);
                 try (FileOutputStream out = new FileOutputStream(file)) {
                     out.write(bytes);
                 }
                 // other apps read it through this app's provider; the clipboard grants them that when they paste
                 cm.setPrimaryClip(ClipData.newUri(c.getContentResolver(), "PA Studio", ClipProvider.uriOf(c, file)));
+                wrote(c);
                 return true;
             }
             return false;

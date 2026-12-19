@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Clip, Latest } from './clipboardApi'
 import { filingChoices } from './clipboardApi'
-import { clipMeta } from './ClipboardPage'
+import { LINK_TEXT, clipMeta, watchText } from './ClipboardPage'
 import { createClipSync, desktopHost, fromBase64, offerToSort, phoneHost, toBase64, type ClipHost, type KeyStore, type PhoneClipboard } from './clipSync'
 import { asPhoneClip } from '@/phone/app-bridge'
 
@@ -176,5 +176,15 @@ describe('sorting what was copied', () => {
     expect(line).toContain('2 KB')
     expect(line).toContain('copied on the phone, sent to the computer, added as a task, favourite')
     expect(clipMeta(clip({ via: 'menu', source: 'pc', filedTo: 'keep', pinned: true }))).toMatch(/from the computer, pinned$/)
+  })
+})
+
+describe('what the switches say about the background', () => {
+  it('the computer: kept while PA Studio is open, also minimised; the phone: read when it opens or is sent', () => {
+    expect(watchText(false)).toMatch(/while PA Studio is open, also when it is minimised/)
+    expect(watchText(false)).toMatch(/closing the window stops it/)
+    expect(watchText(true)).toMatch(/only while it is open/)
+    expect(LINK_TEXT).toMatch(/when PA Studio is closed/)
+    for (const way of ['Send clipboard', 'Send clipboard to PC', 'Share, then PA Studio']) expect(LINK_TEXT).toContain(way)
   })
 })

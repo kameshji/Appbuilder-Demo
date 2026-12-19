@@ -6,7 +6,7 @@
  * "Add files", typing and "Capture clipboard" still add on purpose. The server on the computer keeps the clips and
  * applies the limits (server/core/clipboard); the phone shows the same list.
  */
-import { useCallback, useEffect, useRef, useState, type DragEvent as ReactDragEvent, type FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent, type FormEvent } from 'react'
 import {
   ClipboardList, ClipboardPaste, Copy, Download, Eye, EyeOff, FileIcon, Lock, LockOpen, Monitor, Pin, PinOff, Smartphone, Star, StarOff, Trash2, Upload,
 } from 'lucide-react'
@@ -24,6 +24,7 @@ import {
 } from './clipboardApi'
 import { useClipHost } from './ClipboardSync'
 import { WATCH_CHANGED, setWatching, watching } from './clipSync'
+import { CLIP_LINK_EVENT, phoneClipLink } from '@/phone/app-bridge'
 
 export { clipCountText, clipDataAddress, sizeText } from './clipboardApi'
 export type { Clip, ClipKind } from './clipboardApi'
@@ -35,6 +36,15 @@ interface ShellClipboard {
 const shellClipboard = (): ShellClipboard | null => (window as unknown as { appbuilderDesktop?: { clipboard?: ShellClipboard } }).appbuilderDesktop?.clipboard ?? null
 
 /** can this clip go back to the system clipboard here? Text always; images only through the shell or the phone app, PNG and JPEG only; files never (they are downloaded) */
+/** the switch that keeps copies, as it says what happens when PA Studio is not in front */
+export function watchText(onPhone: boolean): string {
+  return onPhone
+    ? 'Keep what I copy on this phone. Android lets PA Studio read the clipboard only while it is open, so a copy is taken when you open PA Studio, or when you send it (below). Text and images then reach your computer\'s clipboard. Passwords marked by their app are never kept.'
+    : 'Keep what I copy on this computer while PA Studio is open, also when it is minimised (closing the window stops it). Text and images reach your phone\'s clipboard: at once when the phone keeps in step with PA Studio closed (switched on the phone\'s Clipboard page), otherwise when PA Studio opens there. Passwords marked by their app are never kept.'
+}
+/** the phone's switch for the link while PA Studio is closed */
+export const LINK_TEXT = 'Keep in step when PA Studio is closed. What you copy on your computer reaches this phone\'s clipboard at once, through a quiet notification that stays while it runs. To send a copy from this phone: tap Send clipboard on that notification, or the "Send clipboard to PC" tile in Quick Settings, or Share, then PA Studio (on Android 13 and later, the preview that pops up after you copy has Share).'
+
 export function canCopy(c: Pick<Clip, 'kind' | 'mime'>, shell: boolean): boolean {
   if (c.kind === 'text') return true
   return c.kind === 'image' && shell && (c.mime === 'image/png' || c.mime === 'image/jpeg')
@@ -78,6 +88,18 @@ export function ClipboardPage() {
   const [over, setOver] = useState(false)
   const [clearing, setClearing] = useState(false)
   const [watch, setWatch] = useState(() => watching())
+  // the phone app's clipboard link while PA Studio is closed (null outside the app or in an older one)
+  const link = useMemo(() => phoneClipLink(), [])
+  const [linkOn, setLinkOn] = useState(() => link?.on() ?? false)
+  const [linkFree, setLinkFree] = useState(() => link?.free() ?? false)
+  useEffect(() => {
+    if (!link) return
+    const again = () => { setLinkOn(link.on()); setLinkFree(link.free()) }
+    window.addEventListener(CLIP_LINK_EVENT, again)
+    // back from Android's battery list
+    window.addEventListener('focus', again)
+    return () => { window.removeEventListener(CLIP_LINK_EVENT, again); window.removeEventListener('focus', again) }
+  }, [link])
   /** private or long clips the person opened: their whole text */
   const [shown, setShown] = useState<Record<string, string | true>>({})
   const fileInput = useRef<HTMLInputElement>(null)
@@ -223,10 +245,26 @@ export function ClipboardPage() {
   const captureButton = shell && <Button variant="outline" size={bar ? 'icon' : 'default'} aria-label={bar ? 'Capture clipboard' : undefined} title={bar ? 'Capture clipboard' : undefined} onClick={() => void capture()} disabled={busy} data-testid="clipboard-capture"><ClipboardPaste />{!bar && ' Capture clipboard'}</Button>
   const addButton = <Button variant="outline" size={bar ? 'icon' : 'default'} aria-label={bar ? 'Add files' : undefined} title={bar ? 'Add files' : undefined} onClick={() => fileInput.current?.click()} disabled={busy} data-testid="clipboard-add-files"><Upload />{!bar && ' Add files'}</Button>
   const watchLine = (host || shell) && (
-    <label className="flex items-center gap-2 text-xs text-muted-foreground" data-testid="clipboard-watch">
-      <Switch checked={watch} onCheckedChange={(v) => setWatching(v === true)} aria-label={`Keep what I copy on this ${onPhone ? 'phone' : 'computer'}`} data-testid="clipboard-watch-switch" />
-      Keep what I copy on this {onPhone ? 'phone' : 'computer'}{onPhone ? ' (read when PA Studio opens)' : ''}. Text and images also reach your {other}'s clipboard. Passwords marked by their app are never kept.
-    </label>
+    <div className="flex flex-col gap-2">
+      <label className="flex items-start gap-2 text-xs text-muted-foreground" data-testid="clipboard-watch">
+        <Switch checked={watch} onCheckedChange={(v) => setWatching(v === true)} aria-label={`Keep what I copy on this ${onPhone ? 'phone' : 'computer'}`} data-testid="clipboard-watch-switch" />
+        <span>{watchText(onPhone)}</span>
+      </label>
+      {onPhone && link && (
+        <div className="flex flex-col gap-1 text-xs text-muted-foreground" data-testid="clipboard-link">
+          <label className="flex items-start gap-2">
+            <Switch checked={linkOn} onCheckedChange={(v) => link.set(v === true)} aria-label="Keep in step with the computer when PA Studio is closed" data-testid="clipboard-link-switch" />
+            <span>{LINK_TEXT}</span>
+          </label>
+          {linkOn && !linkFree && (
+            <p className="pl-11">
+              Android may pause this to save battery.{' '}
+              <button type="button" className="underline underline-offset-2" onClick={() => link.openBattery()} data-testid="clipboard-link-battery">Let PA Studio run in the background</button>
+            </p>
+          )}
+        </div>
+      )}
+    </div>
   )
 
   const actions = (c: Clip, hidden: boolean, open: string | true | undefined) => (

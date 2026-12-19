@@ -176,12 +176,31 @@ final class PinnedClient {
     }
 
     /** a GET with this phone's session, streamed into out (at most max bytes; more fails); the status */
+    /** a GET of this phone's (the answer as text, at most MAX_ANSWER); readTimeoutMs for an answer that waits (the clipboard link) */
+    static Answer get(String origin, String pinned, String path, String sessionCookie, int readTimeoutMs) throws Exception {
+        if (Door.cleanFingerprint(pinned).isEmpty()) throw new CertificateException("no pin");
+        HttpsURLConnection c = open(origin, "/api/v1" + path, new Pin(pinned));
+        try {
+            c.setRequestMethod("GET");
+            c.setReadTimeout(readTimeoutMs);
+            c.setRequestProperty("Accept", "application/json");
+            c.setRequestProperty("X-Appbuilder", "1");
+            if (sessionCookie != null && !sessionCookie.isEmpty()) c.setRequestProperty("Cookie", sessionCookie);
+            int status = c.getResponseCode();
+            String body = read(status >= 400 ? c.getErrorStream() : c.getInputStream());
+            return new Answer(status, body, "");
+        } finally {
+            c.disconnect();
+        }
+    }
+
     static int download(String origin, String pinned, String path, String sessionCookie, OutputStream out, long max) throws Exception {
         if (Door.cleanFingerprint(pinned).isEmpty()) throw new CertificateException("no pin");
         HttpsURLConnection c = open(origin, "/api/v1" + path, new Pin(pinned));
         try {
             c.setRequestMethod("GET");
             c.setReadTimeout(120_000);
+            c.setRequestProperty("X-Appbuilder", "1");
             if (sessionCookie != null && !sessionCookie.isEmpty()) c.setRequestProperty("Cookie", sessionCookie);
             int status = c.getResponseCode();
             if (status != 200) return status;

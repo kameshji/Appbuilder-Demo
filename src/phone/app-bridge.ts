@@ -12,7 +12,7 @@
  */
 export interface PhoneKey { userId: string; key: string; epoch: number }
 interface PhoneWindow {
-  AppbuilderPhone?: { reconnect?: unknown; listen?: unknown; share?: unknown; backgroundMessages?: unknown; setBackgroundMessages?: unknown; haptic?: unknown; clipStamp?: unknown; readClip?: unknown; writeClip?: unknown }
+  AppbuilderPhone?: { reconnect?: unknown; listen?: unknown; share?: unknown; backgroundMessages?: unknown; setBackgroundMessages?: unknown; haptic?: unknown; clipStamp?: unknown; readClip?: unknown; writeClip?: unknown; clipLink?: unknown; setClipLink?: unknown; clipLinkFree?: unknown; openBatterySettings?: unknown }
   __appbuilderSpeech?: (text: string | null) => void
   __appbuilderPhoneBoot?: unknown
   __appbuilderOfferKey?: () => string
@@ -162,5 +162,26 @@ export function phoneClipboard(): { stamp(): number; read(): PhoneClip | null; w
         return false
       }
     },
+  }
+}
+
+/** the app tells the page that the clipboard link changed (switched, or the notification permission answered) */
+export const CLIP_LINK_EVENT = 'appbuilder-cliplink'
+/**
+ * The clipboard link while PA Studio is closed (the phone app's ClipLinkService), or null outside the app (or an older
+ * app): the computer's copies reach this phone's clipboard at once; this phone's copies go with one tap ("Send
+ * clipboard" on the link's notification or in Quick Settings), as Android lets only the app in front read the clipboard.
+ *  - on(): is the switch on; set(on): switch it (turning on, Android may ask for notifications first);
+ *  - free(): Android does not pause PA Studio to save battery; openBattery(): Android's list to allow that.
+ */
+export function phoneClipLink(): { on(): boolean; set(on: boolean): void; free(): boolean; openBattery(): void } | null {
+  const a = w()?.AppbuilderPhone
+  if (!a || typeof a.clipLink !== 'function' || typeof a.setClipLink !== 'function') return null
+  const call = <T>(f: unknown, ...args: unknown[]): T | null => { try { return (f as (...x: unknown[]) => T).call(a, ...args) } catch { return null } }
+  return {
+    on: () => call<string>(a.clipLink) === 'on',
+    set: (on) => { call(a.setClipLink, on) },
+    free: () => typeof a.clipLinkFree === 'function' && call<boolean>(a.clipLinkFree) === true,
+    openBattery: () => { if (typeof a.openBatterySettings === 'function') call(a.openBatterySettings) },
   }
 }

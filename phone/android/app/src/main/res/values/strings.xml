@@ -66,4 +66,15 @@
     <string name="download_saving">Saving %1$s…</string>
     <string name="download_saved">%1$s is in Downloads.</string>
     <string name="download_failed">%1$s could not be saved.</string>
+    <!-- clipboard v2, in the background: the link, the tile, "Send clipboard" -->
+    <string name="clip_channel">Clipboard link</string>
+    <string name="clip_channel_about">Shown while copies on your computer reach this phone\'s clipboard. You can hide it here; the link keeps working.</string>
+    <string name="clip_on_title">Clipboard linked with your computer</string>
+    <string name="clip_on_text">Copies on your computer reach this phone. To send yours, tap Send clipboard.</string>
+    <string name="clip_send">Send clipboard</string>
+    <string name="clip_tile">Send clipboard to PC</string>
+    <string name="clip_sent">Sent to your computer\'s clipboard.</string>
+    <string name="clip_nothing">Nothing is copied on this phone.</string>
+    <string name="clip_sensitive">Not sent: the app you copied from marked it as private (like a password).</string>
+    <string name="clip_from_computer">That copy came from your computer.</string>
 </resources>
