@@ -167,7 +167,7 @@ describe('sorting what was copied', () => {
   it('the choices fit the kind: a link first for an address; never the assistant for a private clip; images and files stay or go', () => {
     expect(filingChoices({ kind: 'text', link: 'https://x.in/', private: false })).toEqual(['link', 'note', 'task', 'memory', 'keep'])
     expect(filingChoices({ kind: 'text', link: null, private: true })).toEqual(['note', 'task', 'keep'])
-    expect(filingChoices({ kind: 'image' })).toEqual(['keep'])
+    expect(filingChoices({ kind: 'image', private: false })).toEqual(['keep'])
   })
 
   it('the line under a clip says where it came from and what became of it', () => {
