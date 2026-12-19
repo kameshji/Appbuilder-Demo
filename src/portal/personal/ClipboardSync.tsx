@@ -4,10 +4,10 @@
  * of Explorer's "Send to" entries, and shows two quiet cards: "sort what you copied?" when the person comes back, and
  * files the other device sent here.
  */
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { ClipboardList, Download, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { phoneClipboard } from '@/phone/app-bridge'
+import { phoneClipboard, phoneSaveFile } from '@/phone/app-bridge'
 import { useToast } from '../kit'
 import {
   addFile, addText, clipBytes, clipDataAddress, deviceName, latestClips, receivedClip, sizeText, type Clip, type Latest,
@@ -141,6 +141,16 @@ export function ClipboardSync() {
     void receivedClip(c.id).catch(() => {})
   }
 
+  // in the phone app the app saves it (pinned connection); a browser downloads it through the link
+  const save = (e: MouseEvent<HTMLAnchorElement>, c: Clip) => {
+    const saveFile = phoneSaveFile()
+    if (saveFile) {
+      e.preventDefault()
+      saveFile(new URL(clipDataAddress(c.id, true), location.href).href, c.fileName ?? 'file')
+    }
+    took(c)
+  }
+
   if (!offer && !sent.length) return null
   return (
     <div className="pointer-events-none fixed inset-x-0 bottom-4 z-40 flex flex-col items-end gap-2 px-4 max-sm:bottom-24 max-sm:items-center" data-testid="clipboard-cards">
@@ -153,7 +163,7 @@ export function ClipboardSync() {
             {c.kind !== 'text' && <p className="text-xs text-muted-foreground">{sizeText(c.bytes)}</p>}
           </div>
           {c.kind !== 'text' && (
-            <Button asChild size="sm" variant="outline"><a href={clipDataAddress(c.id, true)} download={c.fileName} onClick={() => took(c)} data-testid="clipboard-sent-save">Save</a></Button>
+            <Button asChild size="sm" variant="outline"><a href={clipDataAddress(c.id, true)} download={c.fileName} onClick={(e) => save(e, c)} data-testid="clipboard-sent-save">Save</a></Button>
           )}
           <Button size="icon-sm" variant="ghost" aria-label="Dismiss" title="Dismiss" onClick={() => took(c)} data-testid="clipboard-sent-dismiss"><X /></Button>
         </div>
