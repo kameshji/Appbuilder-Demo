@@ -79,6 +79,8 @@ public class MainActivity extends Activity {
     private static final int CLIP_NOTIFY = 11;
     /** a conversation to open, from a tap on its notification (Background.tell); opened once the page is there */
     private String pendingOpen;
+    /** a quick action tapped on the Striker knob (KnobService), run once the page is ready */
+    private String pendingAction;
     private boolean pageReady;
     /** the pages that asked to listen (screen number); the words go back only to them */
     private int speechFor = -1;
@@ -131,6 +133,10 @@ public class MainActivity extends Activity {
         Background.schedule(this);
         // the clipboard link (its own switch): started again if Android stopped it
         ClipLink.start(this);
+        // the Striker knob over other apps: hidden while PA Studio is in front (it has its own), started if switched on
+        Knob.start(this);
+        KnobService.appInFront(true);
+        knobChanged();
     }
 
     /** Android lets the app read its clipboard once it has the focus: the page is told (ClipboardSync reads it then) */
@@ -144,6 +150,7 @@ public class MainActivity extends Activity {
     protected void onPause() {
         Background.visible = false;
         Background.screen(this, false);
+        KnobService.appInFront(false);
         super.onPause();
     }
 
@@ -159,14 +166,28 @@ public class MainActivity extends Activity {
     private void takeOpen(Intent in) {
         String id = in == null ? null : in.getStringExtra(Background.EXTRA_CONVERSATION);
         if (id != null && id.matches("cnv_[0-9a-f]{24}")) pendingOpen = id;
+        String action = in == null ? null : in.getStringExtra(Knob.EXTRA_ACTION);
+        if (Knob.isAction(action)) pendingAction = action;
     }
 
     private void openPending() {
-        if (pendingOpen == null || web == null || !pageReady) return;
+        if (web == null || !pageReady) return;
+        if (pendingAction != null) {
+            // one of the fixed ids (Knob.ACTIONS): a value, never code
+            String a = pendingAction;
+            pendingAction = null;
+            web.evaluateJavascript("window.dispatchEvent(new CustomEvent('appbuilder-quick-action',{detail:'" + a + "'}))", null);
+        }
+        if (pendingOpen == null) return;
         String id = pendingOpen;
         pendingOpen = null;
         // the id was checked above (letters and digits only): a value, never code
         web.evaluateJavascript("location.hash='#u-community?open=" + id + "'", null);
+    }
+
+    /** the Striker knob's switch or permission changed: the page reads it again */
+    private void knobChanged() {
+        if (web != null && pageReady) web.evaluateJavascript("window.dispatchEvent(new Event('appbuilder-knob'))", null);
     }
 
     /** the clipboard link changed (or its notification permission was answered): the page reads it again */
@@ -819,6 +840,25 @@ public class MainActivity extends Activity {
                     ClipLink.setSwitch(MainActivity.this, on);
                     if (on && !Background.mayNotify(MainActivity.this)) requestPermissions(new String[] { android.Manifest.permission.POST_NOTIFICATIONS }, CLIP_NOTIFY);
                     clipLinkChanged();
+                });
+            }
+            // the Striker knob over other apps (KnobService): "on", "off" or "needs-permission"
+            @JavascriptInterface public String knob() {
+                return Knob.state(MainActivity.this);
+            }
+            // turned on without "Display over other apps": Android's screen for it opens; the knob appears once allowed
+            @JavascriptInterface public void setKnob(boolean on) {
+                ui.post(() -> {
+                    if (at != screen) return;
+                    Knob.setWanted(MainActivity.this, on);
+                    if (on && !Knob.allowed(MainActivity.this)) {
+                        try {
+                            startActivity(Knob.permissionScreen(MainActivity.this));
+                        } catch (Exception e) {
+                            // no such screen on this phone
+                        }
+                    }
+                    knobChanged();
                 });
             }
             // Android may pause the link to save battery: whether it is exempt, and Android's list to exempt it

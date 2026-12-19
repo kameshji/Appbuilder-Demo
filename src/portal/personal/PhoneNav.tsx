@@ -19,7 +19,7 @@ import { go } from '@/router'
 import { cn } from '@/lib/utils'
 import { usePlatform } from '@/platform'
 import { useReducedMotion } from '@/platform/preferences'
-import { phoneHaptic } from '@/phone/app-bridge'
+import { QUICK_ACTION_EVENT, phoneHaptic } from '@/phone/app-bridge'
 import { useBackClose } from '@/phone/back'
 import { errMsg, useToast } from '../kit'
 import { runQuickAction } from '../quick/actions'
@@ -92,6 +92,17 @@ export function PhoneNav({ active, routePage, routeId }: { active: string; route
   const signedIn = usePlatform((s) => !!s.currentUserId)
   const appOpen = routePage === 'u' && !!routeId && tabs.includes(routeId)
   const shown = phone && signedIn && !NO_BAR.has(routePage)
+  const { toast: say } = useToast()
+
+  // a quick action tapped on the Striker knob over other apps (the phone app opens PA Studio and hands it over)
+  useEffect(() => {
+    const run = (e: Event) => {
+      const id = (e as CustomEvent<unknown>).detail
+      if (typeof id === 'string' && id in ARC) void runArc(id as ArcActionId, (err) => say(errMsg(err), 'error'))
+    }
+    window.addEventListener(QUICK_ACTION_EVENT, run)
+    return () => window.removeEventListener(QUICK_ACTION_EVENT, run)
+  }, [say])
 
   // the unread count of the community, read every 30 s while the bar is shown (the computer's own server answers from memory)
   useEffect(() => {

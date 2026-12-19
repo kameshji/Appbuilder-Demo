@@ -123,7 +123,9 @@ final class ClipLink {
 
     private static void put(Context c, String origin, String pin, String cookie, JSONObject clip) throws Exception {
         if ("text".equals(clip.optString("kind"))) {
-            boolean ok = PhoneClip.write(c, new JSONObject().put("kind", "text").put("text", clip.optString("text", "")).toString());
+            JSONObject t = new JSONObject().put("kind", "text").put("text", clip.optString("text", ""));
+            if (!clip.isNull("html") && !clip.optString("html", "").isEmpty()) t.put("html", clip.optString("html"));
+            boolean ok = PhoneClip.write(c, t.toString());
             android.util.Log.i(LOG, "text from the computer " + (ok ? "on the clipboard" : "not written"));
             return;
         }
@@ -168,7 +170,9 @@ final class ClipLink {
                 cookie = ShareActivity.Session.open(vault, origin, pin);
             }
             if ("text".equals(o.optString("kind"))) {
-                String body = new JSONObject().put("text", o.optString("text")).put("via", "copy").put("copiedAt", copiedAt).toString();
+                JSONObject b = new JSONObject().put("text", o.optString("text")).put("via", "copy").put("copiedAt", copiedAt);
+                if (!o.isNull("html") && !o.optString("html", "").isEmpty()) b.put("html", o.optString("html"));
+                String body = b.toString();
                 r = PinnedClient.post(origin, pin, "/clipboard/text", body, cookie);
             } else {
                 byte[] bytes = Base64.decode(o.optString("base64", ""), Base64.DEFAULT);
@@ -178,6 +182,9 @@ final class ClipLink {
             }
         }
         if (r != null && r.status == 200) {
+            // the phone's own history: this copy is marked as on the computer (the knob does not offer it again)
+            byte[] content = "text".equals(o.optString("kind")) ? o.optString("text").getBytes(StandardCharsets.UTF_8) : Base64.decode(o.optString("base64", ""), Base64.DEFAULT);
+            PhoneHistory.markSent(c, PhoneHistory.idOf(o.optString("kind"), content));
             // what the computer has now is this phone's own copy: not put back on this clipboard
             JSONObject added = new JSONObject(r.body);
             if (!added.isNull("syncOn")) prefs(c).edit().putString("after", added.optString("syncOn")).apply();

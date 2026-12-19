@@ -26,7 +26,7 @@ import { useClipHost } from './ClipboardSync'
 import { WATCH_CHANGED, leavesToPhoneLink, setLeaveToPhoneLink, setWatching, watching } from './clipSync'
 import { linkParts, sanitizeHtml } from './richText'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
-import { CLIP_LINK_EVENT, phoneClipLink } from '@/phone/app-bridge'
+import { CLIP_LINK_EVENT, KNOB_EVENT, phoneClipLink, phoneKnob } from '@/phone/app-bridge'
 
 export { clipCountText, clipDataAddress, sizeText } from './clipboardApi'
 export type { Clip, ClipKind } from './clipboardApi'
@@ -45,6 +45,7 @@ export function watchText(onPhone: boolean): string {
     : 'Keep what I copy on this computer while PA Studio is open, also when it is minimised (closing the window stops it). Text and images reach your phone\'s clipboard: at once when the phone keeps in step with PA Studio closed (switched on the phone\'s Clipboard page), otherwise when PA Studio opens there. Passwords marked by their app are never kept.'
 }
 /** the phone's switch for the link while PA Studio is closed */
+export const KNOB_TEXT = 'Striker knob over other apps. A small knob stays at the edge of the screen: tap it for the quick actions, what you copied last, and this phone\'s last 50 copies. If your computer is connected, it asks whether to send a new copy. Android asks once to let PA Studio display over other apps.'
 export const LINK_TEXT = 'Keep in step when PA Studio is closed. What you copy on your computer reaches this phone\'s clipboard at once, through a quiet notification that stays while it runs. To send a copy from this phone: tap Send clipboard on that notification, or the "Send clipboard to PC" tile in Quick Settings, or Share, then PA Studio (on Android 13 and later, the preview that pops up after you copy has Share).'
 
 /** plain text, with its web addresses as links */
@@ -129,6 +130,16 @@ export function ClipboardPage() {
     window.addEventListener('focus', again)
     return () => { window.removeEventListener(CLIP_LINK_EVENT, again); window.removeEventListener('focus', again) }
   }, [link])
+  // the Striker knob over other apps (null outside the app or in an older one)
+  const knob = useMemo(() => phoneKnob(), [])
+  const [knobState, setKnobState] = useState(() => knob?.state() ?? 'off')
+  useEffect(() => {
+    if (!knob) return
+    const again = () => setKnobState(knob.state())
+    window.addEventListener(KNOB_EVENT, again)
+    window.addEventListener('focus', again)
+    return () => { window.removeEventListener(KNOB_EVENT, again); window.removeEventListener('focus', again) }
+  }, [knob])
   /** private or long clips the person opened: their whole text */
   const [shown, setShown] = useState<Record<string, string | true>>({})
   const fileInput = useRef<HTMLInputElement>(null)
@@ -302,6 +313,17 @@ export function ClipboardPage() {
             <Switch checked={linkOn} onCheckedChange={(v) => link.set(v === true)} aria-label="Keep in step with the computer when PA Studio is closed" data-testid="clipboard-link-switch" />
             <span>{LINK_TEXT}</span>
           </label>
+          {knob && (
+            <label className="mt-1 flex items-start gap-2" data-testid="clipboard-knob">
+              <Switch checked={knobState !== 'off'} onCheckedChange={(v) => { knob.set(v === true); setKnobState(knob.state()) }} aria-label="Striker knob over other apps" data-testid="clipboard-knob-switch" />
+              <span>
+                {KNOB_TEXT}
+                {knobState === 'needs-permission' && (
+                  <>{' '}<button type="button" className="underline underline-offset-2" onClick={() => knob.set(true)} data-testid="clipboard-knob-allow">Allow "Display over other apps"</button></>
+                )}
+              </span>
+            </label>
+          )}
           {linkOn && !linkFree && (
             <p className="pl-11">
               Android may pause this to save battery.{' '}

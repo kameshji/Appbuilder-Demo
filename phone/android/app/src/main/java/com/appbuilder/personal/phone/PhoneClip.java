@@ -65,12 +65,20 @@ final class PhoneClip {
                 if (mime == null || !mime.matches("image/(png|jpeg|gif|webp)")) return "";
                 byte[] bytes = readAll(c, uri, MAX_IMAGE);
                 if (bytes == null) return "";
-                return o.put("kind", "image").put("mime", mime).put("base64", Base64.encodeToString(bytes, Base64.NO_WRAP)).toString();
+                o.put("kind", "image").put("mime", mime).put("base64", Base64.encodeToString(bytes, Base64.NO_WRAP));
+                if (!sensitive) PhoneHistory.add(c, o);
+                return o.toString();
             }
             CharSequence text = item.getText();
             if (text == null && item.getHtmlText() != null) text = item.coerceToText(c);
             if (text == null || text.toString().trim().isEmpty() || text.length() > MAX_TEXT) return "";
-            return o.put("kind", "text").put("text", text.toString()).toString();
+            o.put("kind", "text").put("text", text.toString());
+            // rich text (from a browser, mail, a document): its HTML goes with it, so it keeps its formatting
+            String html = d.hasMimeType(ClipDescription.MIMETYPE_TEXT_HTML) ? item.getHtmlText() : null;
+            if (html != null && !html.trim().isEmpty() && html.length() <= MAX_TEXT) o.put("html", html);
+            // the phone's own history of 50 (PhoneHistory): every copy read here, with no computer needed
+            if (!sensitive) PhoneHistory.add(c, o);
+            return o.toString();
         } catch (Exception e) {
             return "";
         }
@@ -109,7 +117,10 @@ final class PhoneClip {
                 String text = o.optString("text", "");
                 if (text.isEmpty() || text.length() > MAX_TEXT) return false;
                 if (again("text:" + text.hashCode() + ":" + text.length())) return true;
-                cm.setPrimaryClip(ClipData.newPlainText("PA Studio", text));
+                String html = o.isNull("html") ? "" : o.optString("html", "");
+                // rich text: written as HTML and text, so an app that takes formatting keeps it
+                if (!html.isEmpty() && html.length() <= MAX_TEXT) cm.setPrimaryClip(ClipData.newHtmlText("PA Studio", text, html));
+                else cm.setPrimaryClip(ClipData.newPlainText("PA Studio", text));
                 wrote(c);
                 return true;
             }

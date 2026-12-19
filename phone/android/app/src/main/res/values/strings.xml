@@ -77,4 +77,30 @@
     <string name="clip_nothing">Nothing is copied on this phone.</string>
     <string name="clip_sensitive">Not sent: the app you copied from marked it as private (like a password).</string>
     <string name="clip_from_computer">That copy came from your computer.</string>
+    <!-- the Striker knob over other apps (KnobService) -->
+    <string name="knob_label">PA Studio quick actions</string>
+    <string name="knob_channel">Striker knob</string>
+    <string name="knob_channel_about">Shown while the Striker knob is on, as Android asks</string>
+    <string name="knob_on_title">Striker knob is on</string>
+    <string name="knob_on_text">Tap the knob for quick actions and your copies</string>
+    <string name="knob_off">Turn off</string>
+    <string name="knob_close">Close</string>
+    <string name="knob_history">This phone\'s last 50 copies</string>
+    <string name="knob_history_empty">Copies you make show here once PA Studio has seen them: open the knob after you copy.</string>
+    <string name="knob_just_copied">Just copied</string>
+    <string name="knob_send_ask">Send to PC?</string>
+    <string name="knob_send">Send</string>
+    <string name="knob_not_now">Not now</string>
+    <string name="knob_picture">Copied picture. Tap to see it larger.</string>
+    <string name="knob_copied">Copied</string>
+    <string name="knob_on_pc">on PC</string>
+    <string name="knob_formatted">formatted</string>
+    <string-array name="knob_actions">
+        <item>New task</item>
+        <item>New note</item>
+        <item>New bill</item>
+        <item>Clipboard</item>
+        <item>Message</item>
+        <item>Ask</item>
+    </string-array>
 </resources>
