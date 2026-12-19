@@ -387,8 +387,12 @@ export function assistantRoutes(router: Router, services: CoreServices): void {
   }, { auth: 'user' })
 
   router.add('GET', '/assistant/chats', async () => {
-    const rows = await db().query<ChatRow>(`SELECT id, title, '' AS state, created_on, modified_on FROM ${C()} ORDER BY modified_on DESC, id LIMIT 100`)
-    return { chats: rows.map((r) => ({ id: r.id, title: r.title, createdOn: iso(r.created_on), modifiedOn: iso(r.modified_on) })) }
+    // waiting: the chat stops at a change for the person's OK ('approve') or a question of the model ('answer'); '' when not
+    const rows = await db().query<ChatRow & { waiting: string }>(`SELECT id, title, '' AS state, created_on, modified_on,
+        CASE WHEN jsonb_typeof(state::jsonb -> 'pending') IS DISTINCT FROM 'object' THEN ''
+             WHEN jsonb_typeof(state::jsonb -> 'pending' -> 'ask') = 'object' THEN 'answer' ELSE 'approve' END AS waiting
+      FROM ${C()} ORDER BY modified_on DESC, id LIMIT 100`)
+    return { chats: rows.map((r) => ({ id: r.id, title: r.title, createdOn: iso(r.created_on), modifiedOn: iso(r.modified_on), waiting: r.waiting })) }
   }, { auth: 'user' })
 
   router.add('POST', '/assistant/chats', async (ctx) => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { EMPTY_PROFILE, examplesFor, jobsFor, type BusinessProfile } from './business'
-import { columnName, dueToday } from './TodayHome'
+import { columnName, dueToday, waitingChats, waitingLine } from './TodayHome'
 import type { TaskItem } from '@/platform/collab-api'
 
 const p = (o: Partial<BusinessProfile>): BusinessProfile => ({ ...EMPTY_PROFILE, ...o })
@@ -44,5 +44,20 @@ describe('Today: due today and late, from real tasks', () => {
       t('no date', null), t('a note', local(7, 9), 'Open', 'Note'), t('dated today', '2026-12-07T00:00:00.000Z'),
     ], now)
     expect(r.map((x) => [x.item.id, x.overdue])).toEqual([['late', true], ['dated today', false], ['today 5pm', false]])
+  })
+})
+
+describe('Waiting for your OK on Today', () => {
+  it('counts the chats that stop at an OK or a question, newest first as listed', () => {
+    const list = waitingChats([
+      { id: 'a', title: 'Rent reminder', waiting: 'approve' },
+      { id: 'b', title: 'Hello', waiting: '' },
+      { id: 'c', title: 'Review day', waiting: 'answer' },
+      { id: 'd', title: 'Old chat' },
+    ])
+    expect(list.map((c) => c.id)).toEqual(['a', 'c'])
+    expect(waitingLine(list)).toBe('"Rent reminder" and 1 more')
+    expect(waitingLine([list[1]!])).toBe('A question in "Review day"')
+    expect(waitingLine([])).toBe('Nothing waiting for you')
   })
 })

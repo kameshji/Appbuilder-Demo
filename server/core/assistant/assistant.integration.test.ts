@@ -459,6 +459,8 @@ describe.skipIf(!PG_URL)('the assistant in Appbuilder Personal (PostgreSQL, a sc
     fake.script.push({ calls: [{ id: 'q1', name: 'ask_person', args: { kind: 'choice', question: 'Which day?', options: ['Monday', 'Friday'], other: false } }] })
     const asked = await say(chat, 'Plan the review')
     expect(asked.data.pending).toMatchObject({ callId: 'q1', ask: { kind: 'choice', question: 'Which day?', options: ['Monday', 'Friday'], multiple: false } })
+    // the chat list: a question waits for an answer, not an OK
+    expect(((await h.admin.get('/assistant/chats')).data as { chats: { id: string; waiting: string }[] }).chats.find((c) => c.id === chat)?.waiting).toBe('answer')
     // not an approval; a wrong answer is refused and it keeps waiting
     expect((await decide(chat, 'q1', 'approve')).status).toBe(409)
     expect((await answer('q1', { answer: 'Sunday' })).status).toBe(422)
@@ -821,6 +823,9 @@ describe.skipIf(!PG_URL)('the assistant in Appbuilder Personal (PostgreSQL, a sc
     expect(asked.lines.at(-1)!.chat!.pending).toMatchObject({ callId: 'st1' })
     expect(asked.lines.filter((l) => l.t === 'text')).toEqual([])
     expect(asked.lines.some((l) => l.t === 'entry' && l.entry!.kind === 'tool' && l.entry!.outcome === 'waiting')).toBe(true)
+    // the chat list says which chats wait for the person (Today's "Waiting for your OK")
+    const listed = async () => ((await h.admin.get('/assistant/chats')).data as { chats: { id: string; waiting: string }[] }).chats.find((c) => c.id === chat)?.waiting
+    expect(await listed()).toBe('approve')
     expect((await stream(`/assistant/chats/${chat}/decision`, { callId: 'st1', decision: 'approve', note: 'x'.repeat(501) })).status).toBe(422)
     fake.script.push({ text: 'Added.' })
     const done = await stream(`/assistant/chats/${chat}/decision`, { callId: 'st1', decision: 'approve', note: 'Make it urgent next time' })
@@ -828,6 +833,7 @@ describe.skipIf(!PG_URL)('the assistant in Appbuilder Personal (PostgreSQL, a sc
     expect(done.lines.find((l) => l.t === 'entry')).toMatchObject({ entry: { kind: 'tool', callId: 'st1', decision: 'approved', outcome: 'ok' } })
     expect(lastResult()).toMatch(/^PA Studio: The person said: "Make it urgent next time"\n<tool_result tool="create_task"/)
     expect(done.lines.at(-1)).toMatchObject({ t: 'done', chat: { pending: null } })
+    expect(await listed()).toBe('')
     // a problem before the first event is an ordinary error answer
     expect((await stream('/assistant/chats/chat_nope/messages', { text: 'x' })).status).toBe(404)
     // without stream: JSON as always

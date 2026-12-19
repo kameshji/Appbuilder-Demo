@@ -7,7 +7,7 @@
  * Nothing changes without the person pressing a button that says what will happen.
  */
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { ArrowUp, ArrowUpRight, ChevronRight, Plus, Database, FileUp, LayoutGrid, LayoutTemplate, ListChecks, MessageSquare, MessagesSquare, Pencil, Sparkles } from 'lucide-react'
+import { ArrowUp, ArrowUpRight, ChevronRight, Plus, Database, FileUp, LayoutGrid, LayoutTemplate, ListChecks, MessageSquare, MessagesSquare, Pencil, ShieldCheck, Sparkles } from 'lucide-react'
 import { platform, usePlatform, type AppMeta } from '@/platform'
 import type { TaskItem } from '@/platform/collab-api'
 import { go } from '@/router'
@@ -25,7 +25,7 @@ import { PinnedTiles } from '../dashboards/PinnedTiles'
 import { createAppWithData } from '../actions'
 import { openAppTab } from '../workspace'
 import { idCall } from '../identityApi'
-import { askAssistant, examplesFor, jobsFor, useBusiness, EMPTY_PROFILE, type Job, type Kit } from './business'
+import { askAssistant, openAssistantChat, examplesFor, jobsFor, useBusiness, EMPTY_PROFILE, type Job, type Kit } from './business'
 import { appColor } from './appColors'
 import { personalNav, type Edition } from './nav'
 import { useReducedMotion } from '@/platform/preferences'
@@ -336,6 +336,54 @@ function PhoneGlance() {
   )
 }
 
+interface WaitingChat { id: string; title: string; waiting?: 'approve' | 'answer' | '' }
+/** the chats that stop at a step for the person: a change for their OK, or a question (GET /assistant/chats: waiting) */
+export function waitingChats(chats: WaitingChat[]): WaitingChat[] {
+  return chats.filter((c) => c.waiting === 'approve' || c.waiting === 'answer')
+}
+/** the line under "Waiting for your OK" */
+export function waitingLine(list: WaitingChat[]): string {
+  if (!list.length) return 'Nothing waiting for you'
+  const first = list[0]!
+  const what = first.waiting === 'answer' ? `A question in "${first.title}"` : `"${first.title}"`
+  return list.length > 1 ? `${what} and ${list.length - 1} more` : what
+}
+
+/**
+ * Waiting for your OK: the assistant's chats that stop at a change for the person's OK or at a question for them. A tap
+ * opens the newest of them. A phone always shows it; a computer only while something waits.
+ */
+function WaitingTile() {
+  const [list, setList] = useState<WaitingChat[] | null>(null)
+  useEffect(() => {
+    let live = true
+    idCall<{ chats: WaitingChat[] }>('GET', '/assistant/chats').then((r) => { if (live) setList(waitingChats(r.chats)) }, () => { if (live) setList(null) })
+    return () => { live = false }
+  }, [])
+  if (!list) return null
+  const n = list.length
+  return (
+    <button
+      type="button"
+      onClick={() => (n ? openAssistantChat(list[0]!.id) : go({ page: 'u', id: 'assistant' }))}
+      className={cn('mb-3 flex w-full items-center gap-3 rounded-2xl border p-3.5 text-left outline-none transition-colors active:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring/40', !n && 'sm:hidden')}
+      style={n ? { borderColor: 'color-mix(in oklab, var(--primary) 30%, var(--border))', background: 'color-mix(in oklab, var(--primary) 6%, var(--card))' } : undefined}
+      data-testid="today-waiting"
+      data-count={n}
+    >
+      <span className="flex size-9 shrink-0 items-center justify-center rounded-full" style={{ background: 'color-mix(in oklab, var(--primary) 12%, transparent)' }}>
+        <ShieldCheck className="size-[18px] text-primary" aria-hidden />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-[13.5px] font-medium">Waiting for your OK</span>
+        <span className="block truncate text-xs text-muted-foreground" data-testid="today-waiting-line">{waitingLine(list)}</span>
+      </span>
+      {n > 0 && <span className="flex h-6 min-w-6 items-center justify-center rounded-full bg-primary px-2 text-xs font-medium tabular-nums text-primary-foreground">{n}</span>}
+      <ChevronRight className="size-4 shrink-0 opacity-60" aria-hidden />
+    </button>
+  )
+}
+
 /** today's date as a phone shows it above the greeting ("Friday, 18 December") */
 const todayLine = (): string => new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })
 
@@ -385,6 +433,7 @@ export function TodayHome() {
           </section>
 
           <PhoneGlance />
+          <WaitingTile />
           {!device && profile.setupDone && !profile.guideDone && <div className="mb-3"><GettingStarted /></div>}
           {!device && profile.setupDone && profile.guideDone && <div className="mb-3"><BusinessNote /></div>}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2" data-testid="today-jobs">

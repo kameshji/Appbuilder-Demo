@@ -29,7 +29,7 @@ import { Empty, PageHeader, Panel, PhoneBar, Screen, Segmented, downloadText, er
 import type { AskAnswer, AskElement, LinkTo, View } from '@/platform/assistant-ui'
 import { ViewBlock } from './ChatViews'
 import { Answer, ApprovalCard, AskCard, ConfirmCard, PlanCard, Receipt, openWebPage, type PendingCall } from './ChatElements'
-import { takeHandoff } from './business'
+import { takeHandoff, takeOpenChat } from './business'
 import { AssistantProfile, BusinessSettings } from './BusinessSettings'
 import { FoldPane } from '../fold'
 import { AssistantMark, Chip, ThinkingBlock } from './chat/ui'
@@ -63,7 +63,8 @@ export type LogEntry =
   | { kind: 'notice'; text: string; at: string }
   | { kind: 'ask'; callId: string; element: AskElement; answer: AskAnswer | null; skipped?: boolean; at: string }
 interface Chat { id: string; title: string; log: LogEntry[]; pending: (PendingCall & { ask?: AskElement }) | null; waiting: boolean; feedback?: Record<number, FeedbackKind> }
-interface ChatSummary { id: string; title: string; modifiedOn: string }
+/** waiting: the chat stops at a change for the person's OK ('approve') or a question for them ('answer'); '' when not */
+interface ChatSummary { id: string; title: string; modifiedOn: string; waiting?: 'approve' | 'answer' | '' }
 type Kind = 'relay' | 'ollama' | 'openai'
 const OLLAMA_URL = 'http://127.0.0.1:11434/v1'
 /** the model names of PA Studio AI's two tiers: never shown */
@@ -203,7 +204,12 @@ export function useChats(onUsed: () => void, enabled = true, resume = true): Cha
   used.current = onUsed
   const loadChats = useCallback(() => (enabled ? api.chats().then((r) => setChats(r.chats), () => {}) : Promise.resolve()), [enabled])
   useEffect(() => { void loadChats() }, [loadChats])
-  useEffect(() => { if (enabled && resume && lastChatId) api.chat(lastChatId).then(setChat, () => { lastChatId = null }) }, [enabled, resume])
+  useEffect(() => {
+    // a chat Today asked to open (the one waiting for an OK) comes before the last one
+    const asked = enabled && resume ? takeOpenChat() : ''
+    if (asked) lastChatId = asked
+    if (enabled && resume && lastChatId) api.chat(lastChatId).then(setChat, () => { lastChatId = null })
+  }, [enabled, resume])
   useEffect(() => { if (chat && resume) lastChatId = chat.id }, [chat, resume])
   const work = useCallback(async (fn: () => Promise<Chat>) => {
     setBusy(true)

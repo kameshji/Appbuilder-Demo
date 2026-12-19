@@ -188,6 +188,22 @@ export function askAssistant(text: string): void {
   try { sessionStorage.setItem(HANDOFF, t) } catch { /* private window: the assistant just opens */ }
   go({ page: 'u', id: 'assistant' })
 }
+const OPEN_CHAT = 'pa-open-chat'
+/** opens the assistant on one chat (Today's "Waiting for your OK": the chat that waits) */
+export function openAssistantChat(id: string): void {
+  try { sessionStorage.setItem(OPEN_CHAT, id) } catch { /* private window: the assistant opens on its last chat */ }
+  go({ page: 'u', id: 'assistant' })
+}
+/** the chat Home asked to open, once (the assistant page opens it) */
+export function takeOpenChat(): string {
+  try {
+    const t = sessionStorage.getItem(OPEN_CHAT) ?? ''
+    sessionStorage.removeItem(OPEN_CHAT)
+    return t
+  } catch {
+    return ''
+  }
+}
 /** the question Home handed over, once (the assistant page sends it) */
 export function takeHandoff(): string {
   try {
