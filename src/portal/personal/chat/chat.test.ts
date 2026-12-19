@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { groupSteps, noticeTone, readableArgs, stepCount, stepWords } from './steps'
 import { looksHtml } from './html'
+import type { Live } from './stream'
 
 describe('steps in plain words', () => {
   it('turns a tool title into what was done', () => {
@@ -50,7 +51,7 @@ describe('HTML answers', () => {
 describe('a streamed answer', () => {
   it('grows from its lines and ends with the saved chat', async () => {
     const { applyEvent } = await import('./stream')
-    let l = { status: '', thinking: '', text: '', entries: [], started: 0 }
+    let l: Live = { status: '', thinking: '', text: '', entries: [], started: 0 }
     l = applyEvent(l, { t: 'status', text: 'Reading your tasks' }).live
     l = applyEvent(l, { t: 'thinking', d: 'Two ' }).live
     l = applyEvent(l, { t: 'thinking', d: 'tasks.' }).live

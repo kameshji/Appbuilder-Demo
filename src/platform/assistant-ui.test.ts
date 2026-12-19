@@ -56,8 +56,8 @@ describe('questions: only a checked element is shown', () => {
 })
 
 describe('answers: checked against the question', () => {
-  const single = (parseAsk(choice()) as { element: AskElement }).element
-  const multi = (parseAsk(choice({ multiple: true, options: ['Milk', 'Bread', 'Eggs'] })) as { element: AskElement }).element
+  const single = (parseAsk(choice()) as { element: AskElement }).element as Extract<AskElement, { kind: 'choice' }>
+  const multi = (parseAsk(choice({ multiple: true, options: ['Milk', 'Bread', 'Eggs'] })) as { element: AskElement }).element as Extract<AskElement, { kind: 'choice' }>
   const f = (parseAsk(form([{ label: 'Due', type: 'date' }, { label: 'At', type: 'time', optional: true }, { label: 'Hours', type: 'number' }, { label: 'List', type: 'select', options: ['Home', 'Work'] }])) as { element: AskElement }).element
 
   it('a choice: one of the options; several only when it allows several', () => {

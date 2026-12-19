@@ -13,7 +13,7 @@
  * and a send arrow (AssistantBits.tsx). PA Studio AI is shown only by that name: no address, key or model name.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { ArrowUp, Bot, Check, Copy, History, Library, MessagesSquare, Cpu, Download, ListChecks, Pencil, Plus, RefreshCw, Rewind, Settings2, Sparkles, Trash2, Wrench, List, Footprints } from 'lucide-react'
+import { ArrowUp, Bot, Check, Copy, History, Library, MessagesSquare, Cpu, Download, ListChecks, Pencil, Plus, RefreshCw, Rewind, Settings2, Sparkles, Trash2, Wrench, List } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -32,7 +32,7 @@ import { Answer, ApprovalCard, AskCard, ConfirmCard, PlanCard, Receipt, openWebP
 import { takeHandoff } from './business'
 import { AssistantProfile, BusinessSettings } from './BusinessSettings'
 import { FoldPane } from '../fold'
-import { AssistantMark, Chip, StatusLine, ThinkingBlock } from './chat/ui'
+import { AssistantMark, Chip, ThinkingBlock } from './chat/ui'
 import { NoticeChip, StepsLine, stepWords } from './chat/steps'
 import { ApprovalDeck } from './chat/Deck'
 import { ChatLookButton } from './chat/LookDialog'
@@ -44,7 +44,7 @@ import { mentionsIn, splitCommand, type Mention } from '@/platform/assistant-com
 import { answerPlainText } from '@/platform/assistant-answer'
 import { LiquidMark } from '../liquid'
 import { appTint } from './appColors'
-import { Composer, DislikeDialog, FeedbackBar, Folded, LocalPrompt, ThinkingIcon, dismissLocal, dismissedLocal, pinEffort, pinnedEffort, type Effort, type FeedbackKind, type LocalServer } from './AssistantBits'
+import { Composer, DislikeDialog, FeedbackBar, LocalPrompt, dismissLocal, dismissedLocal, pinEffort, pinnedEffort, type Effort, type FeedbackKind, type LocalServer } from './AssistantBits'
 
 interface ModelSetting { id: string; inPrice: number; outPrice: number }
 export interface Settings {
@@ -851,15 +851,6 @@ function UserMessage({ e, busy, index, onResend, onRewind }: {
           )}
         </div>
       )}
-    </div>
-  )
-}
-
-function ToolLine({ e }: { e: Extract<LogEntry, { kind: 'tool' }> }) {
-  return (
-    <div className="text-xs text-muted-foreground" data-testid="assistant-entry" data-kind="tool" data-tool={e.name} data-outcome={e.outcome} data-decision={e.decision}>
-      <span className="text-foreground/80">{e.title}</span>: {toolOutcome(e)}
-      <details className="mt-0.5"><summary className="cursor-pointer">Details</summary><pre className="whitespace-pre-wrap break-words font-mono text-[11px]">{e.args}</pre></details>
     </div>
   )
 }
