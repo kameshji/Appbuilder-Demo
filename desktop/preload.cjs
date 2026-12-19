@@ -14,6 +14,8 @@ contextBridge.exposeInMainWorld('appbuilderDesktop', {
     write: (item) => ipcRenderer.invoke('ab:clipboard:write', item),
     /** clipboard v2: watch the system clipboard (on) or stop; { ok, watching } */
     watch: (on) => ipcRenderer.invoke('ab:clipboard:watch', on === true),
+    /** is Windows' Phone Link running (it moves copies between phone and computer itself)? { running } */
+    phoneLink: () => ipcRenderer.invoke('ab:clipboard:phoneLink'),
     /** each new copy while watching: { kind, text } | { kind, name, data }, with copiedAt; returns the function that stops listening */
     onCopied: (listener) => {
       const fn = (_event, item) => listener(item)

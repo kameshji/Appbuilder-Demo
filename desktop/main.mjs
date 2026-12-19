@@ -32,7 +32,7 @@
  *                                  system clipboard, so a test never reads or changes what the person has copied
  */
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, safeStorage, session, shell, WebContentsView } from 'electron'
-import { spawn } from 'node:child_process'
+import { execFile, spawn } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -42,7 +42,7 @@ import {
   waitForServer,
 } from './lib.mjs'
 import { DB_NAME, DB_USER, binariesProblem, newPassword } from './postgres.mjs'
-import { SEND_TO_ARGS, createWatcher, fileClipboard, readClips, readSentFiles, sentToArgs, writeClip } from './clipboard.mjs'
+import { SEND_TO_ARGS, createPhoneLinkCheck, createWatcher, fileClipboard, readClips, readSentFiles, sentToArgs, writeClip } from './clipboard.mjs'
 import { createBrowser } from './browser.mjs'
 import { printJob, printerList } from './printer.mjs'
 import { OLD_SHORTCUT_NAMES, PRODUCT_NAME, iconFor, ROOT_FOLDER, UNINSTALL_KEY, copyIntoPlace, programExe, folderVersion, installRoot, runsInstalled, swapScript, uninstallEntry, uninstallScript, updatesDir } from './install.mjs'
@@ -172,6 +172,16 @@ function clipboardBridge() {
     timer = null
     watchPage = null
   }
+  // Windows' Phone Link: when it runs, it moves copies between the phone and this computer itself
+  const phoneLink = createPhoneLinkCheck({
+    list: (exe) => new Promise((resolve, reject) => {
+      execFile('tasklist.exe', ['/FI', `IMAGENAME eq ${exe}`, '/FO', 'CSV', '/NH'], { windowsHide: true, timeout: 5000 }, (e, out) => (e ? reject(e) : resolve(String(out))))
+    }),
+  })
+  ipcMain.handle('ab:clipboard:phoneLink', async (event) => {
+    if (!own(event)) return { running: false }
+    return { running: await phoneLink() }
+  })
   ipcMain.handle('ab:clipboard:watch', (event, on) => {
     if (!own(event)) return { ok: false, problem: 'Not available on this page.' }
     if (!on) {

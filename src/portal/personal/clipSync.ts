@@ -28,6 +28,11 @@ export interface ClipHost {
   onFiles?(fn: (b: SentBatch) => void): () => void
   /** phone: what is new on the clipboard since the last look (read when the page comes to the front), or null */
   readNew?(): CopiedItem | null
+  /**
+   * desktop: is Windows' Phone Link running? It moves copies between the phone and this computer itself, so PA Studio
+   * then only keeps them (no second write to either clipboard, which could also drop the copy's formatting)
+   */
+  phoneLink?(): Promise<boolean>
   /** can this clip go on this device's clipboard? */
   canWrite(c: Pick<Clip, 'kind' | 'mime'>): boolean
   /** puts it there (data: the bytes of an image) */
@@ -52,10 +57,15 @@ const APPLIED = 'pa.clipboard.applied'
 export function createClipSync(o: { host: ClipHost | null; api: SyncApi; store: KeyStore; onEvent?: (e: SyncEvent) => void }) {
   const say = (e: SyncEvent) => o.onEvent?.(e)
   let polling: Promise<Latest | null> | null = null
+  // Phone Link does the moving: copies are kept here but neither sent on nor written to this clipboard
+  const leave = async (): Promise<boolean> => {
+    if (!o.host?.phoneLink || !leavesToPhoneLink(o.store)) return false
+    try { return await o.host.phoneLink() } catch { return false }
+  }
   return {
     /** a copy of the person: kept as a clip that waits to be sorted */
     async keepCopied(i: CopiedItem): Promise<Clip | null> {
-      const opts: AddOptions = { via: 'copy', copiedAt: i.copiedAt, private: i.private }
+      const opts: AddOptions = { via: 'copy', copiedAt: i.copiedAt, private: i.private, ...(await leave() ? { sync: false as const } : {}) }
       try {
         const clip = i.kind === 'text' ? await o.api.addText(i.text, opts) : await o.api.addFile(i.name, new Blob([i.data as BlobPart]), opts)
         say({ type: 'kept', clip })
@@ -83,7 +93,7 @@ export function createClipSync(o: { host: ClipHost | null; api: SyncApi; store: 
           const c = l.clip
           if (c && c.syncOn) {
             o.store.set(APPLIED, c.syncOn)
-            if (o.host && o.host.canWrite(c)) {
+            if (o.host && o.host.canWrite(c) && !(await leave())) {
               const data = c.kind === 'image' ? await o.api.bytes(c.id) : undefined
               if (await o.host.write(c, data)) say({ type: 'applied', clip: c })
             }
@@ -107,6 +117,7 @@ interface ShellClipboard {
   watch?(on: boolean): Promise<unknown>
   onCopied?(fn: (i: CopiedItem) => void): () => void
   onFiles?(fn: (b: SentBatch) => void): () => void
+  phoneLink?(): Promise<{ running: boolean }>
 }
 
 /** the desktop shell (desktop/preload.cjs), or null in a browser or an older shell without the watcher */
@@ -118,6 +129,7 @@ export function desktopHost(win: unknown = typeof window === 'undefined' ? undef
     watch: (on) => { void shell.watch!(on) },
     onCopied: (fn) => shell.onCopied!(fn),
     onFiles: typeof shell.onFiles === 'function' ? (fn) => shell.onFiles!(fn) : undefined,
+    phoneLink: typeof shell.phoneLink === 'function' ? async () => (await shell.phoneLink!()).running === true : undefined,
     // the shell puts PNG and JPEG images on the clipboard; other pictures stay in the list
     canWrite: (c) => c.kind === 'text' || (c.kind === 'image' && (c.mime === 'image/png' || c.mime === 'image/jpeg')),
     write: async (c, data) => {
@@ -183,6 +195,16 @@ export function setWatching(on: boolean, store: KeyStore | null = browserStore()
   if (typeof window !== 'undefined') window.dispatchEvent(new Event(WATCH_EVENT))
 }
 export const WATCH_CHANGED = WATCH_EVENT
+
+const PHONE_LINK = 'pa.clipboard.phoneLink'
+/** with Phone Link running on this computer, leave the moving of copies to it (on unless turned off) */
+export function leavesToPhoneLink(store: KeyStore | null = browserStore()): boolean {
+  return store?.get(PHONE_LINK) !== 'off'
+}
+export function setLeaveToPhoneLink(on: boolean, store: KeyStore | null = browserStore()): void {
+  store?.set(PHONE_LINK, on ? 'on' : 'off')
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(WATCH_EVENT))
+}
 
 /** this browser's localStorage, or null where it cannot be used */
 export function browserStore(): KeyStore | null {

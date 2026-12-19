@@ -23,7 +23,7 @@ import {
   listClips, patchClip, sendClip, sizeText, sortAll, type Clip, type ClipList, type FileTo, type KindFilter,
 } from './clipboardApi'
 import { useClipHost } from './ClipboardSync'
-import { WATCH_CHANGED, setWatching, watching } from './clipSync'
+import { WATCH_CHANGED, leavesToPhoneLink, setLeaveToPhoneLink, setWatching, watching } from './clipSync'
 import { CLIP_LINK_EVENT, phoneClipLink } from '@/phone/app-bridge'
 
 export { clipCountText, clipDataAddress, sizeText } from './clipboardApi'
@@ -105,6 +105,14 @@ export function ClipboardPage() {
   const fileInput = useRef<HTMLInputElement>(null)
   const shell = shellClipboard()
   const host = useClipHost()
+  // Windows' Phone Link on this computer: it moves copies between phone and computer itself
+  const [phoneLinkRuns, setPhoneLinkRuns] = useState(false)
+  const [leaveToLink, setLeaveToLink] = useState(() => leavesToPhoneLink())
+  useEffect(() => {
+    let live = true
+    void host?.phoneLink?.().then((r) => { if (live) setPhoneLinkRuns(r) }, () => {})
+    return () => { live = false }
+  }, [host])
   const onPhone = usePlatform((s) => s.session?.device === true)
   const other = onPhone ? 'computer' : 'phone'
   const bar = usePageBar()
@@ -129,7 +137,7 @@ export function ClipboardPage() {
     return () => window.removeEventListener('pa-clipboard-changed', again)
   }, [load])
   useEffect(() => {
-    const on = () => setWatch(watching())
+    const on = () => { setWatch(watching()); setLeaveToLink(leavesToPhoneLink()) }
     window.addEventListener(WATCH_CHANGED, on)
     return () => window.removeEventListener(WATCH_CHANGED, on)
   }, [])
@@ -250,6 +258,12 @@ export function ClipboardPage() {
         <Switch checked={watch} onCheckedChange={(v) => setWatching(v === true)} aria-label={`Keep what I copy on this ${onPhone ? 'phone' : 'computer'}`} data-testid="clipboard-watch-switch" />
         <span>{watchText(onPhone)}</span>
       </label>
+      {!onPhone && phoneLinkRuns && (
+        <label className="flex items-start gap-2 text-xs text-muted-foreground" data-testid="clipboard-phone-link">
+          <Switch checked={leaveToLink} onCheckedChange={(v) => setLeaveToPhoneLink(v === true)} aria-label="Let Phone Link move copies" data-testid="clipboard-phone-link-switch" />
+          <span>Phone Link is running on this computer. Let it move copies between your phone and this computer; PA Studio still keeps every copy here, so nothing arrives twice. Turn this off if Phone Link's copy and paste is off.</span>
+        </label>
+      )}
       {onPhone && link && (
         <div className="flex flex-col gap-1 text-xs text-muted-foreground" data-testid="clipboard-link">
           <label className="flex items-start gap-2">

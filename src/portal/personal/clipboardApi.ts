@@ -51,8 +51,8 @@ export const listClips = (q: string, kind: KindFilter, only?: 'unsorted') => {
   const qs = p.toString()
   return idCall<ClipList>('GET', `/clipboard${qs ? `?${qs}` : ''}`)
 }
-export interface AddOptions { private?: boolean; via?: ClipVia; copiedAt?: string; send?: boolean }
-export const addText = (text: string, o: AddOptions = {}) => idCall<Clip>('POST', '/clipboard/text', { text, private: !!o.private, ...(o.via ? { via: o.via } : {}), ...(o.copiedAt ? { copiedAt: o.copiedAt } : {}), ...(o.send ? { send: true } : {}) })
+export interface AddOptions { private?: boolean; via?: ClipVia; copiedAt?: string; send?: boolean; sync?: false }
+export const addText = (text: string, o: AddOptions = {}) => idCall<Clip>('POST', '/clipboard/text', { text, private: !!o.private, ...(o.via ? { via: o.via } : {}), ...(o.copiedAt ? { copiedAt: o.copiedAt } : {}), ...(o.send ? { send: true } : {}), ...(o.sync === false ? { sync: false } : {}) })
 export const getClip = (id: string) => idCall<Clip>('GET', path(id))
 export const patchClip = (id: string, change: { pinned?: boolean; favourite?: boolean; private?: boolean }) => idCall<Clip>('PATCH', path(id), change)
 export const deleteClip = (id: string) => idCall<{ ok: true }>('DELETE', path(id))
@@ -69,6 +69,7 @@ export async function addFile(name: string, data: Blob, o: AddOptions = {}): Pro
   if (o.private) p.set('private', '1')
   if (o.via) p.set('via', o.via)
   if (o.copiedAt) p.set('copiedAt', o.copiedAt)
+  if (o.sync === false) p.set('sync', '0')
   if (o.send) p.set('send', '1')
   let res: Response
   try {

@@ -6,7 +6,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
-import { MAX_FILE_BYTES, MAX_SEND_BYTES, clipboardFilePath, copiedAsSecret, createWatcher, fileClipboard, readClips, readSentFiles, sentToArgs, writeClip } from './clipboard.mjs'
+import { MAX_FILE_BYTES, MAX_SEND_BYTES, clipboardFilePath, copiedAsSecret, createPhoneLinkCheck, createWatcher, fileClipboard, readClips, readSentFiles, sentToArgs, writeClip } from './clipboard.mjs'
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ab-clip-'))
 afterAll(() => fs.rmSync(tmp, { recursive: true, force: true }))
@@ -233,5 +233,25 @@ describe('clipboard v2: the watcher and the "Send to" entries', () => {
     expect(copiedAsSecret(c, 'win32')).toBe(true)
     expect(writeClip(c, { kind: 'text', text: 'from the phone' }, imageFrom)).toEqual({ ok: true })
     expect([c.readText(), copiedAsSecret(c, 'win32'), c.availableFormats()]).toEqual(['from the phone', false, ['text/plain']])
+  })
+})
+
+describe("Windows' Phone Link (createPhoneLinkCheck)", () => {
+  it('asks the task list at most once a minute; not on other systems; the test switch answers instead', async () => {
+    let asked = 0
+    let t = 0
+    let out = '"PhoneExperienceHost.exe","1234","Console","1","90,000 K"'
+    const check = createPhoneLinkCheck({ list: async () => { asked++; return out }, platform: 'win32', env: {}, now: () => t })
+    expect(await check()).toBe(true)
+    out = 'INFO: No tasks are running which match the specified criteria.'
+    t = 30_000
+    expect(await check()).toBe(true)
+    t = 61_000
+    expect(await check()).toBe(false)
+    expect(asked).toBe(2)
+    const failing = createPhoneLinkCheck({ list: async () => { throw new Error('no tasklist') }, platform: 'win32', env: {} })
+    expect(await failing()).toBe(false)
+    expect(await createPhoneLinkCheck({ list: async () => out, platform: 'linux', env: {} })()).toBe(false)
+    expect(await createPhoneLinkCheck({ list: async () => '', platform: 'win32', env: { APPBUILDER_PHONE_LINK: '1' } })()).toBe(true)
   })
 })

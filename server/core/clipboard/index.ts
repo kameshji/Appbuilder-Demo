@@ -6,7 +6,7 @@
  *   GET    /api/v1/clipboard?q=&kind=&only=     the clips (only: unsorted, favourite, pinned), pinned first, newest first
  *   GET    /api/v1/clipboard/latest?after=&wait= the newest copy for the other device's clipboard, files sent here, unsorted count;
  *                                                with wait (seconds, at most 120) the answer waits for a new copy (the phone's background link)
- *   POST   /api/v1/clipboard/text               { text, private?, via?, copiedAt?, send? } -> the clip
+ *   POST   /api/v1/clipboard/text               { text, private?, via?, copiedAt?, send?, sync? } -> the clip
  *   POST   /api/v1/clipboard/file?name=&private=1&via=&copiedAt=&send=1   raw body -> the clip (an image by its bytes)
  *   GET    /api/v1/clipboard/:id                one clip, text in full
  *   GET    /api/v1/clipboard/:id/data           its bytes; shown in a page only when it is an image, a download otherwise
@@ -195,6 +195,8 @@ function oneWriter<T>(fn: () => Promise<T>): Promise<T> {
 interface NewClip {
   kind: ClipKind; text: string | null; fileName: string; mime: string; data: Buffer; private: boolean
   source: ClipSource; via: ClipVia; copiedAt?: Date; send?: boolean
+  /** false: kept in the history only, not put on the other device's clipboard (Phone Link on the PC already moves it) */
+  sync?: boolean
 }
 /** the way to add a clip of each server (set by clipboardRoutes), for other parts of the server (the assistant's tool) */
 /** the most a waiting /clipboard/latest is held (the phone's background link asks again right away) */
@@ -278,7 +280,7 @@ export function clipboardRoutes(router: Router, services: CoreServices): void {
     const full = new HttpError(422, 'invalid', 'The clipboard is full of pinned and favourite clips. Unpin or delete some to make room.')
     // a secret-looking copy is kept as private; private clips never sync
     const priv = c.private || (c.kind === 'text' && c.via !== 'page' && looksSecret(c.text ?? ''))
-    const syncs = !priv && (c.via === 'copy' || !!c.send) && (c.kind === 'text' || (c.kind === 'image' && bytes <= CLIP_LIMITS.syncBytes))
+    const syncs = !priv && c.sync !== false && (c.via === 'copy' || !!c.send) && (c.kind === 'text' || (c.kind === 'image' && bytes <= CLIP_LIMITS.syncBytes))
     const at = c.copiedAt ?? new Date()
     // the newest synced copy coming back from the other device (it was put on that clipboard) keeps where it came from
     const keepSync = `EXCLUDED.sync_on IS NULL OR (c.sync_on IS NOT NULL AND c.sync_on >= (SELECT max(sync_on) FROM ${C()}))`
@@ -395,7 +397,7 @@ export function clipboardRoutes(router: Router, services: CoreServices): void {
     const text = clipText(b.text)
     return add(d, ctx.user!.user.id, {
       kind: 'text', text, fileName: '', mime: 'text/plain', data: Buffer.from(text, 'utf8'), private: flag(b.private, 'private') ?? false,
-      source: sourceOf(ctx), via: viaOf(b.via), copiedAt: copiedAt(b.copiedAt), send: flag(b.send, 'send') ?? false,
+      source: sourceOf(ctx), via: viaOf(b.via), copiedAt: copiedAt(b.copiedAt), send: flag(b.send, 'send') ?? false, sync: flag(b.sync, 'sync') ?? true,
     })
   }, { auth: 'user', maxBodyMB: 8 })
 
@@ -415,7 +417,7 @@ export function clipboardRoutes(router: Router, services: CoreServices): void {
     const fileName = clipFileName(ctx.query.get('name'), image ? `image.${IMAGE_EXT[image]}` : 'file')
     return add(d, ctx.user!.user.id, {
       kind: image ? 'image' : 'file', text: null, fileName, mime: image ?? 'application/octet-stream', data, private: ctx.query.get('private') === '1',
-      source: sourceOf(ctx), via, copiedAt: copiedAt(ctx.query.get('copiedAt')), send,
+      source: sourceOf(ctx), via, copiedAt: copiedAt(ctx.query.get('copiedAt')), send, sync: ctx.query.get('sync') !== '0',
     })
   }, { auth: 'user', raw: true, streamBody: true, maxBodyMB: ROUTE_MAX_MB })
 

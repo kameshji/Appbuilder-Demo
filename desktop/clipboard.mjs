@@ -186,6 +186,30 @@ export function createWatcher({ clip, platform = process.platform, fsImpl = fs, 
 }
 
 /**
+ * Is Windows' Phone Link running on this computer? Then it already moves copies between the phone and this computer
+ * (on phones where it may read the clipboard: Samsung, OnePlus, OPPO, HONOR...), and PA Studio only keeps them.
+ * Asks Windows' task list at most once a minute; list(): the task list's text for the image name (or throws).
+ * APPBUILDER_PHONE_LINK=1/0 (tests) answers instead of Windows.
+ */
+export const PHONE_LINK_EXE = 'PhoneExperienceHost.exe'
+export function createPhoneLinkCheck({ list, platform = process.platform, env = process.env, now = () => Date.now(), ttlMs = 60_000 }) {
+  let at = -Infinity
+  let running = false
+  return async () => {
+    if (env.APPBUILDER_PHONE_LINK === '1' || env.APPBUILDER_PHONE_LINK === '0') return env.APPBUILDER_PHONE_LINK === '1'
+    if (platform !== 'win32') return false
+    if (now() - at < ttlMs) return running
+    at = now()
+    try {
+      running = (await list(PHONE_LINK_EXE)).toLowerCase().includes(PHONE_LINK_EXE.toLowerCase())
+    } catch {
+      running = false
+    }
+    return running
+  }
+}
+
+/**
  * The files Explorer's "Send to" entries hand over: { action: 'keep' | 'send', paths } or null. The entries start the
  * program with --pa-keep or --pa-send; Explorer adds the paths after it. Other arguments (Chromium's) are ignored.
  */

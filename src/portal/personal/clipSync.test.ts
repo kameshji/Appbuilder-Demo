@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import type { Clip, Latest } from './clipboardApi'
 import { filingChoices } from './clipboardApi'
 import { LINK_TEXT, clipMeta, watchText } from './ClipboardPage'
-import { type ClipHost, createClipSync, desktopHost, fromBase64, phoneHost, type KeyStore, toBase64, offerToSort, type PhoneClipboard, sentKey } from './clipSync'
+import { type ClipHost, createClipSync, setLeaveToPhoneLink, desktopHost, fromBase64, phoneHost, type KeyStore, toBase64, offerToSort, type PhoneClipboard, sentKey } from './clipSync'
 import { asPhoneClip } from '@/phone/app-bridge'
 
 const mem = (): KeyStore & { data: Record<string, string> } => {
@@ -94,6 +94,42 @@ describe('the sync engine', () => {
     expect(await s.poll()).toBeNull()
     expect(await s.poll()).toBeNull()
     expect(n).toBe(2)
+  })
+})
+
+describe('with Windows\' Phone Link running on the computer', () => {
+  it('copies are kept but not sent on, and the phone\'s copies are not written here again; off by the switch or without Phone Link', async () => {
+    const phoneCopy = clip({ id: 'clp_p', text: 'from the phone', source: 'phone', syncOn: '2026-12-19T08:01:00.000Z' })
+    const answers = () => [latest({ newest: { id: 'clp_o', source: 'phone', syncOn: '2026-12-19T07:00:00.000Z' } }), latest({ clip: phoneCopy })]
+    let runs = true
+    const linked = (wrote: unknown[]): ClipHost => ({ device: 'pc', phoneLink: async () => runs, canWrite: () => true, write: async (c) => { wrote.push(c.text); return true } })
+    const store = mem()
+    const a = fakeApi(answers())
+    const w1: unknown[] = []
+    const s = createClipSync({ host: linked(w1), api: a.api, store })
+    await s.keepCopied({ kind: 'text', text: 'Call Ravi' })
+    await s.poll(); await s.poll()
+    expect(a.calls[0]).toEqual({ kind: 'text', args: ['Call Ravi', { via: 'copy', copiedAt: undefined, private: undefined, sync: false }] })
+    expect(w1).toEqual([])
+    expect(store.data['pa.clipboard.applied']).toBe('2026-12-19T08:01:00.000Z')
+    // the switch turned off: PA Studio moves copies itself again
+    setLeaveToPhoneLink(false, store)
+    const b = fakeApi(answers())
+    const w2: unknown[] = []
+    const s2 = createClipSync({ host: linked(w2), api: b.api, store: (() => { const m = mem(); m.set('pa.clipboard.phoneLink', 'off'); return m })() })
+    await s2.keepCopied({ kind: 'text', text: 'Call Ravi' })
+    await s2.poll(); await s2.poll()
+    expect(b.calls[0]!.args[1]).toEqual({ via: 'copy', copiedAt: undefined, private: undefined })
+    expect(w2).toEqual(['from the phone'])
+    // Phone Link not running
+    runs = false
+    const c = fakeApi(answers())
+    const w3: unknown[] = []
+    const s3 = createClipSync({ host: linked(w3), api: c.api, store: mem() })
+    await s3.keepCopied({ kind: 'text', text: 'x' })
+    await s3.poll(); await s3.poll()
+    expect(c.calls[0]!.args[1]).not.toHaveProperty('sync')
+    expect(w3).toEqual(['from the phone'])
   })
 })
 

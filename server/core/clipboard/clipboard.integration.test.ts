@@ -460,6 +460,16 @@ describe.skipIf(!PG_URL)('the clipboard in Appbuilder Personal (PostgreSQL)', ()
     expect(Math.abs(Date.parse(odd.syncOn) - Date.now())).toBeLessThan(60_000)
   })
 
+  it('sync false (Phone Link moves it): kept and unsorted, but never put on the other device', async () => {
+    await wipe()
+    const t = (await text('copied with Phone Link on', { via: 'copy', sync: false })).data
+    expect(t).toMatchObject({ syncOn: null, private: false })
+    const res = await fetch(`${h.base}/api/v1/clipboard/file?name=shot.png&via=copy&sync=0`, { method: 'POST', headers: { 'X-Appbuilder': '1', Cookie: h.admin.cookie, 'Content-Type': 'application/octet-stream' }, body: new Uint8Array(PNG) })
+    expect((await res.json()).syncOn).toBeNull()
+    const l = (await h.admin.get('/clipboard/latest')).data
+    expect([l.newest, l.unsorted]).toEqual([null, 2])
+  })
+
   it('the background link: latest?wait= is held until a synced copy is stored, then answered; bad waits are refused', async () => {
     await wipe()
     const fromPhone = (await text('phone copy for the wait', { via: 'copy' })).data
