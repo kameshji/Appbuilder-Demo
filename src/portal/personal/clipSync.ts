@@ -198,6 +198,14 @@ export function browserStore(): KeyStore | null {
 /** after this long away from PA Studio, coming back with copies waiting to be sorted offers to sort them */
 export const AWAY_MS = 2 * 60_000
 /** should coming back offer to sort? waiting: clips to sort; offered: the count when it last offered (or was told "later") */
+/**
+ * A card for a clip the other device sent: once saved or dismissed it stays away, until the same clip is sent again
+ * (the server then moves its time on and asks again), so it is known by its id and that time.
+ */
+export function sentKey(c: { id: string; usedOn: string }): string {
+  return `${c.id}@${c.usedOn}`
+}
+
 export function offerToSort(o: { awayMs: number; waiting: number; offered: number; onClipboardPage: boolean; away?: number }): boolean {
   return !o.onClipboardPage && o.waiting > 0 && o.waiting > o.offered && o.awayMs >= (o.away ?? AWAY_MS)
 }

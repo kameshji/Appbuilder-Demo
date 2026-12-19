@@ -502,6 +502,12 @@ describe.skipIf(!PG_URL)('the clipboard in Appbuilder Personal (PostgreSQL)', ()
     expect((await h.admin.get('/clipboard/latest')).data.sent.map((c: { id: string }) => c.id)).toEqual([sent.id])
     expect((await h.admin.post(`/clipboard/${sent.id}/received`, {})).data).toEqual({ ok: true })
     expect((await h.admin.get('/clipboard/latest')).data.sent).toEqual([])
+    // the same clip sent again: waiting again, with a later time (the page knows a card by its id and that time)
+    const before = (await h.admin.get('/clipboard')).data.clips.find((c: { id: string }) => c.id === sent.id).usedOn
+    await new Promise((r) => setTimeout(r, 20))
+    const again = (await h.admin.post(`/clipboard/${sent.id}/send`, {})).data
+    expect(again).toMatchObject({ sentTo: 'phone', receivedOn: null })
+    expect(Date.parse(again.usedOn)).toBeGreaterThan(Date.parse(before))
     CLIP_LIMITS.sendBytes = 4000
     const tooBig = await fetch(`${h.base}/api/v1/clipboard/file?name=x.bin&send=1`, { method: 'POST', headers: { 'X-Appbuilder': '1', Cookie: h.admin.cookie, 'Content-Type': 'application/octet-stream' }, body: new Uint8Array(big) })
     expect(tooBig.status).toBe(413)

@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import type { Clip, Latest } from './clipboardApi'
 import { filingChoices } from './clipboardApi'
 import { LINK_TEXT, clipMeta, watchText } from './ClipboardPage'
-import { createClipSync, desktopHost, fromBase64, offerToSort, phoneHost, toBase64, type ClipHost, type KeyStore, type PhoneClipboard } from './clipSync'
+import { type ClipHost, createClipSync, desktopHost, fromBase64, phoneHost, type KeyStore, toBase64, offerToSort, type PhoneClipboard, sentKey } from './clipSync'
 import { asPhoneClip } from '@/phone/app-bridge'
 
 const mem = (): KeyStore & { data: Record<string, string> } => {
@@ -186,5 +186,13 @@ describe('what the switches say about the background', () => {
     expect(watchText(true)).toMatch(/only while it is open/)
     expect(LINK_TEXT).toMatch(/when PA Studio is closed/)
     for (const way of ['Send clipboard', 'Send clipboard to PC', 'Share, then PA Studio']) expect(LINK_TEXT).toContain(way)
+  })
+})
+
+describe('a card for a sent clip (sentKey)', () => {
+  it('stays away once taken, and comes back when the same clip is sent again', () => {
+    const gone = new Set([sentKey({ id: 'clip_1', usedOn: '2026-12-19T10:00:00.000Z' })])
+    expect(gone.has(sentKey({ id: 'clip_1', usedOn: '2026-12-19T10:00:00.000Z' }))).toBe(true)
+    expect(gone.has(sentKey({ id: 'clip_1', usedOn: '2026-12-19T10:07:00.000Z' }))).toBe(false)
   })
 })

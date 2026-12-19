@@ -12,7 +12,7 @@ import { useToast } from '../kit'
 import {
   addFile, addText, clipBytes, clipDataAddress, deviceName, latestClips, receivedClip, sizeText, type Clip, type Latest,
 } from './clipboardApi'
-import { AWAY_MS, WATCH_CHANGED, browserStore, createClipSync, desktopHost, offerToSort, phoneHost, watching, type ClipHost } from './clipSync'
+import { AWAY_MS, WATCH_CHANGED, browserStore, createClipSync, desktopHost, offerToSort, phoneHost, sentKey, watching, type ClipHost } from './clipSync'
 
 const POLL_MS = 2000
 const onClipboardPage = () => typeof location !== 'undefined' && location.hash.startsWith('#u-clipboard')
@@ -135,9 +135,9 @@ export function ClipboardSync() {
 
   const later = () => { offered.current = offer; setOffer(0) }
   const sortNow = () => { later(); location.hash = '#u-clipboard' }
-  const sent = (latest?.sent ?? []).filter((c) => !gone.has(c.id))
+  const sent = (latest?.sent ?? []).filter((c) => !gone.has(sentKey(c)))
   const took = (c: Clip) => {
-    setGone((g) => new Set(g).add(c.id))
+    setGone((g) => new Set(g).add(sentKey(c)))
     void receivedClip(c.id).catch(() => {})
   }
 
