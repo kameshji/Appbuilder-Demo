@@ -115,6 +115,12 @@
                 android:name="android.service.quicksettings.ACTIVE_TILE"
                 android:value="false" />
         </service>
+        <!-- the Striker knob's settings: on or off, and its look (from its panel, its notification, the icon's shortcut) -->
+        <activity
+            android:name=".KnobSettingsActivity"
+            android:exported="false"
+            android:label="@string/knob_shortcut"
+            android:theme="@android:style/Theme.DeviceDefault.DayNight" />
         <service
             android:name=".KnobService"
             android:exported="false"

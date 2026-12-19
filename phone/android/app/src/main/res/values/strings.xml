@@ -80,13 +80,11 @@
     <!-- the Striker knob over other apps (KnobService) -->
     <string name="knob_shortcut">Striker knob</string>
     <string name="knob_shortcut_long">Striker knob over other apps</string>
-    <string name="knob_turned_on">Striker knob is on. Find it at the edge of the screen.</string>
-    <string name="knob_allow">Allow PA Studio to display over other apps, for the Striker knob. If Android says access was denied: App info, then the menu, then Allow restricted settings.</string>
     <string name="knob_label">PA Studio quick actions</string>
     <string name="knob_channel">Striker knob</string>
     <string name="knob_channel_about">Shown while the Striker knob is on, as Android asks</string>
     <string name="knob_on_title">Striker knob is on</string>
-    <string name="knob_on_text">Tap the knob for quick actions and your copies</string>
+    <string name="knob_on_text">Tap here for its settings and look</string>
     <string name="knob_off">Turn off</string>
     <string name="knob_close">Close</string>
     <string name="knob_history">This phone\'s last 50 copies</string>
@@ -103,9 +101,46 @@
     <string-array name="knob_actions">
         <item>New task</item>
         <item>New note</item>
-        <item>New bill</item>
+        <item>Ask</item>
         <item>Clipboard</item>
         <item>Message</item>
-        <item>Ask</item>
+    </string-array>
+    <string name="knob_settings">Knob settings</string>
+    <string name="knob_open">Open</string>
+    <string name="knob_open_app">Open PA Studio</string>
+    <string name="knob_settings_about">A small knob at the edge of the screen. Tap it to open PA Studio, see your copies or run a quick action; hold it, slide to an action and let go, as with the Striker in the app.</string>
+    <string name="knob_settings_show">Show over other apps</string>
+    <string name="knob_settings_need">Android needs your OK to show PA Studio over other apps. If it says access was denied: App info, then the menu, then Allow restricted settings.</string>
+    <string name="knob_settings_allow">Allow</string>
+    <string name="knob_settings_app_info">App info</string>
+    <string name="knob_settings_appearance">Appearance</string>
+    <string name="knob_settings_hint">Tap for the panel. Hold for quick actions.</string>
+    <string name="knob_settings_size">Size</string>
+    <string name="knob_settings_colour">Colour</string>
+    <string name="knob_settings_border">Border</string>
+    <string name="knob_settings_border_colour">Border colour</string>
+    <string-array name="knob_sizes">
+        <item>Small</item>
+        <item>Medium</item>
+        <item>Large</item>
+    </string-array>
+    <string-array name="knob_colours">
+        <item>PA Studio</item>
+        <item>Indigo</item>
+        <item>Teal</item>
+        <item>Rose</item>
+        <item>Amber</item>
+        <item>Slate</item>
+        <item>Black</item>
+    </string-array>
+    <string-array name="knob_borders">
+        <item>None</item>
+        <item>Thin</item>
+        <item>Thick</item>
+    </string-array>
+    <string-array name="knob_border_colours">
+        <item>White</item>
+        <item>Dark</item>
+        <item>Accent</item>
     </string-array>
 </resources>

@@ -137,8 +137,17 @@ allows without a keyboard, an accessibility service or a phone maker's built-in 
   turns it on with the switch on the Clipboard page, which opens Android's permission screen when needed. It can be
   dragged anywhere and settles on the nearer side. It hides while PA Studio is in front (the app has its own Striker).
   A quiet notification shows while it is on and has "Turn off".
-- A tap opens a panel: the same quick actions as the app's Striker menu (each opens PA Studio on it), the copy just
-  read, and the phone's own history.
+- A tap opens a panel: "Open" (PA Studio itself, as it was left), then the quick actions of the app's Striker on a
+  phone (New task, New note, Ask, Clipboard, Message), each a round icon in its own colour with a short title (task
+  green, note amber, ask violet, clipboard blue, message rose; the same on the arc), the copy just read, and the
+  phone's own history. The gear in its head opens the knob's settings.
+- **Holding the knob** acts as holding the app's Striker: after 380 ms an arc of the same actions fans out towards the
+  middle of the screen over a quiet scrim; sliding lights the nearest (a tick), letting go runs it. Let go near the
+  knob and the arc stays open for a tap; a tap elsewhere closes it. A drag before the hold still moves the knob.
+- **Settings and look** (`KnobSettingsActivity`; from the gear, the notification, or the long press on the app's icon):
+  on or off with the permission help, and Appearance with a preview: size (small, medium, large), colour (PA Studio's
+  own icon, or indigo, teal, rose, amber, slate, black with the white mark) and border (none, thin, thick; white, dark
+  or accent). Kept in the knob's preferences; the knob takes a change at once.
 - **Reading the copy:** Android cannot tell an app about a copy in the background, so the knob never pops up on its own.
   The panel takes the focus when it opens and reads then; if Android still says no, a see-through screen reads it and
   hands it back. A copy newer than the last one seen is kept in the phone's history; if a computer is paired and

@@ -126,6 +126,7 @@ describe('the Striker knob over other apps (phoneKnob)', () => {
     g.window = { AppbuilderPhone: { knob: () => state, setKnob: (v: boolean) => { state = v ? 'needs-permission' : 'off' } } } as unknown as W
     const k = phoneKnob()!
     expect(k.state()).toBe('off')
+    expect(k.settings).toBeNull()
     k.set(true)
     expect(k.state()).toBe('needs-permission')
     state = 'something else'

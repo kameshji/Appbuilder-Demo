@@ -114,6 +114,7 @@ public final class KnobService extends Service {
     public void onDestroy() {
         running = null;
         closePanel();
+        closeArc();
         if (knob != null) {
             try { wm.removeView(knob); } catch (Exception e) { /* gone */ }
             knob = null;
@@ -134,7 +135,7 @@ public final class KnobService extends Service {
         if (s == null) return;
         s.ui.post(() -> {
             if (s.knob != null) s.knob.setVisibility(front || s.panel != null ? View.GONE : View.VISIBLE);
-            if (front) s.closePanel();
+            if (front) { s.closePanel(); s.closeArc(); }
         });
     }
 
@@ -154,7 +155,7 @@ public final class KnobService extends Service {
     }
 
     private Notification notification() {
-        PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class).setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE);
+        PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, KnobSettingsActivity.class), PendingIntent.FLAG_IMMUTABLE);
         PendingIntent off = PendingIntent.getService(this, 1, new Intent(this, KnobService.class).setAction(ACTION_OFF), PendingIntent.FLAG_IMMUTABLE);
         return new Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_notify)
@@ -205,20 +206,13 @@ public final class KnobService extends Service {
 
     /* ------------------------------------------------------------------ the knob */
 
-    private static final int KNOB_DP = 52;
+    private KnobLook look;
 
     private void showKnob() {
         wm = getSystemService(WindowManager.class);
-        int size = dp(KNOB_DP);
-        // the app's round icon, as the in-app Striker shows it: the mark filled to the edge of the circle
-        Drawable bg = getDrawable(R.drawable.ic_launcher_background);
-        Drawable fg = getDrawable(R.drawable.ic_launcher_foreground);
-        LayerDrawable icon = new LayerDrawable(new Drawable[] { bg, fg });
-        int bleed = Math.round(size * 0.25f);
-        icon.setLayerInset(0, -bleed, -bleed, -bleed, -bleed);
-        icon.setLayerInset(1, -bleed, -bleed, -bleed, -bleed);
+        look = KnobLook.read(this);
+        int size = look.sizePx(this);
         knob = new ImageView(this);
-        knob.setImageDrawable(icon);
         knob.setScaleType(ImageView.ScaleType.FIT_XY);
         knob.setContentDescription(getString(R.string.knob_label));
         knob.setOutlineProvider(new ViewOutlineProvider() {
@@ -226,7 +220,8 @@ public final class KnobService extends Service {
         });
         knob.setClipToOutline(true);
         knob.setElevation(dp(8));
-        knob.setAlpha(0.94f);
+        knob.setAlpha(0.96f);
+        knob.setImageDrawable(look.drawable(this, size));
         kp = new WindowManager.LayoutParams(size, size, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN, PixelFormat.TRANSLUCENT);
         kp.gravity = Gravity.TOP | Gravity.START;
@@ -238,12 +233,43 @@ public final class KnobService extends Service {
         wm.addView(knob, kp);
     }
 
-    /** a drag moves the knob and lets it settle on the nearer side; a touch that hardly moves is a tap */
+    /** the settings screen changed the look: the knob takes it at once, on the same side */
+    static void lookChanged() {
+        KnobService s = running;
+        if (s != null) s.ui.post(s::applyLook);
+    }
+
+    private void applyLook() {
+        if (knob == null) return;
+        look = KnobLook.read(this);
+        int size = look.sizePx(this);
+        boolean left = getSharedPreferences("knob", MODE_PRIVATE).getBoolean("left", false);
+        kp.width = size;
+        kp.height = size;
+        kp.x = left ? 0 : screenW() - size;
+        kp.y = Math.min(kp.y, screenH() - size - dp(24));
+        knob.setImageDrawable(look.drawable(this, size));
+        try { wm.updateViewLayout(knob, kp); } catch (Exception e) { /* gone */ }
+        knob.invalidateOutline();
+    }
+
+    /**
+     * A touch on the knob, as the in-app Striker: a tap opens the panel; holding still opens the arc of quick actions,
+     * a slide picks one and letting go runs it (let go near the knob and the arc stays open to tap one). A drag before
+     * the hold moves the knob, which then settles on the nearer side.
+     */
     private final class Drag implements View.OnTouchListener {
         private float downX, downY;
         private int startX, startY;
         private boolean moved;
+        private boolean held;
         private final int slop = ViewConfiguration.get(KnobService.this).getScaledTouchSlop();
+        private final Runnable hold = () -> {
+            if (moved || knob == null) return;
+            held = true;
+            knob.animate().scaleX(1f).scaleY(1f).setDuration(120).start();
+            openArc();
+        };
 
         @Override
         public boolean onTouch(View v, MotionEvent e) {
@@ -254,20 +280,30 @@ public final class KnobService extends Service {
                     startX = kp.x;
                     startY = kp.y;
                     moved = false;
+                    held = false;
                     v.animate().scaleX(0.92f).scaleY(0.92f).setDuration(120).start();
+                    ui.postDelayed(hold, LONG_PRESS_MS);
                     return true;
                 case MotionEvent.ACTION_MOVE:
+                    if (held) {
+                        if (arc != null) arc.pointAt(e.getRawX(), e.getRawY());
+                        return true;
+                    }
                     float dx = e.getRawX() - downX, dy = e.getRawY() - downY;
                     if (!moved && Math.hypot(dx, dy) < slop) return true;
                     moved = true;
+                    ui.removeCallbacks(hold);
                     kp.x = Math.round(startX + dx);
                     kp.y = Math.max(0, Math.min(screenH() - v.getHeight(), Math.round(startY + dy)));
                     wm.updateViewLayout(v, kp);
                     return true;
                 case MotionEvent.ACTION_UP:
                 case MotionEvent.ACTION_CANCEL:
+                    ui.removeCallbacks(hold);
                     v.animate().scaleX(1f).scaleY(1f).setDuration(160).start();
-                    if (!moved && e.getActionMasked() == MotionEvent.ACTION_UP) {
+                    if (held) {
+                        if (arc != null) arc.letGo(e.getActionMasked() == MotionEvent.ACTION_UP);
+                    } else if (!moved && e.getActionMasked() == MotionEvent.ACTION_UP) {
                         v.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY);
                         openPanel();
                     } else snap();
@@ -299,10 +335,42 @@ public final class KnobService extends Service {
         super.onConfigurationChanged(c);
         if (knob == null) return;
         closePanel();
-        boolean left = getSharedPreferences("knob", MODE_PRIVATE).getBoolean("left", false);
-        kp.x = left ? 0 : screenW() - dp(KNOB_DP);
-        kp.y = Math.min(kp.y, screenH() - dp(KNOB_DP) - dp(24));
-        try { wm.updateViewLayout(knob, kp); } catch (Exception e) { /* gone */ }
+        closeArc();
+        applyLook();
+    }
+
+    /* ------------------------------------------------------------------ the arc (holding the knob) */
+
+    /** as the in-app Striker (phoneBar.ts LONG_PRESS_MS, ARC_RADIUS) */
+    static final long LONG_PRESS_MS = 380;
+    private KnobArc arc;
+
+    private void openArc() {
+        if (arc != null || wm == null || knob == null) return;
+        int[] at = new int[2];
+        knob.getLocationOnScreen(at);
+        int size = knob.getWidth();
+        boolean left = at[0] + size / 2 < screenW() / 2;
+        arc = new KnobArc(this, at[0] + size / 2f, at[1] + size / 2f, left, look, getResources().getStringArray(R.array.knob_actions),
+            (i) -> { closeArc(); if (i >= 0) runAction(Knob.ACTIONS[i]); },
+            this::closeArc);
+        WindowManager.LayoutParams ap = new WindowManager.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT);
+        ap.gravity = Gravity.TOP | Gravity.START;
+        wm.addView(arc, ap);
+        // see-through, not hidden: a hidden window loses the finger still on it (Android cancels the touch)
+        knob.setAlpha(0f);
+        knob.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+    }
+
+    private void closeArc() {
+        if (arc == null) return;
+        try { wm.removeView(arc); } catch (Exception e) { /* gone */ }
+        arc = null;
+        if (knob != null) knob.setAlpha(0.96f);
+        if (knob != null && panel == null) knob.setVisibility(appInFront ? View.GONE : View.VISIBLE);
     }
 
     /* ------------------------------------------------------------------ the panel */
@@ -359,7 +427,18 @@ public final class KnobService extends Service {
         LinearLayout head = new LinearLayout(this);
         head.setGravity(Gravity.CENTER_VERTICAL);
         TextView name = text(getString(R.string.app_name), 13, cMuted(), true);
-        head.addView(name, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        name.setPadding(0, dp(6), dp(8), dp(6));
+        name.setContentDescription(getString(R.string.knob_open_app));
+        name.setOnClickListener((v) -> openApp());
+        LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+        head.addView(name, np);
+        ImageView gear = new ImageView(this);
+        gear.setImageResource(R.drawable.ic_knob_settings);
+        gear.setColorFilter(cMuted());
+        gear.setPadding(dp(8), dp(6), dp(8), dp(6));
+        gear.setContentDescription(getString(R.string.knob_settings));
+        gear.setOnClickListener((v) -> openSettings());
+        head.addView(gear, new LinearLayout.LayoutParams(dp(38), dp(34)));
         TextView close = text("✕", 15, cMuted(), false);
         close.setPadding(dp(10), dp(4), dp(4), dp(4));
         close.setContentDescription(getString(R.string.knob_close));
@@ -367,25 +446,61 @@ public final class KnobService extends Service {
         head.addView(close);
         card.addView(head);
 
-        // the quick actions, as the app's Striker has them
+        // the quick actions, as the app's Striker has them: an icon in its own colour, and a short title
         String[] labels = getResources().getStringArray(R.array.knob_actions);
-        LinearLayout row = null;
+        LinearLayout row = new LinearLayout(this);
+        LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        rp.topMargin = dp(10);
+        card.addView(row, rp);
+        // first: PA Studio itself, with its icon
+        {
+            LinearLayout item = new LinearLayout(this);
+            item.setOrientation(LinearLayout.VERTICAL);
+            item.setGravity(Gravity.CENTER_HORIZONTAL);
+            item.setPadding(0, dp(4), 0, dp(4));
+            item.setContentDescription(getString(R.string.knob_open_app));
+            ImageView icon = new ImageView(this);
+            icon.setImageDrawable(new KnobLook(1, 0, 0, 0).drawable(this, dp(48)));
+            icon.setScaleType(ImageView.ScaleType.FIT_XY);
+            icon.setOutlineProvider(new ViewOutlineProvider() {
+                @Override public void getOutline(View v, Outline o) { o.setOval(0, 0, v.getWidth(), v.getHeight()); }
+            });
+            icon.setClipToOutline(true);
+            item.addView(icon, new LinearLayout.LayoutParams(dp(48), dp(48)));
+            TextView t = text(getString(R.string.knob_open), 11, cText(), false);
+            t.setGravity(Gravity.CENTER);
+            t.setSingleLine(true);
+            LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            tp.topMargin = dp(5);
+            item.addView(t, tp);
+            item.setOnClickListener((v) -> openApp());
+            row.addView(item, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        }
         for (int i = 0; i < Knob.ACTIONS.length; i++) {
-            if (i % 3 == 0) {
-                row = new LinearLayout(this);
-                LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                rp.topMargin = dp(8);
-                card.addView(row, rp);
-            }
             String id = Knob.ACTIONS[i];
-            TextView chip = text(labels[i], 13, cText(), false);
-            chip.setGravity(Gravity.CENTER);
-            chip.setBackground(round(cSoft(), 0, 18));
-            chip.setPadding(dp(8), dp(10), dp(8), dp(10));
-            chip.setOnClickListener((v) -> runAction(id));
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
-            if (i % 3 != 2) lp.rightMargin = dp(8);
-            row.addView(chip, lp);
+            LinearLayout item = new LinearLayout(this);
+            item.setOrientation(LinearLayout.VERTICAL);
+            item.setGravity(Gravity.CENTER_HORIZONTAL);
+            item.setPadding(0, dp(4), 0, dp(4));
+            item.setContentDescription(labels[i]);
+            ImageView icon = new ImageView(this);
+            icon.setImageResource(KnobLook.ACTION_ICONS[i]);
+            icon.setColorFilter(KnobLook.actionColour(this, i));
+            icon.setPadding(dp(13), dp(13), dp(13), dp(13));
+            GradientDrawable bubble = new GradientDrawable();
+            bubble.setShape(GradientDrawable.OVAL);
+            bubble.setColor(KnobLook.actionSoft(this, i));
+            icon.setBackground(bubble);
+            item.addView(icon, new LinearLayout.LayoutParams(dp(48), dp(48)));
+            TextView t = text(labels[i], 11, cText(), false);
+            t.setGravity(Gravity.CENTER);
+            t.setSingleLine(true);
+            t.setEllipsize(TextUtils.TruncateAt.END);
+            LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            tp.topMargin = dp(5);
+            item.addView(t, tp);
+            item.setOnClickListener((v) -> runAction(id));
+            row.addView(item, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         }
 
         // the copy just read, and the phone's own history
@@ -430,6 +545,29 @@ public final class KnobService extends Service {
         t.setTextColor(color);
         if (medium) t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         return t;
+    }
+
+    /** PA Studio itself, where it was left */
+    private void openApp() {
+        closePanel();
+        Intent i = new Intent(this, MainActivity.class).setAction(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+        try {
+            PendingIntent.getActivity(this, 10, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT).send();
+        } catch (Exception e) {
+            startActivity(i);
+        }
+    }
+
+    /** the knob's own settings: on or off, and how it looks */
+    private void openSettings() {
+        closePanel();
+        Intent i = new Intent(this, KnobSettingsActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            PendingIntent.getActivity(this, 9, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT).send();
+        } catch (Exception e) {
+            startActivity(i);
+        }
     }
 
     private void runAction(String id) {
@@ -633,7 +771,10 @@ public final class KnobService extends Service {
 
     private String meta(JSONObject e) {
         long at = e.optLong("at"), now = System.currentTimeMillis();
-        CharSequence when = now - at < 60_000L ? getString(R.string.knob_just_now) : android.text.format.DateUtils.getRelativeTimeSpanString(at, now, android.text.format.DateUtils.MINUTE_IN_MILLIS);
+        // a time ahead of now (kept by an older version on some phones) is no time
+        CharSequence when = at > now + 60_000L ? "" : now - at < 60_000L ? getString(R.string.knob_just_now) : android.text.format.DateUtils.getRelativeTimeSpanString(at, now, android.text.format.DateUtils.MINUTE_IN_MILLIS);
+        String rest = (e.optBoolean("sent", false) ? " · " + getString(R.string.knob_on_pc) : "") + (e.has("html") ? " · " + getString(R.string.knob_formatted) : "");
+        if (when.length() == 0) return rest.isEmpty() ? "" : rest.substring(3);
         return when + (e.optBoolean("sent", false) ? " · " + getString(R.string.knob_on_pc) : "") + (e.has("html") ? " · " + getString(R.string.knob_formatted) : "");
     }
 

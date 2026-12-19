@@ -12,11 +12,9 @@ import android.provider.Settings;
  */
 final class Knob {
     private static final String PREFS = "knob";
-    /** the quick actions of the app's Striker menu (PhoneNav.tsx ARC), in its order; the page runs them */
-    static final String[] ACTIONS = { "new-task", "new-note", "new-bill", "go-clipboard", "go-community", "ask" };
+    /** the quick actions of the app's Striker on a phone (phoneBar.ts arcActions), in its order; the page runs them */
+    static final String[] ACTIONS = { "new-task", "new-note", "ask", "go-clipboard", "go-community" };
     static final String EXTRA_ACTION = "quickAction";
-    /** the app icon's shortcut "Striker knob" (res/xml/shortcuts.xml) */
-    static final String ACTION_ON = "com.appbuilder.personal.phone.action.KNOB";
 
     private Knob() {
     }

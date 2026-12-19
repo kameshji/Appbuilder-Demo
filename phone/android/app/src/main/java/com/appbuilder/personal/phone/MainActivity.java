@@ -168,21 +168,6 @@ public class MainActivity extends Activity {
         if (id != null && id.matches("cnv_[0-9a-f]{24}")) pendingOpen = id;
         String action = in == null ? null : in.getStringExtra(Knob.EXTRA_ACTION);
         if (Knob.isAction(action)) pendingAction = action;
-        // the icon's shortcut "Striker knob": on; Android's screen for "Display over other apps" when not allowed yet
-        if (in != null && Knob.ACTION_ON.equals(in.getAction())) {
-            in.setAction(Intent.ACTION_MAIN);
-            Knob.setWanted(this, true);
-            if (Knob.allowed(this)) {
-                android.widget.Toast.makeText(this, R.string.knob_turned_on, android.widget.Toast.LENGTH_LONG).show();
-            } else {
-                android.widget.Toast.makeText(this, R.string.knob_allow, android.widget.Toast.LENGTH_LONG).show();
-                try {
-                    startActivity(Knob.permissionScreen(this));
-                } catch (Exception e) {
-                    // no such screen on this phone
-                }
-            }
-        }
     }
 
     private void openPending() {
@@ -874,6 +859,13 @@ public class MainActivity extends Activity {
                         }
                     }
                     knobChanged();
+                });
+            }
+            // the knob's own settings screen (on or off, its look)
+            @JavascriptInterface public void openKnobSettings() {
+                ui.post(() -> {
+                    if (at != screen) return;
+                    startActivity(new Intent(MainActivity.this, KnobSettingsActivity.class));
                 });
             }
             // Android blocked "Display over other apps" (an app installed outside a store): its App info screen

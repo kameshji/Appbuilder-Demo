@@ -318,6 +318,9 @@ export function ClipboardPage() {
               <Switch checked={knobState !== 'off'} onCheckedChange={(v) => { knob.set(v === true); setKnobState(knob.state()) }} aria-label="Striker knob over other apps" data-testid="clipboard-knob-switch" />
               <span>
                 {KNOB_TEXT}
+                {knob.settings && (
+                  <>{' '}<button type="button" className="underline underline-offset-2" onClick={() => knob.settings?.()} data-testid="clipboard-knob-settings">Knob settings and look</button></>
+                )}
                 {knobState === 'needs-permission' && (
                   <>
                     {' '}<button type="button" className="underline underline-offset-2" onClick={() => knob.set(true)} data-testid="clipboard-knob-allow">Allow "Display over other apps"</button>.
