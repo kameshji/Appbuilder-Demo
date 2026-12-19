@@ -399,11 +399,11 @@ public final class KnobService extends Service {
         LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         hlp.topMargin = dp(12);
         card.addView(hist, hlp);
-        ScrollView scroll = new ScrollView(this);
+        ScrollView scroll = new ShortScroll(this);
         historyBox = new LinearLayout(this);
         historyBox.setOrientation(LinearLayout.VERTICAL);
         scroll.addView(historyBox);
-        card.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.round(screenH() * 0.32f)));
+        card.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         fillHistory();
 
         WindowManager.LayoutParams pp = new WindowManager.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT,
@@ -530,6 +530,8 @@ public final class KnobService extends Service {
                 yes.setOnClickListener((v) -> {
                     ClipLink.send(this, json);
                     latestBox.removeView(ask);
+                    // once the PC has it, the history marks it "on PC"
+                    ui.postDelayed(this::fillHistory, 2500);
                 });
                 ask.addView(yes);
                 LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -588,7 +590,8 @@ public final class KnobService extends Service {
             String html = e.optString("html", "");
             CharSequence shown = !html.isEmpty() ? Html.fromHtml(html, Html.FROM_HTML_MODE_COMPACT) : e.optString("text");
             Spannable sp = new SpannableString(TextUtils.isEmpty(shown) ? e.optString("text") : trimEnd(shown));
-            if (html.isEmpty()) Linkify.addLinks(sp, Linkify.WEB_URLS | Linkify.EMAIL_ADDRESSES);
+            // only addresses written as such (http, https, www.), as on the page: "SKILL.md" is not a web address
+            if (html.isEmpty()) Linkify.addLinks(sp, ADDRESS, null, null, (m, url) -> url.regionMatches(true, 0, "www.", 0, 4) ? "https://" + url : url);
             safeLinks(sp);
             t.setText(sp);
             t.setMaxLines(inList ? 3 : 6);
@@ -610,6 +613,18 @@ public final class KnobService extends Service {
         return row;
     }
 
+    private static final java.util.regex.Pattern ADDRESS = java.util.regex.Pattern.compile("(?i)\\b(?:https?://|www\\.)[^\\s<>\"'`]+[^\\s<>\"'`.,;:!?)\\]}]");
+
+    /** the history's list: as tall as its copies, at most a third of the screen, then it scrolls */
+    private final class ShortScroll extends ScrollView {
+        ShortScroll(Context c) { super(c); }
+
+        @Override
+        protected void onMeasure(int w, int h) {
+            super.onMeasure(w, MeasureSpec.makeMeasureSpec(Math.round(screenH() * 0.34f), MeasureSpec.AT_MOST));
+        }
+    }
+
     private static CharSequence trimEnd(CharSequence s) {
         int end = s.length();
         while (end > 0 && Character.isWhitespace(s.charAt(end - 1))) end--;
@@ -617,7 +632,8 @@ public final class KnobService extends Service {
     }
 
     private String meta(JSONObject e) {
-        CharSequence when = android.text.format.DateUtils.getRelativeTimeSpanString(e.optLong("at"), System.currentTimeMillis(), android.text.format.DateUtils.MINUTE_IN_MILLIS);
+        long at = e.optLong("at"), now = System.currentTimeMillis();
+        CharSequence when = now - at < 60_000L ? getString(R.string.knob_just_now) : android.text.format.DateUtils.getRelativeTimeSpanString(at, now, android.text.format.DateUtils.MINUTE_IN_MILLIS);
         return when + (e.optBoolean("sent", false) ? " · " + getString(R.string.knob_on_pc) : "") + (e.has("html") ? " · " + getString(R.string.knob_formatted) : "");
     }
 

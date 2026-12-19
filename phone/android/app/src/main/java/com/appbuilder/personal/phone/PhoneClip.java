@@ -46,6 +46,17 @@ final class PhoneClip {
         }
     }
 
+    /**
+     * The clip's time as a date (ms since 1970). Android documents the clip's timestamp as time since boot, but some
+     * phones (the Nord 4 on Android 16) give the date itself: a value past 2001 cannot be time since boot.
+     * Never later than now; 0 or less: now.
+     */
+    static long clockTime(long stamp, long now, long sinceBoot) {
+        if (stamp <= 0) return now;
+        long at = stamp >= 1_000_000_000_000L ? stamp : now - (sinceBoot - stamp);
+        return Math.min(at, now);
+    }
+
     /** the clip as JSON for the page: {kind:'text', text} or {kind:'image', mime, base64}, with at and sensitive; "" for none */
     static String read(Context c) {
         try {
@@ -56,7 +67,7 @@ final class PhoneClip {
             PersistableBundle extras = d.getExtras();
             boolean sensitive = extras != null && extras.getBoolean(SENSITIVE, false);
             // the clip's time on the clock the page and the computer use
-            long at = d.getTimestamp() > 0 ? System.currentTimeMillis() - (SystemClock.elapsedRealtime() - d.getTimestamp()) : System.currentTimeMillis();
+            long at = clockTime(d.getTimestamp(), System.currentTimeMillis(), SystemClock.elapsedRealtime());
             ClipData.Item item = clip.getItemAt(0);
             JSONObject o = new JSONObject().put("at", at).put("sensitive", sensitive);
             Uri uri = item.getUri();
