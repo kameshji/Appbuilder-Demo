@@ -24,7 +24,9 @@ import {
 } from './clipboardApi'
 import { useClipHost } from './ClipboardSync'
 import { WATCH_CHANGED, leavesToPhoneLink, setLeaveToPhoneLink, setWatching, watching } from './clipSync'
-import { CLIP_LINK_EVENT, phoneClipLink } from '@/phone/app-bridge'
+import { linkParts, sanitizeHtml } from './richText'
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { CLIP_LINK_EVENT, KNOB_EVENT, phoneClipLink, phoneKnob } from '@/phone/app-bridge'
 
 export { clipCountText, clipDataAddress, sizeText } from './clipboardApi'
 export type { Clip, ClipKind } from './clipboardApi'
@@ -43,7 +45,32 @@ export function watchText(onPhone: boolean): string {
     : 'Keep what I copy on this computer while PA Studio is open, also when it is minimised (closing the window stops it). Text and images reach your phone\'s clipboard: at once when the phone keeps in step with PA Studio closed (switched on the phone\'s Clipboard page), otherwise when PA Studio opens there. Passwords marked by their app are never kept.'
 }
 /** the phone's switch for the link while PA Studio is closed */
+export const KNOB_TEXT = 'Striker knob over other apps. A small knob stays at the edge of the screen: tap it for the quick actions, what you copied last, and this phone\'s last 50 copies. If your computer is connected, it asks whether to send a new copy. Android asks once to let PA Studio display over other apps.'
 export const LINK_TEXT = 'Keep in step when PA Studio is closed. What you copy on your computer reaches this phone\'s clipboard at once, through a quiet notification that stays while it runs. To send a copy from this phone: tap Send clipboard on that notification, or the "Send clipboard to PC" tile in Quick Settings, or Share, then PA Studio (on Android 13 and later, the preview that pops up after you copy has Share).'
+
+/** plain text, with its web addresses as links */
+function PlainText({ text, cut }: { text: string; cut: boolean }) {
+  return (
+    <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words font-sans text-sm" data-testid="clip-text">
+      {linkParts(text).map((p, i) => p.href
+        ? <a key={i} href={p.href} target="_blank" rel="noopener noreferrer nofollow" className="text-primary underline underline-offset-2" data-testid="clip-link">{p.text}</a>
+        : p.text)}
+      {cut ? ' ...' : ''}
+    </pre>
+  )
+}
+
+/** rich text as copied, through the allow-list only (richText.ts): formatting, lists, tables, safe links */
+function RichText({ html }: { html: string }) {
+  return (
+    <div
+      className="max-h-48 overflow-auto break-words text-sm [&_a]:text-primary [&_a]:underline [&_blockquote]:border-l-2 [&_blockquote]:pl-3 [&_h1]:text-base [&_h1]:font-semibold [&_h2]:font-semibold [&_h3]:font-semibold [&_li]:ml-5 [&_ol]:list-decimal [&_p]:my-1 [&_pre]:whitespace-pre-wrap [&_table]:border-collapse [&_td]:border [&_td]:border-border [&_td]:px-2 [&_th]:border [&_th]:border-border [&_th]:px-2 [&_ul]:list-disc"
+      data-testid="clip-rich"
+      // sanitized by the allow-list in richText.ts: no scripts, events, frames or outside pictures
+      dangerouslySetInnerHTML={{ __html: sanitizeHtml(html) }}
+    />
+  )
+}
 
 export function canCopy(c: Pick<Clip, 'kind' | 'mime'>, shell: boolean): boolean {
   if (c.kind === 'text') return true
@@ -88,6 +115,8 @@ export function ClipboardPage() {
   const [over, setOver] = useState(false)
   const [clearing, setClearing] = useState(false)
   const [watch, setWatch] = useState(() => watching())
+  // an image clip shown large
+  const [large, setLarge] = useState<Clip | null>(null)
   // the phone app's clipboard link while PA Studio is closed (null outside the app or in an older one)
   const link = useMemo(() => phoneClipLink(), [])
   const [linkOn, setLinkOn] = useState(() => link?.on() ?? false)
@@ -100,6 +129,16 @@ export function ClipboardPage() {
     window.addEventListener('focus', again)
     return () => { window.removeEventListener(CLIP_LINK_EVENT, again); window.removeEventListener('focus', again) }
   }, [link])
+  // the Striker knob over other apps (null outside the app or in an older one)
+  const knob = useMemo(() => phoneKnob(), [])
+  const [knobState, setKnobState] = useState(() => knob?.state() ?? 'off')
+  useEffect(() => {
+    if (!knob) return
+    const again = () => setKnobState(knob.state())
+    window.addEventListener(KNOB_EVENT, again)
+    window.addEventListener('focus', again)
+    return () => { window.removeEventListener(KNOB_EVENT, again); window.removeEventListener('focus', again) }
+  }, [knob])
   /** private or long clips the person opened: their whole text */
   const [shown, setShown] = useState<Record<string, string | true>>({})
   const fileInput = useRef<HTMLInputElement>(null)
@@ -235,6 +274,9 @@ export function ClipboardPage() {
         const full = await getClip(c.id)
         if (host) {
           if (!(await host.write(full))) throw new Error('The text could not be copied.')
+        } else if (full.html && typeof ClipboardItem !== 'undefined') {
+          // a browser: both the formatting (through the allow-list) and the plain text
+          await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([sanitizeHtml(full.html)], { type: 'text/html' }), 'text/plain': new Blob([full.text ?? ''], { type: 'text/plain' }) })])
         } else await navigator.clipboard.writeText(full.text ?? '')
       } else {
         if (!host) return
@@ -270,6 +312,24 @@ export function ClipboardPage() {
             <Switch checked={linkOn} onCheckedChange={(v) => link.set(v === true)} aria-label="Keep in step with the computer when PA Studio is closed" data-testid="clipboard-link-switch" />
             <span>{LINK_TEXT}</span>
           </label>
+          {knob && (
+            <label className="mt-1 flex items-start gap-2" data-testid="clipboard-knob">
+              <Switch checked={knobState !== 'off'} onCheckedChange={(v) => { knob.set(v === true); setKnobState(knob.state()) }} aria-label="Striker knob over other apps" data-testid="clipboard-knob-switch" />
+              <span>
+                {KNOB_TEXT}
+                {knob.settings && (
+                  <>{' '}<button type="button" className="underline underline-offset-2" onClick={() => knob.settings?.()} data-testid="clipboard-knob-settings">Knob settings and look</button></>
+                )}
+                {knobState === 'needs-permission' && (
+                  <>
+                    {' '}<button type="button" className="underline underline-offset-2" onClick={() => knob.set(true)} data-testid="clipboard-knob-allow">Allow "Display over other apps"</button>.
+                    {' '}If Android says access was denied, open{' '}
+                    <button type="button" className="underline underline-offset-2" onClick={() => knob.appInfo()} data-testid="clipboard-knob-app-info">App info</button>, tap the menu, then Allow restricted settings, and try again.
+                  </>
+                )}
+              </span>
+            </label>
+          )}
           {linkOn && !linkFree && (
             <p className="pl-11">
               Android may pause this to save battery.{' '}
@@ -299,12 +359,15 @@ export function ClipboardPage() {
   )
   const content = (c: Clip, hidden: boolean, open: string | true | undefined) => {
     const body = typeof open === 'string' ? open : c.text ?? ''
+    const cut = c.more && typeof open !== 'string'
     return hidden ? (
       <p className="flex items-center gap-2 text-sm text-muted-foreground" data-testid="clip-hidden"><Lock className="size-4" /> Private {c.kind === 'text' ? 'text' : c.kind}. Hidden until you open it.</p>
     ) : c.kind === 'text' ? (
-      <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words font-sans text-sm" data-testid="clip-text">{body}{c.more && typeof open !== 'string' ? ' ...' : ''}</pre>
+      c.html && !cut ? <RichText html={c.html} /> : <PlainText text={body} cut={!!cut} />
     ) : c.kind === 'image' ? (
-      <img src={clipDataAddress(c.id)} alt={c.fileName ?? 'Image'} className="max-h-40 max-w-full rounded-md border border-border object-contain" data-testid="clip-image" />
+      <button type="button" className="block cursor-zoom-in rounded-md" onClick={() => setLarge(c)} aria-label={`Open ${c.fileName ?? 'the image'} large`} data-testid="clip-image-open">
+        <img src={clipDataAddress(c.id)} alt={c.fileName ?? 'Image'} className="max-h-40 max-w-full rounded-md border border-border object-contain" data-testid="clip-image" />
+      </button>
     ) : (
       <p className="flex items-center gap-2 text-sm"><FileIcon className="size-4 shrink-0 text-muted-foreground" /> <span className="truncate" data-testid="clip-file-name">{c.fileName}</span></p>
     )
@@ -415,6 +478,12 @@ export function ClipboardPage() {
         </ul>
       )}
       </Screen>
+      <Dialog open={!!large} onOpenChange={(o) => { if (!o) setLarge(null) }}>
+        <DialogContent className="max-w-[min(96vw,1100px)] p-3 sm:max-w-[min(96vw,1100px)]" data-testid="clip-image-large">
+          <DialogTitle className="sr-only">{large?.fileName ?? 'Image'}</DialogTitle>
+          {large && <img src={clipDataAddress(large.id)} alt={large.fileName ?? 'Image'} className="max-h-[85vh] w-full rounded-md object-contain" />}
+        </DialogContent>
+      </Dialog>
       <ConfirmDialog
         open={clearing}
         onOpenChange={(o) => { if (!o) setClearing(false) }}

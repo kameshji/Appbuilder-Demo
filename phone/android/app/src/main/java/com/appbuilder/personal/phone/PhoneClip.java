@@ -46,6 +46,17 @@ final class PhoneClip {
         }
     }
 
+    /**
+     * The clip's time as a date (ms since 1970). Android documents the clip's timestamp as time since boot, but some
+     * phones (the Nord 4 on Android 16) give the date itself: a value past 2001 cannot be time since boot.
+     * Never later than now; 0 or less: now.
+     */
+    static long clockTime(long stamp, long now, long sinceBoot) {
+        if (stamp <= 0) return now;
+        long at = stamp >= 1_000_000_000_000L ? stamp : now - (sinceBoot - stamp);
+        return Math.min(at, now);
+    }
+
     /** the clip as JSON for the page: {kind:'text', text} or {kind:'image', mime, base64}, with at and sensitive; "" for none */
     static String read(Context c) {
         try {
@@ -56,7 +67,7 @@ final class PhoneClip {
             PersistableBundle extras = d.getExtras();
             boolean sensitive = extras != null && extras.getBoolean(SENSITIVE, false);
             // the clip's time on the clock the page and the computer use
-            long at = d.getTimestamp() > 0 ? System.currentTimeMillis() - (SystemClock.elapsedRealtime() - d.getTimestamp()) : System.currentTimeMillis();
+            long at = clockTime(d.getTimestamp(), System.currentTimeMillis(), SystemClock.elapsedRealtime());
             ClipData.Item item = clip.getItemAt(0);
             JSONObject o = new JSONObject().put("at", at).put("sensitive", sensitive);
             Uri uri = item.getUri();
@@ -65,12 +76,20 @@ final class PhoneClip {
                 if (mime == null || !mime.matches("image/(png|jpeg|gif|webp)")) return "";
                 byte[] bytes = readAll(c, uri, MAX_IMAGE);
                 if (bytes == null) return "";
-                return o.put("kind", "image").put("mime", mime).put("base64", Base64.encodeToString(bytes, Base64.NO_WRAP)).toString();
+                o.put("kind", "image").put("mime", mime).put("base64", Base64.encodeToString(bytes, Base64.NO_WRAP));
+                if (!sensitive) PhoneHistory.add(c, o);
+                return o.toString();
             }
             CharSequence text = item.getText();
             if (text == null && item.getHtmlText() != null) text = item.coerceToText(c);
             if (text == null || text.toString().trim().isEmpty() || text.length() > MAX_TEXT) return "";
-            return o.put("kind", "text").put("text", text.toString()).toString();
+            o.put("kind", "text").put("text", text.toString());
+            // rich text (from a browser, mail, a document): its HTML goes with it, so it keeps its formatting
+            String html = d.hasMimeType(ClipDescription.MIMETYPE_TEXT_HTML) ? item.getHtmlText() : null;
+            if (html != null && !html.trim().isEmpty() && html.length() <= MAX_TEXT) o.put("html", html);
+            // the phone's own history of 50 (PhoneHistory): every copy read here, with no computer needed
+            if (!sensitive) PhoneHistory.add(c, o);
+            return o.toString();
         } catch (Exception e) {
             return "";
         }
@@ -109,7 +128,10 @@ final class PhoneClip {
                 String text = o.optString("text", "");
                 if (text.isEmpty() || text.length() > MAX_TEXT) return false;
                 if (again("text:" + text.hashCode() + ":" + text.length())) return true;
-                cm.setPrimaryClip(ClipData.newPlainText("PA Studio", text));
+                String html = o.isNull("html") ? "" : o.optString("html", "");
+                // rich text: written as HTML and text, so an app that takes formatting keeps it
+                if (!html.isEmpty() && html.length() <= MAX_TEXT) cm.setPrimaryClip(ClipData.newHtmlText("PA Studio", text, html));
+                else cm.setPrimaryClip(ClipData.newPlainText("PA Studio", text));
                 wrote(c);
                 return true;
             }

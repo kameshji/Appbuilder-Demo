@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- a long press on the app's icon: the Striker knob's settings (on or off, its look) -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="knob"
+        android:enabled="true"
+        android:icon="@drawable/ic_clip_send"
+        android:shortcutShortLabel="@string/knob_shortcut"
+        android:shortcutLongLabel="@string/knob_shortcut_long">
+        <intent
+            android:action="com.appbuilder.personal.phone.action.KNOB"
+            android:targetPackage="com.appbuilder.personal.phone"
+            android:targetClass="com.appbuilder.personal.phone.KnobSettingsActivity" />
+    </shortcut>
+</shortcuts>

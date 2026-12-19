@@ -115,6 +115,53 @@ allows without a keyboard, an accessibility service or a phone maker's built-in 
 - **What the person sees:** Android 13+ shows its own short "copied" preview whenever an app writes the clipboard,
   so a PC copy arriving shows that preview on the phone.
 
+## Formats kept (19 Dec 2026)
+
+- **Rich text** keeps its HTML next to the plain text: `html` on `ab_clips` (text clips only, up to the text size
+  limit; left out of the list when private or over 50,000 characters, `rich: true` says it has some). The PC watcher
+  reads it with `readHTML` and writes HTML and text together; the phone reads `getHtmlText` and writes
+  `ClipData.newHtmlText`. A clip sent again with formatting keeps the formatting it has.
+- **Showing it:** the page shows rich text only through a strict allow-list (`src/portal/personal/richText.ts`; the
+  repo had no sanitizer): formatting, lists, headings, quotes, code, tables and links. Scripts, styles sheets, frames,
+  forms, `on...` events, classes and other attributes are dropped. Pictures from elsewhere are dropped too, so nothing
+  is fetched; pictures carried inside the copy (`data:` PNG, JPEG, GIF, WebP) stay. What is written back to a clipboard
+  goes through the same allow-list. The phone shows it with `Html.fromHtml` (no scripts, no pictures fetched) and
+  opens only http, https and mailto links.
+- **Links:** web addresses in plain text are links (opened in a new tab or the browser).
+- **Pictures and screenshots** show a preview; a tap opens them large.
+- **Phone Link mode** is unchanged: with `sync:false`, nothing is written a second time.
+
+## The Striker knob (phone, 19 Dec 2026)
+
+- A small round knob in PA Studio's look, drawn over other apps (`KnobService`, "Display over other apps"). The person
+  turns it on with the switch on the Clipboard page, which opens Android's permission screen when needed. It can be
+  dragged anywhere and settles on the nearer side. It hides while PA Studio is in front (the app has its own Striker).
+  A quiet notification shows while it is on and has "Turn off".
+- A tap opens a panel: "Open" (PA Studio itself, as it was left), then the quick actions of the app's Striker on a
+  phone (New task, New note, Ask, Clipboard, Message), each a round icon in its own colour with a short title (task
+  green, note amber, ask violet, clipboard blue, message rose; the same on the arc), the copy just read, and the
+  phone's own history. The gear in its head opens the knob's settings.
+- **Holding the knob** acts as holding the app's Striker: after 380 ms an arc of the same actions fans out towards the
+  middle of the screen over a quiet scrim; sliding lights the nearest (a tick), letting go runs it. Let go near the
+  knob and the arc stays open for a tap; a tap elsewhere closes it. A drag before the hold still moves the knob.
+- **Settings and look** (`KnobSettingsActivity`; from the gear, the notification, or the long press on the app's icon):
+  on or off with the permission help, and Appearance with a preview: size (small, medium, large), colour (PA Studio's
+  own icon, or indigo, teal, rose, amber, slate, black with the white mark) and border (none, thin, thick; white, dark
+  or accent). Kept in the knob's preferences; the knob takes a change at once.
+- **Reading the copy:** Android cannot tell an app about a copy in the background, so the knob never pops up on its own.
+  The panel takes the focus when it opens and reads then; if Android still says no, a see-through screen reads it and
+  hands it back. A copy newer than the last one seen is kept in the phone's history; if a computer is paired and
+  answers, the panel asks "Send to PC?". With no computer it asks nothing. The panel closes on a tap outside, on Back
+  or after an action, and never keeps the focus.
+
+## The phone's own history (19 Dec 2026)
+
+- The newest 50 copies this app read on the phone (app opening, a tap on the knob, the tile, the share sheet), in the
+  app's private storage (`PhoneHistory`, `files/clip-history`), with no computer needed. The same copy again moves to
+  the top. Text keeps its formatting; pictures keep their bytes. Copies marked sensitive are not kept.
+- A tap on one copies it again. Copies sent to the PC are marked "on PC"; the PC still keeps each copy once (the server
+  joins the same content).
+
 ## What the OS does not allow
 
 - **Android 10 and later:** only the app in front (or the keyboard) may read the clipboard. A background service
@@ -130,8 +177,18 @@ allows without a keyboard, an accessibility service or a phone maker's built-in 
   PA Studio reads it only in the foreground, says so on the Clipboard page and with the switch, and must list it in
   the Data safety form ("App activity / other user-generated content", collected and processed on the device and the
   person's own PC, not shared with third parties).
-- No accessibility service, no overlay, and no keyboard tricks to read the clipboard in the background. Play removes
-  apps for those.
+- No accessibility service, no keyboard, and no always-focused overlay to read the clipboard in the background. Play
+  removes apps for those. The Striker knob reads only when the person taps it (its panel takes the focus for that
+  moment), and never on its own.
+- **The knob's permissions:** `SYSTEM_ALERT_WINDOW` ("Display over other apps") is asked for only when the person turns
+  the knob on, through Android's own screen; the Play listing and the in-app text say what it is for. Its notification
+  is a `specialUse` foreground service (`FOREGROUND_SERVICE_SPECIAL_USE`, subtype "a floating quick-action knob the
+  person turns on"); Play's foreground-service declaration must describe it, with a short video of turning it on and
+  using it.
+- **Restricted settings (Android 13+, seen on the Nord 4 with Android 16):** for an app installed outside a store (our
+  website's APK and the in-app updater), Android answers the overlay switch with "App was denied access" until the person
+  opens App info, taps the menu and "Allow restricted settings". The Clipboard page and the knob's note say so and open
+  App info. Installed from Play, this block does not apply.
 - The share target, the text-selection entry and the Quick Settings tile need no permission.
 - The link adds `FOREGROUND_SERVICE_CONNECTED_DEVICE` (and `CHANGE_NETWORK_STATE`, which Android 14 asks a service of
   that type to hold). Play's foreground-service declaration must describe it: "keeps the phone's clipboard in step

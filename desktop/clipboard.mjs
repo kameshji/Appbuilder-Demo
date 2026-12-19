@@ -60,7 +60,9 @@ export function readClips(clip, { platform = process.platform, fsImpl = fs } = {
   const text = clip.readText()
   if (typeof text === 'string' && text.trim()) {
     if (Buffer.byteLength(text, 'utf8') > MAX_TEXT_BYTES) return { items: [], problem: 'The text on the clipboard is larger than 1 MB.' }
-    return { items: [{ kind: 'text', text }], problem: null }
+    // rich text (a copy from a browser, Word, mail): its HTML goes with it, so it keeps its formatting
+    const html = htmlOf(clip)
+    return { items: [{ kind: 'text', text, ...(html ? { html } : {}) }], problem: null }
   }
   const image = clip.readImage()
   if (image && !image.isEmpty()) {
@@ -71,11 +73,20 @@ export function readClips(clip, { platform = process.platform, fsImpl = fs } = {
   return { items: [], problem: null }
 }
 
+/** the HTML of a rich text copy, or null: only when it holds markup, within the text limit */
+export function htmlOf(clip) {
+  let html = ''
+  try { html = typeof clip.readHTML === 'function' ? clip.readHTML() ?? '' : '' } catch { return null }
+  if (typeof html !== 'string' || !/<[a-z!/]/i.test(html) || Buffer.byteLength(html, 'utf8') > MAX_TEXT_BYTES) return null
+  return html
+}
+
 const isPng = (b) => b.length >= 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47
 const isJpeg = (b) => b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff
 
 /**
- * Puts text or an image on the clipboard. item: { kind: 'text', text } | { kind: 'image', data: Uint8Array }.
+ * Puts text or an image on the clipboard. item: { kind: 'text', text, html? } | { kind: 'image', data: Uint8Array }.
+ * Rich text is written as both HTML and plain text, so a program that takes formatting keeps it.
  * imageFrom(buffer) makes the clipboard's image object (Electron: nativeImage.createFromBuffer). Returns
  * { ok: true } or { ok: false, problem }.
  */
@@ -83,7 +94,9 @@ export function writeClip(clip, item, imageFrom) {
   if (!item || typeof item !== 'object') return { ok: false, problem: 'Nothing to copy.' }
   if (item.kind === 'text') {
     if (typeof item.text !== 'string' || !item.text || Buffer.byteLength(item.text, 'utf8') > MAX_TEXT_BYTES) return { ok: false, problem: 'This text cannot be copied.' }
-    clip.writeText(item.text)
+    const html = typeof item.html === 'string' && item.html && Buffer.byteLength(item.html, 'utf8') <= MAX_TEXT_BYTES ? item.html : null
+    if (html && typeof clip.write === 'function') clip.write({ text: item.text, html })
+    else clip.writeText(item.text)
     return { ok: true }
   }
   if (item.kind === 'image') {
@@ -248,8 +261,8 @@ export function readSentFiles({ action, paths }, fsImpl = fs) {
 
 /**
  * Tests only: a clipboard kept in a JSON file instead of the system's, so a test never reads or changes what the
- * person has copied. The file: { text?, imageBase64?, file?, secret?, written?: [] }; everything written is appended to
- * `written` ({ kind: 'text', text } | { kind: 'image', base64 }) and becomes what is on it (a test can then change it
+ * person has copied. The file: { text?, html?, imageBase64?, file?, secret?, written?: [] }; everything written is appended to
+ * `written` ({ kind: 'text', text, html? } | { kind: 'image', base64 }) and becomes what is on it (a test can then change it
  * again to stand for the person copying). secret: the copying app marked it (ExcludeClipboardContentFromMonitorProcessing).
  */
 export function fileClipboard(file) {
@@ -261,7 +274,7 @@ export function fileClipboard(file) {
     }
   }
   const wrote = (entry, now) => {
-    const s = { ...load(), text: undefined, imageBase64: undefined, file: undefined, secret: undefined, ...now }
+    const s = { ...load(), text: undefined, html: undefined, imageBase64: undefined, file: undefined, secret: undefined, ...now }
     s.written = [...(s.written ?? []), entry]
     fs.writeFileSync(file, JSON.stringify(s, null, 2))
   }
@@ -270,9 +283,10 @@ export function fileClipboard(file) {
     clipboard: {
       availableFormats: () => {
         const s = load()
-        return [...(s.text ? ['text/plain'] : []), ...(s.imageBase64 ? ['image/png'] : [])]
+        return [...(s.text ? ['text/plain'] : []), ...(s.html ? ['text/html'] : []), ...(s.imageBase64 ? ['image/png'] : [])]
       },
       readText: () => load().text ?? '',
+      readHTML: () => load().html ?? '',
       readImage: () => imageOf(load().imageBase64 ? Buffer.from(load().imageBase64, 'base64') : null),
       readBuffer: (format) => {
         const s = load()
@@ -281,6 +295,7 @@ export function fileClipboard(file) {
         return Buffer.alloc(0)
       },
       writeText: (text) => wrote({ kind: 'text', text }, { text }),
+      write: ({ text, html }) => wrote({ kind: 'text', text, html }, { text, html }),
       writeImage: (image) => { const b64 = image.toPNG().toString('base64'); wrote({ kind: 'image', base64: b64 }, { imageBase64: b64 }) },
     },
     imageFrom: (buf) => imageOf(buf),

@@ -10,11 +10,14 @@ import android.widget.Toast;
  * has the focus, hands it to ClipLink to send to the computer, and goes. Nothing is shown but a short note.
  */
 public class ClipSendActivity extends Activity {
+    /** for the Striker knob's panel (KnobService), when Android did not let the panel read: read, hand back, go */
+    static final String EXTRA_READ_ONLY = "readOnly";
     private boolean done;
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        if (getIntent().getBooleanExtra(EXTRA_READ_ONLY, false)) return;
         if (!Background.vault(this).paired()) {
             say(R.string.share_pair_first);
         }
@@ -26,6 +29,12 @@ public class ClipSendActivity extends Activity {
         if (!focus || done || isFinishing()) return;
         done = true;
         String json = PhoneClip.read(this);
+        if (getIntent().getBooleanExtra(EXTRA_READ_ONLY, false)) {
+            KnobService.readBack(PhoneClip.ours(this) ? "" : json, PhoneClip.stamp(this));
+            finish();
+            overridePendingTransition(0, 0);
+            return;
+        }
         if (json.isEmpty()) {
             say(R.string.clip_nothing);
             return;

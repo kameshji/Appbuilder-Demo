@@ -272,8 +272,8 @@ describe('guard (P3-14): every place the client renders stored HTML runs it thro
         if (e.isDirectory()) walk(p)
         else if (/\.tsx$/.test(e.name) && !/\.test\./.test(e.name)) {
           for (const m of fs.readFileSync(p, 'utf8').matchAll(/dangerouslySetInnerHTML=\{\{\s*__html:\s*([^}]+)\}\}/g)) {
-            // allowed: a sanitiser call, or a value the module built from a sanitiser (named html / qrSvg, checked by reading)
-            if (!/^(sanitizeRichText|sanitizeNoteHtml|markMentions\(sanitizeRichText)\(|^html\s*$|^start\.qrSvg\s*$/.test(m[1].trim())) offenders.push(`${path.relative(root, p)}: ${m[1].trim()}`)
+            // allowed: a sanitiser call (sanitizeHtml: the clipboard's allow-list, richText.ts), or a value the module built from a sanitiser (named html / qrSvg, checked by reading)
+            if (!/^(sanitizeRichText|sanitizeNoteHtml|sanitizeHtml|markMentions\(sanitizeRichText)\(|^html\s*$|^start\.qrSvg\s*$/.test(m[1].trim())) offenders.push(`${path.relative(root, p)}: ${m[1].trim()}`)
           }
         }
       }

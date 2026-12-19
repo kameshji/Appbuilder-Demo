@@ -138,6 +138,7 @@ public class ShareActivity extends Activity {
         String via = menu ? "menu" : "share";
         int ok = 0;
         List<String> problems = new ArrayList<>();
+        keepOnPhone();
         if (text != null) {
             String body = new JSONObject().put("text", text).put("via", via).put("send", toComputer).toString();
             PinnedClient.Answer r = PinnedClient.post(origin, pin, "/clipboard/text", body, cookie);
@@ -172,6 +173,23 @@ public class ShareActivity extends Activity {
         }
         if (!problems.isEmpty()) return problems.get(0);
         return getString(toComputer ? R.string.share_sent : R.string.share_kept, ok);
+    }
+
+    /** the phone's own history of 50 (PhoneHistory): shared text, and shared pictures of up to 10 MB */
+    private void keepOnPhone() {
+        try {
+            if (text != null) PhoneHistory.add(this, new JSONObject().put("kind", "text").put("text", text).put("at", System.currentTimeMillis()));
+            for (Uri u : files) {
+                String mime = getContentResolver().getType(u);
+                if (mime == null || ClipProvider.extensionOf(mime) == null) continue;
+                long size = sizeOf(u);
+                if (size > PhoneClip.MAX_IMAGE) continue;
+                byte[] b = PhoneClip.readAll(this, u, PhoneClip.MAX_IMAGE);
+                if (b != null) PhoneHistory.add(this, new JSONObject().put("kind", "image").put("mime", mime).put("at", System.currentTimeMillis()).put("base64", android.util.Base64.encodeToString(b, android.util.Base64.NO_WRAP)));
+            }
+        } catch (Exception e) {
+            // not kept on the phone; it still goes to the computer
+        }
     }
 
     private PinnedClient.Answer upload(Uri u, byte[] small, long size, String origin, String pin, String path, String cookie) throws Exception {

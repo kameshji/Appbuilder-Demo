@@ -39,6 +39,8 @@ export function clipboardEnvironmentDdl(schema: string): string[] {
       // sent to 'pc' or 'phone' (a file, or "Send to"); received_on: that device took it
       'sent_to text NULL',
       'received_on timestamptz NULL',
+      // rich text: the copy's HTML as it was copied, next to the plain text (shown sanitized; written back to clipboards)
+      'html text NULL',
     ].map((col) => `ALTER TABLE "${schema}"."ab_clips" ADD COLUMN IF NOT EXISTS ${col}`),
     // the same content again is the same clip (it moves to the top): one row per content, kind and file name
     `CREATE UNIQUE INDEX IF NOT EXISTS "ab_clips_same" ON "${schema}"."ab_clips" (sha256, kind, file_name)`,

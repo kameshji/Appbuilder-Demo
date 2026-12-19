@@ -12,7 +12,7 @@
  */
 export interface PhoneKey { userId: string; key: string; epoch: number }
 interface PhoneWindow {
-  AppbuilderPhone?: { reconnect?: unknown; listen?: unknown; share?: unknown; backgroundMessages?: unknown; setBackgroundMessages?: unknown; haptic?: unknown; clipStamp?: unknown; readClip?: unknown; writeClip?: unknown; saveFile?: unknown; clipLink?: unknown; setClipLink?: unknown; clipLinkFree?: unknown; openBatterySettings?: unknown }
+  AppbuilderPhone?: { reconnect?: unknown; listen?: unknown; share?: unknown; backgroundMessages?: unknown; setBackgroundMessages?: unknown; haptic?: unknown; clipStamp?: unknown; readClip?: unknown; writeClip?: unknown; saveFile?: unknown; clipLink?: unknown; setClipLink?: unknown; clipLinkFree?: unknown; openBatterySettings?: unknown; knob?: unknown; setKnob?: unknown; openAppInfo?: unknown; openKnobSettings?: unknown }
   __appbuilderSpeech?: (text: string | null) => void
   __appbuilderPhoneBoot?: unknown
   __appbuilderOfferKey?: () => string
@@ -122,7 +122,7 @@ export function phoneHaptic(kind: 'open' | 'tick' | 'run'): void {
 
 /** what the phone app reads from Android's clipboard (clipboard v2: docs/plan/pa-clipboard-v2.md) */
 export type PhoneClip =
-  | { kind: 'text'; text: string; at: number; sensitive: boolean }
+  | { kind: 'text'; text: string; html?: string; at: number; sensitive: boolean }
   | { kind: 'image'; mime: string; base64: string; at: number; sensitive: boolean }
 /** is this what the app hands over for a clip? */
 export function asPhoneClip(v: unknown): PhoneClip | null {
@@ -130,7 +130,7 @@ export function asPhoneClip(v: unknown): PhoneClip | null {
   const o = v as Record<string, unknown>
   const at = typeof o.at === 'number' && Number.isFinite(o.at) ? o.at : 0
   const sensitive = o.sensitive === true
-  if (o.kind === 'text' && typeof o.text === 'string' && o.text.trim()) return { kind: 'text', text: o.text, at, sensitive }
+  if (o.kind === 'text' && typeof o.text === 'string' && o.text.trim()) return { kind: 'text', text: o.text, ...(typeof o.html === 'string' && o.html ? { html: o.html } : {}), at, sensitive }
   if (o.kind === 'image' && typeof o.base64 === 'string' && o.base64 && typeof o.mime === 'string' && /^image\/(png|jpeg|gif|webp)$/.test(o.mime)) return { kind: 'image', mime: o.mime, base64: o.base64, at, sensitive }
   return null
 }
@@ -144,7 +144,7 @@ export function asPhoneClip(v: unknown): PhoneClip | null {
  *  - read(): the clip (text, or an image of up to 10 MB; at: when it was copied, ms since 1970), or null.
  *  - write(): puts text or an image (base64) on it; false when it could not.
  */
-export function phoneClipboard(): { stamp(): number; read(): PhoneClip | null; write(c: { kind: 'text'; text: string } | { kind: 'image'; mime: string; base64: string }): boolean } | null {
+export function phoneClipboard(): { stamp(): number; read(): PhoneClip | null; write(c: { kind: 'text'; text: string; html?: string } | { kind: 'image'; mime: string; base64: string }): boolean } | null {
   const a = w()?.AppbuilderPhone
   if (!a || typeof a.clipStamp !== 'function' || typeof a.readClip !== 'function' || typeof a.writeClip !== 'function') return null
   return {
@@ -171,6 +171,34 @@ export function phoneClipboard(): { stamp(): number; read(): PhoneClip | null; w
         return false
       }
     },
+  }
+}
+
+/** the app tells the page that the Striker knob's switch or its permission changed */
+export const KNOB_EVENT = 'appbuilder-knob'
+/** a tap on a quick action in the knob's panel: the app opens and the page runs it (detail: the action's id) */
+export const QUICK_ACTION_EVENT = 'appbuilder-quick-action'
+/**
+ * The Striker knob over other apps (the phone app's KnobService), or null outside the app (or an older app).
+ *  - state(): "on", "off", or "needs-permission" (switched on, Android's "Display over other apps" not given yet);
+ *  - set(on): switch it; turning on without the permission opens Android's screen for it;
+ *  - settings(): the knob's own settings screen (its look: size, colour, border), or null in an older app;
+ *  - appInfo(): Android's App info screen, where "Allow restricted settings" unblocks the permission for an app
+ *    installed outside a store (Android 13+ says "App was denied access" until then).
+ */
+export function phoneKnob(): { state(): 'on' | 'off' | 'needs-permission'; set(on: boolean): void; appInfo(): void; settings: (() => void) | null } | null {
+  const a = w()?.AppbuilderPhone
+  if (!a || typeof a.knob !== 'function' || typeof a.setKnob !== 'function') return null
+  return {
+    state: () => {
+      try {
+        const s = (a.knob as () => string).call(a)
+        return s === 'on' || s === 'needs-permission' ? s : 'off'
+      } catch { return 'off' }
+    },
+    set: (on) => { try { (a.setKnob as (v: boolean) => void).call(a, on) } catch { /* an older app */ } },
+    appInfo: () => { try { if (typeof a.openAppInfo === 'function') (a.openAppInfo as () => void).call(a) } catch { /* an older app */ } },
+    settings: typeof a.openKnobSettings === 'function' ? () => { try { (a.openKnobSettings as () => void).call(a) } catch { /* gone */ } } : null,
   }
 }
 

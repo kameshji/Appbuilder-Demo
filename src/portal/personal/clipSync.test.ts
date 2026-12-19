@@ -232,3 +232,16 @@ describe('a card for a sent clip (sentKey)', () => {
     expect(gone.has(sentKey({ id: 'clip_1', usedOn: '2026-12-19T10:07:00.000Z' }))).toBe(false)
   })
 })
+
+describe('rich text keeps its format through the sync', () => {
+  it('a rich copy is kept with its HTML; written back, the HTML goes through the allow-list', async () => {
+    const { api, calls } = fakeApi([])
+    const s = createClipSync({ host: null, api, store: mem(), onEvent: () => {} })
+    await s.keepCopied({ kind: 'text', text: 'Quote', html: '<b>Quote</b>', copiedAt: '2026-12-19T08:00:00Z' })
+    expect(calls[0]).toEqual({ kind: 'text', args: ['Quote', { via: 'copy', copiedAt: '2026-12-19T08:00:00Z', private: undefined, html: '<b>Quote</b>' }] })
+    const writes: unknown[] = []
+    const h = desktopHost({ appbuilderDesktop: { clipboard: { write: async (i: unknown) => { writes.push(i); return { ok: true } }, watch: async () => ({}), onCopied: () => () => {} } } })!
+    await h.write({ id: 'c', kind: 'text', text: 'Quote', html: '<b onclick="x()">Quote</b><script>bad()</script>' } as never)
+    expect(writes).toEqual([{ kind: 'text', text: 'Quote', html: '<b>Quote</b>' }])
+  })
+})

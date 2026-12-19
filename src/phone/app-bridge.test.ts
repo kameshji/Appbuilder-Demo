@@ -3,7 +3,7 @@
  * nothing of it exists in a plain browser.
  */
 import { afterEach, describe, expect, it } from 'vitest'
-import { asPhoneKey, injectedKey, offerKey, phoneApp, phoneClipLink, phoneListen, phoneSaveFile, phoneShare } from './app-bridge'
+import { asPhoneKey, injectedKey, offerKey, phoneApp, phoneClipLink, phoneKnob, phoneListen, phoneSaveFile, phoneShare } from './app-bridge'
 import { createPlatformFacade } from '@/platform'
 
 type W = { AppbuilderPhone?: unknown; __appbuilderPhoneBoot?: unknown; __appbuilderOfferKey?: () => string; __appbuilderSpeech?: (t: string | null) => void }
@@ -115,5 +115,24 @@ describe('the clipboard link while PA Studio is closed (phoneClipLink)', () => {
     expect(l.on()).toBe(false)
     expect(() => l.set(true)).not.toThrow()
     expect(l.free()).toBe(false)
+  })
+})
+
+describe('the Striker knob over other apps (phoneKnob)', () => {
+  it('is there only in an app that has it; tells the permission apart; an app that throws is off', () => {
+    g.window = { AppbuilderPhone: { reconnect() {} } }
+    expect(phoneKnob()).toBeNull()
+    let state = 'off'
+    g.window = { AppbuilderPhone: { knob: () => state, setKnob: (v: boolean) => { state = v ? 'needs-permission' : 'off' } } } as unknown as W
+    const k = phoneKnob()!
+    expect(k.state()).toBe('off')
+    expect(k.settings).toBeNull()
+    k.set(true)
+    expect(k.state()).toBe('needs-permission')
+    state = 'something else'
+    expect(k.state()).toBe('off')
+    g.window = { AppbuilderPhone: { knob: () => { throw new Error('gone') }, setKnob: () => { throw new Error('gone') } } } as unknown as W
+    expect(phoneKnob()!.state()).toBe('off')
+    expect(() => phoneKnob()!.set(true)).not.toThrow()
   })
 })

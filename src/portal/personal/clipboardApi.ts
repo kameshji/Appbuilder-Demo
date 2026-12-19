@@ -19,6 +19,9 @@ export interface Clip {
   more?: boolean
   /** the web address the whole text is, or null */
   link?: string | null
+  /** rich text: it was copied with formatting; html: that formatting as copied (show it only through sanitizeHtml) */
+  rich?: boolean
+  html?: string
   fileName?: string
   mime?: string
   again?: boolean
@@ -51,8 +54,8 @@ export const listClips = (q: string, kind: KindFilter, only?: 'unsorted') => {
   const qs = p.toString()
   return idCall<ClipList>('GET', `/clipboard${qs ? `?${qs}` : ''}`)
 }
-export interface AddOptions { private?: boolean; via?: ClipVia; copiedAt?: string; send?: boolean; sync?: false }
-export const addText = (text: string, o: AddOptions = {}) => idCall<Clip>('POST', '/clipboard/text', { text, private: !!o.private, ...(o.via ? { via: o.via } : {}), ...(o.copiedAt ? { copiedAt: o.copiedAt } : {}), ...(o.send ? { send: true } : {}), ...(o.sync === false ? { sync: false } : {}) })
+export interface AddOptions { private?: boolean; via?: ClipVia; copiedAt?: string; send?: boolean; sync?: false; /** rich text: the HTML as copied */ html?: string }
+export const addText = (text: string, o: AddOptions = {}) => idCall<Clip>('POST', '/clipboard/text', { text, private: !!o.private, ...(o.via ? { via: o.via } : {}), ...(o.copiedAt ? { copiedAt: o.copiedAt } : {}), ...(o.send ? { send: true } : {}), ...(o.sync === false ? { sync: false } : {}), ...(o.html ? { html: o.html } : {}) })
 export const getClip = (id: string) => idCall<Clip>('GET', path(id))
 export const patchClip = (id: string, change: { pinned?: boolean; favourite?: boolean; private?: boolean }) => idCall<Clip>('PATCH', path(id), change)
 export const deleteClip = (id: string) => idCall<{ ok: true }>('DELETE', path(id))
