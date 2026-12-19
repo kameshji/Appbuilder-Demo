@@ -3,7 +3,7 @@
  * nothing of it exists in a plain browser.
  */
 import { afterEach, describe, expect, it } from 'vitest'
-import { asPhoneKey, injectedKey, offerKey, phoneApp, phoneClipLink, phoneListen, phoneShare } from './app-bridge'
+import { asPhoneKey, injectedKey, offerKey, phoneApp, phoneClipLink, phoneListen, phoneSaveFile, phoneShare } from './app-bridge'
 import { createPlatformFacade } from '@/platform'
 
 type W = { AppbuilderPhone?: unknown; __appbuilderPhoneBoot?: unknown; __appbuilderOfferKey?: () => string; __appbuilderSpeech?: (t: string | null) => void }
@@ -82,6 +82,15 @@ describe('the phone app: its own speech input and share menu (phase 5)', () => {
     g.window = { AppbuilderPhone: { share: (t: string) => shared.push(t) } }
     phoneShare()!('Bill for Ramesh')
     expect(shared).toEqual(['Bill for Ramesh'])
+  })
+  it('a file the computer sent is saved by the app, not by the page (an older app has no saveFile)', () => {
+    expect(phoneSaveFile()).toBeNull()
+    g.window = { AppbuilderPhone: { share() {} } }
+    expect(phoneSaveFile()).toBeNull()
+    const saved: string[][] = []
+    g.window = { AppbuilderPhone: { saveFile: (u: string, n: string) => saved.push([u, n]) } }
+    phoneSaveFile()!('https://192.168.1.9:56664/api/v1/personal/clipboard/c1/data?download=1', 'bill.pdf')
+    expect(saved).toEqual([['https://192.168.1.9:56664/api/v1/personal/clipboard/c1/data?download=1', 'bill.pdf']])
   })
 })
 

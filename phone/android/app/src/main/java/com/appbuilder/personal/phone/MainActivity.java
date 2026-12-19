@@ -839,6 +839,16 @@ public class MainActivity extends Activity {
             @JavascriptInterface public boolean writeClip(String json) {
                 return at == screen && json != null && json.length() < 15_000_000 && PhoneClip.write(MainActivity.this, json);
             }
+            // a file the computer sent (Clipboard "Send to phone"): into Downloads through the pinned connection, as a
+            // download of the computer's own would be; only an address of the computer's /api/v1/
+            @JavascriptInterface public void saveFile(String url, String name) {
+                if (url == null) return;
+                String p = Uri.parse(url).getPath();
+                if (!Door.inside(origin, url) || p == null || !p.startsWith("/api/v1/")) return;
+                String n = name == null ? "" : name.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", "_").trim();
+                String file = n.isEmpty() || n.length() > 200 ? "file" : n;
+                ui.post(() -> { if (at == screen) saveDownload(at, origin, pin, url, file); });
+            }
             // the phone's share menu (WhatsApp, SMS, mail...) with this text; the person picks where, and sends it there
             @JavascriptInterface public void share(String text) {
                 if (text == null || text.isEmpty()) return;

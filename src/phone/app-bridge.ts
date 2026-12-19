@@ -12,7 +12,7 @@
  */
 export interface PhoneKey { userId: string; key: string; epoch: number }
 interface PhoneWindow {
-  AppbuilderPhone?: { reconnect?: unknown; listen?: unknown; share?: unknown; backgroundMessages?: unknown; setBackgroundMessages?: unknown; haptic?: unknown; clipStamp?: unknown; readClip?: unknown; writeClip?: unknown; clipLink?: unknown; setClipLink?: unknown; clipLinkFree?: unknown; openBatterySettings?: unknown }
+  AppbuilderPhone?: { reconnect?: unknown; listen?: unknown; share?: unknown; backgroundMessages?: unknown; setBackgroundMessages?: unknown; haptic?: unknown; clipStamp?: unknown; readClip?: unknown; writeClip?: unknown; saveFile?: unknown; clipLink?: unknown; setClipLink?: unknown; clipLinkFree?: unknown; openBatterySettings?: unknown }
   __appbuilderSpeech?: (text: string | null) => void
   __appbuilderPhoneBoot?: unknown
   __appbuilderOfferKey?: () => string
@@ -94,6 +94,15 @@ export function phoneListen(): ((lang: string, done: (text: string | null) => vo
 export function phoneShare(): ((text: string) => void) | null {
   const a = w()?.AppbuilderPhone
   return a && typeof a.share === 'function' ? (text) => (a.share as (t: string) => void).call(a, text) : null
+}
+
+/**
+ * Saves a file of the computer's (a Clipboard "Send to phone" file) into the phone's Downloads, through the app's own
+ * pinned connection: the WebView's own download path does not trust the computer's certificate. null outside the app.
+ */
+export function phoneSaveFile(): ((url: string, name: string) => void) | null {
+  const a = w()?.AppbuilderPhone
+  return a && typeof a.saveFile === 'function' ? (url, name) => (a.saveFile as (u: string, n: string) => void).call(a, url, name) : null
 }
 
 /**
