@@ -49,6 +49,7 @@ import { referenceOf, rememberErrorReference } from '@/platform/errorMessages'
 import { useChatDock } from '@/chat/dock'
 import { isChatHash } from '@/chat/deeplink'
 import { MyApps, useTabSync } from './UserMode'
+import { TodayHome } from './personal/TodayHome'
 import { modeOfRoute, moduleByKey, type ShellMode } from './modules'
 import { DashboardsPage } from './dashboards/DashboardsPage'
 import { TemplatesPage } from '@/templates/TemplatesPage'
@@ -174,11 +175,13 @@ function Frame({ route }: { route: Route }) {
       replaceRoute({ page: 'settings', id: (ONE_PERSON_ADMIN as readonly string[]).includes(id) ? id : 'backups' })
       return
     }
-    if (!canDev && (DEV_PAGES.has(route.page) || (route.page === 'soon' && !moduleByKey(route.id)?.modes.includes('user')))) {
+    // PA Studio: Today is everyone's first page, a paired phone's too (TodayHome.tsx keeps the builder's parts to the computer)
+    const today = personal && route.page === 'home'
+    if (!canDev && !today && (DEV_PAGES.has(route.page) || (route.page === 'soon' && !moduleByKey(route.id)?.modes.includes('user')))) {
       replaceRoute({ page: 'u' })
       return
     }
-    if (bare && routed === 'user') replaceRoute(lastRoute.current.user ?? { page: 'u' })
+    if (bare && routed === 'user') replaceRoute(lastRoute.current.user ?? (personal ? { page: 'home' } : { page: 'u' }))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [route, canDev])
 
@@ -226,6 +229,7 @@ function Frame({ route }: { route: Route }) {
   else if (builtin === 'reports') page = <ReportsPage />
   else if (builtin === 'approvals') page = <ApprovalsPage />
   else if (builtin === 'dashboards') page = <DashboardsPage />
+  else if (personal && route.page === 'home') page = <TodayHome />
   else if (routed === 'user') page = <MyApps />
   else page = <DevPage route={route} />
 
