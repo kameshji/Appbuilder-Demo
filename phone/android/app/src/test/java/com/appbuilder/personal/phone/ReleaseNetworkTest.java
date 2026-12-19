@@ -52,6 +52,18 @@ public class ReleaseNetworkTest {
         assertFalse("the release build is not debuggable", manifest.contains("android:debuggable"));
     }
 
+    /** the home-screen widgets' descriptions (res/xml): an appwidget-provider each, never network rules */
+    private static final List<String> WIDGETS = java.util.Arrays.asList("widget_today_info.xml", "widget_tray_info.xml");
+
+    @Test
+    public void theWidgetFilesDescribeWidgetsOnly() throws Exception {
+        for (String w : WIDGETS) {
+            String x = bare(text("src/main/res/xml/" + w));
+            assertTrue(w, x.contains("<appwidget-provider"));
+            assertFalse(w, x.contains("network-security-config") || x.contains("certificates") || x.contains("domain"));
+        }
+    }
+
     @Test
     public void noCertificateAndNoOtherRulesAreInWhatAReleaseIsMadeOf() {
         List<String> main = new ArrayList<>();
@@ -60,7 +72,7 @@ public class ReleaseNetworkTest {
         for (String f : main) {
             assertFalse(f, f.contains("/raw/"));
             assertFalse(f, f.matches("(?i).*\\.(pem|crt|cer|der|p12|pfx|bks|jks)$"));
-            if (f.contains("/xml/")) assertTrue(f, f.endsWith("/xml/network.xml") || f.endsWith("/xml/no_transfer.xml"));
+            if (f.contains("/xml/")) assertTrue(f, f.endsWith("/xml/network.xml") || f.endsWith("/xml/no_transfer.xml") || WIDGETS.contains(f.substring(f.lastIndexOf('/') + 1)));
         }
         assertFalse("a release has no resources of its own", file("src/release").exists());
         // the debug build's own rules as they are committed: the release's, plus plain http to this device itself

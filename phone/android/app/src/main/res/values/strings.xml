@@ -77,4 +77,28 @@
     <string name="clip_nothing">Nothing is copied on this phone.</string>
     <string name="clip_sensitive">Not sent: the app you copied from marked it as private (like a password).</string>
     <string name="clip_from_computer">That copy came from your computer.</string>
+    <!-- the home-screen widgets and pinned app icons (TodayWidget, AppTrayWidget, AppPickerActivity) -->
+    <string name="widget_today_label">PA Studio: Today</string>
+    <string name="widget_today_about">Your open tasks, and a new note, the clipboard and the chat one tap away.</string>
+    <string name="widget_tray_label">PA Studio: Apps</string>
+    <string name="widget_tray_about">All of PA Studio\'s apps; a tap opens one straight away.</string>
+    <string name="widget_tray_title">PA Studio apps</string>
+    <string name="widget_tasks_left_one">task left</string>
+    <plurals name="widget_tasks_left">
+        <item quantity="one">task left</item>
+        <item quantity="other">tasks left</item>
+    </plurals>
+    <plurals name="widget_late">
+        <item quantity="one">%1$d running late</item>
+        <item quantity="other">%1$d running late</item>
+    </plurals>
+    <string name="widget_on_time">On time so far 💪</string>
+    <string name="widget_all_done">All done. Nice! 🎉</string>
+    <string name="widget_open_once">Open PA Studio once to fill this in.</string>
+    <string name="widget_note">Note</string>
+    <string name="widget_clip">Clipboard</string>
+    <string name="widget_chat">Chat</string>
+    <string name="widget_add">Add app</string>
+    <string name="widget_pick_title">Put on the home screen</string>
+    <string name="widget_pin_unsupported">This home screen cannot take app icons from PA Studio.</string>
 </resources>

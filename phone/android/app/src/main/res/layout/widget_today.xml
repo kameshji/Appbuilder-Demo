@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- the Today widget (TodayWidget.java) -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:background="@drawable/widget_bg" android:padding="12dp">
+    <LinearLayout android:id="@+id/today_head" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:gravity="center_vertical" android:background="@drawable/widget_hero"
+        android:paddingStart="14dp" android:paddingEnd="14dp" android:paddingTop="10dp" android:paddingBottom="10dp">
+        <TextView android:id="@+id/today_count" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="–" android:textColor="#FFFFFFFF" android:textSize="32sp" android:textStyle="bold" />
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:layout_marginStart="12dp" android:orientation="vertical">
+            <TextView android:id="@+id/today_label" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/widget_tasks_left_one" android:textColor="#FFFFFFFF" android:textSize="15sp" android:textStyle="bold" />
+            <TextView android:id="@+id/today_sub" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:maxLines="1" android:ellipsize="end" android:textColor="#E6FFFFFF" android:textSize="12sp" />
+        </LinearLayout>
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="📋" android:textSize="22sp" />
+    </LinearLayout>
+    <LinearLayout android:id="@+id/today_list" android:layout_width="match_parent" android:layout_height="0dp"
+        android:layout_weight="1" android:orientation="vertical" android:paddingStart="4dp" android:paddingEnd="4dp" android:paddingTop="8dp">
+        <TextView android:id="@+id/today_t1" style="@style/WidgetTask" />
+        <TextView android:id="@+id/today_t2" style="@style/WidgetTask" />
+        <TextView android:id="@+id/today_t3" style="@style/WidgetTask" />
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:paddingTop="6dp">
+        <LinearLayout android:id="@+id/today_note" style="@style/WidgetButton" android:contentDescription="@string/widget_note">
+            <ImageView style="@style/WidgetButtonIcon" android:background="@drawable/widget_btn_note" android:src="@drawable/ic_w_note" />
+            <TextView style="@style/WidgetButtonLabel" android:text="@string/widget_note" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/today_clip" style="@style/WidgetButton" android:contentDescription="@string/widget_clip">
+            <ImageView style="@style/WidgetButtonIcon" android:background="@drawable/widget_btn_clip" android:src="@drawable/ic_w_clip" />
+            <TextView style="@style/WidgetButtonLabel" android:text="@string/widget_clip" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/today_chat" style="@style/WidgetButton" android:contentDescription="@string/widget_chat">
+            <ImageView style="@style/WidgetButtonIcon" android:background="@drawable/widget_btn_chat" android:src="@drawable/ic_w_chat" />
+            <TextView style="@style/WidgetButtonLabel" android:text="@string/widget_chat" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/today_add" style="@style/WidgetButton" android:contentDescription="@string/widget_add">
+            <ImageView style="@style/WidgetButtonIcon" android:background="@drawable/widget_btn_add" android:src="@drawable/ic_w_add" />
+            <TextView style="@style/WidgetButtonLabel" android:text="@string/widget_add" />
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

@@ -38,6 +38,9 @@ import { LiquidMark } from './liquid'
 import { AiSplit, announceAiChange, focusOfRoute, useHash, type AiFocus } from './personal/AiSplit'
 import { PhoneNav, usePhoneWidth } from './personal/PhoneNav'
 import { Narration } from './personal/Narration'
+import { onWidgetOpen } from '@/phone/widgetOpen'
+import { runQuickAction } from './quick/actions'
+import { useToast } from './kit'
 import { useBackClose } from '@/phone/back'
 // the person's chat look (accent, background colours) applies from the start, on every page
 import './personal/chat/look'
@@ -308,6 +311,15 @@ export function Shell({ route, mode, canSwitch, onModeChange, activeTab, hidden,
   const user = mode === 'user'
   const phone = usePhoneWidth()
   const onToday = route.page === 'home'
+  // the phone app's home-screen widgets and pinned app icons open a page, an app or a quick action (widgetOpen.ts)
+  const { fail: failQuick } = useToast()
+  useEffect(() => {
+    if (!personal) return
+    return onWidgetOpen((t) => {
+      if (t.kind === 'quick') void runQuickAction(t.id, failQuick)
+      else location.hash = t.hash
+    })
+  }, [personal, failQuick])
   const appTab = user && activeTab !== null
   const hash = useHash()
   const focus = personal && !hidden ? focusOfRoute(route as { page: string; id?: string }, hash) : null

@@ -353,6 +353,14 @@ describe.skipIf(!PG_URL)('phones in Appbuilder Personal (PostgreSQL, the phone l
     const task = await phone({ method: 'POST', path: '/data/Activities/rows', body: { values: { Type: 'Task', Subject: 'Bought on the way' } }, cookie: d.cookie })
     expect(task.status, JSON.stringify(task.data)).toBe(200)
     for (const path of ['/workspace', '/notes', '/clipboard', '/assistant', '/assistant/chats', '/whiteboards']) expect((await phone({ path, cookie: d.cookie })).status, path).toBe(200)
+    // the home-screen widgets: the apps (names only) and the open tasks
+    const made = await h.admin.post('/apps', { name: 'Widget shop', width: 1920, height: 1080 })
+    expect(made.status, JSON.stringify(made.data)).toBe(200)
+    const apps = await phone({ path: '/apps', cookie: d.cookie })
+    expect(apps.status).toBe(200)
+    expect(apps.data.apps).toContainEqual({ id: made.data.id, name: 'Widget shop' })
+    expect(Object.keys(apps.data.apps[0]).sort()).toEqual(['id', 'name'])
+    expect((await phone({ path: '/collab/my-tasks?status=open', cookie: d.cookie })).status).toBe(200)
     expect((await phone({ method: 'POST', path: '/assistant/chats', body: {}, cookie: d.cookie })).status).toBe(200)
     expect((await phone({ method: 'POST', path: '/assistant/knowledge/search', body: { query: 'meter' }, cookie: d.cookie })).status).toBe(200)
     // the community (C7): a phone reads and answers; joining, the profile, Circles and sharing stay on the computer

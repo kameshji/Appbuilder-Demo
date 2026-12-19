@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- the Today widget's count: the narration tile's colours (violet, magenta, amber) -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <corners android:radius="18dp" />
+    <gradient android:angle="0" android:startColor="#7C3AED" android:centerColor="#DB2777" android:endColor="#F59E0B" />
+</shape>

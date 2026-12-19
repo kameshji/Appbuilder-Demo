@@ -79,6 +79,8 @@ public class MainActivity extends Activity {
     private static final int CLIP_NOTIFY = 11;
     /** a conversation to open, from a tap on its notification (Background.tell); opened once the page is there */
     private String pendingOpen;
+    /** where a widget or a pinned app icon asked to open (Widgets.OPEN) */
+    private String pendingRoute;
     private boolean pageReady;
     /** the pages that asked to listen (screen number); the words go back only to them */
     private int speechFor = -1;
@@ -142,6 +144,8 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onPause() {
+        // the home-screen widgets show what changed while the app was open
+        Widgets.refresh(this);
         Background.visible = false;
         Background.screen(this, false);
         super.onPause();
@@ -159,10 +163,21 @@ public class MainActivity extends Activity {
     private void takeOpen(Intent in) {
         String id = in == null ? null : in.getStringExtra(Background.EXTRA_CONVERSATION);
         if (id != null && id.matches("cnv_[0-9a-f]{24}")) pendingOpen = id;
+        // a home-screen widget or a pinned app icon (Widgets): a page, an app or a quick action
+        String to = in == null ? null : in.getStringExtra(Widgets.EXTRA_OPEN);
+        if (Widgets.allowed(to)) pendingRoute = to;
     }
 
     private void openPending() {
-        if (pendingOpen == null || web == null || !pageReady) return;
+        if (web == null || !pageReady) return;
+        if (pendingRoute != null) {
+            String to = pendingRoute;
+            pendingRoute = null;
+            // checked against Widgets.OPEN (letters, digits, - and _ only): a value, never code. The page takes it
+            // when it is ready (Shell.tsx: window.__paOpen and the appbuilder-open event)
+            web.evaluateJavascript("window.__paOpen='" + to + "';window.dispatchEvent(new Event('appbuilder-open'))", null);
+        }
+        if (pendingOpen == null) return;
         String id = pendingOpen;
         pendingOpen = null;
         // the id was checked above (letters and digits only): a value, never code

@@ -176,6 +176,14 @@ export function dataRoutes(router: ApiRouter, services: CoreServices): void {
     }
   }, { auth: 'user' })
 
+  // the apps the person may open, names only: the phone's home-screen widgets and shortcuts (AppTray, AppPicker)
+  // read this instead of the whole workspace
+  router.add('GET', '/apps', async (ctx) => {
+    const user = ctx.user!
+    const apps = await services.meta.apps.list()
+    const mine = user.privileges.isMaker ? apps : apps.filter((a) => user.canRunApp(a.id))
+    return { apps: mine.map((a) => ({ id: a.id, name: a.name })).sort((a, b) => a.name.localeCompare(b.name)) }
+  }, { auth: 'user' })
   router.add('GET', '/workspace', async (ctx): Promise<WorkspaceResponse> => {
     const user = ctx.user!
     const meta = services.meta

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- the chat: a sparkle -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FFFFFFFF" android:pathData="M10,3l1.8,5.2L17,10l-5.2,1.8L10,17l-1.8,-5.2L3,10l5.2,-1.8zM18,13l0.9,2.1L21,16l-2.1,0.9L18,19l-0.9,-2.1L15,16l2.1,-0.9z" />
+</vector>
