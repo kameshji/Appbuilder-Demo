@@ -2,6 +2,7 @@ import type { AppDef, ControlNode, FxHost, FxRecord, FxValue } from '@/contracts
 import { Evaluator, ROOT_CTX, enumName, type Env, type NodeCtx, type RuntimeView } from './evaluator'
 import { uid, isRecord } from './util'
 import { printCall, generateFileCall, newFileToken } from '@/print/runtime'
+import { runDownload } from './download'
 import { changeShare, collabAction, requestApprovalCall, restoreCall, runFlowCall, sendNotification, currentRow, errorMessage, isTable, platformMode, rowId, submitDeps, tableColumns, tableRows, tables } from './data'
 import { pendingFilesOf, splitFileTokens } from './attachments'
 import { finishSubmit } from './submit'
@@ -428,6 +429,10 @@ function beginRun(input: RunInput): Run {
       } catch {
         /* blocked */
       }
+    },
+    download(url, fileName) {
+      if (input.dryData) return
+      runDownload(url, fileName, (m) => host.notify(m, 'error'))
     },
     copy(text) {
       copyText(text)

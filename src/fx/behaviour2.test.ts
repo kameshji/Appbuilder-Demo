@@ -98,6 +98,16 @@ describe('Launch / Download / Copy', () => {
     val('=Download("/files/report.csv")', {}, host)
     expect(calls).toEqual([{ fn: 'launch', args: ['/files/report.csv'] }])
   })
+  it('Download with a file name goes to host.download where the host has it', () => {
+    const { host, calls } = fakeHost()
+    const withDownload = { ...host, download: (url: string, name: string) => calls.push({ fn: 'download', args: [url, name] }) }
+    val('=Download("data:text/csv;charset=utf-8," & EncodeUrl("a,b"), "Week.csv")', {}, withDownload)
+    val('=Download("/files/report.csv")', {}, withDownload)
+    expect(calls).toEqual([
+      { fn: 'download', args: ['data:text/csv;charset=utf-8,a%2Cb', 'Week.csv'] },
+      { fn: 'download', args: ['/files/report.csv', ''] },
+    ])
+  })
   it('Copy sends text to the clipboard', () => {
     const { host, calls } = fakeHost()
     val('=Copy("hello " & Name)', { Name: 'Asha' }, host)

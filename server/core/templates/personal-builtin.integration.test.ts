@@ -1,10 +1,12 @@
 /**
  * PA Studio (Appbuilder Personal) lists only the built-in templates of its allow-list (routes.ts
- * PERSONAL_BUILTIN_TEMPLATES: the WhatsApp CRM), against the sandbox PostgreSQL (APPBUILDER_TEST_DB):
- *  - GET /templates lists the WhatsApp CRM only; every other built-in id is an unknown template (404) for describe,
- *    plan, install and status, and nothing is written;
+ * PERSONAL_BUILTIN_TEMPLATES: the WhatsApp CRM and the Timesheet), against the sandbox PostgreSQL (APPBUILDER_TEST_DB):
+ *  - GET /templates lists those two only; every other built-in id is an unknown template (404) for describe, plan,
+ *    install and status, and nothing is written;
  *  - the WhatsApp CRM installs from the Marketplace with its SAMPLE rows: its three tables, its two apps (the WhatsApp
  *    link), the message templates; "Remove sample data" takes the SAMPLE rows out and keeps the messages;
+ *  - the Timesheet installs from the Marketplace: its table, its one phone app (an ordinary app: GET /apps lists it, so
+ *    the phone's app tray and widgets open it), the SAMPLE week; it uninstalls cleanly;
  *  - the person's own templates work as before: save, publish, use;
  *  - a template installed earlier that is not on the list is not stranded: it is listed (without an upgrade offer), its
  *    upgrade is refused like an install, and it can be uninstalled.
@@ -30,14 +32,16 @@ if (!PG_URL) process.stderr.write(`[templates in PA Studio integration] ${SKIP_P
 const S = 'env_default'
 const TRACKER = 'builtin.request-tracker'
 const CRM = 'builtin.pa-whatsapp-crm'
+const TIMESHEET = 'builtin.pa-timesheet'
+const LISTED = [CRM, TIMESHEET]
 
 describe('builtinRefusal', () => {
   it('refuses nothing outside PA Studio (the suite is unchanged)', () => {
     expect(builtinRefusal({})).toBeNull()
     expect(builtinRefusal({}, TRACKER)).toBeNull()
   })
-  it('PA Studio lists the WhatsApp CRM only', () => {
-    expect(PERSONAL_BUILTIN_TEMPLATES).toEqual([CRM])
+  it('PA Studio lists the WhatsApp CRM and the Timesheet', () => {
+    expect(PERSONAL_BUILTIN_TEMPLATES).toEqual(LISTED)
   })
 })
 
@@ -60,21 +64,24 @@ describe.skipIf(!PG_URL)(PG_URL ? 'PA Studio lists only its allowed built-in tem
     await p?.close()
   }, 120_000)
 
-  it('the catalogue lists the WhatsApp CRM; every other built-in id is an unknown template', async () => {
+  it('the catalogue lists the WhatsApp CRM and the Timesheet; every other built-in id is an unknown template', async () => {
     // the other packages are still shipped in the repository
     const shipped = listCatalogue()
     expect(shipped.some((t) => t.id === TRACKER)).toBe(true)
     expect(shipped.some((t) => t.id === CRM)).toBe(true)
+    expect(shipped.some((t) => t.id === TIMESHEET)).toBe(true)
     expect(builtinRefusal(h.app.services)).toMatchObject({ status: 404 })
     expect(builtinRefusal(h.app.services, TRACKER)).toMatchObject({ status: 404 })
     expect(builtinRefusal(h.app.services, CRM)).toBeNull()
+    expect(builtinRefusal(h.app.services, TIMESHEET)).toBeNull()
 
     const listed = ok(await A.get('/templates')).items
-    expect(listed.map((t: any) => t.id)).toEqual([CRM])
-    expect(listed[0]).toMatchObject({ kind: 'solution', name: 'WhatsApp CRM', integrity: 'builtin', status: 'published' })
+    expect(listed.map((t: any) => t.id).sort()).toEqual([...LISTED].sort())
+    expect(listed.find((t: any) => t.id === CRM)).toMatchObject({ kind: 'solution', name: 'WhatsApp CRM', integrity: 'builtin', status: 'published' })
+    expect(listed.find((t: any) => t.id === TIMESHEET)).toMatchObject({ kind: 'solution', name: 'Timesheet', integrity: 'builtin', status: 'published' })
     const unknown = await A.get('/templates/no-such-template')
     expect([unknown.status, err(unknown).code]).toEqual([404, 'not-found'])
-    for (const id of shipped.map((t) => t.id).filter((id) => id !== CRM)) {
+    for (const id of shipped.map((t) => t.id).filter((id) => !LISTED.includes(id))) {
       for (const r of [
         await A.get(`/templates/${id}`),
         await A.post(`/templates/${id}/plan`, {}),
@@ -158,6 +165,46 @@ describe.skipIf(!PG_URL)(PG_URL ? 'PA Studio lists only its allowed built-in tem
     for (const t of rec.created.tables) expect(await h.q(`SELECT 1 FROM ${S}.ab_tables WHERE id = $1`, [t.id])).toEqual([])
   })
 
+  it('the Timesheet installs with its sample week: the table, the phone app (listed by GET /apps), and uninstalls', async () => {
+    const d = ok(await A.get(`/templates/${TIMESHEET}`))
+    expect(d).toMatchObject({ id: TIMESHEET, kind: 'solution', name: 'Timesheet', sampleRows: 11 })
+    const p = ok(await A.post(`/templates/${TIMESHEET}/plan`, { mode: 'linked', sample: true }))
+    expect(p.plan.problems).toEqual([])
+    const rec = ok(await A.post(`/templates/${TIMESHEET}/install`, { mode: 'linked', bindings: p.bindings, sample: true, confirm: p.plan.token, proceedWithoutBackup: true })).install
+    expect(rec).toMatchObject({ templateId: TIMESHEET, status: 'installed' })
+
+    // the table and its columns
+    expect(rec.created.tables.map((t: any) => [t.slot, t.name])).toEqual([['Entries', 'TimeEntries']])
+    const t = (await h.q<any>(`SELECT source, def FROM ${S}.ab_tables WHERE id = $1`, [rec.created.tables[0].id]))[0]
+    const cols = Object.fromEntries(t.def.columns.map((c: any) => [c.name, c.type]))
+    expect(cols).toMatchObject({ Project: 'text', Note: 'text', WorkDate: 'date', Started: 'datetime', Ended: 'datetime', Hours: 'decimal', Billable: 'boolean' })
+
+    // the SAMPLE week: 11 entries Monday 14 to Saturday 19 December 2026, 28.5 hours of which 26 billable
+    const rows = await h.q<any>(`SELECT * FROM ${S}."${t.source}"`)
+    expect(rows).toHaveLength(11)
+    expect(rows.every((r) => r.Project.startsWith('SAMPLE '))).toBe(true)
+    expect(rows.reduce((n, r) => n + Number(r.Hours), 0)).toBeCloseTo(28.5, 5)
+    expect(rows.filter((r) => r.Billable).reduce((n, r) => n + Number(r.Hours), 0)).toBeCloseTo(26, 5)
+    expect(rows.filter((r) => r.Started === null).map((r) => r.Project)).toEqual(['SAMPLE Admin'])
+
+    // one app, bound to the new table, an ordinary app of this person: GET /apps lists it (the phone's tray and widgets)
+    expect(rec.created.apps).toEqual([expect.objectContaining({ name: 'Timesheet', key: 'Timesheet', phone: true })])
+    const app = ok(await A.get(`/apps/${rec.created.apps[0].id}`))
+    const text = JSON.stringify(app)
+    expect(text).not.toMatch(/Slot_/)
+    expect(text).toContain('TimeEntries')
+    expect(text).toContain('Download(')
+    const mine = ok(await A.get('/apps'))
+    expect(JSON.stringify(mine)).toContain(rec.created.apps[0].id)
+
+    // uninstall, deleting its table: nothing of it is left
+    const u = ok(await A.post(`/templates/installed/${rec.id}/uninstall/plan`, { deleteTables: true }))
+    expect(u.problems).toEqual([])
+    ok(await A.post(`/templates/installed/${rec.id}/uninstall`, { confirm: u.token, deleteTables: true, confirmText: u.confirmText, proceedWithoutBackup: true }))
+    expect((await A.get(`/apps/${rec.created.apps[0].id}`)).status).toBe(404)
+    expect(await h.q(`SELECT 1 FROM ${S}.ab_tables WHERE id = $1`, [rec.created.tables[0].id])).toEqual([])
+  })
+
   it('own templates still work: save, publish, use', async () => {
     const table = ok(await A.post('/tables', { displayName: 'Pb Tasks', name: 'PbTasks', columns: [{ displayName: 'Title', type: 'text' }] }))
     const t = ok(await A.post('/templates/own', { kind: 'table', sourceId: table.id, name: 'My task list' })).template
@@ -168,7 +215,7 @@ describe.skipIf(!PG_URL)(PG_URL ? 'PA Studio lists only its allowed built-in tem
     expect(used.created.name).toBe('PbTasksTwo')
     expect(ok(await A.get('/templates/own')).items.map((x: any) => x.id)).toEqual([t.id])
     // the built-in catalogue is still the allow-list
-    expect(ok(await A.get('/templates')).items.map((x: any) => x.id)).toEqual([CRM])
+    expect(ok(await A.get('/templates')).items.map((x: any) => x.id).sort()).toEqual([...LISTED].sort())
   })
 
   it('a template installed earlier is listed, cannot be upgraded, and can be uninstalled', async () => {

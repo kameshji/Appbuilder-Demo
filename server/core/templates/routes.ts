@@ -89,7 +89,7 @@ const choicesOf = (v: unknown): Record<string, 'keep' | 'replace'> => {
  * The built-in templates PA Studio lists, describes, plans, installs and upgrades (the owner's decision; more are added
  * here later). The other packages and their tests stay in the repository for the suite.
  */
-export const PERSONAL_BUILTIN_TEMPLATES: readonly string[] = ['builtin.pa-whatsapp-crm']
+export const PERSONAL_BUILTIN_TEMPLATES: readonly string[] = ['builtin.pa-whatsapp-crm', 'builtin.pa-timesheet']
 
 /**
  * PA Studio's gate on the built-in catalogue. Outside PA Studio: null (the suite is unchanged). In PA Studio: null for a

@@ -1,0 +1,1943 @@
+{
+  "format": "appbuilder/template",
+  "formatVersion": 2,
+  "id": "builtin.pa-timesheet",
+  "version": "1.0.0",
+  "kind": "solution",
+  "name": "Timesheet",
+  "shortName": "Timesheet",
+  "prefix": "Ts",
+  "description": "Track your working time on one page, made for the phone: start and stop a timer, or add time by hand (from–to or hours) for a project or client. See the week by day and by project with its totals and billable hours, and share the week as a CSV file.",
+  "publisher": "PA Studio",
+  "tags": [
+    "timesheet",
+    "time tracking",
+    "timer",
+    "hours",
+    "billable",
+    "freelancer",
+    "small business"
+  ],
+  "minPlatformVersion": "0.7.0",
+  "modes": [
+    "copy",
+    "linked"
+  ],
+  "slots": [
+    {
+      "id": "Entries",
+      "label": "Time entries",
+      "description": "Every stretch of work: the date, from and to (or just the hours), the project or client, a note and whether it is billable.",
+      "required": true,
+      "defaultMode": "create",
+      "create": {
+        "name": "TimeEntries",
+        "displayName": "Time entries",
+        "primaryColumn": "Project",
+        "description": "Time entries of the Timesheet: a timer or time added by hand, per project or client."
+      },
+      "columns": [
+        {
+          "id": "Project",
+          "label": "Project or client",
+          "types": [
+            "text"
+          ],
+          "required": true,
+          "create": {
+            "type": "text",
+            "required": true,
+            "indexed": true
+          }
+        },
+        {
+          "id": "Note",
+          "label": "Note",
+          "types": [
+            "text",
+            "multiline"
+          ],
+          "required": false,
+          "create": {
+            "type": "text"
+          }
+        },
+        {
+          "id": "WorkDate",
+          "label": "Date",
+          "types": [
+            "date",
+            "datetime"
+          ],
+          "required": true,
+          "create": {
+            "type": "date",
+            "required": true,
+            "indexed": true
+          }
+        },
+        {
+          "id": "Started",
+          "label": "From",
+          "types": [
+            "datetime"
+          ],
+          "required": false,
+          "create": {
+            "type": "datetime"
+          }
+        },
+        {
+          "id": "Ended",
+          "label": "To",
+          "types": [
+            "datetime"
+          ],
+          "required": false,
+          "create": {
+            "type": "datetime"
+          }
+        },
+        {
+          "id": "Hours",
+          "label": "Hours",
+          "types": [
+            "decimal",
+            "number",
+            "currency"
+          ],
+          "required": false,
+          "create": {
+            "type": "decimal"
+          },
+          "description": "Worked hours; blank while the timer runs."
+        },
+        {
+          "id": "Billable",
+          "label": "Billable",
+          "types": [
+            "boolean"
+          ],
+          "required": false,
+          "create": {
+            "type": "boolean",
+            "default": "true"
+          }
+        }
+      ]
+    }
+  ],
+  "payload": {
+    "apps": [
+      {
+        "key": "Timesheet",
+        "name": "Timesheet",
+        "description": "One page for the phone (the computer shows it phone-size): timer, time by hand, the week by day and by project, CSV.",
+        "phone": true,
+        "app": {
+          "formatVersion": 2,
+          "name": "Timesheet",
+          "width": 390,
+          "height": 844,
+          "scaleMode": "responsive",
+          "theme": {
+            "mode": "light"
+          },
+          "dataSources": [
+            "Slot_Entries"
+          ],
+          "appProps": {
+            "OnStart": "=Set(varWeek, DateAdd(Today(), -Weekday(Today(), 3), \"Days\")); Set(varNow, Now()); Set(varDay, Blank()); Set(varView, \"Entries\"); Set(varSheet, false); Set(varEntry, Blank()); Set(varSkipRow, false)"
+          },
+          "screens": [
+            {
+              "id": "tsht_ts_screen",
+              "name": "TsScreen",
+              "type": "Screen",
+              "props": {
+                "Fill": "=RGBA(247, 247, 248, 1)"
+              },
+              "children": [
+                {
+                  "id": "tsht_ts_top",
+                  "name": "TsTop",
+                  "type": "Rectangle",
+                  "props": {
+                    "X": "=0",
+                    "Y": "=0",
+                    "Width": "=390",
+                    "Height": "=60",
+                    "Fill": "=RGBA(255, 255, 255, 1)",
+                    "Radius": "=0",
+                    "BorderColor": "=RGBA(228, 228, 231, 1)",
+                    "BorderWidth": "=0",
+                    "AnchorH": "=Anchor.Stretch"
+                  },
+                  "children": []
+                },
+                {
+                  "id": "tsht_ts_top_line",
+                  "name": "TsTopLine",
+                  "type": "Rectangle",
+                  "props": {
+                    "X": "=0",
+                    "Y": "=59",
+                    "Width": "=390",
+                    "Height": "=1",
+                    "Fill": "=RGBA(228, 228, 231, 1)",
+                    "Radius": "=0",
+                    "BorderColor": "=RGBA(228, 228, 231, 1)",
+                    "BorderWidth": "=0",
+                    "AnchorH": "=Anchor.Stretch"
+                  },
+                  "children": []
+                },
+                {
+                  "id": "tsht_ts_mark",
+                  "name": "TsMark",
+                  "type": "Rectangle",
+                  "props": {
+                    "X": "=16",
+                    "Y": "=14",
+                    "Width": "=32",
+                    "Height": "=32",
+                    "Fill": "=RGBA(79, 70, 229, 1)",
+                    "Radius": "=8",
+                    "BorderColor": "=RGBA(228, 228, 231, 1)",
+                    "BorderWidth": "=0"
+                  },
+                  "children": []
+                },
+                {
+                  "id": "tsht_ts_mark_icon",
+                  "name": "TsMarkIcon",
+                  "type": "Icon",
+                  "props": {
+                    "X": "=23",
+                    "Y": "=21",
+                    "Width": "=18",
+                    "Height": "=18",
+                    "Icon": "=\"Clock\"",
+                    "Color": "=RGBA(255, 255, 255, 1)",
+                    "Size": "=18"
+                  },
+                  "children": []
+                },
+                {
+                  "id": "tsht_ts_app_name",
+                  "name": "TsAppName",
+                  "type": "Label",
+                  "props": {
+                    "X": "=58",
+                    "Y": "=9",
+                    "Width": "=200",
+                    "Height": "=24",
+                    "Text": "=\"Timesheet\"",
+                    "Size": "=17",
+                    "Color": "=RGBA(24, 24, 27, 1)",
+                    "FontWeight": "=FontWeight.Semibold"
+                  },
+                  "children": []
+                },
+                {
+                  "id": "tsht_ts_app_sub",
+                  "name": "TsAppSub",
+                  "type": "Label",
+                  "props": {
+                    "X": "=58",
+                    "Y": "=31",
+                    "Width": "=200",
+                    "Height": "=20",
+                    "Text": "=If(varWeek = DateAdd(Today(), -Weekday(Today(), 3), \"Days\"), \"This week\", \"Week of \" & Text(varWeek, \"d mmm\"))",
+                    "Size": "=12",
+                    "Color": "=RGBA(113, 113, 122, 1)"
+                  },
+                  "children": []
+                },
+                {
+                  "id": "tsht_ts_share",
+                  "name": "TsShare",
+                  "type": "Button",
+                  "props": {
+                    "X": "=270",
+                    "Y": "=12",
+                    "Width": "=104",
+                    "Height": "=36",
+                    "Text": "=\"Share CSV\"",
+                    "Style": "=ButtonStyle.Outline",
+                    "Radius": "=8",
+                    "OnSelect": "=If(CountRows(Filter(Filter(Slot_Entries, Slot_Entries_WorkDate >= varWeek, Slot_Entries_WorkDate < DateAdd(varWeek, 7, \"Days\")), !IsBlank(Slot_Entries_Hours))) = 0, Notify(\"No time this week to share yet\", NotificationType.Warning), Download(\"data:text/csv;charset=utf-8,\" & EncodeUrl(UniChar(65279) & \"Date,Day,From,To,Hours,Project or client,Note,Billable\" & Char(10) & Concat(FirstN(SortByColumns(Filter(Filter(Slot_Entries, Slot_Entries_WorkDate >= varWeek, Slot_Entries_WorkDate < DateAdd(varWeek, 7, \"Days\")), !IsBlank(Slot_Entries_Hours)), \"Slot_Entries_WorkDate\", SortOrder.Ascending, \"Slot_Entries_Started\", SortOrder.Ascending), 2000), Text(Slot_Entries_WorkDate, \"yyyy-mm-dd\") & \",\" & Text(Slot_Entries_WorkDate, \"ddd\") & \",\" & If(IsBlank(Slot_Entries_Started), \"\", Text(Slot_Entries_Started, \"hh:mm\")) & \",\" & If(IsBlank(Slot_Entries_Ended), \"\", Text(Slot_Entries_Ended, \"hh:mm\")) & \",\" & Text(Slot_Entries_Hours, \"0.00\") & \",\" & \"\"\"\" & Substitute(Coalesce(Slot_Entries_Project, \"\"), \"\"\"\", \"\"\"\"\"\") & \"\"\"\" & \",\" & \"\"\"\" & Substitute(Coalesce(Slot_Entries_Note, \"\"), \"\"\"\", \"\"\"\"\"\") & \"\"\"\" & \",\" & If(Slot_Entries_Billable, \"Yes\", \"No\"), Char(10)) & Char(10) & \",,,,\"\"\" & Text(Sum(Filter(Filter(Slot_Entries, Slot_Entries_WorkDate >= varWeek, Slot_Entries_WorkDate < DateAdd(varWeek, 7, \"Days\")), !IsBlank(Slot_Entries_Hours)), Slot_Entries_Hours), \"0.00\") & \"\"\",\"\"Total\"\",\"\"Billable \" & Text(Sum(Filter(Filter(Filter(Slot_Entries, Slot_Entries_WorkDate >= varWeek, Slot_Entries_WorkDate < DateAdd(varWeek, 7, \"Days\")), !IsBlank(Slot_Entries_Hours)), Slot_Entries_Billable), Slot_Entries_Hours), \"0.00\") & \"\"\",\" & Char(10)), \"Timesheet \" & Text(varWeek, \"yyyy-mm-dd\") & \".csv\"))",
+                    "AnchorH": "=Anchor.End",
+                    "Tooltip": "=\"The week as a CSV file: saved on the computer, shared on the phone\""
+                  },
+                  "children": []
+                },
+                {
+                  "id": "tsht_ts_prev",
+                  "name": "TsPrev",
+                  "type": "Button",
+                  "props": {
+                    "X": "=16",
+                    "Y": "=70",
+                    "Width": "=40",
+                    "Height": "=36",
+                    "Text": "=\"‹\"",
+                    "Style": "=ButtonStyle.Ghost",
+                    "Radius": "=8",
+                    "OnSelect": "=Set(varWeek, DateAdd(varWeek, -7, \"Days\")); Set(varDay, Blank())",
+                    "Tooltip": "=\"Week before\""
+                  },
+                  "children": []
+                },
+                {
+                  "id": "tsht_ts_week",
+                  "name": "TsWeek",
+                  "type": "Label",
+                  "props": {
+                    "X": "=60",
+                    "Y": "=70",
+                    "Width": "=270",
+                    "Height": "=36",
+                    "Text": "=Text(varWeek, \"d mmm\") & \" – \" & Text(DateAdd(varWeek, 6, \"Days\"), \"d mmm yyyy\")",
+                    "Size": "=14",
+                    "Color": "=RGBA(24, 24, 27, 1)",
+                    "FontWeight": "=FontWeight.Semibold",
+                    "Align": "=Align.Center",
+                    "AnchorH": "=Anchor.Stretch"
+                  },
+                  "children": []
+                },
+                {
+                  "id": "tsht_ts_next",
+                  "name": "TsNext",
+                  "type": "Button",
+                  "props": {
+                    "X": "=334",
+                    "Y": "=70",
+                    "Width": "=40",
+                    "Height": "=36",
+                    "Text": "=\"›\"",
+                    "Style": "=ButtonStyle.Ghost",
+                    "Radius": "=8",
+                    "OnSelect": "=Set(varWeek, DateAdd(varWeek, 7, \"Days\")); Set(varDay, Blank())",
+                    "AnchorH": "=Anchor.End",
+                    "Tooltip": "=\"Week after\""
+                  },
+                  "children": []
+                },
+                {
+                  "id": "tsht_ts_sum",
+                  "name": "TsSum",
+                  "type": "Container",
+                  "props": {
+                    "X": "=16",
+                    "Y": "=112",
+                    "Width": "=358",
+                    "Height": "=72",
+                    "Fill": "=RGBA(255, 255, 255, 1)",
+                    "BorderWidth": "=1",
+                    "Radius": "=12",
+                    "Shadow": "=false",
+                    "BorderColor": "=RGBA(228, 228, 231, 1)",
+                    "AnchorH": "=Anchor.Stretch"
+                  },
+                  "children": [
+                    {
+                      "id": "tsht_ts_sum_label",
+                      "name": "TsSumLabel",
+                      "type": "Label",
+                      "props": {
+                        "X": "=16",
+                        "Y": "=10",
+                        "Width": "=150",
+                        "Height": "=18",
+                        "Text": "=\"Week total\"",
+                        "Size": "=12",
+                        "Color": "=RGBA(113, 113, 122, 1)"
+                      },
+                      "children": []
+                    },
+                    {
+                      "id": "tsht_ts_sum_value",
+                      "name": "TsSumValue",
+                      "type": "Label",
+                      "props": {
+                        "X": "=16",
+                        "Y": "=30",
+                        "Width": "=190",
+                        "Height": "=32",
+                        "Text": "=With({mins: Round(Coalesce(Sum(Filter(Filter(Slot_Entries, Slot_Entries_WorkDate >= varWeek, Slot_Entries_WorkDate < DateAdd(varWeek, 7, \"Days\")), !IsBlank(Slot_Entries_Hours)), Slot_Entries_Hours), 0) * 60, 0)}, Text(Int(mins / 60)) & \"h \" & Text(Mod(mins, 60), \"00\") & \"m\")",
+                        "Size": "=24",
+                        "Color": "=RGBA(24, 24, 27, 1)",
+                        "FontWeight": "=FontWeight.Semibold"
+                      },
+                      "children": []
+                    },
+                    {
+                      "id": "tsht_ts_bill_label",
+                      "name": "TsBillLabel",
+                      "type": "Label",
+                      "props": {
+                        "X": "=192",
+                        "Y": "=10",
+                        "Width": "=150",
+                        "Height": "=18",
+                        "Text": "=\"Billable\"",
+                        "Size": "=12",
+                        "Color": "=RGBA(113, 113, 122, 1)",
+                        "Align": "=Align.Right",
+                        "AnchorH": "=Anchor.End"
+                      },
+                      "children": []
+                    },
+                    {
+                      "id": "tsht_ts_bill_value",
+                      "name": "TsBillValue",
+                      "type": "Label",
+                      "props": {
+                        "X": "=192",
+                        "Y": "=32",
+                        "Width": "=150",
+                        "Height": "=26",
+                        "Text": "=With({mins: Round(Coalesce(Sum(Filter(Filter(Filter(Slot_Entries, Slot_Entries_WorkDate >= varWeek, Slot_Entries_WorkDate < DateAdd(varWeek, 7, \"Days\")), !IsBlank(Slot_Entries_Hours)), Slot_Entries_Billable), Slot_Entries_Hours), 0) * 60, 0)}, Text(Int(mins / 60)) & \"h \" & Text(Mod(mins, 60), \"00\") & \"m\")",
+                        "Size": "=17",
+                        "Color": "=RGBA(79, 70, 229, 1)",
+                        "FontWeight": "=FontWeight.Semibold",
+                        "Align": "=Align.Right",
+                        "AnchorH": "=Anchor.End"
+                      },
+                      "children": []
+                    }
+                  ]
+                },
+                {
+                  "id": "tsht_ts_tick",
+                  "name": "TsTick",
+                  "type": "Timer",
+                  "props": {
+                    "X": "=0",
+                    "Y": "=0",
+                    "Width": "=1",
+                    "Height": "=1",
+                    "Duration": "=1000",
+                    "Repeat": "=true",
+                    "AutoStart": "=true",
+                    "ShowText": "=false",
+                    "OnTimerEnd": "=Set(varNow, Now())"
+                  },
+                  "children": []
+                },
+                {
+                  "id": "tsht_ts_timer",
+                  "name": "TsTimer",
+                  "type": "Container",
+                  "props": {
+                    "X": "=16",
+                    "Y": "=196",
+                    "Width": "=358",
+                    "Height": "=104",
+                    "Fill": "=RGBA(255, 255, 255, 1)",
+                    "BorderWidth": "=1",
+                    "Radius": "=12",
+                    "Shadow": "=false",
+                    "BorderColor": "=If(!IsBlank(LookUp(Slot_Entries, !IsBlank(Slot_Entries_Started) && IsBlank(Slot_Entries_Ended))), RGBA(134, 239, 172, 1), RGBA(228, 228, 231, 1))",
+                    "AnchorH": "=Anchor.Stretch"
+                  },
+                  "children": [
+                    {
+                      "id": "tsht_ts_run_dot",
+                      "name": "TsRunDot",
+                      "type": "Rectangle",
+                      "props": {
+                        "X": "=16",
+                        "Y": "=18",
+                        "Width": "=8",
+                        "Height": "=8",
+                        "Fill": "=RGBA(22, 163, 74, 1)",
+                        "Radius": "=4",
+                        "BorderColor": "=RGBA(228, 228, 231, 1)",
+                        "BorderWidth": "=0",
+                        "Visible": "=!IsBlank(LookUp(Slot_Entries, !IsBlank(Slot_Entries_Started) && IsBlank(Slot_Entries_Ended)))"
+                      },
+                      "children": []
+                    },
+                    {
+                      "id": "tsht_ts_run_since",
+                      "name": "TsRunSince",
+                      "type": "Label",
+                      "props": {
+                        "X": "=30",
+                        "Y": "=11",
+                        "Width": "=200",
+                        "Height": "=20",
+                        "Text": "=\"Running · since \" & Text(LookUp(Slot_Entries, !IsBlank(Slot_Entries_Started) && IsBlank(Slot_Entries_Ended)).Slot_Entries_Started, \"h:mm AM/PM\")",
+                        "Size": "=12",
+                        "Color": "=RGBA(113, 113, 122, 1)",
+                        "Visible": "=!IsBlank(LookUp(Slot_Entries, !IsBlank(Slot_Entries_Started) && IsBlank(Slot_Entries_Ended)))"
+                      },
+                      "children": []
+                    },
+                    {
+                      "id": "tsht_ts_run_project",
+                      "name": "TsRunProject",
+                      "type": "Label",
+                      "props": {
+                        "X": "=16",
+                        "Y": "=34",
+                        "Width": "=188",
+                        "Height": "=26",
+                        "Text": "=LookUp(Slot_Entries, !IsBlank(Slot_Entries_Started) && IsBlank(Slot_Entries_Ended)).Slot_Entries_Project",
+                        "Size": "=17",
+                        "Color": "=RGBA(24, 24, 27, 1)",
+                        "FontWeight": "=FontWeight.Semibold",
+                        "Visible": "=!IsBlank(LookUp(Slot_Entries, !IsBlank(Slot_Entries_Started) && IsBlank(Slot_Entries_Ended)))"
+                      },
+                      "children": []
+                    },
+                    {
+                      "id": "tsht_ts_run_note",
+                      "name": "TsRunNote",
+                      "type": "Label",
+                      "props": {
+                        "X": "=16",
+                        "Y": "=62",
+                        "Width": "=208",
+                        "Height": "=22",
+                        "Text": "=Coalesce(LookUp(Slot_Entries, !IsBlank(Slot_Entries_Started) && IsBlank(Slot_Entries_Ended)).Slot_Entries_Note, \"\")",
+                        "Size": "=12",
+                        "Color": "=RGBA(113, 113, 122, 1)",
+                        "Visible": "=!IsBlank(LookUp(Slot_Entries, !IsBlank(Slot_Entries_Started) && IsBlank(Slot_Entries_Ended)))"
+                      },
+                      "children": []
+                    },
+                    {
+                      "id": "tsht_ts_run_clock",
+                      "name": "TsRunClock",
+                      "type": "Label",
+                      "props": {
+                        "X": "=202",
+                        "Y": "=10",
+                        "Width": "=140",
+                        "Height": "=40",
+                        "Text": "=With({r: LookUp(Slot_Entries, !IsBlank(Slot_Entries_Started) && IsBlank(Slot_Entries_Ended))}, With({secs: Max(0, DateDiff(r.Slot_Entries_Started, varNow, \"Seconds\"))}, Text(Int(secs / 3600)) & \":\" & Text(Int(Mod(secs, 3600) / 60), \"00\") & \":\" & Text(Mod(secs, 60), \"00\")))",
+                        "Size": "=28",
+                        "Color": "=RGBA(24, 24, 27, 1)",
+                        "FontWeight": "=FontWeight.Semibold",
+                        "Align": "=Align.Right",
+                        "Visible": "=!IsBlank(LookUp(Slot_Entries, !IsBlank(Slot_Entries_Started) && IsBlank(Slot_Entries_Ended)))",
+                        "AnchorH": "=Anchor.End"
+                      },
+                      "children": []
+                    },
+                    {
+                      "id": "tsht_ts_stop",
+                      "name": "TsStop",
+                      "type": "Button",
+                      "props": {
+                        "X": "=238",
+                        "Y": "=56",
+                        "Width": "=104",
+                        "Height": "=36",
+                        "Text": "=\"■ Stop\"",
+                        "Style": "=ButtonStyle.Primary",
+                        "Radius": "=8",
+                        "OnSelect": "=With({r: LookUp(Slot_Entries, !IsBlank(Slot_Entries_Started) && IsBlank(Slot_Entries_Ended))}, If(!IsBlank(r), Patch(Slot_Entries, LookUp(Slot_Entries, id = r.id), {Slot_Entries_Ended: Now(), Slot_Entries_Hours: Max(0.01, Round(DateDiff(r.Slot_Entries_Started, Now(), \"Seconds\") / 3600, 2))}); Notify(\"Stopped: \" & With({mins: Round(Coalesce(DateDiff(r.Slot_Entries_Started, Now(), \"Seconds\") / 3600, 0) * 60, 0)}, Text(Int(mins / 60)) & \"h \" & Text(Mod(mins, 60), \"00\") & \"m\") & \" on \" & r.Slot_Entries_Project, NotificationType.Success)))",
+                        "Visible": "=!IsBlank(LookUp(Slot_Entries, !IsBlank(Slot_Entries_Started) && IsBlank(Slot_Entries_Ended)))",
+                        "AnchorH": "=Anchor.End",
+                        "Fill": "=RGBA(185, 28, 28, 1)"
+                      },
+                      "children": []
+                    },
+                    {
+                      "id": "tsht_ts_project",
+                      "name": "TsProject",
+                      "type": "TextInput",
+                      "props": {
+                        "X": "=16",
+                        "Y": "=14",
+                        "Width": "=218",
+                        "Height": "=40",
+                        "Placeholder": "=\"Project or client\"",
+                        "Default": "=\"\"",
+                        "Visible": "=!!IsBlank(LookUp(Slot_Entries, !IsBlank(Slot_Entries_Started) && IsBlank(Slot_Entries_Ended)))",
+                        "AnchorH": "=Anchor.Stretch"
+                      },
+                      "children": []
+                    },
+                    {
+                      "id": "tsht_ts_start",
+                      "name": "TsStart",
+                      "type": "Button",
+                      "props": {
+                        "X": "=242",
+                        "Y": "=14",
+                        "Width": "=100",
+                        "Height": "=40",
+                        "Text": "=\"▶ Start\"",
+                        "Style": "=ButtonStyle.Primary",
+                        "Radius": "=8",
+                        "OnSelect": "=If(!IsBlank(LookUp(Slot_Entries, !IsBlank(Slot_Entries_Started) && IsBlank(Slot_Entries_Ended))), Notify(\"A timer is already running: stop it first\", NotificationType.Warning), IsBlank(Trim(TsProject.Value)), Notify(\"Type a project or client first\", NotificationType.Warning), Patch(Slot_Entries, Defaults(Slot_Entries), {Slot_Entries_Project: Trim(If(StartsWith(TsProject.Value, \"SAMPLE \"), Mid(TsProject.Value, 8), TsProject.Value)), Slot_Entries_Note: Trim(Coalesce(TsNote.Value, \"\")), Slot_Entries_WorkDate: Today(), Slot_Entries_Started: Now(), Slot_Entries_Billable: true}); Set(varNow, Now()); Set(varWeek, DateAdd(Today(), -Weekday(Today(), 3), \"Days\")); Set(varDay, Blank()); Reset(TsProject); Reset(TsNote))",
+                        "Visible": "=!!IsBlank(LookUp(Slot_Entries, !IsBlank(Slot_Entries_Started) && IsBlank(Slot_Entries_Ended)))",
+                        "AnchorH": "=Anchor.End"
+                      },
+                      "children": []
+                    },
+                    {
+                      "id": "tsht_ts_note",
+                      "name": "TsNote",
+                      "type": "TextInput",
+                      "props": {
+                        "X": "=16",
+                        "Y": "=60",
+                        "Width": "=326",
+                        "Height": "=34",
+                        "Placeholder": "=\"What are you working on? (optional)\"",
+                        "Default": "=\"\"",
+                        "Visible": "=!!IsBlank(LookUp(Slot_Entries, !IsBlank(Slot_Entries_Started) && IsBlank(Slot_Entries_Ended)))",
+                        "AnchorH": "=Anchor.Stretch"
+                      },
+                      "children": []
+                    }
+                  ]
+                },
+                {
+                  "id": "tsht_ts_day0",
+                  "name": "TsDay0",
+                  "type": "Container",
+                  "props": {
+                    "X": "=16",
+                    "Y": "=312",
+                    "Width": "=46",
+                    "Height": "=56",
+                    "Fill": "=If(varDay = DateAdd(varWeek, 0, \"Days\"), RGBA(79, 70, 229, 1), RGBA(255, 255, 255, 1))",
+                    "BorderWidth": "=1",
+                    "Radius": "=10",
+                    "Shadow": "=false",
+                    "BorderColor": "=RGBA(228, 228, 231, 1)",
+                    "AnchorH": "=Anchor.Scale"
+                  },
+                  "children": [
+                    {
+                      "id": "tsht_ts_day0_name",
+                      "name": "TsDay0Name",
+                      "type": "Label",
+                      "props": {
+                        "X": "=0",
+                        "Y": "=8",
+                        "Width": "=46",
+                        "Height": "=18",
+                        "Text": "=Text(DateAdd(varWeek, 0, \"Days\"), \"ddd\")",
+                        "Size": "=11",
+                        "Color": "=If(varDay = DateAdd(varWeek, 0, \"Days\"), RGBA(255, 255, 255, 1), DateAdd(varWeek, 0, \"Days\") = Today(), RGBA(79, 70, 229, 1), RGBA(113, 113, 122, 1))",
+                        "Align": "=Align.Center",
+                        "FontWeight": "=If(DateAdd(varWeek, 0, \"Days\") = Today(), FontWeight.Semibold, FontWeight.Normal)",
+                        "AnchorH": "=Anchor.Stretch"
+                      },
+                      "children": []
+                    },
+                    {
+                      "id": "tsht_ts_day0_hours",
+                      "name": "TsDay0Hours",
+                      "type": "Label",
+                      "props": {
+                        "X": "=0",
+                        "Y": "=28",
+                        "Width": "=46",
+                        "Height": "=20",
+                        "Text": "=With({h: Sum(Filter(Filter(Filter(Slot_Entries, Slot_Entries_WorkDate >= varWeek, Slot_Entries_WorkDate < DateAdd(varWeek, 7, \"Days\")), !IsBlank(Slot_Entries_Hours)), Slot_Entries_WorkDate = DateAdd(varWeek, 0, \"Days\")), Slot_Entries_Hours)}, If(h = 0, \"–\", Text(h, \"0.#\")))",
+                        "Size": "=14",
+                        "Color": "=If(varDay = DateAdd(varWeek, 0, \"Days\"), RGBA(255, 255, 255, 1), RGBA(24, 24, 27, 1))",
+                        "FontWeight": "=FontWeight.Semibold",
+                        "Align": "=Align.Center",
+                        "AnchorH": "=Anchor.Stretch"
+                      },
+                      "children": []
+                    },
+                    {
+                      "id": "tsht_ts_day0_tap",
+                      "name": "TsDay0Tap",
+                      "type": "Button",
+                      "props": {
+                        "X": "=0",
+                        "Y": "=0",
+                        "Width": "=46",
+                        "Height": "=56",
+                        "Text": "=\"\"",
+                        "Style": "=ButtonStyle.Ghost",
+                        "Radius": "=8",
+                        "OnSelect": "=Set(varDay, If(varDay = DateAdd(varWeek, 0, \"Days\"), Blank(), DateAdd(varWeek, 0, \"Days\"))); Set(varView, \"Entries\")",
+                        "Fill": "=Color.Transparent",
+                        "AnchorH": "=Anchor.Stretch",
+                        "Tooltip": "=Text(DateAdd(varWeek, 0, \"Days\"), \"dddd d mmm\")"
+                      },
+                      "children": []
+                    }
+                  ]
+                },
+                {
+                  "id": "tsht_ts_day1",
+                  "name": "TsDay1",
+                  "type": "Container",
+                  "props": {
+                    "X": "=68",
+                    "Y": "=312",
+                    "Width": "=46",
+                    "Height": "=56",
+                    "Fill": "=If(varDay = DateAdd(varWeek, 1, \"Days\"), RGBA(79, 70, 229, 1), RGBA(255, 255, 255, 1))",
+                    "BorderWidth": "=1",
+                    "Radius": "=10",
+                    "Shadow": "=false",
+                    "BorderColor": "=RGBA(228, 228, 231, 1)",
+                    "AnchorH": "=Anchor.Scale"
+                  },
+                  "children": [
+                    {
+                      "id": "tsht_ts_day1_name",
+                      "name": "TsDay1Name",
+                      "type": "Label",
+                      "props": {
+                        "X": "=0",
+                        "Y": "=8",
+                        "Width": "=46",
+                        "Height": "=18",
+                        "Text": "=Text(DateAdd(varWeek, 1, \"Days\"), \"ddd\")",
+                        "Size": "=11",
+                        "Color": "=If(varDay = DateAdd(varWeek, 1, \"Days\"), RGBA(255, 255, 255, 1), DateAdd(varWeek, 1, \"Days\") = Today(), RGBA(79, 70, 229, 1), RGBA(113, 113, 122, 1))",
+                        "Align": "=Align.Center",
+                        "FontWeight": "=If(DateAdd(varWeek, 1, \"Days\") = Today(), FontWeight.Semibold, FontWeight.Normal)",
+                        "AnchorH": "=Anchor.Stretch"
+                      },
+                      "children": []
+                    },
+                    {
+                      "id": "tsht_ts_day1_hours",
+                      "name": "TsDay1Hours",
+                      "type": "Label",
+                      "props": {
+                        "X": "=0",
+                        "Y": "=28",
+                        "Width": "=46",
+                        "Height": "=20",
+                        "Text": "=With({h: Sum(Filter(Filter(Filter(Slot_Entries, Slot_Entries_WorkDate >= varWeek, Slot_Entries_WorkDate < DateAdd(varWeek, 7, \"Days\")), !IsBlank(Slot_Entries_Hours)), Slot_Entries_WorkDate = DateAdd(varWeek, 1, \"Days\")), Slot_Entries_Hours)}, If(h = 0, \"–\", Text(h, \"0.#\")))",
+                        "Size": "=14",
+                        "Color": "=If(varDay = DateAdd(varWeek, 1, \"Days\"), RGBA(255, 255, 255, 1), RGBA(24, 24, 27, 1))",
+                        "FontWeight": "=FontWeight.Semibold",
+                        "Align": "=Align.Center",
+                        "AnchorH": "=Anchor.Stretch"
+                      },
+                      "children": []
+                    },
+                    {
+                      "id": "tsht_ts_day1_tap",
+                      "name": "TsDay1Tap",
+                      "type": "Button",
+                      "props": {
+                        "X": "=0",
+                        "Y": "=0",
+                        "Width": "=46",
+                        "Height": "=56",
+                        "Text": "=\"\"",
+                        "Style": "=ButtonStyle.Ghost",
+                        "Radius": "=8",
+                        "OnSelect": "=Set(varDay, If(varDay = DateAdd(varWeek, 1, \"Days\"), Blank(), DateAdd(varWeek, 1, \"Days\"))); Set(varView, \"Entries\")",
+                        "Fill": "=Color.Transparent",
+                        "AnchorH": "=Anchor.Stretch",
+                        "Tooltip": "=Text(DateAdd(varWeek, 1, \"Days\"), \"dddd d mmm\")"
+                      },
+                      "children": []
+                    }
+                  ]
+                },
+                {
+                  "id": "tsht_ts_day2",
+                  "name": "TsDay2",
+                  "type": "Container",
+                  "props": {
+                    "X": "=120",
+                    "Y": "=312",
+                    "Width": "=46",
+                    "Height": "=56",
+                    "Fill": "=If(varDay = DateAdd(varWeek, 2, \"Days\"), RGBA(79, 70, 229, 1), RGBA(255, 255, 255, 1))",
+                    "BorderWidth": "=1",
+                    "Radius": "=10",
+                    "Shadow": "=false",
+                    "BorderColor": "=RGBA(228, 228, 231, 1)",
+                    "AnchorH": "=Anchor.Scale"
+                  },
+                  "children": [
+                    {
+                      "id": "tsht_ts_day2_name",
+                      "name": "TsDay2Name",
+                      "type": "Label",
+                      "props": {
+                        "X": "=0",
+                        "Y": "=8",
+                        "Width": "=46",
+                        "Height": "=18",
+                        "Text": "=Text(DateAdd(varWeek, 2, \"Days\"), \"ddd\")",
+                        "Size": "=11",
+                        "Color": "=If(varDay = DateAdd(varWeek, 2, \"Days\"), RGBA(255, 255, 255, 1), DateAdd(varWeek, 2, \"Days\") = Today(), RGBA(79, 70, 229, 1), RGBA(113, 113, 122, 1))",
+                        "Align": "=Align.Center",
+                        "FontWeight": "=If(DateAdd(varWeek, 2, \"Days\") = Today(), FontWeight.Semibold, FontWeight.Normal)",
+                        "AnchorH": "=Anchor.Stretch"
+                      },
+                      "children": []
+                    },
+                    {
+                      "id": "tsht_ts_day2_hours",
+                      "name": "TsDay2Hours",
+                      "type": "Label",
+                      "props": {
+                        "X": "=0",
+                        "Y": "=28",
+                        "Width": "=46",
+                        "Height": "=20",
+                        "Text": "=With({h: Sum(Filter(Filter(Filter(Slot_Entries, Slot_Entries_WorkDate >= varWeek, Slot_Entries_WorkDate < DateAdd(varWeek, 7, \"Days\")), !IsBlank(Slot_Entries_Hours)), Slot_Entries_WorkDate = DateAdd(varWeek, 2, \"Days\")), Slot_Entries_Hours)}, If(h = 0, \"–\", Text(h, \"0.#\")))",
+                        "Size": "=14",
+                        "Color": "=If(varDay = DateAdd(varWeek, 2, \"Days\"), RGBA(255, 255, 255, 1), RGBA(24, 24, 27, 1))",
+                        "FontWeight": "=FontWeight.Semibold",
+                        "Align": "=Align.Center",
+                        "AnchorH": "=Anchor.Stretch"
+                      },
+                      "children": []
+                    },
+                    {
+                      "id": "tsht_ts_day2_tap",
+                      "name": "TsDay2Tap",
+                      "type": "Button",
+                      "props": {
+                        "X": "=0",
+                        "Y": "=0",
+                        "Width": "=46",
+                        "Height": "=56",
+                        "Text": "=\"\"",
+                        "Style": "=ButtonStyle.Ghost",
+                        "Radius": "=8",
+                        "OnSelect": "=Set(varDay, If(varDay = DateAdd(varWeek, 2, \"Days\"), Blank(), DateAdd(varWeek, 2, \"Days\"))); Set(varView, \"Entries\")",
+                        "Fill": "=Color.Transparent",
+                        "AnchorH": "=Anchor.Stretch",
+                        "Tooltip": "=Text(DateAdd(varWeek, 2, \"Days\"), \"dddd d mmm\")"
+                      },
+                      "children": []
+                    }
+                  ]
+                },
+                {
+                  "id": "tsht_ts_day3",
+                  "name": "TsDay3",
+                  "type": "Container",
+                  "props": {
+                    "X": "=172",
+                    "Y": "=312",
+                    "Width": "=46",
+                    "Height": "=56",
+                    "Fill": "=If(varDay = DateAdd(varWeek, 3, \"Days\"), RGBA(79, 70, 229, 1), RGBA(255, 255, 255, 1))",
+                    "BorderWidth": "=1",
+                    "Radius": "=10",
+                    "Shadow": "=false",
+                    "BorderColor": "=RGBA(228, 228, 231, 1)",
+                    "AnchorH": "=Anchor.Scale"
+                  },
+                  "children": [
+                    {
+                      "id": "tsht_ts_day3_name",
+                      "name": "TsDay3Name",
+                      "type": "Label",
+                      "props": {
+                        "X": "=0",
+                        "Y": "=8",
+                        "Width": "=46",
+                        "Height": "=18",
+                        "Text": "=Text(DateAdd(varWeek, 3, \"Days\"), \"ddd\")",
+                        "Size": "=11",
+                        "Color": "=If(varDay = DateAdd(varWeek, 3, \"Days\"), RGBA(255, 255, 255, 1), DateAdd(varWeek, 3, \"Days\") = Today(), RGBA(79, 70, 229, 1), RGBA(113, 113, 122, 1))",
+                        "Align": "=Align.Center",
+                        "FontWeight": "=If(DateAdd(varWeek, 3, \"Days\") = Today(), FontWeight.Semibold, FontWeight.Normal)",
+                        "AnchorH": "=Anchor.Stretch"
+                      },
+                      "children": []
+                    },
+                    {
+                      "id": "tsht_ts_day3_hours",
+                      "name": "TsDay3Hours",
+                      "type": "Label",
+                      "props": {
+                        "X": "=0",
+                        "Y": "=28",
+                        "Width": "=46",
+                        "Height": "=20",
+                        "Text": "=With({h: Sum(Filter(Filter(Filter(Slot_Entries, Slot_Entries_WorkDate >= varWeek, Slot_Entries_WorkDate < DateAdd(varWeek, 7, \"Days\")), !IsBlank(Slot_Entries_Hours)), Slot_Entries_WorkDate = DateAdd(varWeek, 3, \"Days\")), Slot_Entries_Hours)}, If(h = 0, \"–\", Text(h, \"0.#\")))",
+                        "Size": "=14",
+                        "Color": "=If(varDay = DateAdd(varWeek, 3, \"Days\"), RGBA(255, 255, 255, 1), RGBA(24, 24, 27, 1))",
+                        "FontWeight": "=FontWeight.Semibold",
+                        "Align": "=Align.Center",
+                        "AnchorH": "=Anchor.Stretch"
+                      },
+                      "children": []
+                    },
+                    {
+                      "id": "tsht_ts_day3_tap",
+                      "name": "TsDay3Tap",
+                      "type": "Button",
+                      "props": {
+                        "X": "=0",
+                        "Y": "=0",
+                        "Width": "=46",
+                        "Height": "=56",
+                        "Text": "=\"\"",
+                        "Style": "=ButtonStyle.Ghost",
+                        "Radius": "=8",
+                        "OnSelect": "=Set(varDay, If(varDay = DateAdd(varWeek, 3, \"Days\"), Blank(), DateAdd(varWeek, 3, \"Days\"))); Set(varView, \"Entries\")",
+                        "Fill": "=Color.Transparent",
+                        "AnchorH": "=Anchor.Stretch",
+                        "Tooltip": "=Text(DateAdd(varWeek, 3, \"Days\"), \"dddd d mmm\")"
+                      },
+                      "children": []
+                    }
+                  ]
+                },
+                {
+                  "id": "tsht_ts_day4",
+                  "name": "TsDay4",
+                  "type": "Container",
+                  "props": {
+                    "X": "=224",
+                    "Y": "=312",
+                    "Width": "=46",
+                    "Height": "=56",
+                    "Fill": "=If(varDay = DateAdd(varWeek, 4, \"Days\"), RGBA(79, 70, 229, 1), RGBA(255, 255, 255, 1))",
+                    "BorderWidth": "=1",
+                    "Radius": "=10",
+                    "Shadow": "=false",
+                    "BorderColor": "=RGBA(228, 228, 231, 1)",
+                    "AnchorH": "=Anchor.Scale"
+                  },
+                  "children": [
+                    {
+                      "id": "tsht_ts_day4_name",
+                      "name": "TsDay4Name",
+                      "type": "Label",
+                      "props": {
+                        "X": "=0",
+                        "Y": "=8",
+                        "Width": "=46",
+                        "Height": "=18",
+                        "Text": "=Text(DateAdd(varWeek, 4, \"Days\"), \"ddd\")",
+                        "Size": "=11",
+                        "Color": "=If(varDay = DateAdd(varWeek, 4, \"Days\"), RGBA(255, 255, 255, 1), DateAdd(varWeek, 4, \"Days\") = Today(), RGBA(79, 70, 229, 1), RGBA(113, 113, 122, 1))",
+                        "Align": "=Align.Center",
+                        "FontWeight": "=If(DateAdd(varWeek, 4, \"Days\") = Today(), FontWeight.Semibold, FontWeight.Normal)",
+                        "AnchorH": "=Anchor.Stretch"
+                      },
+                      "children": []
+                    },
+                    {
+                      "id": "tsht_ts_day4_hours",
+                      "name": "TsDay4Hours",
+                      "type": "Label",
+                      "props": {
+                        "X": "=0",
+                        "Y": "=28",
+                        "Width": "=46",
+                        "Height": "=20",
+                        "Text": "=With({h: Sum(Filter(Filter(Filter(Slot_Entries, Slot_Entries_WorkDate >= varWeek, Slot_Entries_WorkDate < DateAdd(varWeek, 7, \"Days\")), !IsBlank(Slot_Entries_Hours)), Slot_Entries_WorkDate = DateAdd(varWeek, 4, \"Days\")), Slot_Entries_Hours)}, If(h = 0, \"–\", Text(h, \"0.#\")))",
+                        "Size": "=14",
+                        "Color": "=If(varDay = DateAdd(varWeek, 4, \"Days\"), RGBA(255, 255, 255, 1), RGBA(24, 24, 27, 1))",
+                        "FontWeight": "=FontWeight.Semibold",
+                        "Align": "=Align.Center",
+                        "AnchorH": "=Anchor.Stretch"
+                      },
+                      "children": []
+                    },
+                    {
+                      "id": "tsht_ts_day4_tap",
+                      "name": "TsDay4Tap",
+                      "type": "Button",
+                      "props": {
+                        "X": "=0",
+                        "Y": "=0",
+                        "Width": "=46",
+                        "Height": "=56",
+                        "Text": "=\"\"",
+                        "Style": "=ButtonStyle.Ghost",
+                        "Radius": "=8",
+                        "OnSelect": "=Set(varDay, If(varDay = DateAdd(varWeek, 4, \"Days\"), Blank(), DateAdd(varWeek, 4, \"Days\"))); Set(varView, \"Entries\")",
+                        "Fill": "=Color.Transparent",
+                        "AnchorH": "=Anchor.Stretch",
+                        "Tooltip": "=Text(DateAdd(varWeek, 4, \"Days\"), \"dddd d mmm\")"
+                      },
+                      "children": []
+                    }
+                  ]
+                },
+                {
+                  "id": "tsht_ts_day5",
+                  "name": "TsDay5",
+                  "type": "Container",
+                  "props": {
+                    "X": "=276",
+                    "Y": "=312",
+                    "Width": "=46",
+                    "Height": "=56",
+                    "Fill": "=If(varDay = DateAdd(varWeek, 5, \"Days\"), RGBA(79, 70, 229, 1), RGBA(255, 255, 255, 1))",
+                    "BorderWidth": "=1",
+                    "Radius": "=10",
+                    "Shadow": "=false",
+                    "BorderColor": "=RGBA(228, 228, 231, 1)",
+                    "AnchorH": "=Anchor.Scale"
+                  },
+                  "children": [
+                    {
+                      "id": "tsht_ts_day5_name",
+                      "name": "TsDay5Name",
+                      "type": "Label",
+                      "props": {
+                        "X": "=0",
+                        "Y": "=8",
+                        "Width": "=46",
+                        "Height": "=18",
+                        "Text": "=Text(DateAdd(varWeek, 5, \"Days\"), \"ddd\")",
+                        "Size": "=11",
+                        "Color": "=If(varDay = DateAdd(varWeek, 5, \"Days\"), RGBA(255, 255, 255, 1), DateAdd(varWeek, 5, \"Days\") = Today(), RGBA(79, 70, 229, 1), RGBA(113, 113, 122, 1))",
+                        "Align": "=Align.Center",
+                        "FontWeight": "=If(DateAdd(varWeek, 5, \"Days\") = Today(), FontWeight.Semibold, FontWeight.Normal)",
+                        "AnchorH": "=Anchor.Stretch"
+                      },
+                      "children": []
+                    },
+                    {
+                      "id": "tsht_ts_day5_hours",
+                      "name": "TsDay5Hours",
+                      "type": "Label",
+                      "props": {
+                        "X": "=0",
+                        "Y": "=28",
+                        "Width": "=46",
+                        "Height": "=20",
+                        "Text": "=With({h: Sum(Filter(Filter(Filter(Slot_Entries, Slot_Entries_WorkDate >= varWeek, Slot_Entries_WorkDate < DateAdd(varWeek, 7, \"Days\")), !IsBlank(Slot_Entries_Hours)), Slot_Entries_WorkDate = DateAdd(varWeek, 5, \"Days\")), Slot_Entries_Hours)}, If(h = 0, \"–\", Text(h, \"0.#\")))",
+                        "Size": "=14",
+                        "Color": "=If(varDay = DateAdd(varWeek, 5, \"Days\"), RGBA(255, 255, 255, 1), RGBA(24, 24, 27, 1))",
+                        "FontWeight": "=FontWeight.Semibold",
+                        "Align": "=Align.Center",
+                        "AnchorH": "=Anchor.Stretch"
+                      },
+                      "children": []
+                    },
+                    {
+                      "id": "tsht_ts_day5_tap",
+                      "name": "TsDay5Tap",
+                      "type": "Button",
+                      "props": {
+                        "X": "=0",
+                        "Y": "=0",
+                        "Width": "=46",
+                        "Height": "=56",
+                        "Text": "=\"\"",
+                        "Style": "=ButtonStyle.Ghost",
+                        "Radius": "=8",
+                        "OnSelect": "=Set(varDay, If(varDay = DateAdd(varWeek, 5, \"Days\"), Blank(), DateAdd(varWeek, 5, \"Days\"))); Set(varView, \"Entries\")",
+                        "Fill": "=Color.Transparent",
+                        "AnchorH": "=Anchor.Stretch",
+                        "Tooltip": "=Text(DateAdd(varWeek, 5, \"Days\"), \"dddd d mmm\")"
+                      },
+                      "children": []
+                    }
+                  ]
+                },
+                {
+                  "id": "tsht_ts_day6",
+                  "name": "TsDay6",
+                  "type": "Container",
+                  "props": {
+                    "X": "=328",
+                    "Y": "=312",
+                    "Width": "=46",
+                    "Height": "=56",
+                    "Fill": "=If(varDay = DateAdd(varWeek, 6, \"Days\"), RGBA(79, 70, 229, 1), RGBA(255, 255, 255, 1))",
+                    "BorderWidth": "=1",
+                    "Radius": "=10",
+                    "Shadow": "=false",
+                    "BorderColor": "=RGBA(228, 228, 231, 1)",
+                    "AnchorH": "=Anchor.Scale"
+                  },
+                  "children": [
+                    {
+                      "id": "tsht_ts_day6_name",
+                      "name": "TsDay6Name",
+                      "type": "Label",
+                      "props": {
+                        "X": "=0",
+                        "Y": "=8",
+                        "Width": "=46",
+                        "Height": "=18",
+                        "Text": "=Text(DateAdd(varWeek, 6, \"Days\"), \"ddd\")",
+                        "Size": "=11",
+                        "Color": "=If(varDay = DateAdd(varWeek, 6, \"Days\"), RGBA(255, 255, 255, 1), DateAdd(varWeek, 6, \"Days\") = Today(), RGBA(79, 70, 229, 1), RGBA(113, 113, 122, 1))",
+                        "Align": "=Align.Center",
+                        "FontWeight": "=If(DateAdd(varWeek, 6, \"Days\") = Today(), FontWeight.Semibold, FontWeight.Normal)",
+                        "AnchorH": "=Anchor.Stretch"
+                      },
+                      "children": []
+                    },
+                    {
+                      "id": "tsht_ts_day6_hours",
+                      "name": "TsDay6Hours",
+                      "type": "Label",
+                      "props": {
+                        "X": "=0",
+                        "Y": "=28",
+                        "Width": "=46",
+                        "Height": "=20",
+                        "Text": "=With({h: Sum(Filter(Filter(Filter(Slot_Entries, Slot_Entries_WorkDate >= varWeek, Slot_Entries_WorkDate < DateAdd(varWeek, 7, \"Days\")), !IsBlank(Slot_Entries_Hours)), Slot_Entries_WorkDate = DateAdd(varWeek, 6, \"Days\")), Slot_Entries_Hours)}, If(h = 0, \"–\", Text(h, \"0.#\")))",
+                        "Size": "=14",
+                        "Color": "=If(varDay = DateAdd(varWeek, 6, \"Days\"), RGBA(255, 255, 255, 1), RGBA(24, 24, 27, 1))",
+                        "FontWeight": "=FontWeight.Semibold",
+                        "Align": "=Align.Center",
+                        "AnchorH": "=Anchor.Stretch"
+                      },
+                      "children": []
+                    },
+                    {
+                      "id": "tsht_ts_day6_tap",
+                      "name": "TsDay6Tap",
+                      "type": "Button",
+                      "props": {
+                        "X": "=0",
+                        "Y": "=0",
+                        "Width": "=46",
+                        "Height": "=56",
+                        "Text": "=\"\"",
+                        "Style": "=ButtonStyle.Ghost",
+                        "Radius": "=8",
+                        "OnSelect": "=Set(varDay, If(varDay = DateAdd(varWeek, 6, \"Days\"), Blank(), DateAdd(varWeek, 6, \"Days\"))); Set(varView, \"Entries\")",
+                        "Fill": "=Color.Transparent",
+                        "AnchorH": "=Anchor.Stretch",
+                        "Tooltip": "=Text(DateAdd(varWeek, 6, \"Days\"), \"dddd d mmm\")"
+                      },
+                      "children": []
+                    }
+                  ]
+                },
+                {
+                  "id": "tsht_ts_view",
+                  "name": "TsView",
+                  "type": "SegmentedControl",
+                  "props": {
+                    "X": "=16",
+                    "Y": "=378",
+                    "Width": "=358",
+                    "Height": "=36",
+                    "Items": "=[\"Entries\", \"By project\"]",
+                    "Default": "=varView",
+                    "OnChange": "=Set(varView, TsView.SelectedText)",
+                    "AnchorH": "=Anchor.Stretch"
+                  },
+                  "children": []
+                },
+                {
+                  "id": "tsht_ts_list",
+                  "name": "TsList",
+                  "type": "Gallery",
+                  "props": {
+                    "X": "=16",
+                    "Y": "=424",
+                    "Width": "=358",
+                    "Height": "=344",
+                    "Items": "=With({wk: FirstN(Filter(Slot_Entries, Slot_Entries_WorkDate >= varWeek, Slot_Entries_WorkDate < DateAdd(varWeek, 7, \"Days\")), 2000)}, Ungroup(ForAll(Sequence(7, 6, -1), {R: With({d: DateAdd(varWeek, Value, \"Days\")}, If(CountRows(Filter(wk, Slot_Entries_WorkDate = d)) = 0 || (!IsBlank(varDay) && d <> varDay), Table(), Ungroup(Table({R: Table({K: \"day\", D: d, Total: Sum(Filter(wk, Slot_Entries_WorkDate = d), Slot_Entries_Hours)})}, {R: AddColumns(Sort(Filter(wk, Slot_Entries_WorkDate = d), Coalesce(Slot_Entries_Started, Slot_Entries_WorkDate), SortOrder.Ascending), \"K\", \"e\")}), \"R\")))}), \"R\"))",
+                    "TemplateHeight": "=62",
+                    "Gap": "=6",
+                    "ShowScrollbar": "=false",
+                    "Visible": "=varView = \"Entries\"",
+                    "AnchorH": "=Anchor.Stretch",
+                    "AnchorV": "=Anchor.Stretch",
+                    "EmptyText": "=If(IsBlank(varDay), \"No time this week yet. Start the timer or add time.\", \"Nothing on \" & Text(varDay, \"dddd\") & \". Tap the day again for the whole week.\")",
+                    "OnSelect": "=If(varSkipRow, Set(varSkipRow, false), TsList.Selected.K = \"e\", Set(varEntry, LookUp(Slot_Entries, id = TsList.Selected.id)); Set(varSheet, true); Reset(SdDate); Reset(SdMode); Reset(SdFrom); Reset(SdTo); Reset(SdHours); Reset(SdProject); Reset(SdNote); Reset(SdBill))"
+                  },
+                  "children": [
+                    {
+                      "id": "tsht_ts_day_head",
+                      "name": "TsDayHead",
+                      "type": "Label",
+                      "props": {
+                        "X": "=4",
+                        "Y": "=30",
+                        "Width": "=238",
+                        "Height": "=26",
+                        "Text": "=If(ThisItem.D = Today(), \"Today\", ThisItem.D = DateAdd(Today(), -1, \"Days\"), \"Yesterday\", Text(ThisItem.D, \"dddd d mmm\"))",
+                        "Size": "=13",
+                        "Color": "=RGBA(113, 113, 122, 1)",
+                        "FontWeight": "=FontWeight.Semibold",
+                        "Visible": "=ThisItem.K = \"day\""
+                      },
+                      "children": []
+                    },
+                    {
+                      "id": "tsht_ts_day_total",
+                      "name": "TsDayTotal",
+                      "type": "Label",
+                      "props": {
+                        "X": "=242",
+                        "Y": "=30",
+                        "Width": "=112",
+                        "Height": "=26",
+                        "Text": "=With({mins: Round(Coalesce(ThisItem.Total, 0) * 60, 0)}, Text(Int(mins / 60)) & \"h \" & Text(Mod(mins, 60), \"00\") & \"m\")",
+                        "Size": "=13",
+                        "Color": "=RGBA(113, 113, 122, 1)",
+                        "FontWeight": "=FontWeight.Semibold",
+                        "Align": "=Align.Right",
+                        "Visible": "=ThisItem.K = \"day\"",
+                        "AnchorH": "=Anchor.End"
+                      },
+                      "children": []
+                    },
+                    {
+                      "id": "tsht_ts_card",
+                      "name": "TsCard",
+                      "type": "Rectangle",
+                      "props": {
+                        "X": "=0",
+                        "Y": "=0",
+                        "Width": "=358",
+                        "Height": "=62",
+                        "Fill": "=RGBA(255, 255, 255, 1)",
+                        "Radius": "=12",
+                        "BorderColor": "=RGBA(228, 228, 231, 1)",
+                        "BorderWidth": "=1",
+                        "Visible": "=ThisItem.K = \"e\"",
+                        "AnchorH": "=Anchor.Stretch"
+                      },
+                      "children": []
+                    },
+                    {
+                      "id": "tsht_ts_proj",
+                      "name": "TsProj",
+                      "type": "Label",
+                      "props": {
+                        "X": "=14",
+                        "Y": "=8",
+                        "Width": "=208",
+                        "Height": "=24",
+                        "Text": "=ThisItem.Slot_Entries_Project",
+                        "Size": "=15",
+                        "Color": "=RGBA(24, 24, 27, 1)",
+                        "FontWeight": "=FontWeight.Semibold",
+                        "Visible": "=ThisItem.K = \"e\"",
+                        "AnchorH": "=Anchor.Stretch"
+                      },
+                      "children": []
+                    },
+                    {
+                      "id": "tsht_ts_line",
+                      "name": "TsLine",
+                      "type": "Label",
+                      "props": {
+                        "X": "=14",
+                        "Y": "=34",
+                        "Width": "=208",
+                        "Height": "=20",
+                        "Text": "=If(IsBlank(ThisItem.Slot_Entries_Started), \"By hours\", Text(ThisItem.Slot_Entries_Started, \"h:mm AM/PM\") & \" – \" & If(IsBlank(ThisItem.Slot_Entries_Ended), \"now\", Text(ThisItem.Slot_Entries_Ended, \"h:mm AM/PM\"))) & If(IsBlank(ThisItem.Slot_Entries_Note), \"\", \" · \" & ThisItem.Slot_Entries_Note)",
+                        "Size": "=12",
+                        "Color": "=RGBA(113, 113, 122, 1)",
+                        "Visible": "=ThisItem.K = \"e\"",
+                        "AnchorH": "=Anchor.Stretch"
+                      },
+                      "children": []
+                    },
+                    {
+                      "id": "tsht_ts_hours",
+                      "name": "TsHours",
+                      "type": "Label",
+                      "props": {
+                        "X": "=226",
+                        "Y": "=8",
+                        "Width": "=118",
+                        "Height": "=26",
+                        "Text": "=If(IsBlank(ThisItem.Slot_Entries_Hours), \"running\", With({mins: Round(Coalesce(ThisItem.Slot_Entries_Hours, 0) * 60, 0)}, Text(Int(mins / 60)) & \"h \" & Text(Mod(mins, 60), \"00\") & \"m\"))",
+                        "Size": "=15",
+                        "Color": "=RGBA(24, 24, 27, 1)",
+                        "FontWeight": "=FontWeight.Semibold",
+                        "Align": "=Align.Right",
+                        "Visible": "=ThisItem.K = \"e\"",
+                        "AnchorH": "=Anchor.End"
+                      },
+                      "children": []
+                    },
+                    {
+                      "id": "tsht_ts_bill_chip",
+                      "name": "TsBillChip",
+                      "type": "Badge",
+                      "props": {
+                        "X": "=226",
+                        "Y": "=33",
+                        "Width": "=84",
+                        "Height": "=22",
+                        "Text": "=If(ThisItem.Slot_Entries_Billable, \"Billable\", \"Not billable\")",
+                        "Size": "=11",
+                        "TextColor": "=If(ThisItem.Slot_Entries_Billable, RGBA(67, 56, 202, 1), RGBA(82, 82, 91, 1))",
+                        "Color": "=If(ThisItem.Slot_Entries_Billable, RGBA(238, 242, 255, 1), RGBA(244, 244, 245, 1))",
+                        "Visible": "=ThisItem.K = \"e\"",
+                        "AnchorH": "=Anchor.End"
+                      },
+                      "children": []
+                    },
+                    {
+                      "id": "tsht_ts_again",
+                      "name": "TsAgain",
+                      "type": "IconButton",
+                      "props": {
+                        "X": "=318",
+                        "Y": "=31",
+                        "Width": "=26",
+                        "Height": "=26",
+                        "Icon": "=\"Play\"",
+                        "Fill": "=RGBA(238, 242, 255, 1)",
+                        "Color": "=RGBA(79, 70, 229, 1)",
+                        "Tooltip": "=\"Start the timer again on this\"",
+                        "Visible": "=ThisItem.K = \"e\" && !IsBlank(ThisItem.Slot_Entries_Hours)",
+                        "AnchorH": "=Anchor.End",
+                        "OnSelect": "=Set(varSkipRow, true); If(!IsBlank(LookUp(Slot_Entries, !IsBlank(Slot_Entries_Started) && IsBlank(Slot_Entries_Ended))), Notify(\"A timer is already running: stop it first\", NotificationType.Warning), IsBlank(Trim(ThisItem.Slot_Entries_Project)), Notify(\"Type a project or client first\", NotificationType.Warning), Patch(Slot_Entries, Defaults(Slot_Entries), {Slot_Entries_Project: Trim(If(StartsWith(ThisItem.Slot_Entries_Project, \"SAMPLE \"), Mid(ThisItem.Slot_Entries_Project, 8), ThisItem.Slot_Entries_Project)), Slot_Entries_Note: Trim(Coalesce(ThisItem.Slot_Entries_Note, \"\")), Slot_Entries_WorkDate: Today(), Slot_Entries_Started: Now(), Slot_Entries_Billable: ThisItem.Slot_Entries_Billable}); Set(varNow, Now()); Set(varWeek, DateAdd(Today(), -Weekday(Today(), 3), \"Days\")); Set(varDay, Blank()))"
+                      },
+                      "children": []
+                    }
+                  ]
+                },
+                {
+                  "id": "tsht_ts_projects",
+                  "name": "TsProjects",
+                  "type": "Gallery",
+                  "props": {
+                    "X": "=16",
+                    "Y": "=424",
+                    "Width": "=358",
+                    "Height": "=344",
+                    "TemplateHeight": "=72",
+                    "Gap": "=6",
+                    "ShowScrollbar": "=false",
+                    "Selectable": "=false",
+                    "Visible": "=varView = \"By project\"",
+                    "Items": "=With({wk: FirstN(Filter(Filter(Slot_Entries, Slot_Entries_WorkDate >= varWeek, Slot_Entries_WorkDate < DateAdd(varWeek, 7, \"Days\")), !IsBlank(Slot_Entries_Hours)), 2000)}, Sort(AddColumns(GroupBy(wk, \"Slot_Entries_Project\", \"Rows\"), \"Total\", Sum(Rows, Slot_Entries_Hours), \"Bill\", Sum(Filter(Rows, Slot_Entries_Billable), Slot_Entries_Hours), \"Count\", CountRows(Rows), \"Share\", Sum(Rows, Slot_Entries_Hours) / Max(0.01, Sum(wk, Slot_Entries_Hours))), Total, SortOrder.Descending))",
+                    "AnchorH": "=Anchor.Stretch",
+                    "AnchorV": "=Anchor.Stretch",
+                    "EmptyText": "=\"No time this week yet\""
+                  },
+                  "children": [
+                    {
+                      "id": "tsht_ts_pcard",
+                      "name": "TsPCard",
+                      "type": "Rectangle",
+                      "props": {
+                        "X": "=0",
+                        "Y": "=0",
+                        "Width": "=358",
+                        "Height": "=72",
+                        "Fill": "=RGBA(255, 255, 255, 1)",
+                        "Radius": "=12",
+                        "BorderColor": "=RGBA(228, 228, 231, 1)",
+                        "BorderWidth": "=1",
+                        "AnchorH": "=Anchor.Stretch"
+                      },
+                      "children": []
+                    },
+                    {
+                      "id": "tsht_ts_pname",
+                      "name": "TsPName",
+                      "type": "Label",
+                      "props": {
+                        "X": "=14",
+                        "Y": "=10",
+                        "Width": "=218",
+                        "Height": "=24",
+                        "Text": "=ThisItem.Slot_Entries_Project",
+                        "Size": "=15",
+                        "Color": "=RGBA(24, 24, 27, 1)",
+                        "FontWeight": "=FontWeight.Semibold",
+                        "AnchorH": "=Anchor.Stretch"
+                      },
+                      "children": []
+                    },
+                    {
+                      "id": "tsht_ts_ptotal",
+                      "name": "TsPTotal",
+                      "type": "Label",
+                      "props": {
+                        "X": "=234",
+                        "Y": "=10",
+                        "Width": "=110",
+                        "Height": "=24",
+                        "Text": "=With({mins: Round(Coalesce(ThisItem.Total, 0) * 60, 0)}, Text(Int(mins / 60)) & \"h \" & Text(Mod(mins, 60), \"00\") & \"m\")",
+                        "Size": "=15",
+                        "Color": "=RGBA(24, 24, 27, 1)",
+                        "FontWeight": "=FontWeight.Semibold",
+                        "Align": "=Align.Right",
+                        "AnchorH": "=Anchor.End"
+                      },
+                      "children": []
+                    },
+                    {
+                      "id": "tsht_ts_pline",
+                      "name": "TsPLine",
+                      "type": "Label",
+                      "props": {
+                        "X": "=14",
+                        "Y": "=34",
+                        "Width": "=330",
+                        "Height": "=18",
+                        "Text": "=Text(ThisItem.Count) & If(ThisItem.Count = 1, \" entry\", \" entries\") & \" · billable \" & With({mins: Round(Coalesce(ThisItem.Bill, 0) * 60, 0)}, Text(Int(mins / 60)) & \"h \" & Text(Mod(mins, 60), \"00\") & \"m\")",
+                        "Size": "=12",
+                        "Color": "=RGBA(113, 113, 122, 1)",
+                        "AnchorH": "=Anchor.Stretch"
+                      },
+                      "children": []
+                    },
+                    {
+                      "id": "tsht_ts_pbar_bg",
+                      "name": "TsPBarBg",
+                      "type": "Rectangle",
+                      "props": {
+                        "X": "=14",
+                        "Y": "=56",
+                        "Width": "=330",
+                        "Height": "=6",
+                        "Fill": "=RGBA(244, 244, 245, 1)",
+                        "Radius": "=3",
+                        "BorderColor": "=RGBA(228, 228, 231, 1)",
+                        "BorderWidth": "=0",
+                        "AnchorH": "=Anchor.Stretch"
+                      },
+                      "children": []
+                    },
+                    {
+                      "id": "tsht_ts_pbar",
+                      "name": "TsPBar",
+                      "type": "Rectangle",
+                      "props": {
+                        "X": "=14",
+                        "Y": "=56",
+                        "Width": "=Max(6, (Parent.Width - 28) * ThisItem.Share)",
+                        "Height": "=6",
+                        "Fill": "=RGBA(79, 70, 229, 1)",
+                        "Radius": "=3",
+                        "BorderColor": "=RGBA(228, 228, 231, 1)",
+                        "BorderWidth": "=0"
+                      },
+                      "children": []
+                    }
+                  ]
+                },
+                {
+                  "id": "tsht_ts_add",
+                  "name": "TsAdd",
+                  "type": "Button",
+                  "props": {
+                    "X": "=16",
+                    "Y": "=780",
+                    "Width": "=358",
+                    "Height": "=48",
+                    "Text": "=\"+ Add time\"",
+                    "Style": "=ButtonStyle.Primary",
+                    "Radius": "=12",
+                    "OnSelect": "=Set(varEntry, Blank()); Set(varSheet, true); Reset(SdDate); Reset(SdMode); Reset(SdFrom); Reset(SdTo); Reset(SdHours); Reset(SdProject); Reset(SdNote); Reset(SdBill)",
+                    "AnchorH": "=Anchor.Stretch",
+                    "AnchorV": "=Anchor.End"
+                  },
+                  "children": []
+                },
+                {
+                  "id": "tsht_sd_shade",
+                  "name": "SdShade",
+                  "type": "Rectangle",
+                  "props": {
+                    "X": "=0",
+                    "Y": "=0",
+                    "Width": "=390",
+                    "Height": "=844",
+                    "Fill": "=RGBA(24, 24, 27, 0.35)",
+                    "Radius": "=0",
+                    "BorderColor": "=RGBA(228, 228, 231, 1)",
+                    "BorderWidth": "=0",
+                    "Visible": "=varSheet",
+                    "AnchorH": "=Anchor.Stretch",
+                    "AnchorV": "=Anchor.Stretch"
+                  },
+                  "children": []
+                },
+                {
+                  "id": "tsht_sd_panel",
+                  "name": "SdPanel",
+                  "type": "Container",
+                  "props": {
+                    "X": "=0",
+                    "Y": "=304",
+                    "Width": "=390",
+                    "Height": "=540",
+                    "Fill": "=RGBA(255, 255, 255, 1)",
+                    "BorderWidth": "=1",
+                    "Radius": "=16",
+                    "Shadow": "=false",
+                    "BorderColor": "=RGBA(228, 228, 231, 1)",
+                    "Visible": "=varSheet",
+                    "AnchorH": "=Anchor.Stretch",
+                    "AnchorV": "=Anchor.End"
+                  },
+                  "children": [
+                    {
+                      "id": "tsht_sd_title",
+                      "name": "SdTitle",
+                      "type": "Label",
+                      "props": {
+                        "X": "=20",
+                        "Y": "=16",
+                        "Width": "=310",
+                        "Height": "=28",
+                        "Text": "=If(!IsBlank(varEntry), \"Change time\", \"Add time\")",
+                        "Size": "=18",
+                        "Color": "=RGBA(24, 24, 27, 1)",
+                        "FontWeight": "=FontWeight.Semibold"
+                      },
+                      "children": []
+                    },
+                    {
+                      "id": "tsht_sd_close",
+                      "name": "SdClose",
+                      "type": "Button",
+                      "props": {
+                        "X": "=346",
+                        "Y": "=12",
+                        "Width": "=36",
+                        "Height": "=36",
+                        "Text": "=\"×\"",
+                        "Style": "=ButtonStyle.Ghost",
+                        "Radius": "=8",
+                        "OnSelect": "=Set(varSheet, false)",
+                        "AnchorH": "=Anchor.End",
+                        "Tooltip": "=\"Close\""
+                      },
+                      "children": []
+                    },
+                    {
+                      "id": "tsht_sd_date_label",
+                      "name": "SdDateLabel",
+                      "type": "Label",
+                      "props": {
+                        "X": "=20",
+                        "Y": "=60",
+                        "Width": "=150",
+                        "Height": "=18",
+                        "Text": "=\"Date\"",
+                        "Size": "=12",
+                        "Color": "=RGBA(113, 113, 122, 1)"
+                      },
+                      "children": []
+                    },
+                    {
+                      "id": "tsht_sd_date",
+                      "name": "SdDate",
+                      "type": "DatePicker",
+                      "props": {
+                        "X": "=20",
+                        "Y": "=80",
+                        "Width": "=156",
+                        "Height": "=40",
+                        "Default": "=Coalesce(varEntry.Slot_Entries_WorkDate, varDay, Today())"
+                      },
+                      "children": []
+                    },
+                    {
+                      "id": "tsht_sd_mode_label",
+                      "name": "SdModeLabel",
+                      "type": "Label",
+                      "props": {
+                        "X": "=188",
+                        "Y": "=60",
+                        "Width": "=182",
+                        "Height": "=18",
+                        "Text": "=\"Time as\"",
+                        "Size": "=12",
+                        "Color": "=RGBA(113, 113, 122, 1)",
+                        "AnchorH": "=Anchor.Stretch"
+                      },
+                      "children": []
+                    },
+                    {
+                      "id": "tsht_sd_mode",
+                      "name": "SdMode",
+                      "type": "SegmentedControl",
+                      "props": {
+                        "X": "=188",
+                        "Y": "=80",
+                        "Width": "=182",
+                        "Height": "=40",
+                        "Items": "=[\"From–to\", \"Hours\"]",
+                        "Default": "=If(!IsBlank(varEntry) && IsBlank(varEntry.Slot_Entries_Started), \"Hours\", \"From–to\")",
+                        "AnchorH": "=Anchor.Stretch"
+                      },
+                      "children": []
+                    },
+                    {
+                      "id": "tsht_sd_from_label",
+                      "name": "SdFromLabel",
+                      "type": "Label",
+                      "props": {
+                        "X": "=20",
+                        "Y": "=134",
+                        "Width": "=150",
+                        "Height": "=18",
+                        "Text": "=\"From\"",
+                        "Size": "=12",
+                        "Color": "=RGBA(113, 113, 122, 1)",
+                        "Visible": "=!(SdMode.SelectedText = \"Hours\")"
+                      },
+                      "children": []
+                    },
+                    {
+                      "id": "tsht_sd_from",
+                      "name": "SdFrom",
+                      "type": "TimePicker",
+                      "props": {
+                        "X": "=20",
+                        "Y": "=154",
+                        "Width": "=156",
+                        "Height": "=40",
+                        "Default": "=If(!IsBlank(varEntry) && !IsBlank(varEntry.Slot_Entries_Started), Text(varEntry.Slot_Entries_Started, \"hh:mm\"), \"09:00\")",
+                        "MinuteStep": "=5",
+                        "Visible": "=!(SdMode.SelectedText = \"Hours\")"
+                      },
+                      "children": []
+                    },
+                    {
+                      "id": "tsht_sd_to_label",
+                      "name": "SdToLabel",
+                      "type": "Label",
+                      "props": {
+                        "X": "=188",
+                        "Y": "=134",
+                        "Width": "=60",
+                        "Height": "=18",
+                        "Text": "=\"To\"",
+                        "Size": "=12",
+                        "Color": "=RGBA(113, 113, 122, 1)",
+                        "Visible": "=!(SdMode.SelectedText = \"Hours\")"
+                      },
+                      "children": []
+                    },
+                    {
+                      "id": "tsht_sd_to",
+                      "name": "SdTo",
+                      "type": "TimePicker",
+                      "props": {
+                        "X": "=188",
+                        "Y": "=154",
+                        "Width": "=182",
+                        "Height": "=40",
+                        "Default": "=If(!IsBlank(varEntry) && !IsBlank(varEntry.Slot_Entries_Ended), Text(varEntry.Slot_Entries_Ended, \"hh:mm\"), \"10:00\")",
+                        "MinuteStep": "=5",
+                        "Visible": "=!(SdMode.SelectedText = \"Hours\")"
+                      },
+                      "children": []
+                    },
+                    {
+                      "id": "tsht_sd_hours_label",
+                      "name": "SdHoursLabel",
+                      "type": "Label",
+                      "props": {
+                        "X": "=20",
+                        "Y": "=134",
+                        "Width": "=150",
+                        "Height": "=18",
+                        "Text": "=\"Hours\"",
+                        "Size": "=12",
+                        "Color": "=RGBA(113, 113, 122, 1)",
+                        "Visible": "=SdMode.SelectedText = \"Hours\""
+                      },
+                      "children": []
+                    },
+                    {
+                      "id": "tsht_sd_hours",
+                      "name": "SdHours",
+                      "type": "NumberInput",
+                      "props": {
+                        "X": "=20",
+                        "Y": "=154",
+                        "Width": "=156",
+                        "Height": "=40",
+                        "Default": "=Coalesce(varEntry.Slot_Entries_Hours, 1)",
+                        "Min": "=0.25",
+                        "Max": "=24",
+                        "Step": "=0.25",
+                        "Visible": "=SdMode.SelectedText = \"Hours\""
+                      },
+                      "children": []
+                    },
+                    {
+                      "id": "tsht_sd_span",
+                      "name": "SdSpan",
+                      "type": "Label",
+                      "props": {
+                        "X": "=248",
+                        "Y": "=134",
+                        "Width": "=122",
+                        "Height": "=18",
+                        "Text": "=With({f: DateAdd(SdDate.SelectedDate, Value(Left(SdFrom.Value, 2)) * 60 + Value(Mid(SdFrom.Value, 4, 2)), \"Minutes\"), t0: DateAdd(SdDate.SelectedDate, Value(Left(SdTo.Value, 2)) * 60 + Value(Mid(SdTo.Value, 4, 2)), \"Minutes\")}, With({t: If(t0 <= f, DateAdd(t0, 1, \"Days\"), t0)}, \"= \" & With({mins: Round(Coalesce(DateDiff(f, t, \"Minutes\") / 60, 0) * 60, 0)}, Text(Int(mins / 60)) & \"h \" & Text(Mod(mins, 60), \"00\") & \"m\")))",
+                        "Size": "=12",
+                        "Color": "=RGBA(79, 70, 229, 1)",
+                        "Align": "=Align.Right",
+                        "Visible": "=!(SdMode.SelectedText = \"Hours\")",
+                        "AnchorH": "=Anchor.Stretch"
+                      },
+                      "children": []
+                    },
+                    {
+                      "id": "tsht_sd_project_label",
+                      "name": "SdProjectLabel",
+                      "type": "Label",
+                      "props": {
+                        "X": "=20",
+                        "Y": "=208",
+                        "Width": "=350",
+                        "Height": "=18",
+                        "Text": "=\"Project or client\"",
+                        "Size": "=12",
+                        "Color": "=RGBA(113, 113, 122, 1)",
+                        "AnchorH": "=Anchor.Stretch"
+                      },
+                      "children": []
+                    },
+                    {
+                      "id": "tsht_sd_project",
+                      "name": "SdProject",
+                      "type": "TextInput",
+                      "props": {
+                        "X": "=20",
+                        "Y": "=228",
+                        "Width": "=350",
+                        "Height": "=40",
+                        "Placeholder": "=\"For example Sharma Sweets\"",
+                        "Default": "=Coalesce(varEntry.Slot_Entries_Project, \"\")",
+                        "AnchorH": "=Anchor.Stretch"
+                      },
+                      "children": []
+                    },
+                    {
+                      "id": "tsht_sd_note_label",
+                      "name": "SdNoteLabel",
+                      "type": "Label",
+                      "props": {
+                        "X": "=20",
+                        "Y": "=282",
+                        "Width": "=350",
+                        "Height": "=18",
+                        "Text": "=\"Note\"",
+                        "Size": "=12",
+                        "Color": "=RGBA(113, 113, 122, 1)",
+                        "AnchorH": "=Anchor.Stretch"
+                      },
+                      "children": []
+                    },
+                    {
+                      "id": "tsht_sd_note",
+                      "name": "SdNote",
+                      "type": "TextInput",
+                      "props": {
+                        "X": "=20",
+                        "Y": "=302",
+                        "Width": "=350",
+                        "Height": "=40",
+                        "Placeholder": "=\"What was done (optional)\"",
+                        "Default": "=Coalesce(varEntry.Slot_Entries_Note, \"\")",
+                        "AnchorH": "=Anchor.Stretch"
+                      },
+                      "children": []
+                    },
+                    {
+                      "id": "tsht_sd_bill",
+                      "name": "SdBill",
+                      "type": "Toggle",
+                      "props": {
+                        "X": "=20",
+                        "Y": "=358",
+                        "Width": "=350",
+                        "Height": "=32",
+                        "Text": "=\"Billable\"",
+                        "Default": "=If(!IsBlank(varEntry), varEntry.Slot_Entries_Billable, true)",
+                        "AnchorH": "=Anchor.Stretch"
+                      },
+                      "children": []
+                    },
+                    {
+                      "id": "tsht_sd_save",
+                      "name": "SdSave",
+                      "type": "Button",
+                      "props": {
+                        "X": "=20",
+                        "Y": "=408",
+                        "Width": "=350",
+                        "Height": "=48",
+                        "Text": "=\"Save\"",
+                        "Style": "=ButtonStyle.Primary",
+                        "Radius": "=12",
+                        "OnSelect": "=With({d: SdDate.SelectedDate, f: DateAdd(SdDate.SelectedDate, Value(Left(SdFrom.Value, 2)) * 60 + Value(Mid(SdFrom.Value, 4, 2)), \"Minutes\"), t0: DateAdd(SdDate.SelectedDate, Value(Left(SdTo.Value, 2)) * 60 + Value(Mid(SdTo.Value, 4, 2)), \"Minutes\")}, With({t: If(t0 <= f, DateAdd(t0, 1, \"Days\"), t0)}, With({hrs: If(SdMode.SelectedText = \"Hours\", SdHours.Value, Round(DateDiff(f, t, \"Minutes\") / 60, 2))}, If(IsBlank(d), Notify(\"Pick a date\", NotificationType.Warning), IsBlank(Trim(SdProject.Value)), Notify(\"Type a project or client\", NotificationType.Warning), !(SdMode.SelectedText = \"Hours\") && (Len(SdFrom.Value) < 5 || Len(SdTo.Value) < 5), Notify(\"Pick the time from and to\", NotificationType.Warning), Coalesce(hrs, 0) <= 0 || hrs > 24, Notify(\"The hours must be more than 0 and at most 24\", NotificationType.Warning), Patch(Slot_Entries, If(!IsBlank(varEntry), LookUp(Slot_Entries, id = varEntry.id), Defaults(Slot_Entries)), {Slot_Entries_WorkDate: d, Slot_Entries_Started: If(SdMode.SelectedText = \"Hours\", Blank(), f), Slot_Entries_Ended: If(SdMode.SelectedText = \"Hours\", Blank(), t), Slot_Entries_Hours: hrs, Slot_Entries_Project: Trim(SdProject.Value), Slot_Entries_Note: Trim(SdNote.Value), Slot_Entries_Billable: SdBill.Value}); Notify(If(!IsBlank(varEntry), \"Saved\", \"Time added: \" & With({mins: Round(Coalesce(hrs, 0) * 60, 0)}, Text(Int(mins / 60)) & \"h \" & Text(Mod(mins, 60), \"00\") & \"m\")), NotificationType.Success); Set(varSheet, false); Set(varEntry, Blank())))))",
+                        "AnchorH": "=Anchor.Stretch"
+                      },
+                      "children": []
+                    },
+                    {
+                      "id": "tsht_sd_delete",
+                      "name": "SdDelete",
+                      "type": "Button",
+                      "props": {
+                        "X": "=20",
+                        "Y": "=466",
+                        "Width": "=169",
+                        "Height": "=40",
+                        "Text": "=\"Delete\"",
+                        "Style": "=ButtonStyle.Ghost",
+                        "Radius": "=8",
+                        "OnSelect": "=Remove(Slot_Entries, LookUp(Slot_Entries, id = varEntry.id)); Set(varSheet, false); Set(varEntry, Blank()); Notify(\"Entry deleted\", NotificationType.Success)",
+                        "Color": "=RGBA(185, 28, 28, 1)",
+                        "Visible": "=!IsBlank(varEntry)"
+                      },
+                      "children": []
+                    },
+                    {
+                      "id": "tsht_sd_cancel",
+                      "name": "SdCancel",
+                      "type": "Button",
+                      "props": {
+                        "X": "=201",
+                        "Y": "=466",
+                        "Width": "=169",
+                        "Height": "=40",
+                        "Text": "=\"Cancel\"",
+                        "Style": "=ButtonStyle.Outline",
+                        "Radius": "=8",
+                        "OnSelect": "=Set(varSheet, false)",
+                        "AnchorH": "=Anchor.End"
+                      },
+                      "children": []
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "sample": {
+      "Entries": [
+        {
+          "_id": "t1",
+          "Project": "SAMPLE Sharma Sweets",
+          "Note": "Diwali catalogue layout",
+          "WorkDate": "2026-12-14",
+          "Started": "2026-12-14T04:00:00.000Z",
+          "Ended": "2026-12-14T07:15:00.000Z",
+          "Hours": 3.25,
+          "Billable": true
+        },
+        {
+          "_id": "t2",
+          "Project": "SAMPLE Mehta Electricals",
+          "Note": "Showroom price list",
+          "WorkDate": "2026-12-14",
+          "Started": "2026-12-14T08:30:00.000Z",
+          "Ended": "2026-12-14T11:45:00.000Z",
+          "Hours": 3.25,
+          "Billable": true
+        },
+        {
+          "_id": "t3",
+          "Project": "SAMPLE Sharma Sweets",
+          "Note": "Box labels, second round",
+          "WorkDate": "2026-12-15",
+          "Started": "2026-12-15T04:30:00.000Z",
+          "Ended": "2026-12-15T07:30:00.000Z",
+          "Hours": 3,
+          "Billable": true
+        },
+        {
+          "_id": "t4",
+          "Project": "SAMPLE Admin",
+          "Note": "GST papers and invoices",
+          "WorkDate": "2026-12-15",
+          "Hours": 1.5,
+          "Billable": false
+        },
+        {
+          "_id": "t5",
+          "Project": "SAMPLE Noor Boutique",
+          "Note": "Wedding lookbook photos",
+          "WorkDate": "2026-12-16",
+          "Started": "2026-12-16T03:30:00.000Z",
+          "Ended": "2026-12-16T06:00:00.000Z",
+          "Hours": 2.5,
+          "Billable": true
+        },
+        {
+          "_id": "t6",
+          "Project": "SAMPLE Mehta Electricals",
+          "Note": "Website banner",
+          "WorkDate": "2026-12-16",
+          "Started": "2026-12-16T06:45:00.000Z",
+          "Ended": "2026-12-16T10:15:00.000Z",
+          "Hours": 3.5,
+          "Billable": true
+        },
+        {
+          "_id": "t7",
+          "Project": "SAMPLE Noor Boutique",
+          "Note": "Lookbook retouching",
+          "WorkDate": "2026-12-17",
+          "Started": "2026-12-17T05:00:00.000Z",
+          "Ended": "2026-12-17T08:00:00.000Z",
+          "Hours": 3,
+          "Billable": true
+        },
+        {
+          "_id": "t8",
+          "Project": "SAMPLE Learning",
+          "Note": "Course: colour basics",
+          "WorkDate": "2026-12-17",
+          "Started": "2026-12-17T10:30:00.000Z",
+          "Ended": "2026-12-17T11:30:00.000Z",
+          "Hours": 1,
+          "Billable": false
+        },
+        {
+          "_id": "t9",
+          "Project": "SAMPLE Iyer Caterers",
+          "Note": "Menu card",
+          "WorkDate": "2026-12-18",
+          "Started": "2026-12-18T03:45:00.000Z",
+          "Ended": "2026-12-18T06:45:00.000Z",
+          "Hours": 3,
+          "Billable": true
+        },
+        {
+          "_id": "t10",
+          "Project": "SAMPLE Sharma Sweets",
+          "Note": "Instagram posts for the week",
+          "WorkDate": "2026-12-18",
+          "Started": "2026-12-18T07:30:00.000Z",
+          "Ended": "2026-12-18T10:00:00.000Z",
+          "Hours": 2.5,
+          "Billable": true
+        },
+        {
+          "_id": "t11",
+          "Project": "SAMPLE Iyer Caterers",
+          "Note": "Menu card changes",
+          "WorkDate": "2026-12-19",
+          "Started": "2026-12-19T04:30:00.000Z",
+          "Ended": "2026-12-19T06:30:00.000Z",
+          "Hours": 2,
+          "Billable": true
+        }
+      ]
+    }
+  },
+  "signature": {
+    "alg": "sha256",
+    "digest": "de468d099b5dd59e266a4779618e21fba98aef535fcb77b46f85ee014997dc8b"
+  }
+}

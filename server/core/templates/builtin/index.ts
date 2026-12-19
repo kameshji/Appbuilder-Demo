@@ -19,6 +19,8 @@ export const BUILTIN_TEMPLATE_FILES: { file: string; url: URL }[] = [
   { file: 'erp-lite.json', url: new URL('./erp-lite.json', import.meta.url) },
   // PA Studio's Marketplace: the WhatsApp CRM (written by scripts/personal/samples/whatsapp-crm.mjs; routes.ts PERSONAL_BUILTIN_TEMPLATES)
   { file: 'pa-whatsapp-crm.json', url: new URL('./pa-whatsapp-crm.json', import.meta.url) },
+  // PA Studio's Marketplace: the Timesheet (written by scripts/personal/samples/timesheet.mjs)
+  { file: 'pa-timesheet.json', url: new URL('./pa-timesheet.json', import.meta.url) },
 ]
 
 export const BUILTIN_MANIFEST_URL = new URL('./manifest.json', import.meta.url)

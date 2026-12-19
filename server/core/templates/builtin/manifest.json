@@ -60,6 +60,12 @@
       "id": "builtin.pa-whatsapp-crm",
       "version": "1.0.0",
       "sha256": "32de40f1528a8f952390391a0f642f4f19126c4a7a60da508e9f1c253e0875c9"
+    },
+    {
+      "file": "pa-timesheet.json",
+      "id": "builtin.pa-timesheet",
+      "version": "1.0.0",
+      "sha256": "de468d099b5dd59e266a4779618e21fba98aef535fcb77b46f85ee014997dc8b"
     }
   ]
 }

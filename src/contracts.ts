@@ -131,6 +131,11 @@ export interface FxHost {
   setFocus(controlName: string): void
   /** Launch(url) */
   launch(url: string): void
+  /**
+   * Download(url [, fileName]): a web address opens like Launch; a data: address the formula made (a CSV, say) is saved
+   * as a file named fileName (computer) or shared (phone). Hosts without it fall back to launch.
+   */
+  download?(url: string, fileName: string): void
   /** Copy(text) to clipboard */
   copy(text: string): void
   /** Trace(message [, data]) -> debug console of the Studio / debug window */

@@ -293,7 +293,12 @@ export const behaviourFns: FnDef[] = [
   def('Select', 'Select(component)', 'Runs the OnSelect of a UI component.', 1, 1, (c) => { c.host!.select(c.nameOf(0)); return null }, 'behaviour'),
   def('SetFocus', 'SetFocus(component)', 'Moves the keyboard focus to a UI component.', 1, 1, (c) => { c.host!.setFocus(c.nameOf(0)); return null }, 'behaviour'),
   def('Launch', 'Launch(url)', 'Opens a web address.', 1, 1, (c) => { c.host!.launch(c.text(0)); return null }, 'behaviour'),
-  def('Download', 'Download(url)', 'Starts a download from a web address.', 1, 1, (c) => { c.host!.launch(c.text(0)); return null }, 'behaviour'),
+  def('Download', 'Download(url [, fileName])', 'Starts a download from a web address. A "data:" address the formula made (for example "data:text/csv;charset=utf-8," & EncodeUrl(csv)) is saved as a file named fileName on the computer, or shared on a phone.', 1, 2, (c) => {
+    const url = c.text(0)
+    if (c.host!.download) c.host!.download(url, c.argc > 1 ? c.text(1) : '')
+    else c.host!.launch(url)
+    return null
+  }, 'behaviour'),
   def('Copy', 'Copy(text)', 'Copies text to the clipboard.', 1, 1, (c) => { c.host!.copy(c.text(0)); return null }, 'behaviour'),
   def('Trace', 'Trace(message [, data])', 'Writes a line to the debug console.', 1, 2, (c) => {
     const msg = c.text(0)
