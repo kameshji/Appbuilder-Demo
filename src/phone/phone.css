@@ -168,5 +168,5 @@ html.touch [data-testid="phone-nav-striker"], [data-testid="phone-nav-striker"] 
 @keyframes pa-narrate-in { from { opacity: 0; transform: translateY(55%); } to { opacity: 1; transform: none; } }
 @keyframes pa-narrate-wave { 0%, 100% { transform: rotate(0) scale(1); } 30% { transform: rotate(-14deg) scale(1.15); } 60% { transform: rotate(10deg) scale(1.05); } }
 .pa-narrate-in { animation: pa-narrate-in 420ms cubic-bezier(0.34, 1.4, 0.5, 1); }
-.pa-narrate-wave { animation: pa-narrate-wave 900ms ease-in-out; display: inline-block; }
+.pa-narrate-wave { animation: pa-narrate-wave 900ms ease-in-out; }
 @media (prefers-reduced-motion: reduce) { .pa-narrate, .pa-narrate-in, .pa-narrate-wave { animation: none; } }

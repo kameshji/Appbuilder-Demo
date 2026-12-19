@@ -103,7 +103,10 @@ export function Narration({ compact = false }: { compact?: boolean }) {
           compact ? 'size-10 justify-center' : 'h-10 min-w-0 max-w-full flex-1 gap-2 pl-1 pr-2.5',
         )}
       >
-        <span key={`e-${line.id}-${at}`} className={cn('grid shrink-0 place-items-center rounded-full bg-white/90 text-[19px] leading-none', compact ? 'size-8' : 'size-8', !reduced && 'pa-narrate-wave')} aria-hidden>{line.emoji}</span>
+        {/* the circle centres the emoji; the wave moves only the emoji inside it */}
+        <span className="grid size-8 shrink-0 place-items-center rounded-full bg-white/90 text-[19px] leading-none" aria-hidden>
+          <span key={`e-${line.id}-${at}`} className={cn('block leading-none', !reduced && 'pa-narrate-wave')}>{line.emoji}</span>
+        </span>
         {!compact && (
           <>
             <span key={`t-${line.id}-${at}`} className={cn('min-w-0 flex-1 truncate text-left text-[13.5px] font-semibold tracking-tight [text-shadow:0_1px_2px_oklch(0.3_0.1_300/0.35)]', !reduced && 'pa-narrate-in')} data-testid="narration-text">{line.text}</span>
