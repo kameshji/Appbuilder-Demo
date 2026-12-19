@@ -28,7 +28,7 @@ import { noteToPlain } from '../../../src/notes/sanitize.ts'
 import { currentEnvironment } from '../env-context.ts'
 import { trashItem, type BatchInfo } from '../recycle.ts'
 import { errText, log } from '../util.ts'
-import { addTextClip, keptClipsSql } from '../clipboard/index.ts'
+import { addTextClip } from '../clipboard/index.ts'
 import { addEventAndInvite, eventsBetween, type EventInput } from '../calendar/index.ts'
 import { BUSINESS_TOOLS } from './business-tools.ts'
 import { guestsInput } from '../calendar/invites.ts'
@@ -693,7 +693,7 @@ export const TOOL_LIST: ToolEntry[] = [
     run: async (c, a) => {
       const q = str(a.query).trim()
       const rows = await c.db.query<{ id: string; text: string }>(
-        `SELECT id, left(text, 1500) AS text FROM ${CLIPS()} WHERE kind = 'text' AND NOT private AND ${keptClipsSql()} AND ($1 = '' OR text ILIKE $2) ORDER BY pinned DESC, used_on DESC LIMIT ${typeof a.top === 'number' ? Math.floor(a.top) : 10}`,
+        `SELECT id, left(text, 1500) AS text FROM ${CLIPS()} WHERE kind = 'text' AND NOT private AND ($1 = '' OR text ILIKE $2) ORDER BY pinned DESC, used_on DESC LIMIT ${typeof a.top === 'number' ? Math.floor(a.top) : 10}`,
         [q, '%' + q.replace(/[\\%_]/g, (m) => '\\' + m) + '%'],
       )
       return rows.map((r) => ({ id: r.id, text: r.text }))

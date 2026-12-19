@@ -2,8 +2,9 @@
  * The clipboard of Appbuilder Personal (package P4), in a real install against the sandbox PostgreSQL:
  *   APPBUILDER_TEST_DB=postgres://... npx vitest run server/core/clipboard
  * Not there in the suite; in Personal: text, images and files come back byte for byte; what is an image is decided by
- * the bytes; the same clip again moves to the top; private text is not in the list; pin, delete, clear; the limits
- * (size of a clip, number, total size, days) and that pinned clips are never dropped.
+ * the bytes; the same clip again moves to the top; private text is not in the list; pin, favourite, delete, clear; the
+ * limits (size of a clip, the history of 50, total size) and that pinned and favourite clips never drop off; sorting
+ * and filing (note, task, link, the assistant); sync between the computer and the phone; sending (clipboard v2).
  */
 import { createHash, randomBytes } from 'node:crypto'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
@@ -11,7 +12,7 @@ import { PG_URL, SKIP_PG } from '../testdb.ts'
 import { Client, startHarness, type KernelHarness } from '../kernel-testkit.ts'
 import { setQuiet } from '../util.ts'
 import { startPersonalHarness, type PersonalHarness } from '../personal/testkit.ts'
-import { CLIP_LIMITS, FILE_NAME_MAX, PREVIEW_CHARS, clipFileName, clipText, imageMime } from './index.ts'
+import { CLIP_LIMITS, FILE_NAME_MAX, PREVIEW_CHARS, clipFileName, clipText, copiedAt, imageMime, linkOf, looksSecret, titleOf } from './index.ts'
 
 setQuiet(true)
 if (!PG_URL) process.stderr.write(`[server/core/clipboard integration] ${SKIP_PG}\n`)
@@ -57,6 +58,27 @@ describe('what a clip may be', () => {
   })
 })
 
+describe('clipboard v2 helpers', () => {
+  it('looks like a password: one word, 12 to 128 characters, three kinds of characters; never an address', () => {
+    for (const t of ['Xk9#mP2$vL8q', 'sk-proj-AbC123xyz789Q', 'ghp_A1b2C3d4E5f6G7h8', '  Pa55word!long  ']) expect(looksSecret(t), t).toBe(true)
+    for (const t of ['hello world again', 'short1A!', 'alllowercaseletters', '9876543210123', 'https://Example.com/A1b2C3', 'www.Example.com/A1b2', 'Ravi.Kumar99@Example.com', 'x'.repeat(200) + 'A1!']) expect(looksSecret(t), t).toBe(false)
+  })
+  it('a link is a whole text that is one web address', () => {
+    expect(linkOf(' https://www.gst.gov.in/returns ')).toBe('https://www.gst.gov.in/returns')
+    expect(linkOf('www.example.com')).toBe('https://www.example.com/')
+    for (const t of ['see https://example.com', 'ftp://example.com', 'javascript:alert(1)', 'http://localhost', 'not a link', '']) expect(linkOf(t), t).toBeNull()
+  })
+  it('a title is the first line, short', () => {
+    expect(titleOf('  Call Ravi\nabout the return')).toBe('Call Ravi')
+    expect(titleOf('a'.repeat(100), 10)).toBe('aaaaaaaaa…')
+  })
+  it('copiedAt: within the last day and not in the future, otherwise now', () => {
+    const now = Date.parse('2026-12-19T10:00:00Z')
+    expect(copiedAt('2026-12-19T09:59:00Z', now).toISOString()).toBe('2026-12-19T09:59:00.000Z')
+    for (const v of ['2026-12-19T10:01:00Z', '2026-12-17T10:00:00Z', 'nonsense', undefined, 5]) expect(copiedAt(v, now).getTime(), String(v)).toBe(now)
+  })
+})
+
 describe.skipIf(!PG_URL)('the suite has no clipboard', () => {
   let h: KernelHarness
   beforeAll(async () => { h = await startHarness('clip0') }, 60_000)
@@ -64,7 +86,7 @@ describe.skipIf(!PG_URL)('the suite has no clipboard', () => {
   it('every clipboard route answers 404', async () => {
     const routes = h.app.router.routes().filter((r) => r.pattern.startsWith('/clipboard'))
     expect(routes.map((r) => r.key).sort()).toEqual([
-      'DELETE /clipboard/:id', 'GET /clipboard', 'GET /clipboard/:id', 'GET /clipboard/:id/data', 'PATCH /clipboard/:id', 'POST /clipboard/clear', 'POST /clipboard/file', 'POST /clipboard/text',
+      'DELETE /clipboard/:id', 'GET /clipboard', 'GET /clipboard/:id', 'GET /clipboard/:id/data', 'GET /clipboard/latest', 'PATCH /clipboard/:id', 'POST /clipboard/:id/file', 'POST /clipboard/:id/received', 'POST /clipboard/:id/send', 'POST /clipboard/clear', 'POST /clipboard/file', 'POST /clipboard/sorted', 'POST /clipboard/text',
     ])
     for (const r of routes) {
       const res = await h.admin.req(r.method, r.pattern.replace(':id', 'x'), r.method === 'GET' ? undefined : { text: 'x', pinned: true })
@@ -288,33 +310,38 @@ describe.skipIf(!PG_URL)('the clipboard in Appbuilder Personal (PostgreSQL)', ()
     expect((await list()).count).toBe(1)
   }, 120_000)
 
-  it('a full history drops its oldest clips that are not pinned; pinned ones are never dropped', async () => {
+  it('the history keeps the newest clips that are neither pinned nor favourite; those two never drop off', async () => {
     await wipe()
-    CLIP_LIMITS.clips = 4
+    CLIP_LIMITS.history = 3
     const a = (await text('a')).data.id
     const b = (await text('b')).data.id
     const c = (await text('c')).data.id
-    const d = (await text('d')).data.id
     await h.admin.patch(`/clipboard/${a}`, { pinned: true })
+    await h.admin.patch(`/clipboard/${b}`, { favourite: true })
+    const d = (await text('d')).data.id
     const e = (await text('e')).data.id
-    // b was the oldest that is not pinned
-    expect(await ids()).toEqual([a, e, d, c])
-    // adding one that is already there drops nothing
-    expect((await text('c')).data.again).toBe(true)
-    expect(await ids()).toEqual([a, c, e, d])
-    for (const id of [c, e, d]) await h.admin.patch(`/clipboard/${id}`, { pinned: true })
-    const full = await text('no room')
-    expect([full.status, code(full)]).toEqual([422, 'invalid'])
-    expect(full.data.error.message).toMatch(/full of pinned clips/)
-    expect((await upload('no-room.bin', randomBytes(100))).status).toBe(422)
-    expect((await ids()).sort()).toEqual([a, c, e, d].sort())
-    // nothing of the refused clips was stored
-    expect((await h.q<{ n: number }>(`SELECT count(*)::int AS n FROM env_default.ab_clips`))[0]!.n).toBe(4)
-    expect((await h.q(`SELECT 1 FROM env_default.ab_clip_blobs`))).toHaveLength(0)
-    expect(b).not.toBe(a)
+    // a and b are outside the rotation: c, d, e is the history of three
+    expect(await ids()).toEqual([a, e, d, c, b])
+    const f = (await text('f')).data.id
+    // c was the oldest of the history
+    expect(await ids()).toEqual([a, f, e, d, b])
+    // the same clip again drops nothing
+    expect((await text('d')).data.again).toBe(true)
+    expect(await ids()).toEqual([a, d, f, e, b])
+    // the favourite filter, and a favourite that stops being one comes back as the newest of the history
+    expect(await ids('?only=favourite')).toEqual([b])
+    expect((await h.admin.patch(`/clipboard/${b}`, { favourite: false })).data.favourite).toBe(false)
+    expect(await ids()).toEqual([a, b, d, f, e])
+    await text('g')
+    expect(await ids()).toEqual([a, expect.any(String), b, d])
+    // at most `kept` pinned and favourite clips
+    CLIP_LIMITS.kept = 1
+    const more = await h.admin.patch(`/clipboard/${d}`, { favourite: true })
+    expect([more.status, code(more)]).toEqual([422, 'invalid'])
+    expect(more.data.error.message).toMatch(/At most 1 clips/)
   })
 
-  it('the total size: the oldest make room for a new clip; a clip that cannot fit next to the pinned ones is refused', async () => {
+  it('the total size: the oldest make room for a new clip; a clip that cannot fit next to the kept ones is refused', async () => {
     await wipe()
     CLIP_LIMITS.totalBytes = 10_000
     const a = (await upload('a.bin', randomBytes(4000))).data.id
@@ -325,35 +352,155 @@ describe.skipIf(!PG_URL)('the clipboard in Appbuilder Personal (PostgreSQL)', ()
     await h.admin.patch(`/clipboard/${b}`, { pinned: true })
     const d = (await upload('d.bin', randomBytes(5000))).data.id
     expect(await ids()).toEqual([b, d])
-    expect((await upload('e.bin', randomBytes(7000))).status).toBe(422)
+    const refused = await upload('e.bin', randomBytes(7000))
+    expect(refused.status).toBe(422)
+    expect(refused.data.error.message).toMatch(/full of pinned and favourite clips/)
     expect(await ids()).toEqual([b, d])
     expect((await h.q<{ n: number }>(`SELECT count(*)::int AS n FROM env_default.ab_clip_blobs`))[0]!.n).toBe(2)
     expect(a).not.toBe(c)
   })
 
-  it('after its days a clip that is not pinned is gone: not listed, not readable, removed at the next write; pinned stays', async () => {
+  it('age alone drops nothing any more: an old clip stays while the history has room', async () => {
     await wipe()
     const old = (await text('old')).data.id
-    const oldFile = (await upload('old.bin', randomBytes(100))).data.id
-    const oldPinned = (await text('old but pinned')).data.id
-    await h.admin.patch(`/clipboard/${oldPinned}`, { pinned: true })
-    const fresh = (await text('fresh')).data.id
-    await h.q(`UPDATE env_default.ab_clips SET used_on = now() - interval '31 days' WHERE id = ANY($1::text[])`, [[old, oldFile, oldPinned]])
-    expect(await ids()).toEqual([oldPinned, fresh])
-    expect((await list()).count).toBe(2)
-    expect((await h.admin.get(`/clipboard/${old}`)).status).toBe(404)
-    expect((await download(oldFile)).status).toBe(404)
-    expect((await h.admin.patch(`/clipboard/${old}`, { pinned: true })).status).toBe(404)
-    // still stored until the next write, then removed with its bytes
-    expect((await h.q<{ n: number }>(`SELECT count(*)::int AS n FROM env_default.ab_clips`))[0]!.n).toBe(4)
-    await text('a new clip')
-    expect((await h.q<{ id: string }>(`SELECT id FROM env_default.ab_clips`)).map((r) => r.id)).not.toContain(old)
-    expect((await h.q(`SELECT 1 FROM env_default.ab_clip_blobs`))).toHaveLength(0)
-    // 29 days: still there
-    await h.q(`UPDATE env_default.ab_clips SET used_on = now() - interval '29 days' WHERE id = $1`, [fresh])
-    expect(await ids()).toContain(fresh)
-    // unpinning an old clip does not make it vanish at once: its days start again
-    expect((await h.admin.patch(`/clipboard/${oldPinned}`, { pinned: false })).status).toBe(200)
-    expect(await ids()).toContain(oldPinned)
+    await h.q(`UPDATE env_default.ab_clips SET used_on = now() - interval '400 days' WHERE id = $1`, [old])
+    await text('new')
+    expect(await ids()).toContain(old)
+    expect((await h.admin.get(`/clipboard/${old}`)).status).toBe(200)
+  })
+
+  it('copied clips arrive unsorted; the person files each one, or keeps them all as they are', async () => {
+    await wipe()
+    const typed = (await text('typed on the page')).data
+    expect(typed).toMatchObject({ sorted: true, via: 'page', source: 'pc', syncOn: null })
+    const note = (await text('Shopping list\nmilk\n\nbread <b>', { via: 'copy' })).data
+    const task = (await text('Call Ravi about the GST return', { via: 'copy' })).data
+    const memo = (await text('Our shop opens at 9 on Sundays', { via: 'copy' })).data
+    const left = (await text('just some words', { via: 'copy' })).data
+    const img = (await upload('shot.png', PNG, {})).data
+    expect(note).toMatchObject({ sorted: false, via: 'copy' })
+    expect((await list()).unsorted).toBe(4)
+    expect(await ids('?only=unsorted')).toEqual([left.id, memo.id, task.id, note.id])
+
+    const n = await h.admin.post(`/clipboard/${note.id}/file`, { to: 'note' })
+    expect(n.status, JSON.stringify(n.data)).toBe(200)
+    expect(n.data).toMatchObject({ filed: { to: 'note', title: 'Shopping list' }, clip: { sorted: true, filedTo: 'note' } })
+    const noteRow = await h.q<{ Type: string; Subject: string; Body: string }>(`SELECT "Type", "Subject", "Body" FROM env_default.sys_activities WHERE id = $1`, [n.data.filed.id])
+    expect(noteRow[0]).toMatchObject({ Type: 'Note', Subject: 'Shopping list', Body: '<p>Shopping list<br>milk</p><p>bread &lt;b&gt;</p>' })
+
+    const t = await h.admin.post(`/clipboard/${task.id}/file`, { to: 'task' })
+    expect(t.data.filed).toMatchObject({ to: 'task', title: 'Call Ravi about the GST return' })
+    const taskRow = await h.q<{ Type: string; Status: string }>(`SELECT "Type", "Status" FROM env_default.sys_activities WHERE id = $1`, [t.data.filed.id])
+    expect(taskRow[0]).toMatchObject({ Type: 'Task', Status: 'Open' })
+
+    const m = await h.admin.post(`/clipboard/${memo.id}/file`, { to: 'memory' })
+    expect(m.data.clip).toMatchObject({ remember: true, filedTo: 'memory', sorted: true })
+
+    // only text goes to a note, a task, a link or the assistant; only an address is a link
+    expect((await h.admin.post(`/clipboard/${img.id}/file`, { to: 'note' })).status).toBe(422)
+    expect((await h.admin.post(`/clipboard/${left.id}/file`, { to: 'link' })).data.error.message).toMatch(/not a web address/)
+    expect((await h.admin.post(`/clipboard/${left.id}/file`, { to: 'somewhere' })).status).toBe(422)
+    expect((await h.admin.post(`/clipboard/nope/file`, { to: 'keep' })).status).toBe(404)
+    // a private clip is never given to the assistant
+    const secret = (await text('the safe code is 1234', { via: 'copy', private: true })).data
+    expect((await h.admin.post(`/clipboard/${secret.id}/file`, { to: 'memory' })).status).toBe(422)
+
+    expect((await list()).unsorted).toBe(2)
+    expect((await h.admin.post('/clipboard/sorted', {})).data).toEqual({ sorted: 2 })
+    expect((await list()).unsorted).toBe(0)
+    // copying a filed clip again does not ask again
+    expect((await text('Call Ravi about the GST return', { via: 'copy' })).data).toMatchObject({ again: true, sorted: true })
+  })
+
+  it('a web address is offered as a link and saved among the assistant\'s links', async () => {
+    await wipe()
+    const l = (await text('https://shop.example.invalid/catalogue?x=1', { via: 'copy' })).data
+    expect(l.link).toBe('https://shop.example.invalid/catalogue?x=1')
+    const saved = await h.admin.post(`/clipboard/${l.id}/file`, { to: 'link' })
+    expect(saved.status, JSON.stringify(saved.data)).toBe(200)
+    expect(saved.data.filed).toMatchObject({ to: 'link' })
+    const rows = await h.q<{ url: string }>(`SELECT url FROM env_default.ab_assistant_links WHERE id = $1`, [saved.data.filed.id])
+    expect(rows[0]!.url).toBe('https://shop.example.invalid/catalogue?x=1')
+  }, 30_000)
+
+  it('copied text that looks like a password is kept as private and does not sync', async () => {
+    await wipe()
+    const s = (await text('Xk9#mP2$vL8q', { via: 'copy' })).data
+    expect(s).toMatchObject({ private: true, syncOn: null })
+    // typed on the page: kept as the person said
+    expect((await text('Yk9#mP2$vL8q')).data.private).toBe(false)
+    expect((await h.admin.get('/clipboard/latest')).data.newest).toBeNull()
+  })
+
+  it('sync: the newest copy of the other device, newer than what this one has; files and private clips never sync', async () => {
+    await wipe()
+    // copies made on the phone (the source is the phone's session; here set in the table)
+    const fromPhone = (await text('copied on the phone', { via: 'copy', copiedAt: new Date(Date.now() - 5000).toISOString() })).data
+    await h.q(`UPDATE env_default.ab_clips SET source = 'phone' WHERE id = $1`, [fromPhone.id])
+    let l = (await h.admin.get('/clipboard/latest')).data
+    expect(l).toMatchObject({ me: 'pc', clip: { id: fromPhone.id, text: 'copied on the phone', source: 'phone' }, newest: { id: fromPhone.id, source: 'phone' }, sent: [], unsorted: 1 })
+    // already applied: nothing newer
+    l = (await h.admin.get(`/clipboard/latest?after=${encodeURIComponent(l.clip.syncOn)}`)).data
+    expect(l.clip).toBeNull()
+    // a copy on this computer is newer: this computer has nothing to take
+    const mine = (await text('copied on the computer', { via: 'copy' })).data
+    l = (await h.admin.get('/clipboard/latest')).data
+    expect([l.clip, l.newest.id, l.newest.source]).toEqual([null, mine.id, 'pc'])
+    // the phone put that copy on its clipboard and reads it back: it stays the computer's copy, so nothing bounces back
+    expect((await text('copied on the computer', { via: 'copy' })).data).toMatchObject({ again: true, source: 'pc', syncOn: mine.syncOn })
+    // files, big images and typed text never sync
+    await upload('report.zip', randomBytes(500), {})
+    await text('typed here')
+    CLIP_LIMITS.syncBytes = 10
+    const bigImage = (await upload('big.png', PNG)).data
+    expect(bigImage.syncOn).toBeNull()
+    expect((await h.admin.get('/clipboard/latest')).data.newest.id).toBe(mine.id)
+    // copiedAt from the future or long ago is taken as now
+    const odd = (await text('odd time', { via: 'copy', copiedAt: '2999-01-01T00:00:00Z' })).data
+    expect(Math.abs(Date.parse(odd.syncOn) - Date.now())).toBeLessThan(60_000)
+  })
+
+  it('send: a file becomes a download on the other device until it takes it; text and images also go to its clipboard', async () => {
+    await wipe()
+    const qs = new URLSearchParams({ name: 'movie.mp4', send: '1', via: 'menu' })
+    CLIP_LIMITS.clipBytes = 1000
+    const big = randomBytes(5000)
+    // kept: over the clip limit; sent: within the send limit
+    expect((await upload('movie.mp4', big)).status).toBe(413)
+    const res = await fetch(`${h.base}/api/v1/clipboard/file?${qs}`, { method: 'POST', headers: { 'X-Appbuilder': '1', Cookie: h.admin.cookie, 'Content-Type': 'application/octet-stream' }, body: new Uint8Array(big) })
+    const sent = await res.json()
+    expect(res.status, JSON.stringify(sent)).toBe(200)
+    expect(sent).toMatchObject({ kind: 'file', sentTo: 'phone', receivedOn: null, syncOn: null, sorted: false, via: 'menu' })
+    // the computer's own list of things sent to it is empty: it went to the phone
+    expect((await h.admin.get('/clipboard/latest')).data.sent).toEqual([])
+    // seen from the phone (here: the clip as if sent from the phone to the computer)
+    await h.q(`UPDATE env_default.ab_clips SET sent_to = 'pc', source = 'phone' WHERE id = $1`, [sent.id])
+    expect((await h.admin.get('/clipboard/latest')).data.sent.map((c: { id: string }) => c.id)).toEqual([sent.id])
+    expect((await h.admin.post(`/clipboard/${sent.id}/received`, {})).data).toEqual({ ok: true })
+    expect((await h.admin.get('/clipboard/latest')).data.sent).toEqual([])
+    CLIP_LIMITS.sendBytes = 4000
+    const tooBig = await fetch(`${h.base}/api/v1/clipboard/file?name=x.bin&send=1`, { method: 'POST', headers: { 'X-Appbuilder': '1', Cookie: h.admin.cookie, 'Content-Type': 'application/octet-stream' }, body: new Uint8Array(big) })
+    expect(tooBig.status).toBe(413)
+    expect(((await tooBig.json()) as { error: { message: string } }).error.message).toMatch(/sent to the other device is at most/)
+    // an existing text sent to the phone: it also goes to the phone's clipboard
+    const t = (await text('for the phone')).data
+    const s = (await h.admin.post(`/clipboard/${t.id}/send`, {})).data
+    expect(s).toMatchObject({ sentTo: 'phone', source: 'pc' })
+    expect(s.syncOn).not.toBeNull()
+    // private text is sent as a download only, never to the clipboard
+    const p2 = (await text('private one', { private: true })).data
+    expect((await h.admin.post(`/clipboard/${p2.id}/send`, {})).data).toMatchObject({ sentTo: 'phone', syncOn: null })
+    expect((await h.admin.post('/clipboard/nope/send', {})).status).toBe(404)
+    expect((await h.admin.post(`/clipboard/${t.id}/received`, {})).status).toBe(404)
+  })
+
+  it('the assistant\'s knowledge reads clips kept for it, and pinned or favourite ones; never what is merely copied', async () => {
+    await wipe()
+    const copied = (await text('merely copied words', { via: 'copy' })).data
+    const kept = (await text('kept for the assistant words', { via: 'copy' })).data
+    await h.admin.post(`/clipboard/${kept.id}/file`, { to: 'memory' })
+    const rows = await h.q<{ id: string }>(`SELECT id FROM env_default.ab_clips WHERE kind = 'text' AND NOT private AND (remember OR pinned OR favourite)`)
+    expect(rows.map((r) => r.id)).toEqual([kept.id])
+    expect(copied.id).not.toBe(kept.id)
   })
 })

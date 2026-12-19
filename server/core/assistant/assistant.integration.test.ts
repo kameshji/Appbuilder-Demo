@@ -518,7 +518,11 @@ describe.skipIf(!PG_URL)('the assistant in Appbuilder Personal (PostgreSQL, a sc
     fake.script.push({ text: 'Saved.' })
     await decide(chat, 'n1', 'approve')
     expect((await h.admin.post('/clipboard/text', { text: 'Wifi password of the office router is tulip-harbour-42', private: true })).status).toBe(200)
-    expect((await h.admin.post('/clipboard/text', { text: 'Parcel tracking number ZX-7781-KQ for the monitor' })).status).toBe(200)
+    const parcel = await h.admin.post('/clipboard/text', { text: 'Parcel tracking number ZX-7781-KQ for the monitor' })
+    expect(parcel.status).toBe(200)
+    // clipboard v2: the index reads a clip once the person keeps it for the assistant (or pins it); a merely copied one never
+    expect((await h.admin.post('/clipboard/text', { text: 'Merely copied: courier slip QV-1234', via: 'copy' })).status).toBe(200)
+    expect((await h.admin.post(`/clipboard/${parcel.data.id}/file`, { to: 'memory' })).status).toBe(200)
     const built = await h.admin.post('/assistant/knowledge/rebuild')
     expect(built.status, JSON.stringify(built.data)).toBe(200)
     expect(built.data).toMatchObject({ problem: '', embedded: 0, withVectors: 0 })
@@ -536,6 +540,7 @@ describe.skipIf(!PG_URL)('the assistant in Appbuilder Personal (PostgreSQL, a sc
     expect(await find('wifi password tulip harbour office router')).toEqual([])
     expect((await h.q(`SELECT 1 FROM env_default.ab_assistant_chunks WHERE text ILIKE '%tulip%'`))).toHaveLength(0)
     expect(await find('zebra umbrella')).toEqual([])
+    expect((await find('courier slip')).some((x) => x.kind === 'clip')).toBe(false)
     expect((await h.admin.post('/assistant/knowledge/search', { query: '  ' })).status).toBe(422)
     // through the model: the tool gives the same, and a private clip is not listed by list_clips either
     fake.script.push({ calls: [{ name: 'search_knowledge', args: { query: 'deposit flat' } }, { name: 'list_clips', args: {} }] }, { text: '90000 rupees.' })

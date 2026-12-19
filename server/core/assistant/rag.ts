@@ -26,7 +26,6 @@ import type { TableDef } from '../../../src/platform/contracts.ts'
 import { SYS } from '../../../src/platform/system-tables.ts'
 import { noteToPlain } from '../../../src/notes/sanitize.ts'
 import { currentEnvironment } from '../env-context.ts'
-import { keptClipsSql } from '../clipboard/index.ts'
 import type { AssistantSettings } from './settings.ts'
 import type { Provider } from './provider.ts'
 import { linkText, listLinks } from './links.ts'
@@ -194,8 +193,10 @@ export function createKnowledge(services: CoreServices) {
         items.push({ kind: note ? 'note' : 'task', sourceId: str(r.id), title: str(r.Subject), text: body, on: str(r.modifiedOn) })
       }
     }
-    if (s.knowledge.clips) {
-      const rows = await d.query<{ id: string; text: string; used_on: unknown }>(`SELECT id, text, used_on FROM ${CLIPS()} WHERE kind = 'text' AND NOT private AND ${keptClipsSql()} ORDER BY used_on DESC LIMIT ${MAX_ITEMS_PER_SOURCE}`)
+    {
+      // clips the person kept for the assistant always; pinned and favourite ones when "use my clipboard" is on. What
+      // is merely copied is not read (docs/plan/pa-clipboard-v2.md)
+      const rows = await d.query<{ id: string; text: string; used_on: unknown }>(`SELECT id, text, used_on FROM ${CLIPS()} WHERE kind = 'text' AND NOT private AND (remember${s.knowledge.clips ? ' OR pinned OR favourite' : ''}) ORDER BY used_on DESC LIMIT ${MAX_ITEMS_PER_SOURCE}`)
       for (const r of rows) items.push({ kind: 'clip', sourceId: r.id, title: str(r.text).split('\n')[0]!.slice(0, 80), text: str(r.text), on: str(r.used_on) })
     }
     // links the person saved (links.ts): always, they were saved for the assistant
