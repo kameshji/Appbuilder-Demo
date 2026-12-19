@@ -42,7 +42,7 @@ import {
   waitForServer,
 } from './lib.mjs'
 import { DB_NAME, DB_USER, binariesProblem, newPassword } from './postgres.mjs'
-import { fileClipboard, readClips, writeClip } from './clipboard.mjs'
+import { SEND_TO_ARGS, createWatcher, fileClipboard, readClips, readSentFiles, sentToArgs, writeClip } from './clipboard.mjs'
 import { createBrowser } from './browser.mjs'
 import { printJob, printerList } from './printer.mjs'
 import { OLD_SHORTCUT_NAMES, PRODUCT_NAME, iconFor, ROOT_FOLDER, UNINSTALL_KEY, copyIntoPlace, programExe, folderVersion, installRoot, runsInstalled, swapScript, uninstallEntry, uninstallScript, updatesDir } from './install.mjs'
@@ -136,14 +136,64 @@ function guard(contents) {
 
 /**
  * The system clipboard for the Clipboard page (desktop/preload.cjs asks, desktop/clipboard.mjs decides what is taken).
- * Answered only for the top page of a window when that page is the server's own; nothing is read unless a page asks.
+ * Answered only for the top page of a window when that page is the server's own. Clipboard v2
+ * (docs/plan/pa-clipboard-v2.md): while the page has "Keep what I copy" on, the watcher looks once a second and sends
+ * each new copy to that page (ab:clipboard:copied); files from Explorer's "Send to" entries go to it too
+ * (ab:clipboard:files), kept until a page is there to take them.
  */
 /** is the asker the top page of a window of the shell, and one of the server's own pages? (never a tab of the in-app browser: those have no way to ask) */
 const own = (event) => !!origin && !!event.senderFrame && event.senderFrame === event.sender.mainFrame && sameOrigin(event.senderFrame.url, origin) && event.sender.session === session.defaultSession
 
+/** files from the "Send to" entries that no page has taken yet, and the page that takes them */
+const sentFiles = []
+let filesPage = null
+function takeSentTo(argv) {
+  const got = sentToArgs(argv)
+  if (!got) return
+  sentFiles.push({ ...readSentFiles(got), action: got.action })
+  deliverSentFiles()
+}
+function deliverSentFiles() {
+  if (!filesPage || filesPage.isDestroyed()) return
+  while (sentFiles.length) filesPage.send('ab:clipboard:files', sentFiles.shift())
+}
+
 function clipboardBridge() {
   const testFile = TEST && process.env.APPBUILDER_DESKTOP_TEST_CLIPBOARD
   const sys = testFile ? fileClipboard(path.resolve(testFile)) : { clipboard, imageFrom: (buf) => nativeImage.createFromBuffer(buf) }
+  let watchPage = null
+  let timer = null
+  const watcher = createWatcher({
+    clip: sys.clipboard,
+    onItem: (item) => { if (watchPage && !watchPage.isDestroyed()) watchPage.send('ab:clipboard:copied', item) },
+  })
+  const stopWatching = () => {
+    if (timer) clearInterval(timer)
+    timer = null
+    watchPage = null
+  }
+  ipcMain.handle('ab:clipboard:watch', (event, on) => {
+    if (!own(event)) return { ok: false, problem: 'Not available on this page.' }
+    if (!on) {
+      if (watchPage === event.sender) stopWatching()
+      return { ok: true, watching: false }
+    }
+    if (watchPage !== event.sender) {
+      stopWatching()
+      watchPage = event.sender
+      event.sender.once('destroyed', () => { if (watchPage === event.sender) stopWatching() })
+      // a reload of the page: it switches watching on again when it is back
+      event.sender.once('did-navigate', () => { if (watchPage === event.sender) stopWatching() })
+      watcher.settle()
+      timer = setInterval(() => watcher.tick(), Number(process.env.APPBUILDER_CLIPBOARD_TICK_MS) || 1000)
+    }
+    return { ok: true, watching: true }
+  })
+  ipcMain.on('ab:clipboard:ready', (event) => {
+    if (!own(event)) return
+    filesPage = event.sender
+    deliverSentFiles()
+  })
   ipcMain.handle('ab:clipboard:read', (event) => {
     if (!own(event)) return { items: [], problem: 'Not available on this page.' }
     try {
@@ -155,7 +205,10 @@ function clipboardBridge() {
   ipcMain.handle('ab:clipboard:write', (event, item) => {
     if (!own(event)) return { ok: false, problem: 'Not available on this page.' }
     try {
-      return writeClip(sys.clipboard, item, sys.imageFrom)
+      watcher.wrote()
+      const r = writeClip(sys.clipboard, item, sys.imageFrom)
+      watcher.settle()
+      return r
     } catch {
       return { ok: false, problem: 'The clipboard could not be changed.' }
     }
@@ -190,7 +243,9 @@ function browserBridge() {
 function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1360, height: 860, minWidth: 940, minHeight: 600, autoHideMenuBar: true, ...TEST_WINDOW,
-    title: PRODUCT_NAME, icon: path.join(import.meta.dirname, 'pa-studio.ico'), backgroundColor: '#f6f7f9', webPreferences: WEB_PREFERENCES,
+    title: PRODUCT_NAME, icon: path.join(import.meta.dirname, 'pa-studio.ico'), backgroundColor: '#f6f7f9',
+    // not slowed down when minimised: the page brings the phone's copies to this computer's clipboard every 2 seconds
+    webPreferences: { ...WEB_PREFERENCES, backgroundThrottling: false },
   })
   mainWindow.on('closed', () => { mainWindow = null })
   // the page that placed the tabs is going away (reload, the whiteboard page): hide them until a page asks again
@@ -285,6 +340,30 @@ function shortcutFiles() {
   ]
 }
 
+/**
+ * Explorer's "Send to" entries (clipboard v2): shortcuts in this user's SendTo folder that start the program with
+ * --pa-keep or --pa-send; Explorer adds the chosen files. No registry, no administrator rights.
+ */
+function sendToFiles() {
+  const testDir = TEST && process.env.APPBUILDER_SHORTCUT_DIR
+  const dir = testDir || path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'SendTo')
+  return [
+    { lnk: path.join(dir, `${PRODUCT_NAME} (keep).lnk`), args: SEND_TO_ARGS.keep, description: `Keep in ${PRODUCT_NAME}'s clipboard` },
+    { lnk: path.join(dir, `${PRODUCT_NAME} (send to phone).lnk`), args: SEND_TO_ARGS.send, description: `Send to the phone paired with ${PRODUCT_NAME}` },
+  ]
+}
+function writeSendTo(exe, onlyRepair) {
+  for (const e of sendToFiles()) {
+    try {
+      let link = null
+      try { link = fs.existsSync(e.lnk) ? shell.readShortcutLink(e.lnk) : null } catch { /* made anew */ }
+      if (onlyRepair && link && path.resolve(link.target).toLowerCase() === path.resolve(exe).toLowerCase() && link.args === e.args) continue
+      fs.mkdirSync(path.dirname(e.lnk), { recursive: true })
+      shell.writeShortcutLink(e.lnk, link ? 'replace' : 'create', { target: exe, args: e.args, cwd: path.dirname(exe), description: e.description, icon: iconFor(exe), iconIndex: 0 })
+    } catch { /* a menu entry is a convenience */ }
+  }
+}
+
 function registerUninstall(version) {
   // Windows' list of installed programs, for this user only (no administrator rights); tests leave the registry alone
   if (TEST) return
@@ -314,6 +393,7 @@ async function offerInstall() {
       fs.mkdirSync(path.dirname(lnk), { recursive: true })
       shell.writeShortcutLink(lnk, 'create', { target: exe, cwd: path.dirname(exe), description: PRODUCT_NAME, icon: iconFor(exe), iconIndex: 0 })
     }
+    writeSendTo(exe, false)
     registerUninstall(folderVersion(path.dirname(exe)))
     writeState({ installed: exe })
     // the installed program takes over: it must be able to take the single-instance lock
@@ -344,6 +424,7 @@ function uninstall() {
     })
   if (answer === 0) {
     for (const lnk of shortcutFiles()) fs.rmSync(lnk, { force: true })
+    for (const e of sendToFiles()) fs.rmSync(e.lnk, { force: true })
     if (!TEST) { try { spawn('reg.exe', ['delete', UNINSTALL_KEY, '/f'], { stdio: 'ignore', windowsHide: true }) } catch { /* not there */ } }
     hiddenPowerShell(uninstallScript({ root: ROOT, pid: process.pid }))
   }
@@ -359,6 +440,12 @@ function uninstall() {
  */
 function repairShortcuts() {
   if (TEST && !process.env.APPBUILDER_SHORTCUT_DIR) return // a test never touches the real Start menu
+  // the "Send to" entries came with clipboard v2: made once for an earlier install, then only kept pointing here
+  const made = path.join(app.getPath('userData'), 'sendto-made')
+  if (!fs.existsSync(made)) {
+    writeSendTo(process.execPath, false)
+    try { fs.writeFileSync(made, new Date().toISOString()) } catch { /* made again next time */ }
+  } else writeSendTo(process.execPath, true)
   for (const lnk of shortcutFiles()) {
     try {
       let had = false
@@ -456,7 +543,9 @@ if (!app.requestSingleInstanceLock()) {
   // another shell owns this user-data folder: it shows its window (second-instance below); this one ends
   app.quit()
 } else {
-  app.on('second-instance', () => {
+  app.on('second-instance', (_event, argv) => {
+    // a file from Explorer's "Send to" entries: kept for the page, shown with the window
+    takeSentTo(argv)
     if (!mainWindow) return
     if (mainWindow.isMinimized()) mainWindow.restore()
     if (!TEST) mainWindow.show()
@@ -481,6 +570,7 @@ if (!app.requestSingleInstanceLock()) {
     updateBridge()
     ses.on('will-download', (_event, item) => { if (!TEST) item.setSaveDialogOptions({ title: 'Save' }) })
     if (process.argv.includes('--uninstall')) return uninstall()
+    takeSentTo(process.argv)
     if (INSTALLED) repairShortcuts()
     // a downloaded copy that is not the installed one: offer to install it (D91); "no" runs it where it is
     const offer = app.isPackaged && process.platform === 'win32' && !INSTALLED && !process.argv.includes('--no-install') ? offerInstall() : Promise.resolve(false)

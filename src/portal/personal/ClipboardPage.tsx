@@ -1,90 +1,40 @@
 /**
- * Clipboard (Appbuilder Personal P4; #u-clipboard): a history of text, images and files the person chose to keep.
- * Adding is always the person's own act: "Capture" (the desktop shell reads the system clipboard once), pasting or
- * dropping on this page, choosing files, or typing text. Nothing watches the clipboard. The server on this device
- * stores the clips and applies the limits (server/core/clipboard).
+ * Clipboard (PA Studio; #u-clipboard): the history of what the person copied or kept, text, images and files.
+ * Clipboard v2 (docs/plan/pa-clipboard-v2.md): what is copied on this device is kept while "Keep what I copy" is on
+ * (ClipboardSync.tsx), the newest 50 that are neither pinned nor favourite stay, and copies wait at the top ("To sort")
+ * until the person decides where each goes: a note, a task, a saved link, the assistant, or as it is. Paste, drop,
+ * "Add files", typing and "Capture clipboard" still add on purpose. The server on the computer keeps the clips and
+ * applies the limits (server/core/clipboard); the phone shows the same list.
  */
 import { useCallback, useEffect, useRef, useState, type DragEvent as ReactDragEvent, type FormEvent } from 'react'
-import { ClipboardList, ClipboardPaste, Copy, Download, Eye, EyeOff, FileIcon, Lock, LockOpen, Pin, PinOff, Trash2, Upload } from 'lucide-react'
+import {
+  ClipboardList, ClipboardPaste, Copy, Download, Eye, EyeOff, FileIcon, Lock, LockOpen, Monitor, Pin, PinOff, Smartphone, Star, StarOff, Trash2, Upload,
+} from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
+import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
-import { API_BASE, CSRF_HEADER } from '@/platform/http'
-import { PlatformError } from '@/platform'
-import { environmentHeaders, withEnvironment } from '@/platform/environments'
-import { idCall } from '../identityApi'
-import { toError } from '../serverApi'
+import { usePlatform } from '@/platform'
 import { ConfirmDialog, Empty, PageHeader, Screen, Segmented, errMsg, usePageBar, useToast } from '../kit'
 import { cn } from '@/lib/utils'
+import {
+  FILED_LABEL, FILE_TO_LABEL, addFile, addText, clearClips, clipBytes, clipDataAddress, deleteClip, deviceName, fileClip, filingChoices, getClip,
+  listClips, patchClip, sendClip, sizeText, sortAll, type Clip, type ClipList, type FileTo, type KindFilter,
+} from './clipboardApi'
+import { useClipHost } from './ClipboardSync'
+import { WATCH_CHANGED, setWatching, watching } from './clipSync'
 
-export type ClipKind = 'text' | 'image' | 'file'
-export interface Clip {
-  id: string; kind: ClipKind; bytes: number; pinned: boolean; private: boolean; createdOn: string; usedOn: string
-  /** text clips: the beginning in a list (absent when private), all of it for one clip */
-  text?: string
-  more?: boolean
-  fileName?: string
-  mime?: string
-  again?: boolean
-}
-interface ClipList { clips: Clip[]; count: number; totalBytes: number; limits: { clipBytes: number; textBytes: number; clips: number; unpinnedDays: number; totalBytes: number } }
-type KindFilter = 'all' | ClipKind
+export { clipCountText, clipDataAddress, sizeText } from './clipboardApi'
+export type { Clip, ClipKind } from './clipboardApi'
 
-/** what the desktop shell offers a page (desktop/preload.cjs); absent in a plain browser */
+/** what the desktop shell offers a page for "Capture" (desktop/preload.cjs); absent in a plain browser */
 interface ShellClipboard {
   read(): Promise<{ items: ({ kind: 'text'; text: string } | { kind: 'image' | 'file'; name: string; data: Uint8Array })[]; problem: string | null }>
-  write(item: { kind: 'text'; text: string } | { kind: 'image'; data: Uint8Array }): Promise<{ ok: boolean; problem?: string }>
 }
 const shellClipboard = (): ShellClipboard | null => (window as unknown as { appbuilderDesktop?: { clipboard?: ShellClipboard } }).appbuilderDesktop?.clipboard ?? null
 
-const path = (id: string) => `/clipboard/${encodeURIComponent(id)}`
-/** the address of a clip's bytes (an image shown in the page, or a download) */
-export const clipDataAddress = (id: string, download = false): string => withEnvironment(`${API_BASE}${path(id)}/data${download ? '?download=1' : ''}`)
-
-const listClips = (q: string, kind: KindFilter) => {
-  const p = new URLSearchParams()
-  if (q.trim()) p.set('q', q.trim())
-  if (kind !== 'all') p.set('kind', kind)
-  const qs = p.toString()
-  return idCall<ClipList>('GET', `/clipboard${qs ? `?${qs}` : ''}`)
-}
-const addText = (text: string, priv: boolean) => idCall<Clip>('POST', '/clipboard/text', { text, private: priv })
-const getClip = (id: string) => idCall<Clip>('GET', path(id))
-const patchClip = (id: string, change: { pinned?: boolean; private?: boolean }) => idCall<Clip>('PATCH', path(id), change)
-const deleteClip = (id: string) => idCall<{ ok: true }>('DELETE', path(id))
-const clearClips = () => idCall<{ deleted: number }>('POST', '/clipboard/clear', {})
-
-/** an image or file as a clip: the bytes as the request body */
-async function addFile(name: string, data: Blob, priv: boolean): Promise<Clip> {
-  const p = new URLSearchParams({ name })
-  if (priv) p.set('private', '1')
-  let res: Response
-  try {
-    res = await fetch(`${API_BASE}/clipboard/file?${p}`, {
-      method: 'POST', credentials: 'same-origin', cache: 'no-store',
-      headers: { [CSRF_HEADER]: '1', ...environmentHeaders(), 'Content-Type': 'application/octet-stream' },
-      body: data,
-    })
-  } catch {
-    throw new PlatformError('unavailable', 'The server cannot be reached, or the file is too large.')
-  }
-  if (!res.ok) throw await toError(res)
-  return (await res.json()) as Clip
-}
-
-/** "1.5 MB", "12 KB", "740 bytes" */
-export function sizeText(n: number): string {
-  if (n < 1024) return `${n} byte${n === 1 ? '' : 's'}`
-  if (n < 1024 * 1024) return `${Math.round(n / 1024)} KB`
-  if (n < 1024 * 1024 * 1024) return `${(n / 1024 / 1024).toFixed(1).replace(/\.0$/, '')} MB`
-  return `${(n / 1024 / 1024 / 1024).toFixed(1).replace(/\.0$/, '')} GB`
-}
-/** "No clips yet", "1 clip, 12 KB", "14 clips, 3.2 MB" */
-export function clipCountText(count: number, bytes: number): string {
-  return count === 0 ? 'No clips yet' : `${count} clip${count === 1 ? '' : 's'}, ${sizeText(bytes)}`
-}
-/** can this clip go back to the system clipboard here? Text always; images only through the shell, PNG and JPEG only; files never (they are downloaded) */
+/** can this clip go back to the system clipboard here? Text always; images only through the shell or the phone app, PNG and JPEG only; files never (they are downloaded) */
 export function canCopy(c: Pick<Clip, 'kind' | 'mime'>, shell: boolean): boolean {
   if (c.kind === 'text') return true
   return c.kind === 'image' && shell && (c.mime === 'image/png' || c.mime === 'image/jpeg')
@@ -103,9 +53,22 @@ export function broughtItems(dt: { files?: ArrayLike<File> | null; getData(type:
 }
 const typing = (el: EventTarget | null): boolean => el instanceof HTMLElement && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)
 
+/** the line under a clip: where it came from and what became of it */
+export function clipMeta(c: Clip): string {
+  const parts = [sizeText(c.bytes), new Date(c.usedOn).toLocaleString()]
+  if (c.via === 'copy') parts.push(`copied on the ${deviceName(c.source)}`)
+  else if (c.via === 'share' || c.via === 'menu') parts.push(`from the ${deviceName(c.source)}`)
+  if (c.sentTo) parts.push(c.receivedOn ? `taken on the ${deviceName(c.sentTo)}` : `sent to the ${deviceName(c.sentTo)}`)
+  if (c.filedTo && c.filedTo !== 'keep') parts.push(FILED_LABEL[c.filedTo].toLowerCase())
+  if (c.pinned) parts.push('pinned')
+  if (c.favourite) parts.push('favourite')
+  return parts.join(', ')
+}
+
 export function ClipboardPage() {
   const { toast } = useToast()
   const [list, setList] = useState<ClipList | null>(null)
+  const [toSort, setToSort] = useState<Clip[]>([])
   const [error, setError] = useState('')
   const [q, setQ] = useState('')
   const [kind, setKind] = useState<KindFilter>('all')
@@ -114,18 +77,22 @@ export function ClipboardPage() {
   const [busy, setBusy] = useState(false)
   const [over, setOver] = useState(false)
   const [clearing, setClearing] = useState(false)
+  const [watch, setWatch] = useState(() => watching())
   /** private or long clips the person opened: their whole text */
   const [shown, setShown] = useState<Record<string, string | true>>({})
   const fileInput = useRef<HTMLInputElement>(null)
   const shell = shellClipboard()
+  const host = useClipHost()
+  const onPhone = usePlatform((s) => s.session?.device === true)
+  const other = onPhone ? 'computer' : 'phone'
   const bar = usePageBar()
   // the newest request wins: an older answer never replaces it
   const asked = useRef(0)
 
   const load = useCallback(() => {
     const n = ++asked.current
-    return listClips(q, kind).then(
-      (l) => { if (n === asked.current) { setList(l); setError('') } },
+    return Promise.all([listClips(q, kind), listClips('', 'all', 'unsorted')]).then(
+      ([l, u]) => { if (n === asked.current) { setList(l); setToSort(u.clips); setError('') } },
       (e) => { if (n === asked.current) setError(errMsg(e)) },
     )
   }, [q, kind])
@@ -133,6 +100,17 @@ export function ClipboardPage() {
     const t = setTimeout(() => void load(), q ? 250 : 0)
     return () => clearTimeout(t)
   }, [q, load])
+  // a copy kept by ClipboardSync while this page is open
+  useEffect(() => {
+    const again = () => void load()
+    window.addEventListener('pa-clipboard-changed', again)
+    return () => window.removeEventListener('pa-clipboard-changed', again)
+  }, [load])
+  useEffect(() => {
+    const on = () => setWatch(watching())
+    window.addEventListener(WATCH_CHANGED, on)
+    return () => window.removeEventListener(WATCH_CHANGED, on)
+  }, [])
 
   /** adds everything given, says what happened, then reads the list again */
   const keep = useCallback(async (items: { text?: string; file?: { name: string; data: Blob } }[]) => {
@@ -143,7 +121,7 @@ export function ClipboardPage() {
     const problems: string[] = []
     for (const it of items) {
       try {
-        const c = it.file ? await addFile(it.file.name, it.file.data, priv) : await addText(it.text ?? '', priv)
+        const c = it.file ? await addFile(it.file.name, it.file.data, { private: priv }) : await addText(it.text ?? '', { private: priv })
         if (c.again) again++
         else kept++
       } catch (e) {
@@ -207,6 +185,10 @@ export function ClipboardPage() {
       await load()
     }
   }
+  const file = (c: Clip, to: FileTo) => act(async () => {
+    const r = await fileClip(c.id, to)
+    toast(to === 'keep' ? 'Kept as it is.' : `${FILED_LABEL[to]}${r.filed.title ? `: ${r.filed.title}` : ''}.`)
+  })
   const show = async (c: Clip) => {
     if (shown[c.id]) return setShown(({ [c.id]: _gone, ...rest }) => rest)
     if (c.kind !== 'text') return setShown((s) => ({ ...s, [c.id]: true }))
@@ -220,17 +202,13 @@ export function ClipboardPage() {
   const copy = async (c: Clip) => {
     try {
       if (c.kind === 'text') {
-        const t = (await getClip(c.id)).text ?? ''
-        if (shell) {
-          const r = await shell.write({ kind: 'text', text: t })
-          if (!r.ok) throw new Error(r.problem ?? 'The text could not be copied.')
-        } else await navigator.clipboard.writeText(t)
+        const full = await getClip(c.id)
+        if (host) {
+          if (!(await host.write(full))) throw new Error('The text could not be copied.')
+        } else await navigator.clipboard.writeText(full.text ?? '')
       } else {
-        if (!shell) return
-        const res = await fetch(clipDataAddress(c.id), { credentials: 'same-origin', cache: 'no-store' })
-        if (!res.ok) throw await toError(res)
-        const r = await shell.write({ kind: 'image', data: new Uint8Array(await res.arrayBuffer()) })
-        if (!r.ok) throw new Error(r.problem ?? 'The image could not be copied.')
+        if (!host) return
+        if (!(await host.write(c, await clipBytes(c.id)))) throw new Error('The image could not be copied.')
       }
       toast('Copied.')
     } catch (e) {
@@ -241,9 +219,44 @@ export function ClipboardPage() {
   if (error && !list) return <Empty icon={ClipboardList} title="Clipboard" description={error} />
   if (!list) return <p className="text-sm text-muted-foreground max-sm:p-4">Loading...</p>
   const filtered = !!q.trim() || kind !== 'all'
-  const countLine = <><span data-testid="clipboard-count">{clipCountText(list.count, list.totalBytes)}</span>. Kept on this device. A clip that is not pinned is removed after {list.limits.unpinnedDays} days.</>
-  const captureButton = shell && <Button size={bar ? 'icon' : 'default'} aria-label={bar ? 'Capture clipboard' : undefined} title={bar ? 'Capture clipboard' : undefined} onClick={() => void capture()} disabled={busy} data-testid="clipboard-capture"><ClipboardPaste />{!bar && ' Capture clipboard'}</Button>
+  const countLine = <><span data-testid="clipboard-count">{list.count === 0 ? 'No clips yet' : `${list.count} clip${list.count === 1 ? '' : 's'}, ${sizeText(list.totalBytes)}`}</span>. Kept on your computer. The newest {list.limits.history} stay; pinned and favourite clips always stay.</>
+  const captureButton = shell && <Button variant="outline" size={bar ? 'icon' : 'default'} aria-label={bar ? 'Capture clipboard' : undefined} title={bar ? 'Capture clipboard' : undefined} onClick={() => void capture()} disabled={busy} data-testid="clipboard-capture"><ClipboardPaste />{!bar && ' Capture clipboard'}</Button>
   const addButton = <Button variant="outline" size={bar ? 'icon' : 'default'} aria-label={bar ? 'Add files' : undefined} title={bar ? 'Add files' : undefined} onClick={() => fileInput.current?.click()} disabled={busy} data-testid="clipboard-add-files"><Upload />{!bar && ' Add files'}</Button>
+  const watchLine = (host || shell) && (
+    <label className="flex items-center gap-2 text-xs text-muted-foreground" data-testid="clipboard-watch">
+      <Switch checked={watch} onCheckedChange={(v) => setWatching(v === true)} aria-label={`Keep what I copy on this ${onPhone ? 'phone' : 'computer'}`} data-testid="clipboard-watch-switch" />
+      Keep what I copy on this {onPhone ? 'phone' : 'computer'}{onPhone ? ' (read when PA Studio opens)' : ''}. Text and images also reach your {other}'s clipboard. Passwords marked by their app are never kept.
+    </label>
+  )
+
+  const actions = (c: Clip, hidden: boolean, open: string | true | undefined) => (
+    <div className="flex shrink-0 items-center gap-0.5">
+      {(c.private || (c.kind === 'text' && c.more)) && (
+        <Button variant="ghost" size="icon-sm" aria-label={open ? 'Hide' : 'Show all'} title={open ? 'Hide' : 'Show all'} onClick={() => void show(c)} data-testid="clip-show">{open ? <EyeOff /> : <Eye />}</Button>
+      )}
+      {canCopy(c, !!host) && !hidden && <Button variant="ghost" size="icon-sm" aria-label="Copy" title="Copy to the clipboard" onClick={() => void copy(c)} data-testid="clip-copy"><Copy /></Button>}
+      {c.kind !== 'text' && (
+        <Button asChild variant="ghost" size="icon-sm"><a href={clipDataAddress(c.id, true)} download={c.fileName} aria-label="Download" title="Download" data-testid="clip-download"><Download /></a></Button>
+      )}
+      <Button variant="ghost" size="icon-sm" aria-label={`Send to ${other}`} title={`Send to your ${other}`} onClick={() => void act(() => sendClip(c.id), `Sent to your ${other}.`)} data-testid="clip-send">{onPhone ? <Monitor /> : <Smartphone />}</Button>
+      <Button variant="ghost" size="icon-sm" aria-label={c.favourite ? 'Not a favourite' : 'Favourite'} title={c.favourite ? 'Not a favourite any more' : 'Favourite: keep it, find it under Favourites'} onClick={() => void act(() => patchClip(c.id, { favourite: !c.favourite }))} data-testid="clip-favourite">{c.favourite ? <StarOff /> : <Star />}</Button>
+      <Button variant="ghost" size="icon-sm" aria-label={c.pinned ? 'Unpin' : 'Pin'} title={c.pinned ? 'Unpin' : 'Pin: keep it at the top'} onClick={() => void act(() => patchClip(c.id, { pinned: !c.pinned }))} data-testid="clip-pin">{c.pinned ? <PinOff /> : <Pin />}</Button>
+      <Button variant="ghost" size="icon-sm" aria-label={c.private ? 'Not private' : 'Private'} title={c.private ? 'Not private any more' : 'Private: hide in the list, never synced'} onClick={() => void act(() => patchClip(c.id, { private: !c.private }))} data-testid="clip-private">{c.private ? <LockOpen /> : <Lock />}</Button>
+      <Button variant="ghost" size="icon-sm" aria-label="Remove" title="Remove" onClick={() => void act(() => deleteClip(c.id), 'Removed.')} data-testid="clip-delete"><Trash2 /></Button>
+    </div>
+  )
+  const content = (c: Clip, hidden: boolean, open: string | true | undefined) => {
+    const body = typeof open === 'string' ? open : c.text ?? ''
+    return hidden ? (
+      <p className="flex items-center gap-2 text-sm text-muted-foreground" data-testid="clip-hidden"><Lock className="size-4" /> Private {c.kind === 'text' ? 'text' : c.kind}. Hidden until you open it.</p>
+    ) : c.kind === 'text' ? (
+      <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words font-sans text-sm" data-testid="clip-text">{body}{c.more && typeof open !== 'string' ? ' ...' : ''}</pre>
+    ) : c.kind === 'image' ? (
+      <img src={clipDataAddress(c.id)} alt={c.fileName ?? 'Image'} className="max-h-40 max-w-full rounded-md border border-border object-contain" data-testid="clip-image" />
+    ) : (
+      <p className="flex items-center gap-2 text-sm"><FileIcon className="size-4 shrink-0 text-muted-foreground" /> <span className="truncate" data-testid="clip-file-name">{c.fileName}</span></p>
+    )
+  }
 
   return (
     <div
@@ -284,51 +297,66 @@ export function ClipboardPage() {
         </div>
       </form>}>
       {bar && <p className="mb-3 text-xs text-muted-foreground">{countLine}</p>}
+      {watchLine && <div className="mb-4">{watchLine}</div>}
+
+      {toSort.length > 0 && (
+        <section className="mb-5 rounded-xl border border-primary/25 bg-primary/[0.04] p-3 max-sm:-mx-4 max-sm:rounded-none max-sm:border-x-0" data-testid="clipboard-to-sort" aria-label="To sort">
+          <div className="mb-2 flex flex-wrap items-center gap-2">
+            <h2 className="text-sm font-medium">To sort <span className="text-muted-foreground">({toSort.length})</span></h2>
+            <p className="text-xs text-muted-foreground">You copied these. Choose where each one goes; nothing is filed on its own.</p>
+            <span className="flex-1" />
+            <Button variant="ghost" size="sm" onClick={() => void act(async () => { const r = await sortAll(); toast(r.sorted === 1 ? 'Kept as it is.' : `${r.sorted} kept as they are.`) })} data-testid="clipboard-sort-all">Keep all as they are</Button>
+          </div>
+          <ul className="grid gap-2">
+            {toSort.map((c) => {
+              const open = shown[c.id]
+              const hidden = c.private && !open
+              return (
+                <li key={c.id} className="rounded-lg border border-border bg-card p-3" data-testid="clip-to-sort" data-clip-id={c.id} data-kind={c.kind}>
+                  <div className="flex items-start gap-3">
+                    <div className="min-w-0 flex-1">
+                      {content(c, hidden, open)}
+                      <p className="mt-1 text-xs text-muted-foreground">{clipMeta(c)}</p>
+                    </div>
+                  </div>
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {filingChoices(c).map((to) => (
+                      <Button key={to} size="sm" variant={to === 'keep' ? 'ghost' : 'outline'} className="h-7 rounded-full px-3 text-xs" onClick={() => void file(c, to)} data-testid={`clip-file-${to}`}>{FILE_TO_LABEL[to]}</Button>
+                    ))}
+                    {c.kind !== 'text' && (
+                      <Button size="sm" variant="outline" className="h-7 rounded-full px-3 text-xs" onClick={() => void act(() => patchClip(c.id, { favourite: true }), 'Added to favourites.')} data-testid="clip-file-favourite">Favourite</Button>
+                    )}
+                    <Button size="sm" variant="ghost" className="h-7 rounded-full px-3 text-xs text-muted-foreground" onClick={() => void act(() => deleteClip(c.id), 'Removed.')} data-testid="clip-file-remove">Remove</Button>
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+        </section>
+      )}
 
       <div className="mb-3 flex flex-wrap items-center gap-3">
         <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search text and file names" aria-label="Search clips" className="w-72 max-sm:w-full" data-testid="clipboard-search" />
-        <Segmented<KindFilter> label="Kind of clip" size="sm" value={kind} onChange={setKind} options={[{ value: 'all', label: 'All' }, { value: 'text', label: 'Text' }, { value: 'image', label: 'Images' }, { value: 'file', label: 'Files' }]} />
+        <Segmented<KindFilter> label="Kind of clip" size="sm" value={kind} onChange={setKind} options={[{ value: 'all', label: 'All' }, { value: 'text', label: 'Text' }, { value: 'image', label: 'Images' }, { value: 'file', label: 'Files' }, { value: 'favourite', label: 'Favourites' }]} />
         <span className="flex-1" />
-        <Button variant="ghost" size="sm" onClick={() => setClearing(true)} disabled={busy || list.count === 0} data-testid="clipboard-clear"><Trash2 /> Remove all that are not pinned</Button>
+        <Button variant="ghost" size="sm" onClick={() => setClearing(true)} disabled={busy || list.count === 0} data-testid="clipboard-clear"><Trash2 /> Remove all that are not pinned or favourite</Button>
       </div>
       {error && <p className="mb-3 text-xs text-destructive">{error}</p>}
 
       {list.clips.length === 0 ? (
-        <Empty icon={ClipboardList} title={filtered ? 'Nothing found' : 'Nothing kept yet'} description={filtered ? 'No clip matches the search.' : shell ? 'Copy something anywhere, then choose "Capture clipboard". Or paste, drop or type here.' : 'Paste, drop or type here to keep something.'} />
+        <Empty icon={ClipboardList} title={filtered ? 'Nothing found' : 'Nothing kept yet'} description={filtered ? (kind === 'favourite' ? 'No favourites yet. Use the star on a clip.' : 'No clip matches the search.') : watch && (host || shell) ? 'Copy something anywhere: it shows up here. Or paste, drop or type here.' : 'Paste, drop or type here to keep something.'} />
       ) : (
         <ul className="grid gap-2 max-sm:-mx-4 max-sm:gap-0" data-testid="clipboard-list">
           {list.clips.map((c) => {
             const open = shown[c.id]
             const hidden = c.private && !open
-            const body = typeof open === 'string' ? open : c.text ?? ''
             return (
-              <li key={c.id} className="flex items-start gap-3 rounded-xl border border-border bg-card p-3 max-sm:-mt-px max-sm:rounded-none max-sm:border-x-0 max-sm:px-4 max-sm:first:mt-0" data-testid="clip" data-clip-id={c.id} data-kind={c.kind} data-pinned={c.pinned ? '1' : '0'} data-private={c.private ? '1' : '0'}>
+              <li key={c.id} className="flex items-start gap-3 rounded-xl border border-border bg-card p-3 max-sm:-mt-px max-sm:rounded-none max-sm:border-x-0 max-sm:px-4 max-sm:first:mt-0" data-testid="clip" data-clip-id={c.id} data-kind={c.kind} data-pinned={c.pinned ? '1' : '0'} data-favourite={c.favourite ? '1' : '0'} data-private={c.private ? '1' : '0'} data-sorted={c.sorted === false ? '0' : '1'}>
                 <div className="min-w-0 flex-1">
-                  {hidden ? (
-                    <p className="flex items-center gap-2 text-sm text-muted-foreground" data-testid="clip-hidden"><Lock className="size-4" /> Private {c.kind === 'text' ? 'text' : c.kind}. Hidden until you open it.</p>
-                  ) : c.kind === 'text' ? (
-                    <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words font-sans text-sm" data-testid="clip-text">{body}{c.more && typeof open !== 'string' ? ' ...' : ''}</pre>
-                  ) : c.kind === 'image' ? (
-                    <img src={clipDataAddress(c.id)} alt={c.fileName ?? 'Image'} className="max-h-40 max-w-full rounded-md border border-border object-contain" data-testid="clip-image" />
-                  ) : (
-                    <p className="flex items-center gap-2 text-sm"><FileIcon className="size-4 shrink-0 text-muted-foreground" /> <span className="truncate" data-testid="clip-file-name">{c.fileName}</span></p>
-                  )}
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    {c.kind === 'image' && !hidden ? `${c.fileName}, ` : ''}{sizeText(c.bytes)}, {new Date(c.usedOn).toLocaleString()}{c.pinned ? ', pinned' : ''}
-                  </p>
+                  {content(c, hidden, open)}
+                  <p className="mt-1 text-xs text-muted-foreground">{c.kind === 'image' && !hidden ? `${c.fileName}, ` : ''}{clipMeta(c)}</p>
                 </div>
-                <div className="flex shrink-0 items-center gap-0.5">
-                  {(c.private || (c.kind === 'text' && c.more)) && (
-                    <Button variant="ghost" size="icon-sm" aria-label={open ? 'Hide' : 'Show all'} title={open ? 'Hide' : 'Show all'} onClick={() => void show(c)} data-testid="clip-show">{open ? <EyeOff /> : <Eye />}</Button>
-                  )}
-                  {canCopy(c, !!shell) && <Button variant="ghost" size="icon-sm" aria-label="Copy" title="Copy to the clipboard" onClick={() => void copy(c)} data-testid="clip-copy"><Copy /></Button>}
-                  {c.kind !== 'text' && (
-                    <Button asChild variant="ghost" size="icon-sm"><a href={clipDataAddress(c.id, true)} download={c.fileName} aria-label="Download" title="Download" data-testid="clip-download"><Download /></a></Button>
-                  )}
-                  <Button variant="ghost" size="icon-sm" aria-label={c.pinned ? 'Unpin' : 'Pin'} title={c.pinned ? 'Unpin' : 'Pin: keep until I remove it'} onClick={() => void act(() => patchClip(c.id, { pinned: !c.pinned }))} data-testid="clip-pin">{c.pinned ? <PinOff /> : <Pin />}</Button>
-                  <Button variant="ghost" size="icon-sm" aria-label={c.private ? 'Not private' : 'Private'} title={c.private ? 'Not private any more' : 'Private: hide in the list'} onClick={() => void act(() => patchClip(c.id, { private: !c.private }))} data-testid="clip-private">{c.private ? <LockOpen /> : <Lock />}</Button>
-                  <Button variant="ghost" size="icon-sm" aria-label="Remove" title="Remove" onClick={() => void act(() => deleteClip(c.id), 'Removed.')} data-testid="clip-delete"><Trash2 /></Button>
-                </div>
+                {actions(c, hidden, open)}
               </li>
             )
           })}
@@ -338,8 +366,8 @@ export function ClipboardPage() {
       <ConfirmDialog
         open={clearing}
         onOpenChange={(o) => { if (!o) setClearing(false) }}
-        title="Remove all clips that are not pinned?"
-        description="They are removed from this device. Pinned clips stay. This cannot be undone."
+        title="Remove all clips that are not pinned or favourite?"
+        description="They are removed from your computer. Pinned and favourite clips stay. This cannot be undone."
         confirmLabel="Remove"
         destructive
         onConfirm={() => { setClearing(false); void act(async () => { const r = await clearClips(); toast(r.deleted === 1 ? '1 clip removed.' : `${r.deleted} clips removed.`) }) }}

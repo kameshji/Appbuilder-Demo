@@ -12,7 +12,7 @@
  */
 export interface PhoneKey { userId: string; key: string; epoch: number }
 interface PhoneWindow {
-  AppbuilderPhone?: { reconnect?: unknown; listen?: unknown; share?: unknown; backgroundMessages?: unknown; setBackgroundMessages?: unknown; haptic?: unknown }
+  AppbuilderPhone?: { reconnect?: unknown; listen?: unknown; share?: unknown; backgroundMessages?: unknown; setBackgroundMessages?: unknown; haptic?: unknown; clipStamp?: unknown; readClip?: unknown; writeClip?: unknown }
   __appbuilderSpeech?: (text: string | null) => void
   __appbuilderPhoneBoot?: unknown
   __appbuilderOfferKey?: () => string
@@ -109,4 +109,58 @@ export function phoneHaptic(kind: 'open' | 'tick' | 'run'): void {
   }
   const nav = typeof navigator !== 'undefined' ? (navigator as Navigator & { vibrate?: (ms: number) => boolean }) : null
   try { nav?.vibrate?.(kind === 'tick' ? 6 : kind === 'open' ? 14 : 10) } catch { /* not allowed here */ }
+}
+
+/** what the phone app reads from Android's clipboard (clipboard v2: docs/plan/pa-clipboard-v2.md) */
+export type PhoneClip =
+  | { kind: 'text'; text: string; at: number; sensitive: boolean }
+  | { kind: 'image'; mime: string; base64: string; at: number; sensitive: boolean }
+/** is this what the app hands over for a clip? */
+export function asPhoneClip(v: unknown): PhoneClip | null {
+  if (!v || typeof v !== 'object') return null
+  const o = v as Record<string, unknown>
+  const at = typeof o.at === 'number' && Number.isFinite(o.at) ? o.at : 0
+  const sensitive = o.sensitive === true
+  if (o.kind === 'text' && typeof o.text === 'string' && o.text.trim()) return { kind: 'text', text: o.text, at, sensitive }
+  if (o.kind === 'image' && typeof o.base64 === 'string' && o.base64 && typeof o.mime === 'string' && /^image\/(png|jpeg|gif|webp)$/.test(o.mime)) return { kind: 'image', mime: o.mime, base64: o.base64, at, sensitive }
+  return null
+}
+
+/**
+ * Android's clipboard through the phone app, or null outside it (or an older app). Android lets only the app in front
+ * read it, so the page asks when it comes to the front:
+ *  - stamp(): a number that changes with each new copy (Android's time of the clip), from its description only,
+ *    which shows no "pasted" notice; 0 when the clipboard is empty or cannot be read.
+ *  - The app fires 'appbuilder-clipboard' on the window when it gets the focus: the moment Android allows reading.
+ *  - read(): the clip (text, or an image of up to 10 MB; at: when it was copied, ms since 1970), or null.
+ *  - write(): puts text or an image (base64) on it; false when it could not.
+ */
+export function phoneClipboard(): { stamp(): number; read(): PhoneClip | null; write(c: { kind: 'text'; text: string } | { kind: 'image'; mime: string; base64: string }): boolean } | null {
+  const a = w()?.AppbuilderPhone
+  if (!a || typeof a.clipStamp !== 'function' || typeof a.readClip !== 'function' || typeof a.writeClip !== 'function') return null
+  return {
+    stamp: () => {
+      try {
+        const n = Number((a.clipStamp as () => unknown).call(a))
+        return Number.isFinite(n) && n > 0 ? n : 0
+      } catch {
+        return 0
+      }
+    },
+    read: () => {
+      try {
+        const raw = (a.readClip as () => unknown).call(a)
+        return typeof raw === 'string' && raw ? asPhoneClip(JSON.parse(raw)) : null
+      } catch {
+        return null
+      }
+    },
+    write: (c) => {
+      try {
+        return (a.writeClip as (j: string) => unknown).call(a, JSON.stringify(c)) === true
+      } catch {
+        return false
+      }
+    },
+  }
 }

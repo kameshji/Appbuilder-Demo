@@ -12,6 +12,21 @@ contextBridge.exposeInMainWorld('appbuilderDesktop', {
     read: () => ipcRenderer.invoke('ab:clipboard:read'),
     /** puts text or an image on the system clipboard: { ok, problem? } */
     write: (item) => ipcRenderer.invoke('ab:clipboard:write', item),
+    /** clipboard v2: watch the system clipboard (on) or stop; { ok, watching } */
+    watch: (on) => ipcRenderer.invoke('ab:clipboard:watch', on === true),
+    /** each new copy while watching: { kind, text } | { kind, name, data }, with copiedAt; returns the function that stops listening */
+    onCopied: (listener) => {
+      const fn = (_event, item) => listener(item)
+      ipcRenderer.on('ab:clipboard:copied', fn)
+      return () => ipcRenderer.removeListener('ab:clipboard:copied', fn)
+    },
+    /** files from Explorer's "Send to" entries: { action: keep | send, items, problems }; listening also says the page is ready */
+    onFiles: (listener) => {
+      const fn = (_event, batch) => listener(batch)
+      ipcRenderer.on('ab:clipboard:files', fn)
+      ipcRenderer.send('ab:clipboard:ready')
+      return () => ipcRenderer.removeListener('ab:clipboard:files', fn)
+    },
   },
   printer: {
     /** the system's printers: { printers: [{ name, displayName, isDefault }], problem? } */

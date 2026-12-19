@@ -29,6 +29,7 @@ import { useBusiness } from './personal/business'
 import { WelcomeSetup } from './personal/WelcomeSetup'
 import { QuickAssistant } from './quick/QuickAssistant'
 import { PhoneLinkBar } from './personal/PhoneLink'
+import { ClipboardSync } from './personal/ClipboardSync'
 import { PinButton, clickedEmpty, usePeek, usePinned } from './fold'
 import { AppLauncher } from './personal/AppLauncher'
 import { inLauncher, recordAppUse } from './personal/launcher'
@@ -353,6 +354,7 @@ export function Shell({ route, mode, canSwitch, onModeChange, activeTab, hidden,
       {personal && <div aria-hidden className="pa-sky"><i /><i /><i /><i /><i /></div>}
       {/* the header and the menu share one quiet surface, a shade off the page; hairlines part them (index.css) */}
       {personal && <PhoneLinkBar onPhone={phoneSession} />}
+      {personal && <ClipboardSync />}
       {/* PA Studio at phone width (below 640 px): this is the one bar of the page. The page's title, back arrow and
           actions come into #page-bar (PageHeader, kit.tsx); the logo, the edition and the avatar give them the room.
           data-fab-top: the assistant button stays below it */}

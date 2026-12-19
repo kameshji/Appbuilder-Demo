@@ -2,17 +2,25 @@
  * Appbuilder Personal: what the shell reads from and writes to the system clipboard for the Clipboard page (package
  * P4). No Electron import: the clipboard is passed in, so this is tested with a stand-in (desktop/clipboard.test.ts).
  *
- * The page asks (a click on "Capture"); nothing here watches the clipboard. What is taken, in this order:
+ * Two ways in: the page asks once ("Capture"), or the watcher (createWatcher, clipboard v2: docs/plan/pa-clipboard-v2.md)
+ * looks once a second while the page has it switched on, and hands over each new copy. What is taken, in this order:
  *   1. a file copied in the file manager (Windows: the first one, format FileNameW), with its bytes
  *   2. otherwise text
  *   3. otherwise an image, as PNG
  * Writing back: text, or a PNG or JPEG image. Files are not written back (the page offers a download).
  */
+import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 
 export const MAX_FILE_BYTES = 25 * 1024 * 1024
 export const MAX_TEXT_BYTES = 1024 * 1024
+/** a file sent to the phone from Explorer's "Send to" menu */
+export const MAX_SEND_BYTES = 100 * 1024 * 1024
+/** files at a time from the "Send to" menu */
+export const MAX_SENT_FILES = 10
+/** the program's arguments the two "Send to" entries add before the files Explorer appends */
+export const SEND_TO_ARGS = { keep: '--pa-keep', send: '--pa-send' }
 
 /** the path of the file on the clipboard (Windows, the first of a selection), or null */
 export function clipboardFilePath(clip, platform = process.platform) {
@@ -90,9 +98,135 @@ export function writeClip(clip, item, imageFrom) {
 }
 
 /**
+ * Did the app that copied this ask that it not be kept? Windows: password managers put one of these formats next to
+ * what they copy (Microsoft's clipboard history and cloud clipboard honour the same). Elsewhere: no such marks.
+ */
+export function copiedAsSecret(clip, platform = process.platform) {
+  if (platform !== 'win32') return false
+  const read = (format) => {
+    try {
+      const b = clip.readBuffer(format)
+      return b && b.length ? Buffer.from(b) : null
+    } catch {
+      return null
+    }
+  }
+  if (read('ExcludeClipboardContentFromMonitorProcessing') || read('Clipboard Viewer Ignore')) return true
+  const allow = read('CanIncludeInClipboardHistory')
+  return !!allow && allow.length >= 4 && allow.readUInt32LE(0) === 0
+}
+
+/**
+ * A short fingerprint of what is on the clipboard now, cheap enough to take once a second: the formats, the text,
+ * the file path and the image's size and a sample of its pixels (not all of them).
+ */
+export function clipboardSignature(clip, platform = process.platform) {
+  const h = createHash('sha1')
+  let formats = []
+  try { formats = clip.availableFormats?.() ?? [] } catch { /* none */ }
+  h.update(formats.join('|'))
+  h.update('\u0000' + (clip.readText() ?? ''))
+  h.update('\u0000' + (clipboardFilePath(clip, platform) ?? ''))
+  const hasImage = formats.length ? formats.some((f) => f.startsWith('image/')) : true
+  if (hasImage) {
+    const image = clip.readImage()
+    if (image && !image.isEmpty()) {
+      const size = image.getSize?.() ?? { width: 0, height: 0 }
+      h.update(`\u0000${size.width}x${size.height}`)
+      const bmp = image.toBitmap?.() ?? image.toPNG()
+      // about 4000 bytes spread over the whole picture
+      const step = Math.max(1, Math.floor(bmp.length / 4000))
+      const sample = Buffer.alloc(Math.ceil(bmp.length / step))
+      for (let i = 0, j = 0; i < bmp.length; i += step, j++) sample[j] = bmp[i]
+      h.update(sample)
+    }
+  }
+  return h.digest('hex')
+}
+
+/**
+ * The watcher of the system clipboard. tick() (once a second) hands each new copy to onItem: the items of readClips,
+ * each with copiedAt (ISO time). The first tick only notes what is there (a copy from before the start is not new).
+ * A copy marked secret is skipped; so is what the shell itself put there (wrote(): the next change is ours).
+ */
+export function createWatcher({ clip, platform = process.platform, fsImpl = fs, onItem, now = () => new Date() }) {
+  let last = null
+  let ours = false
+  return {
+    tick() {
+      let sig
+      try {
+        sig = clipboardSignature(clip, platform)
+      } catch {
+        return
+      }
+      if (last === null || sig === last) { last = sig; return }
+      last = sig
+      if (ours) { ours = false; return }
+      if (copiedAsSecret(clip, platform)) return
+      let r
+      try {
+        r = readClips(clip, { platform, fsImpl })
+      } catch {
+        return
+      }
+      const at = now().toISOString()
+      for (const item of r.items) onItem({ ...item, copiedAt: at })
+    },
+    /** the shell is about to write to the clipboard: the change that follows is not a copy of the person */
+    wrote() {
+      ours = true
+    },
+    /** after a write: take what is there now as seen */
+    settle() {
+      try { last = clipboardSignature(clip, platform) } catch { /* next tick */ }
+      ours = false
+    },
+  }
+}
+
+/**
+ * The files Explorer's "Send to" entries hand over: { action: 'keep' | 'send', paths } or null. The entries start the
+ * program with --pa-keep or --pa-send; Explorer adds the paths after it. Other arguments (Chromium's) are ignored.
+ */
+export function sentToArgs(argv) {
+  const at = argv.findIndex((a) => a === SEND_TO_ARGS.keep || a === SEND_TO_ARGS.send)
+  if (at < 0) return null
+  const action = argv[at] === SEND_TO_ARGS.send ? 'send' : 'keep'
+  const paths = argv.slice(at + 1).filter((a) => !a.startsWith('--') && path.win32.isAbsolute(a))
+  return paths.length ? { action, paths } : null
+}
+
+/**
+ * Reads the files given to a "Send to" entry: { items: [{ name, data, send }], problems: [] }. Folders, empty files
+ * and files over the limit (25 MB to keep, 100 MB to send) are refused with a reason; at most 10 files.
+ */
+export function readSentFiles({ action, paths }, fsImpl = fs) {
+  const send = action === 'send'
+  const limit = send ? MAX_SEND_BYTES : MAX_FILE_BYTES
+  const items = []
+  const problems = []
+  if (paths.length > MAX_SENT_FILES) problems.push(`Only the first ${MAX_SENT_FILES} files are taken.`)
+  for (const file of paths.slice(0, MAX_SENT_FILES)) {
+    const name = path.win32.basename(file)
+    try {
+      const stat = fsImpl.statSync(file)
+      if (!stat.isFile()) { problems.push(`"${name}" is a folder. Only files can be sent.`); continue }
+      if (!stat.size) { problems.push(`"${name}" is empty.`); continue }
+      if (stat.size > limit) { problems.push(`"${name}" is larger than ${limit / 1024 / 1024} MB.`); continue }
+      items.push({ name, data: new Uint8Array(fsImpl.readFileSync(file)), send })
+    } catch {
+      problems.push(`"${name}" could not be read.`)
+    }
+  }
+  return { items, problems }
+}
+
+/**
  * Tests only: a clipboard kept in a JSON file instead of the system's, so a test never reads or changes what the
- * person has copied. The file: { text?, imageBase64?, file?, written?: [] }; everything written is appended to
- * `written` ({ kind: 'text', text } | { kind: 'image', base64 }).
+ * person has copied. The file: { text?, imageBase64?, file?, secret?, written?: [] }; everything written is appended to
+ * `written` ({ kind: 'text', text } | { kind: 'image', base64 }) and becomes what is on it (a test can then change it
+ * again to stand for the person copying). secret: the copying app marked it (ExcludeClipboardContentFromMonitorProcessing).
  */
 export function fileClipboard(file) {
   const load = () => {
@@ -102,19 +236,28 @@ export function fileClipboard(file) {
       return {}
     }
   }
-  const wrote = (entry) => {
-    const s = load()
+  const wrote = (entry, now) => {
+    const s = { ...load(), text: undefined, imageBase64: undefined, file: undefined, secret: undefined, ...now }
     s.written = [...(s.written ?? []), entry]
     fs.writeFileSync(file, JSON.stringify(s, null, 2))
   }
-  const imageOf = (buf) => ({ isEmpty: () => !buf || !buf.length, toPNG: () => buf ?? Buffer.alloc(0) })
+  const imageOf = (buf) => ({ isEmpty: () => !buf || !buf.length, toPNG: () => buf ?? Buffer.alloc(0), getSize: () => ({ width: buf?.length ?? 0, height: 1 }), toBitmap: () => buf ?? Buffer.alloc(0) })
   return {
     clipboard: {
+      availableFormats: () => {
+        const s = load()
+        return [...(s.text ? ['text/plain'] : []), ...(s.imageBase64 ? ['image/png'] : [])]
+      },
       readText: () => load().text ?? '',
       readImage: () => imageOf(load().imageBase64 ? Buffer.from(load().imageBase64, 'base64') : null),
-      readBuffer: (format) => (format === 'FileNameW' && load().file ? Buffer.from(load().file + '\u0000', 'utf16le') : Buffer.alloc(0)),
-      writeText: (text) => wrote({ kind: 'text', text }),
-      writeImage: (image) => wrote({ kind: 'image', base64: image.toPNG().toString('base64') }),
+      readBuffer: (format) => {
+        const s = load()
+        if (format === 'FileNameW' && s.file) return Buffer.from(s.file + '\u0000', 'utf16le')
+        if (format === 'ExcludeClipboardContentFromMonitorProcessing' && s.secret) return Buffer.from([0, 0, 0, 0])
+        return Buffer.alloc(0)
+      },
+      writeText: (text) => wrote({ kind: 'text', text }, { text }),
+      writeImage: (image) => { const b64 = image.toPNG().toString('base64'); wrote({ kind: 'image', base64: b64 }, { imageBase64: b64 }) },
     },
     imageFrom: (buf) => imageOf(buf),
   }

@@ -6,7 +6,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
-import { MAX_FILE_BYTES, clipboardFilePath, fileClipboard, readClips, writeClip } from './clipboard.mjs'
+import { MAX_FILE_BYTES, MAX_SEND_BYTES, clipboardFilePath, copiedAsSecret, createWatcher, fileClipboard, readClips, readSentFiles, sentToArgs, writeClip } from './clipboard.mjs'
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ab-clip-'))
 afterAll(() => fs.rmSync(tmp, { recursive: true, force: true }))
@@ -129,6 +129,109 @@ describe('the test clipboard in a file', () => {
     expect(writeClip(clipboard, { kind: 'image', data: new Uint8Array(PNG) }, imageFrom)).toEqual({ ok: true })
     const stored = JSON.parse(fs.readFileSync(file, 'utf8'))
     expect(stored.written).toEqual([{ kind: 'text', text: 'back' }, { kind: 'image', base64: PNG.toString('base64') }])
-    expect(stored.file).toBe(doc)
+    // what was written is on it now (clipboard v2: the watcher sees the shell's own writes)
+    expect([stored.file, stored.imageBase64]).toEqual([undefined, PNG.toString('base64')])
+  })
+})
+
+describe('clipboard v2: the watcher and the "Send to" entries', () => {
+  /** a clipboard the test changes as the person would by copying */
+  function live() {
+    const s: { text: string; image: Buffer | null; file: string; marks: Record<string, Buffer> } = { text: '', image: null, file: '', marks: {} }
+    const clip = {
+      availableFormats: () => [...(s.text ? ['text/plain'] : []), ...(s.image ? ['image/png'] : [])],
+      readText: () => s.text,
+      readImage: () => ({ ...image(s.image), getSize: () => ({ width: s.image?.length ?? 0, height: 1 }), toBitmap: () => s.image ?? Buffer.alloc(0) }),
+      readBuffer: (f: string) => (f === 'FileNameW' && s.file ? wide(s.file) : s.marks[f] ?? Buffer.alloc(0)),
+      writeText: (t: string) => { s.text = t; s.image = null },
+      writeImage: (i: { toPNG(): Buffer }) => { s.image = i.toPNG(); s.text = '' },
+    }
+    return { s, clip }
+  }
+  const at = () => new Date('2026-12-19T08:00:00Z')
+
+  it('hands over each new copy once, not what was there at the start, not the same copy twice', () => {
+    const { s, clip } = live()
+    const got: unknown[] = []
+    s.text = 'from before'
+    const w = createWatcher({ clip, platform: 'win32', onItem: (i: unknown) => got.push(i), now: at })
+    w.tick()
+    w.tick()
+    expect(got).toEqual([])
+    s.text = 'Call Ravi'
+    w.tick()
+    w.tick()
+    expect(got).toEqual([{ kind: 'text', text: 'Call Ravi', copiedAt: '2026-12-19T08:00:00.000Z' }])
+    s.text = ''
+    s.image = PNG
+    w.tick()
+    expect(got.at(-1)).toMatchObject({ kind: 'image', name: 'image.png' })
+    // another picture of the same size is still another copy
+    s.image = Buffer.concat([PNG.subarray(0, 8), Buffer.from('another png..')])
+    w.tick()
+    expect(got).toHaveLength(3)
+  })
+
+  it('skips what the shell wrote itself and what a password manager marked', () => {
+    const { s, clip } = live()
+    const got: unknown[] = []
+    const w = createWatcher({ clip, platform: 'win32', onItem: (i: unknown) => got.push(i), now: at })
+    w.tick()
+    w.wrote()
+    clip.writeText('from the phone')
+    w.settle()
+    w.tick()
+    expect(got).toEqual([])
+    s.marks.ExcludeClipboardContentFromMonitorProcessing = Buffer.from([1])
+    s.text = 'S3cret!password'
+    w.tick()
+    expect(got).toEqual([])
+    s.marks = { CanIncludeInClipboardHistory: Buffer.from([0, 0, 0, 0]) }
+    s.text = 'another secret'
+    w.tick()
+    expect(got).toEqual([])
+    s.marks = { CanIncludeInClipboardHistory: Buffer.from([1, 0, 0, 0]) }
+    s.text = 'allowed again'
+    w.tick()
+    expect(got).toEqual([{ kind: 'text', text: 'allowed again', copiedAt: '2026-12-19T08:00:00.000Z' }])
+  })
+
+  it('a secret mark counts only on Windows; an unreadable clipboard is skipped, not thrown', () => {
+    const { s, clip } = live()
+    s.marks['Clipboard Viewer Ignore'] = Buffer.from([1])
+    expect(copiedAsSecret(clip, 'win32')).toBe(true)
+    expect(copiedAsSecret(clip, 'linux')).toBe(false)
+    const broken = { ...clip, readText: () => { throw new Error('busy') } }
+    const w = createWatcher({ clip: broken, platform: 'win32', onItem: () => { throw new Error('not called') } })
+    expect(() => { w.tick(); w.tick() }).not.toThrow()
+  })
+
+  it('the "Send to" arguments: the action and the absolute paths after it; nothing else', () => {
+    expect(sentToArgs(['C:\\PA\\PA Studio.exe', '--pa-keep', 'C:\\Users\\me\\a.pdf', 'D:\\b c.zip'])).toEqual({ action: 'keep', paths: ['C:\\Users\\me\\a.pdf', 'D:\\b c.zip'] })
+    expect(sentToArgs(['x.exe', '--allow-file-access', '--pa-send', '--some-chromium-switch', 'C:\\v.mp4', 'relative.txt'])).toEqual({ action: 'send', paths: ['C:\\v.mp4'] })
+    expect(sentToArgs(['x.exe'])).toBeNull()
+    expect(sentToArgs(['x.exe', '--pa-keep'])).toBeNull()
+  })
+
+  it('reads the files sent: folders, empty and too big ones refused with a reason; 25 MB to keep, 100 MB to send, 10 at a time', () => {
+    const files = { 'C:\\a.pdf': Buffer.from('pdf'), 'C:\\dir': 'dir' as const, 'C:\\empty.txt': 0, 'C:\\film.mp4': MAX_FILE_BYTES + 1, 'C:\\huge.iso': MAX_SEND_BYTES + 1, 'C:\\locked.db': 'unreadable' as const }
+    const fsImpl = fsWith(files)
+    const kept = readSentFiles({ action: 'keep', paths: Object.keys(files) }, fsImpl)
+    expect(kept.items).toEqual([{ name: 'a.pdf', data: new Uint8Array(Buffer.from('pdf')), send: false }])
+    expect(kept.problems).toEqual(['"dir" is a folder. Only files can be sent.', '"empty.txt" is empty.', '"film.mp4" is larger than 25 MB.', '"huge.iso" is larger than 25 MB.', '"locked.db" could not be read.'])
+    expect(readSentFiles({ action: 'send', paths: ['C:\\huge.iso'] }, fsImpl).problems).toEqual(['"huge.iso" is larger than 100 MB.'])
+    const sent = readSentFiles({ action: 'send', paths: ['C:\\film.mp4'] }, { ...fsImpl, readFileSync: () => Buffer.from('movie') })
+    expect(sent).toEqual({ items: [{ name: 'film.mp4', data: new Uint8Array(Buffer.from('movie')), send: true }], problems: [] })
+    const many = readSentFiles({ action: 'keep', paths: Array.from({ length: 12 }, () => 'C:\\a.pdf') }, fsImpl)
+    expect([many.items.length, many.problems[0]]).toEqual([10, 'Only the first 10 files are taken.'])
+  })
+
+  it('the test clipboard file: writing changes what is on it, and the secret mark is there when set', () => {
+    const file = path.join(tmp, 'live.json')
+    fs.writeFileSync(file, JSON.stringify({ text: 'x', secret: true }))
+    const { clipboard: c, imageFrom } = fileClipboard(file)
+    expect(copiedAsSecret(c, 'win32')).toBe(true)
+    expect(writeClip(c, { kind: 'text', text: 'from the phone' }, imageFrom)).toEqual({ ok: true })
+    expect([c.readText(), copiedAsSecret(c, 'win32'), c.availableFormats()]).toEqual(['from the phone', false, ['text/plain']])
   })
 })
