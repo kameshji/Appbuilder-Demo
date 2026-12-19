@@ -773,6 +773,30 @@ Not verified, or not built:
 - macOS and Linux: a copied file is not taken there (text and images only, by reading the code; nothing was run).
 - Several files copied at once: only the first is taken by "Capture". A real paste (Ctrl+V) and a real drag from the file manager were not performed.
 - A global shortcut to capture (in the specification): not built. "Send to phone": package P7.
+
+### Clipboard v2 (19 Dec 2026; design: `docs/plan/pa-clipboard-v2.md`)
+
+What is copied is kept by itself (the newest 50; pinned and favourite clips stay), the person sorts it (note, task, link,
+"Keep for the assistant"), and the paired PC and phone share their clipboards (text, images up to 10 MB). Explorer's
+"Send to" (installed copy only) and the phone's share sheet and text-selection menu keep or send. The P4 limits above
+(30 days, "Send to phone: P7") are replaced by it.
+
+| What | Where |
+|---|---|
+| History, rotation, sorting and filing, secret-looking text, sync, send and received | `server/core/clipboard/clipboard.integration.test.ts` |
+| Only "Keep for the assistant" (and pinned/favourite with the knowledge switch) reaches the assistant | `server/core/assistant/assistant.integration.test.ts` |
+| The watcher, secret marks, "Send to" arguments and files | `desktop/clipboard.test.ts` |
+| The sync engine, the PC and phone hosts, the sort offer, filing choices | `src/portal/personal/clipSync.test.ts` |
+| The product in a real Electron | `scripts/exit-check/personal-clip2.mjs` (needs puppeteer-core: `PUPPETEER_CORE`) |
+
+Run 19 Dec 2026 (Windows 11, Electron of the branch, stand-in clipboard): `personal-clip2.mjs` 10 of 10 (copy kept once,
+marked-secret copy skipped, password-like copy private, image kept, "Add as task", the sort card, the phone's copy put
+on the PC clipboard without bouncing back, "Copy" makes no new clip, "Send to" keep and send with a second start, no
+request off the device). The phone app compiles (`gradlew :app:compileDebugJavaWithJavac :app:testDebugUnitTest`).
+
+Not verified: the real Windows clipboard (by rule); the Send-to shortcuts written by a real install; the phone part on a
+phone (Android clipboard read on focus, writing an image through `ClipProvider`, the share sheet, the text-selection
+entry, saving a sent file to Downloads): no build was installed on the Nord 4.
 - The "Download" button of a clip was not clicked (the check reads the same address); the save dialog was not seen.
 - Clips in a backup and after a restore, and when an environment is copied: not run. The tables are in the environment's schema, which the backup dumps as a whole (read, not run).
 - A history near 1 GB: the total limit was tested with small numbers; speed and memory with hundreds of 25 MB clips were not measured. A clip is held in memory while it is stored and sent.
